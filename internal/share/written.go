@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/alansav/filo/internal/device"
@@ -126,14 +127,18 @@ func retiredIn(ctx context.Context, s *store.Store, sd store.SyncedDir, dev stri
 // Written is what the other devices sharing this device's synced directories wrote of their tag indexes.
 type Written struct {
 	dirs []store.SyncedDir
-	by   map[int64]map[string]map[string][]string // synced directory -> index key -> path -> hashes
+	by   map[int64]map[string][]deviceWrote // synced directory -> index key -> what each device wrote of it
 	// Problems are the written files that could not be read or did not check: none of each is trusted.
 	Problems []string
 }
 
-// For is what the other trusted devices list as written for ix: by path relative to its directory, each hash one of
-// them wrote there ("" for a directory); nil for an index in no joined synced directory.
-func (w Written) For(ix store.TagIndex) map[string][]string {
+// deviceWrote is one device's part of a written file about one index.
+type deviceWrote struct {
+	name string
+	journal.WrittenIndex
+}
+
+func (w Written) of(ix store.TagIndex) []deviceWrote {
 	for _, sd := range w.dirs {
 		if k, ok := indexKey(sd, ix); ok {
 			return w.by[sd.ID][k]
@@ -142,11 +147,38 @@ func (w Written) For(ix store.TagIndex) map[string][]string {
 	return nil
 }
 
+// For is what the other trusted devices list as written for ix: by path relative to its directory, each hash one of
+// them wrote there ("" for a directory); nil for an index in no joined synced directory.
+func (w Written) For(ix store.TagIndex) map[string][]string {
+	ds := w.of(ix)
+	if ds == nil {
+		return nil
+	}
+	out := map[string][]string{}
+	for _, d := range ds {
+		for p, h := range d.Files {
+			out[p] = append(out[p], h)
+		}
+	}
+	return out
+}
+
+// LastBy names the other device that wrote ix's main page as it is now (its SHA-256, page), and when it wrote the
+// index: "" when none did (this device did, or nobody Filo trusts).
+func (w Written) LastBy(ix store.TagIndex, page string) (name, at string) {
+	for _, d := range w.of(ix) {
+		if h, ok := d.Files[ix.Page()]; ok && h == page && h != "" {
+			return d.name, d.At
+		}
+	}
+	return "", ""
+}
+
 // ReadWritten reads the written files of the other devices in every joined synced directory: only those of devices
 // trusted and not retired, each checked with its device's key as a journal is. A written file of a device this one
 // does not trust, of a retired one, or of none, counts for nothing: what it lists is not Filo's here.
 func ReadWritten(ctx context.Context, s *store.Store) (Written, error) {
-	w := Written{by: map[int64]map[string]map[string][]string{}}
+	w := Written{by: map[int64]map[string][]deviceWrote{}}
 	dirs, err := joinedDirs(ctx, s)
 	if err != nil || len(dirs) == 0 {
 		return w, err
@@ -174,7 +206,7 @@ func ReadWritten(ctx context.Context, s *store.Store) (Written, error) {
 			d.Close()
 			continue
 		}
-		byIndex := map[string]map[string][]string{}
+		byIndex := map[string][]deviceWrote{}
 		for _, e := range entries {
 			kd, ok := devs[e.Dev]
 			if e.Kind != journal.Written || e.Dev == me.ID || !ok || !kd.Trusted() || kd.Retired() {
@@ -195,16 +227,59 @@ func ReadWritten(ctx context.Context, s *store.Store) (Written, error) {
 				continue
 			}
 			for k, wi := range ws {
-				if byIndex[k] == nil {
-					byIndex[k] = map[string][]string{}
-				}
-				for p, h := range wi.Files {
-					byIndex[k][p] = append(byIndex[k][p], h)
-				}
+				byIndex[k] = append(byIndex[k], deviceWrote{name: kd.Name, WrittenIndex: wi})
 			}
 		}
 		d.Close()
 		w.by[sd.ID] = byIndex
 	}
 	return w, nil
+}
+
+// Sharing is the synced directory an index is in, and the devices that share it: this one, and every device trusted
+// and not retired whose journal is there, by name.
+type Sharing struct {
+	Dir     store.SyncedDir
+	Me      string   // this device's name
+	Devices []string // the others' names, sorted
+}
+
+// SharedWith is the joined synced directory holding ix, and who shares it; ok is false for an index in none.
+func SharedWith(ctx context.Context, s *store.Store, ix store.TagIndex) (Sharing, bool, error) {
+	dirs, err := joinedDirs(ctx, s)
+	if err != nil {
+		return Sharing{}, false, err
+	}
+	for _, sd := range dirs {
+		if _, in := indexKey(sd, ix); !in {
+			continue
+		}
+		me, err := s.Device(ctx)
+		if err != nil {
+			return Sharing{}, false, err
+		}
+		js, err := s.Journals(ctx, sd.ID)
+		if err != nil {
+			return Sharing{}, false, err
+		}
+		known, err := s.KnownDevices(ctx)
+		if err != nil {
+			return Sharing{}, false, err
+		}
+		names := map[string]string{}
+		for _, kd := range known {
+			if kd.Trusted() && !kd.Retired() {
+				names[kd.Dev] = kd.Name
+			}
+		}
+		sh := Sharing{Dir: sd, Me: me.Name}
+		for _, j := range js {
+			if n, ok := names[j.Dev]; ok && j.Dev != me.ID {
+				sh.Devices = append(sh.Devices, n)
+			}
+		}
+		slices.Sort(sh.Devices)
+		return sh, true, nil
+	}
+	return Sharing{}, false, nil
 }

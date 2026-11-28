@@ -12,6 +12,7 @@ import (
 	"github.com/alansav/filo/internal/journal"
 	"github.com/alansav/filo/internal/retention"
 	"github.com/alansav/filo/internal/store"
+	"github.com/alansav/filo/internal/tagindex"
 )
 
 // The decisions that are not about one file (docs/design.md, Sharing decisions between devices, What is shared):
@@ -504,7 +505,13 @@ func applySettingValue(ctx context.Context, s *store.Store, me store.Device, sd 
 		return applyRecords(ctx, s, sd, strings.TrimPrefix(key, keyRecords), value, now, today)
 	case strings.HasPrefix(key, keyIndex):
 		rel, name, _ := strings.Cut(strings.TrimPrefix(key, keyIndex), "//")
-		return applyIndex(ctx, s, sd, joinDir(sd.Dir, rel), name, value != "", now)
+		remover := ""
+		for _, d := range ds {
+			if d.Value == "" {
+				remover = d.Dev
+			}
+		}
+		return applyIndex(ctx, s, sd, joinDir(sd.Dir, rel), name, value != "", remover, now)
 	}
 	return true, "", nil
 }
@@ -620,9 +627,11 @@ func applyRecords(ctx context.Context, s *store.Store, sd store.SyncedDir, hash,
 
 // applyIndex gives this device a tag index of synced directory sd as decided (docs/design.md, Tag index pages, "A
 // tag index in a synced directory"): kept, it is declared here if it is not, and written by this device as by every
-// other; removed, it is forgotten.
+// other; removed (by remover), it is forgotten, unless pages this device wrote are still there (rendered while out
+// of contact, so not removed with the rest): a journal line never deletes a file, so the index is kept as removed
+// by that device, not written any more, its paths still skipped by scans, and filo indexes remove removes them.
 func applyIndex(ctx context.Context, s *store.Store, sd store.SyncedDir, dir, name string, kept bool,
-	now time.Time) (bool, string, error) {
+	remover string, now time.Time) (bool, string, error) {
 	ixs, err := s.TagIndexes(ctx)
 	if err != nil {
 		return false, "", err
@@ -634,8 +643,19 @@ func applyIndex(ctx context.Context, s *store.Store, sd store.SyncedDir, dir, na
 		}
 	}
 	switch {
+	case !kept && ix != nil && ix.RemovedBy != "":
+		return true, "", nil
 	case !kept && ix != nil:
-		return true, "", s.RemoveTagIndex(ctx, ix.ID)
+		left, _ := tagindex.Plan(*ix, nil)
+		if left == 0 {
+			return true, "", s.RemoveTagIndex(ctx, ix.ID)
+		}
+		if err := s.SetIndexRemovedBy(ctx, ix.ID, remover); err != nil {
+			return false, "", err
+		}
+		return true, fmt.Sprintf("the index %s was removed on %s; %s this device wrote %s left: filo indexes "+
+			"remove %s removes them", ix.Abs(ix.Page()), deviceLabel(ctx, s, remover), plural(left, "page"),
+			isAre(left), ix.DirAbs()), nil
 	case !kept:
 		return true, "", nil
 	case ix == nil:
@@ -649,6 +669,32 @@ func applyIndex(ctx context.Context, s *store.Store, sd store.SyncedDir, dir, na
 		return true, "", s.SetIndexRemovedBy(ctx, ix.ID, "") // added again
 	}
 	return true, "", nil
+}
+
+// deviceLabel names a device by its name and its ID ("desktop (k2xq…)"), or its ID alone when it is not known.
+func deviceLabel(ctx context.Context, s *store.Store, dev string) string {
+	if devs, err := s.KnownDevices(ctx); err == nil {
+		for _, d := range devs {
+			if d.Dev == dev {
+				return d.Name + " (" + dev + ")"
+			}
+		}
+	}
+	return "another device (" + dev + ")"
+}
+
+func plural(n int, what string) string {
+	if n == 1 {
+		return "1 " + what
+	}
+	return fmt.Sprintf("%d %ss", n, what)
+}
+
+func isAre(n int) string {
+	if n == 1 {
+		return "is"
+	}
+	return "are"
 }
 
 // copyOutside reports whether this device has a present copy of content hash outside synced directory sd.

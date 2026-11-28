@@ -2,6 +2,8 @@ package share
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"slices"
@@ -154,5 +156,90 @@ func TestWrittenFileOfAnotherKey(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(name); string(got) != string(data) {
 		t.Error("the other machine's file was replaced")
+	}
+}
+
+// TestIndexRemovedWithPagesLeft: a removal taken in while pages this device wrote are still there keeps the index as
+// removed by that device, reported, never deleting them; added again, it is kept again.
+func TestIndexRemovedWithPagesLeft(t *testing.T) {
+	ctx := context.Background()
+	a, b := pair(t, map[string]string{"x.pdf": "x"})
+	if _, err := a.s.AddTagIndex(ctx, a.rootID(), "Sync", "index", t0); err != nil {
+		t.Fatal(err)
+	}
+	a.publish(t0)
+	syncFilo(t, a, b)
+	b.imp(t0)
+	// b wrote a page while out of contact.
+	page := filepath.Join(b.sync, "index.html")
+	if err := os.WriteFile(page, []byte("b's page"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ixs, _ := b.s.TagIndexes(ctx)
+	sum := sha256.Sum256([]byte("b's page"))
+	if err := b.s.RecordTagIndex(ctx, ixs[0].ID, store.IndexWrite{Files: map[string]string{
+		"index.html": hex.EncodeToString(sum[:])}}, t0); err != nil {
+		t.Fatal(err)
+	}
+	ixs, _ = a.s.TagIndexes(ctx)
+	if err := a.s.RemoveTagIndex(ctx, ixs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	a.publish(t0.Add(time.Minute))
+	syncFilo(t, a, b)
+	dr := b.imp(t0.Add(2 * time.Minute))
+	ixs, _ = b.s.TagIndexes(ctx)
+	if len(ixs) != 1 || ixs[0].RemovedBy != a.dev().ID {
+		t.Fatalf("b's indexes: %+v", ixs)
+	}
+	want := "the index " + page + " was removed on laptop (" + a.dev().ID + "); 1 page this device wrote is left: " +
+		"filo indexes remove " + b.sync + " removes them"
+	if !slices.Contains(dr.Problems, want) {
+		t.Errorf("problems %q, want %q", dr.Problems, want)
+	}
+	if _, err := os.Stat(page); err != nil {
+		t.Errorf("the page was touched: %v", err)
+	}
+	// Not held by b: nothing written back.
+	before := b.lines(b.dev().ID)
+	b.publish(t0.Add(3 * time.Minute))
+	if b.lines(b.dev().ID) != before {
+		t.Error("b wrote back an index removed on a")
+	}
+	// Added again on a: kept again on b.
+	if _, err := a.s.AddTagIndex(ctx, a.rootID(), "Sync", "index", t0); err != nil {
+		t.Fatal(err)
+	}
+	a.publish(t0.Add(4 * time.Minute))
+	syncFilo(t, a, b)
+	b.imp(t0.Add(5 * time.Minute))
+	if ixs, _ = b.s.TagIndexes(ctx); len(ixs) != 1 || ixs[0].RemovedBy != "" {
+		t.Fatalf("b's indexes after a added it again: %+v", ixs)
+	}
+}
+
+// TestWrittenLastByAndSharedWith: who last wrote an index's main page, and who shares its synced directory.
+func TestWrittenLastByAndSharedWith(t *testing.T) {
+	ctx := context.Background()
+	a, b := pair(t, map[string]string{"x.pdf": "x"})
+	h := strings.Repeat("ab", 32)
+	writtenIndex(t, a, map[string]string{"index.html": h})
+	publishWritten(t, a, t0)
+	syncFilo(t, a, b)
+	b.imp(t0)
+	w, _ := ReadWritten(ctx, b.s)
+	bix := store.TagIndex{RootID: b.rootID(), Dir: "Sync", Name: "index"}
+	if name, at := w.LastBy(bix, h); name != "laptop" || at == "" {
+		t.Errorf("LastBy = %q, %q; want laptop, when", name, at)
+	}
+	if name, _ := w.LastBy(bix, strings.Repeat("cd", 32)); name != "" {
+		t.Errorf("LastBy of a page nobody else wrote = %q", name)
+	}
+	sh, ok, err := SharedWith(ctx, b.s, bix)
+	if err != nil || !ok || sh.Me != "desktop" || !slices.Equal(sh.Devices, []string{"laptop"}) {
+		t.Errorf("SharedWith = %+v, %v, %v", sh, ok, err)
+	}
+	if _, ok, _ := SharedWith(ctx, b.s, store.TagIndex{RootID: b.rootID(), Dir: "", Name: "index"}); ok {
+		t.Error("an index outside the synced directory is shared")
 	}
 }
