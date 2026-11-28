@@ -301,7 +301,6 @@ func knownName(ctx context.Context, s *store.Store, dev string) string {
 	return dev
 }
 
-
 // findIndex is the index on DIR named name, or its only one when name is "". With gone, a directory no longer on
 // the disk, or on a root that cannot be reached (not mounted), is found by its path alone, so its index can still be
 // removed.
