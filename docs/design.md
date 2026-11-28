@@ -2115,8 +2115,10 @@ on the person's phone opens the file).
     differs from what it last wrote in full, never because the pages on the disk differ, so two registers that
     differ a little (one not scanned yet) never rewrite each other's pages run after run. The device whose data
     changed last writes the whole index. Two devices that render while out of contact (the laptop away) change the
-    same pages, and the sync service keeps one and makes a conflict copy of the other: not Filo's, so left alone and
-    reported like any file Filo did not write; the content is right again once a device that has both renders.
+    same pages, and the sync service keeps one and makes a conflict copy of the other (Syncthing's
+    `NAME.sync-conflict-<date>-<device>.html`): one in `.NAME/` is not Filo's, left alone and reported when a write
+    or removal comes to it, as any file put there; one of `NAME.html`, beside it in the person's directory, is a new
+    file to the next scan, as any file put there. The content is right again once a device that has both renders.
   - **Whose pages may be replaced.** Each device keeps, in `.filo/written.<device-id>`, the files of every index in
     the synced directory that it last wrote, each with its hash (a directory with none), and when it last wrote each
     index: a few signed lines in the journal's form (line 1 the header, each next line one index's files, chained
