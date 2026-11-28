@@ -421,3 +421,60 @@ func TestSyncedIndexRemoveListsOthersPages(t *testing.T) {
 		t.Errorf("left after remove:\n%s", r.stdout)
 	}
 }
+
+// TestSyncedIndexListing: filo indexes names the device that wrote an index's page as it is, and the synced
+// directory it is in, with the devices sharing it.
+func TestSyncedIndexListing(t *testing.T) {
+	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas"})
+	a.filo(0, "", false, "indexes", "add", a.in("Sync"))
+	copyFilo(t, a, b, "Sync")
+	copyIndex(t, a, b, "Sync", "index")
+	b.filo(0, "", false, "tag", b.in("Sync/bills/gas.pdf"), "type:bill") // b writes the pages
+	copyFilo(t, b, a, "Sync")
+	copyIndex(t, b, a, "Sync", "index")
+	out := a.filo(0, "", false, "indexes").stdout
+	a.contains("a's indexes", out, " by desktop\n", "- in the synced directory ", ", with laptop (this device) and desktop\n")
+	out = b.filo(0, "", false, "indexes").stdout
+	b.lacks("b's indexes", out, " by ")
+	b.contains("b's indexes", out, ", with desktop (this device) and laptop\n")
+}
+
+// TestSyncedIndexRemovedElsewhere: an index removed on one device while the other has pages it wrote (rendered while
+// out of contact) is kept there as removed, flagged, not refreshed, and filo indexes remove removes the pages; added
+// again, it is kept again.
+func TestSyncedIndexRemovedElsewhere(t *testing.T) {
+	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas"})
+	a.filo(0, "", false, "indexes", "add", a.in("Sync"))
+	copyFilo(t, a, b, "Sync")
+	b.filo(0, "", false, "scan") // b writes its own pages
+	if !b.exists("Sync/index.html") {
+		t.Fatal("b did not write the index")
+	}
+	a.filo(0, "", false, "indexes", "remove", a.in("Sync"), "-y")
+	copyFilo(t, a, b, "Sync") // the removal, but b's pages are its own: not removed by the sync here
+	out := b.filo(0, "", false, "indexes").stdout
+	b.contains("b's indexes", out, "removed on laptop", "this device wrote are left: filo indexes remove removes them",
+		"Next: filo indexes remove ")
+	b.filo(1, "", false, "indexes", "refresh", b.in("Sync"))
+	b.filo(0, "", false, "tag", b.in("Sync/bills/gas.pdf"), "sender:Quokka") // a change: the removed index is not written
+	if string(mustRead(t, b.in("Sync/index.html"))) == "" {
+		t.Fatal("the page went")
+	}
+	b.lacks("b's page", string(mustRead(t, b.in("Sync/index.html"))), "Quokka")
+
+	// Added again: kept, its pages written over.
+	b.filo(0, "", false, "indexes", "add", b.in("Sync"))
+	b.contains("b's page added again", string(mustRead(t, b.in("Sync/index.html"))), "Quokka")
+	b.lacks("b's indexes", b.filo(0, "", false, "indexes").stdout, "removed on")
+
+	// Removed elsewhere again, then removed here: the pages go.
+	copyFilo(t, b, a, "Sync")
+	a.filo(0, "", false, "scan")
+	a.filo(0, "", false, "indexes", "remove", a.in("Sync"), "-y")
+	copyFilo(t, a, b, "Sync")
+	b.filo(0, "", false, "indexes", "remove", b.in("Sync"), "-y")
+	if b.exists("Sync/index.html") || b.exists("Sync/.index") {
+		t.Fatal("filo indexes remove left the pages")
+	}
+	b.contains("b's indexes after remove", b.filo(0, "", false, "indexes").stdout, "none yet")
+}

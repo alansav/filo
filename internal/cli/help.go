@@ -367,7 +367,11 @@ var commandHelps = map[string]commandHelp{
 				"device that shares it, each from its own register. Each device lists the files it wrote in a " +
 				"signed file of its own beside its journal, so a page another trusted device wrote is replaced or " +
 				"removed here as this device's own. Two devices that write it while out of contact make the sync service " +
-				"keep a conflict copy of a page: not Filo's, so left alone, for you to remove.",
+				"keep a conflict copy of a page: not Filo's, so left alone, for you to remove. Removed on one device, " +
+				"an index goes on the others too; one that still has pages it wrote (while out of contact) keeps " +
+				"it as removed on that device, flagged by filo indexes, until remove removes them there. filo " +
+				"indexes names the device that wrote an index last, when it is another, and the synced directory " +
+				"an index is in, with the devices sharing it.",
 		},
 		flags: []view.Term{
 			{Name: "--name NAME", Text: "add: the pages' name (letters, digits, - and _); remove and refresh: " +
