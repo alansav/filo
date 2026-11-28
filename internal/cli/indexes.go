@@ -125,7 +125,7 @@ func (e *env) indexAdd(ctx context.Context, s *store.Store, arg, name string) er
 	if err != nil {
 		return err
 	}
-	o, err := tagindex.Update(ctx, s, ix, true, now())
+	o, err := tagindex.Update(ctx, s, ix, true, now(), nil)
 	if err != nil {
 		return err
 	}
@@ -298,7 +298,7 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 	if done, err := e.indexRemoveAway(ctx, s, ix, yes); done || err != nil {
 		return err
 	}
-	files, left := tagindex.Plan(ix)
+	files, left := tagindex.Plan(ix, nil)
 	r := e.view
 	r.Heading("Remove index", view.Where{Roots: []string{ix.RootPath}}, ix.Rel(ix.Page()),
 		report.Plural(int64(files), "file", "files"))
@@ -336,7 +336,7 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 	if err != nil || !ok {
 		return err
 	}
-	res := tagindex.Remove(ix)
+	res := tagindex.Remove(ix, nil)
 	if err := s.RemoveTagIndex(ctx, ix.ID); err != nil {
 		return err
 	}
@@ -427,7 +427,7 @@ func (e *env) indexRefresh(ctx context.Context, s *store.Store, pos []string, na
 	var outs []tagindex.Outcome
 	if len(pos) == 0 && name == "" {
 		var err error
-		if outs, err = tagindex.UpdateAll(ctx, s, true, now()); err != nil {
+		if outs, err = tagindex.UpdateAll(ctx, s, true, now(), nil); err != nil {
 			return err
 		}
 	} else {
@@ -443,7 +443,7 @@ func (e *env) indexRefresh(ctx context.Context, s *store.Store, pos []string, na
 			return fmt.Errorf("%s is written by %s, not this device (filo indexes take makes this device write it)",
 				e.indexPath(ix.RootPath, ix.Rel(ix.Page())), deviceName(ctx, s, ix.Writer))
 		}
-		o, err := tagindex.Update(ctx, s, ix, true, now())
+		o, err := tagindex.Update(ctx, s, ix, true, now(), nil)
 		if err != nil {
 			return err
 		}
@@ -500,7 +500,7 @@ func (e *env) refreshIndexes(ctx context.Context, s *store.Store) {
 	if e.indexesDone || !s.Changed() {
 		return
 	}
-	outs, err := tagindex.UpdateAll(ctx, s, false, now())
+	outs, err := tagindex.UpdateAll(ctx, s, false, now(), nil)
 	if err != nil {
 		e.errorLine("the change is made, but the tag indexes were not brought up to date: " + err.Error())
 		e.indexFailed = true
@@ -543,7 +543,7 @@ func (e *env) indexTake(ctx context.Context, s *store.Store, arg, name string, y
 		return err
 	}
 	ix.Writer = ""
-	o, err := tagindex.Update(ctx, s, ix, true, now())
+	o, err := tagindex.Update(ctx, s, ix, true, now(), nil)
 	if err != nil {
 		return err
 	}

@@ -108,7 +108,7 @@ func TestUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	o, err := Update(e.ctx, e.s, e.index("bills", "index"), false, now)
+	o, err := Update(e.ctx, e.s, e.index("bills", "index"), false, now, nil)
 	if err != nil || o.Skipped || o.Failed() || o.Result.Written == 0 || len(o.Data.Files) != 2 || o.Data.Tags() != 1 {
 		t.Fatalf("first update: %+v, %v", o, err)
 	}
@@ -128,16 +128,16 @@ func TestUpdate(t *testing.T) {
 	}
 
 	// Nothing changed: skipped. Forced: rendered and checked, nothing to write.
-	if o, err := Update(e.ctx, e.s, ix, false, now); err != nil || !o.Skipped || o.Pages != 0 {
+	if o, err := Update(e.ctx, e.s, ix, false, now, nil); err != nil || !o.Skipped || o.Pages != 0 {
 		t.Errorf("unchanged update: %+v, %v", o, err)
 	}
-	if o, err := Update(e.ctx, e.s, ix, true, now); err != nil || o.Skipped || o.Result.Written != 0 || o.Failed() {
+	if o, err := Update(e.ctx, e.s, ix, true, now, nil); err != nil || o.Skipped || o.Result.Written != 0 || o.Failed() {
 		t.Errorf("forced update: %+v, %v", o, err)
 	}
 
 	// A tag changes: the pages are written again.
 	e.tag("bills/water.pdf", "sender:Thames Water")
-	o, err = Update(e.ctx, e.s, e.index("bills", "index"), false, now)
+	o, err = Update(e.ctx, e.s, e.index("bills", "index"), false, now, nil)
 	if err != nil || o.Skipped || o.Result.Written == 0 || o.Data.Tags() != 2 {
 		t.Errorf("update after tagging: %+v, %v", o, err)
 	}
@@ -147,7 +147,7 @@ func TestUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.tag("bills/water.pdf", "type:bill")
-	o, err = Update(e.ctx, e.s, e.index("bills", "index"), false, now)
+	o, err = Update(e.ctx, e.s, e.index("bills", "index"), false, now, nil)
 	if err != nil || !o.Failed() || o.Result.Problem() != "index.html "+whyChanged ||
 		o.Result.ProblemIn(o.Index) != "bills/index.html "+whyChanged {
 		t.Errorf("update with a page edited: %+v, %v", o, err)
@@ -162,7 +162,7 @@ func TestUpdate(t *testing.T) {
 	if err := os.Remove(page); err != nil {
 		t.Fatal(err)
 	}
-	outs, err := UpdateAll(e.ctx, e.s, false, now)
+	outs, err := UpdateAll(e.ctx, e.s, false, now, nil)
 	if err != nil || len(outs) != 1 || outs[0].Skipped || outs[0].Failed() {
 		t.Errorf("update after moving the page aside: %+v, %v", outs, err)
 	}
