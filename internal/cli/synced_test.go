@@ -193,7 +193,10 @@ func TestDecisionsAreSharedThroughTheCommands(t *testing.T) {
 	b.lacks("b after resolving", out, "in conflict")
 }
 
-func TestSyncedIndexIsWrittenByOneDevice(t *testing.T) {
+// TestSyncedIndexIsWrittenByEveryDevice: an index added on one device is written by every device that shares the
+// synced directory, each from its own register (docs/design.md, Tag index pages, "A tag index in a synced
+// directory"); there is no take.
+func TestSyncedIndexIsWrittenByEveryDevice(t *testing.T) {
 	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas"})
 	a.filo(0, "", false, "tag", a.in("Sync/bills/gas.pdf"), "type:bill")
 	a.filo(0, "", false, "indexes", "add", a.in("Sync"))
@@ -201,23 +204,14 @@ func TestSyncedIndexIsWrittenByOneDevice(t *testing.T) {
 		t.Fatal("a did not write its index")
 	}
 	copyFilo(t, a, b, "Sync")
-	b.filo(0, "", false, "scan")
-	out := b.filo(0, "", false, "indexes").stdout
-	b.contains("b's indexes", out, "written by laptop")
-	b.filo(0, "", false, "tag", b.in("Sync/bills/gas.pdf"), "urgent") // a change: b's indexes are brought up to date
-	if b.exists("Sync/index.html") {
-		t.Fatal("b wrote the pages of an index another device writes")
-	}
-	b.filo(1, "", false, "indexes", "refresh", b.in("Sync"))
-	out = b.filo(0, "", false, "indexes", "take", b.in("Sync"), "-y").stdout
-	b.contains("take", out, "Taken")
+	b.filo(0, "", false, "scan") // takes in the index and the tag: the register changed, so b writes the pages
 	if !b.exists("Sync/index.html") {
-		t.Fatal("b did not write the index it took")
+		t.Fatal("b did not write the index a added")
 	}
-	// a learns that b writes it now, and stops.
-	copyFilo(t, b, a, "Sync")
-	out = a.filo(0, "", false, "indexes").stdout
-	a.contains("a's indexes after b took it", out, "written by desktop")
+	page := string(mustRead(t, b.in("Sync/index.html")))
+	b.contains("b's page", page, "type", "bill")
+	b.filo(0, "", false, "indexes", "refresh", b.in("Sync"))
+	b.filo(2, "", false, "indexes", "take", b.in("Sync"))
 }
 
 func TestRulesAboveASyncedDirectory(t *testing.T) {

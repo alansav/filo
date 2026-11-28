@@ -105,7 +105,7 @@ func TestRulesExclusionsAlwaysAndIndexesAreShared(t *testing.T) {
 		t.Fatalf("b's always: %q", hs)
 	}
 	ixs, _ := b.s.TagIndexes(ctx)
-	if len(ixs) != 1 || ixs[0].Writer != a.dev().ID {
+	if len(ixs) != 1 || ixs[0].RemovedBy != "" {
 		t.Fatalf("b's index: %+v", ixs)
 	}
 	// b writes nothing back for what it took in.
@@ -208,27 +208,6 @@ func TestRulePatternCaseDoesNotChurn(t *testing.T) {
 	}
 }
 
-func TestForgettingAnIndexStaysHere(t *testing.T) {
-	ctx := context.Background()
-	a, b := pair(t, map[string]string{"x.pdf": "x"})
-	a.s.AddTagIndex(ctx, a.rootID(), "Sync", "index", t0)
-	a.publish(t0)
-	syncFilo(t, a, b)
-	b.imp(t0)
-	ixs, _ := b.s.TagIndexes(ctx)
-	if len(ixs) != 1 {
-		t.Fatalf("b's indexes: %+v", ixs)
-	}
-	b.s.RemoveTagIndex(ctx, ixs[0].ID)
-	churn(t, a, b, 2)
-	if ixs, _ := b.s.TagIndexes(ctx); len(ixs) != 0 {
-		t.Fatalf("a forgotten index came back on b: %+v", ixs)
-	}
-	if ixs, _ := a.s.TagIndexes(ctx); len(ixs) != 1 {
-		t.Fatalf("a lost the index b forgot: %+v", ixs)
-	}
-}
-
 func TestABadPolicyValueIsAProblem(t *testing.T) {
 	a, b := pair(t, map[string]string{"x.pdf": "x"})
 	kept := mustLines(t, a, a.dev().ID)
@@ -252,4 +231,77 @@ func appendLine(t *testing.T, n *node, kept []store.JournalLine, kind string, bo
 	f, _ := os.OpenFile(filepath.Join(n.sync, journal.FiloDir, journal.JournalName(n.dev().ID)), os.O_APPEND|os.O_WRONLY, 0)
 	f.Write(append(raw, '\n'))
 	f.Close()
+}
+
+// TestIndexOnEveryDevice: a tag index in a synced directory is kept or removed from any device, and written by every
+// one (docs/design.md, Tag index pages, "A tag index in a synced directory"): two devices adding it are one index,
+// and either removes it for both.
+func TestIndexOnEveryDevice(t *testing.T) {
+	ctx := context.Background()
+	a, b := pair(t, map[string]string{"x.pdf": "x"})
+	for _, d := range []*node{a, b} {
+		if _, err := d.s.AddTagIndex(ctx, d.rootID(), "Sync", "index", t0); err != nil {
+			t.Fatal(err)
+		}
+		d.publish(t0)
+	}
+	syncFilo(t, a, b)
+	syncFilo(t, b, a)
+	for _, d := range []*node{a, b} {
+		if dr := d.imp(t0.Add(time.Minute)); len(dr.Problems) != 0 {
+			t.Fatalf("import: %v", dr.Problems)
+		}
+		if ixs, _ := d.s.TagIndexes(ctx); len(ixs) != 1 || ixs[0].RemovedBy != "" {
+			t.Fatalf("indexes: %+v", ixs)
+		}
+	}
+	before := a.lines(a.dev().ID) + b.lines(b.dev().ID)
+	a.publish(t0.Add(2 * time.Minute))
+	b.publish(t0.Add(2 * time.Minute))
+	if a.lines(a.dev().ID)+b.lines(b.dev().ID) != before {
+		t.Fatal("a device wrote the index again, though both keep it")
+	}
+
+	// Removed on b, the index that a added goes on a too.
+	ixs, _ := b.s.TagIndexes(ctx)
+	if err := b.s.RemoveTagIndex(ctx, ixs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	b.publish(t0.Add(3 * time.Minute))
+	syncFilo(t, b, a)
+	a.imp(t0.Add(4 * time.Minute))
+	if ixs, _ := a.s.TagIndexes(ctx); len(ixs) != 0 {
+		t.Fatalf("a's indexes after b removed it: %+v", ixs)
+	}
+}
+
+// TestIndexValues: a tag index's value before (the writer's ID, or "-" in a conflict) reads as kept; kept and
+// removed in a conflict stays kept.
+func TestIndexValues(t *testing.T) {
+	key := keyIndex + "//index"
+	dec := func(vs ...string) []store.Decision {
+		var ds []store.Decision
+		for _, v := range vs {
+			ds = append(ds, store.Decision{Value: v})
+		}
+		return ds
+	}
+	for _, tc := range []struct {
+		values   []string
+		want     string
+		conflict bool
+	}{
+		{[]string{"1"}, "1", false},
+		{[]string{"aaaa", "-"}, "1", false},
+		{[]string{"aaaa", "1"}, "1", false},
+		{[]string{""}, "", false},
+		{[]string{"", "aaaa"}, "1", true},
+	} {
+		if got, conflict := settingEffective(key, dec(tc.values...)); got != tc.want || conflict != tc.conflict {
+			t.Errorf("settingEffective(%q) = %q, %v; want %q, %v", tc.values, got, conflict, tc.want, tc.conflict)
+		}
+	}
+	if !sameSetting(key, "aaaa", "1") || sameSetting(key, "", "1") || !sameSetting(key, "", "") {
+		t.Error("sameSetting: any two values that keep an index are one, and none is one with removed")
+	}
 }

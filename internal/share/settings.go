@@ -16,7 +16,7 @@ import (
 
 // The decisions that are not about one file (docs/design.md, Sharing decisions between devices, What is shared):
 // policies (global: in every synced directory's journal), the rules inside a synced directory, the directories
-// excluded from duplicates, the contents always kept, the sets of records, and which device writes a tag index. Each
+// excluded from duplicates, the contents always kept, the sets of records, and the tag indexes. Each
 // is one key with a value; a line of kind "setting" decides one, naming what it replaces, like a file decision. What
 // this device holds is compared with what is in effect, and a difference is written (the value "" for gone). A
 // policy moved (renamed, or merged into another) is a fact, "policy-move", applied as it is read.
@@ -32,7 +32,7 @@ const (
 	keyExcluded = "excluded:" // excluded:DIR ("" for the whole synced directory), "1"
 	keyAlways   = "always:"   // always:HASH, "1"
 	keyRecords  = "records:"  // records:HASH, its records' paths, one a line, sorted
-	keyIndex    = "index:"    // index:DIR//NAME, the device that writes it ("-": none, in a conflict)
+	keyIndex    = "index:"    // index:DIR//NAME, "1" (kept; schema 17's writer's ID or "-" reads as kept)
 )
 
 // noValue is a policy's value when it has none yet: "" means the policy is gone.
@@ -143,12 +143,8 @@ func localSettings(ctx context.Context, s *store.Store, me store.Device, sd stor
 		return nil, nil, err
 	}
 	for _, ix := range ixs {
-		if r, ok := relIn(sd, ix.RootID, ix.Dir); ok {
-			w := ix.Writer
-			if w == "" {
-				w = me.ID
-			}
-			local[keyIndex+r+"//"+ix.Name] = w
+		if r, ok := relIn(sd, ix.RootID, ix.Dir); ok && ix.RemovedBy == "" { // one removed elsewhere is not held
+			local[keyIndex+r+"//"+ix.Name] = indexKept
 		}
 	}
 	holds := func(key, seen string, me store.Device) bool {
@@ -157,8 +153,6 @@ func localSettings(ctx context.Context, s *store.Store, me store.Device, sd stor
 			return !alwaysAll[strings.TrimPrefix(key, keyAlways)]
 		case strings.HasPrefix(key, keyRecords):
 			return !recordHashes[strings.TrimPrefix(key, keyRecords)]
-		case strings.HasPrefix(key, keyIndex):
-			return seen == me.ID // only the device that writes an index removes it; forgetting one stays here
 		}
 		return true
 	}
@@ -260,13 +254,22 @@ type seenValue struct {
 	key, value string
 }
 
-// sameSetting reports whether two values of setting key are one: a rule's pattern in any case.
+// sameSetting reports whether two values of setting key are one: a rule's pattern in any case, and any two values
+// of a tag index that keep it.
 func sameSetting(key, a, b string) bool {
-	if strings.HasPrefix(key, keyRule) {
+	switch {
+	case strings.HasPrefix(key, keyRule):
 		return strings.EqualFold(a, b)
+	case strings.HasPrefix(key, keyIndex):
+		return (a == "") == (b == "")
 	}
 	return a == b
 }
+
+// indexKept is a tag index's setting value while it is kept: every device writes it (docs/design.md, Tag index
+// pages, "A tag index in a synced directory"). Before, the value was the ID of the one device that wrote it ("-" in a
+// conflict): any value but "" still reads as kept (sameSetting, settingEffective).
+const indexKept = "1"
 
 // publishMoves adds a policy-move line to pb for each policy moved on this device.
 func (pb *pub) publishMoves(moves []store.PolicyEvent, now time.Time) error {
@@ -359,16 +362,19 @@ func validSettingKey(k string) bool {
 
 // settingEffective is the value in effect for a setting from its current decisions: the one they share, or in a
 // conflict the safe one: a policy with no value (its files never deletable) over forever over the latest keep-until,
-// and a policy kept over gone; no rule (new files stay undated); excluded, always and records kept; and no writer for
-// a tag index (neither device rewrites the other's pages).
+// and a policy kept over gone; no rule (new files stay undated); excluded, always, records and a tag index kept.
 func settingEffective(key string, ds []store.Decision) (string, bool) {
 	if len(ds) == 0 {
 		return "", false
 	}
 	values := []string{}
 	for _, d := range ds {
-		if !slices.Contains(values, d.Value) {
-			values = append(values, d.Value)
+		v := d.Value
+		if strings.HasPrefix(key, keyIndex) && v != "" {
+			v = indexKept // the writer's ID schema 17 wrote, or "-", is kept
+		}
+		if !slices.Contains(values, v) {
+			values = append(values, v)
 		}
 	}
 	if len(values) == 1 {
@@ -395,10 +401,8 @@ func settingEffective(key string, ds []store.Decision) (string, bool) {
 		return best, true
 	case strings.HasPrefix(key, keyRule):
 		return "", true
-	case strings.HasPrefix(key, keyIndex):
-		return noValue, true
 	}
-	for _, v := range values { // excluded, always, records: kept
+	for _, v := range values { // excluded, always, records, a tag index: kept
 		if v != "" {
 			return v, true
 		}
@@ -431,7 +435,7 @@ func applySetting(ctx context.Context, s *store.Store, me store.Device, sd store
 
 func applySettingValue(ctx context.Context, s *store.Store, me store.Device, sd store.SyncedDir, key string,
 	ds []store.Decision, now time.Time, today string) (bool, string, error) {
-	value, conflict := settingEffective(key, ds)
+	value, _ := settingEffective(key, ds)
 	switch {
 	case strings.HasPrefix(key, keyPolicy):
 		return applyPolicy(ctx, s, strings.TrimPrefix(key, keyPolicy), value, now)
@@ -491,12 +495,7 @@ func applySettingValue(ctx context.Context, s *store.Store, me store.Device, sd 
 		return applyRecords(ctx, s, sd, strings.TrimPrefix(key, keyRecords), value, now, today)
 	case strings.HasPrefix(key, keyIndex):
 		rel, name, _ := strings.Cut(strings.TrimPrefix(key, keyIndex), "//")
-		problem := ""
-		if conflict {
-			problem = fmt.Sprintf("index %s in %s: two devices write it; neither does until one takes it (filo "+
-				"indexes take)", name, joinDir(sd.Dir, rel))
-		}
-		return applyIndex(ctx, s, me, sd, joinDir(sd.Dir, rel), name, value, now, problem)
+		return applyIndex(ctx, s, sd, joinDir(sd.Dir, rel), name, value != "", now)
 	}
 	return true, "", nil
 }
@@ -610,10 +609,11 @@ func applyRecords(ctx context.Context, s *store.Store, sd store.SyncedDir, hash,
 	return true, "", nil
 }
 
-// applyIndex records which device writes index name in directory dir: it is declared here if it is not (its pages
-// written by that device only), and forgotten when gone and written by another device.
-func applyIndex(ctx context.Context, s *store.Store, me store.Device, sd store.SyncedDir, dir, name, writer string,
-	now time.Time, problem string) (bool, string, error) {
+// applyIndex gives this device a tag index of synced directory sd as decided (docs/design.md, Tag index pages, "A
+// tag index in a synced directory"): kept, it is declared here if it is not, and written by this device as by every
+// other; removed, it is forgotten.
+func applyIndex(ctx context.Context, s *store.Store, sd store.SyncedDir, dir, name string, kept bool,
+	now time.Time) (bool, string, error) {
 	ixs, err := s.TagIndexes(ctx)
 	if err != nil {
 		return false, "", err
@@ -624,28 +624,22 @@ func applyIndex(ctx context.Context, s *store.Store, me store.Device, sd store.S
 			ix = &ixs[i]
 		}
 	}
-	w := writer
-	if w == me.ID {
-		w = ""
-	}
 	switch {
-	case writer == "" && ix != nil && ix.Writer != "":
-		return true, problem, s.RemoveTagIndex(ctx, ix.ID)
-	case writer == "":
-		return true, problem, nil
+	case !kept && ix != nil:
+		return true, "", s.RemoveTagIndex(ctx, ix.ID)
+	case !kept:
+		return true, "", nil
 	case ix == nil:
 		if !store.ValidIndexName(name) {
-			return true, problem, nil
+			return true, "", nil
 		}
-		nix, err := s.AddTagIndex(ctx, sd.RootID, dir, name, now)
-		if err != nil {
+		if _, err := s.AddTagIndex(ctx, sd.RootID, dir, name, now); err != nil {
 			return true, fmt.Sprintf("index %s in %s not declared here: %v", name, dir, err), nil
 		}
-		return true, problem, s.SetIndexWriter(ctx, nix.ID, w)
-	case ix.Writer != w:
-		return true, problem, s.SetIndexWriter(ctx, ix.ID, w)
+	case ix.RemovedBy != "":
+		return true, "", s.SetIndexRemovedBy(ctx, ix.ID, "") // added again
 	}
-	return true, problem, nil
+	return true, "", nil
 }
 
 // copyOutside reports whether this device has a present copy of content hash outside synced directory sd.

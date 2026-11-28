@@ -16,7 +16,7 @@ done, and `design.md` only what exists.
 
 ## Current state
 
-Everything `docs/design.md` describes is built (schema 20), except a tag index in a synced directory written by
+Everything `docs/design.md` describes is built (schema 21), except a tag index in a synced directory written by
 every device (`docs/design.md`, Tag index pages, "A tag index in a synced directory"; on branch
 `indexes-in-synced-dirs` until merged): scan,
 register and report; retention through the CSV (`filo export`, `filo update`); `filo delete [DIR]
