@@ -2135,9 +2135,12 @@ on the person's phone opens the file).
     device wrote (its own and theirs, each while still as written), asking (or `-y`), as for any index. A device
     taking in the removal only forgets the index: a journal line never deletes a file. If pages it wrote are still
     there (rendered while out of contact, so not removed with the rest), it keeps the index as removed on that
-    device (`removed_by`, not rendered, its paths still skipped by scans) and reports it, `filo: the index
-    ~/Sync/index.html was removed on desktop (k2xq…7m); 38 pages this device wrote are left: filo indexes remove
-    ~/Sync removes them`; `filo indexes` flags it, and `filo indexes remove` removes them and forgets it.
+    device (`removed_by`, not rendered, its paths still skipped by scans) and reports it among the synced
+    directory's problems, `the index /home/u/Sync/index.html was removed on desktop (k2xq…7m); 38 pages this
+    device wrote are left: filo indexes remove /home/u/Sync removes them` (the full path: the journals are read
+    before the terminal's output is set up); `filo indexes` flags it, `refresh` refuses it, `filo indexes remove`
+    removes the pages and forgets it, and `add` keeps it again. Once none of its pages is left (removed by hand, or
+    by the sync service), the next run forgets it.
   - **`filo indexes`** names the device that wrote an index last, when it is another (`written 2026-11-28 14:03 by
     laptop`, the device whose written file lists `NAME.html` as it is now, at the time it gives), and gives an index
     in a synced directory a `·` line with the devices it is shared with (trusted, not retired; this one marked):
