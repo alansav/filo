@@ -1100,6 +1100,28 @@ own refusal, a joined directory with a lost mark is caught through the register,
 design, the test harness also refuses a synced temporary directory, no errno in the cli, and the help says a synced
 directory is one marked for Filo.
 
+## Export IDs that name their device
+
+Asked for by the person on 2026-11-28, after item 9 was merged: a CSV exported on one machine must not be read back on
+another, since export numbers are local to one register and only the hash check stood in the way, row by row.
+Designed with the person the same day, one topic at a time (plain-number CSVs refused with no transition; the
+terminal keeps `Export #18`; the whole CSV refused for another device, mixed devices or none), and built on branch
+`csv-include-device-id` in four commits: the design, `internal/sheet` (`ExportCell`, `ReadExport`, `CheckDevice`),
+both CSVs writing and reading the new cell, and the `filo update` and `filo delete FILE.csv` wiring with help. No
+schema change. Tests: the cell's form (refused: plain numbers, upper case, a device ID with bits past its 16 bytes,
+numbers below 1), `CheckDevice`'s cases (this device, another, mixed, none, no rows, a broken quote after another
+device's rows), each reader's per-row refusal, and an end-to-end test with two registers (update and delete refused
+on the other, a dry run too, the device named once known, mixed and plain-number CSVs refused, nothing recorded or
+deleted) checked to fail with the check disabled; and a manual run of `bin/filo` on two throwaway registers.
+
+Its medium review found five nits. Fixed: the device is checked before the CSV is parsed, so a broken CSV from
+another device is told as such first; `filo update` of another device's duplicates CSV says to delete it there; and,
+the person's decision, the device is named with its ID after its name (two devices of one name, or a name a journal
+made up). Left as they are: an old combined CSV that lost a column stays "not a filo CSV" (by its columns it cannot
+be told from the removed retention and tags exports' CSVs, which the design calls that), and `CheckDevice` opening
+the CSV with fewer wanted columns than the parser (a header splitting both ways under two separators, which no
+spreadsheet writes).
+
 ## Notes on decisions
 
 Short notes taken out of `design.md` on 2026-11-17, by the section they were in.

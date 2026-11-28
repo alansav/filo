@@ -71,15 +71,15 @@ func ParseAction(s string) (Action, error) {
 	return None, fmt.Errorf("%q is not an action: write delete, keep or always (or d, k, a), or leave it blank", s)
 }
 
-// WriteCSV writes groups as one export, numbered from 1 in the order given, one row per copy. The action cell is
+// WriteCSV writes groups as export exportID of device dev, numbered from 1 in the order given, one row per copy. The action cell is
 // blank, except keep on a copy that is one of a set of records: a new copy of records is exported with them (F3),
 // to delete or to keep and join the set. Times are shown in loc.
-func WriteCSV(w io.Writer, exportID int64, groups []store.DupContent, loc *time.Location) error {
+func WriteCSV(w io.Writer, dev string, exportID int64, groups []store.DupContent, loc *time.Location) error {
 	cw, err := sheet.NewWriter(w, Header)
 	if err != nil {
 		return err
 	}
-	ex := strconv.FormatInt(exportID, 10)
+	ex := sheet.ExportCell(dev, exportID)
 	for i, g := range groups {
 		group := strconv.Itoa(i + 1)
 		copies := strconv.Itoa(len(g.Copies))
@@ -150,11 +150,11 @@ func ParseCSV(data []byte) (Parsed, error) {
 		return p, ErrNoAction
 	}
 	err := sh.Each(func(row sheet.Row) {
-		ex, exErr := strconv.ParseInt(row.Get("export"), 10, 64)
+		_, ex, exOK := sheet.ReadExport(row.Get("export")) // its device is checked for the CSV as a whole
 		group, gErr := strconv.ParseInt(row.Get("group"), 10, 64)
 		switch {
-		case exErr != nil || ex < 1:
-			p.Problems = append(p.Problems, sheet.Problem{Line: row.Line, Msg: fmt.Sprintf("export %q is not an export number",
+		case !exOK:
+			p.Problems = append(p.Problems, sheet.Problem{Line: row.Line, Msg: fmt.Sprintf("export %q is not an export ID",
 				row.Get("export"))})
 			return
 		case gErr != nil || group < 1:

@@ -26,7 +26,8 @@ filo update FILE [--dry-run] [-y]
   1 when there was no terminal to ask in).
 
   A duplicates CSV (from export duplicates) is refused: its decisions are not
-  recorded, but carried out by filo delete FILE.
+  recorded, but carried out by filo delete FILE. So is a CSV exported on another
+  device (its export cells name the device): update it there.
 
 Flags
   --dry-run                check everything and write nothing

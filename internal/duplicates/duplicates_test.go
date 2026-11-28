@@ -48,7 +48,11 @@ func csvOf(rows ...[4]string) []byte {
 	b.WriteString(sheet.BOM + strings.Join(Header, ",") + "\r\n")
 	for _, r := range rows {
 		// id, export, group, copies, directory, name, size, modified, file_date, retention, keep_until, action
-		b.WriteString(r[2] + "," + r[0] + "," + r[1] + ",2,/r,x,1,2026-11-15 10:00,,,," + r[3] + "\r\n")
+		ex := r[0]
+		if _, err := strconv.ParseInt(ex, 10, 64); err == nil {
+			ex = testDev + "." + ex // a test row names its export by number alone
+		}
+		b.WriteString(r[2] + "," + ex + "," + r[1] + ",2,/r,x,1,2026-11-15 10:00,,,," + r[3] + "\r\n")
 	}
 	return []byte(b.String())
 }
@@ -274,7 +278,7 @@ func TestWriteCSV(t *testing.T) {
 			cp(5, "new/terms.pdf", 0)}},
 	}
 	var b bytes.Buffer
-	if err := WriteCSV(&b, 9, groups, time.UTC); err != nil {
+	if err := WriteCSV(&b, testDev, 9, groups, time.UTC); err != nil {
 		t.Fatal(err)
 	}
 	p, err := ReadCSV(bytes.NewReader(b.Bytes()))
@@ -308,5 +312,25 @@ func TestReadCSVLimits(t *testing.T) {
 	data := "id,export,group,action\n" + strings.Repeat("\n", sheet.MaxRows)
 	if _, err := ReadCSV(strings.NewReader(data)); err == nil || !strings.Contains(err.Error(), "rows") {
 		t.Errorf("ReadCSV with too many rows = %v, want refused", err)
+	}
+}
+
+// testDev is a device ID in the form device.NewID makes.
+const testDev = "aaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+// TestParseCSVExportCell: a row whose export cell does not name a device and an export is a problem of its line,
+// a plain export number (from before export IDs named their device) included.
+func TestParseCSVExportCell(t *testing.T) {
+	head := sheet.BOM + strings.Join(Header, ",") + "\r\n"
+	row := func(ex string) string { return "1," + ex + ",1,2,/r,x,1,2026-11-15 10:00,,,,keep\r\n" }
+	p, err := ParseCSV([]byte(head + row("7") + row(testDev+".0") + row(testDev) + row(testDev+".7")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Rows) != 1 || p.Rows[0].Key != (GroupKey{7, 1}) {
+		t.Errorf("rows = %+v, want the one with an export ID", p.Rows)
+	}
+	if len(p.Problems) != 3 || p.Problems[0].Msg != `export "7" is not an export ID` {
+		t.Errorf("problems = %+v, want three, the first naming the plain number", p.Problems)
 	}
 }

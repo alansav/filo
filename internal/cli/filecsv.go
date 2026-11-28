@@ -37,9 +37,13 @@ func (e *env) exportFiles(ctx context.Context, s *store.Store, f store.Filter, w
 		v.Next("Nothing exported.")
 		return nil
 	}
+	me, err := s.Device(ctx) // the export IDs name it (docs/design.md, Lifespan, "An export ID names its device")
+	if err != nil {
+		return err
+	}
 	id, err := writeExport(csvPath, asked, func(write func(int64) error) (int64, error) {
 		return s.RecordFilesExport(ctx, csvPath, now(), items, write)
-	}, func(w io.Writer, id int64) error { return filecsv.WriteCSV(w, id, items, time.Local) })
+	}, func(w io.Writer, id int64) error { return filecsv.WriteCSV(w, me.ID, id, items, time.Local) })
 	if err != nil {
 		return err
 	}

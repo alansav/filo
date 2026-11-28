@@ -31,9 +31,13 @@ func (e *env) exportDuplicates(ctx context.Context, s *store.Store, f store.Filt
 		v.Next("Nothing exported.")
 		return nil
 	}
+	me, err := s.Device(ctx) // the export IDs name it (docs/design.md, Lifespan, "An export ID names its device")
+	if err != nil {
+		return err
+	}
 	id, err := writeExport(csvPath, asked, func(write func(int64) error) (int64, error) {
 		return s.RecordDuplicatesExport(ctx, csvPath, now(), groups, write)
-	}, func(w io.Writer, id int64) error { return duplicates.WriteCSV(w, id, groups, time.Local) })
+	}, func(w io.Writer, id int64) error { return duplicates.WriteCSV(w, me.ID, id, groups, time.Local) })
 	if err != nil {
 		return err
 	}

@@ -31,4 +31,5 @@ Flags
   still there with the same content, and only if a copy kept lasts at least as
   long (its keep_until). A CSV can be edited further and run again: groups done
   are reported, and only what is still as exported is acted on. Exit code 1 if
-  the CSV refuses a group.
+  the CSV refuses a group. A CSV exported on another device is refused: carry it
+  out there.

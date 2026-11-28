@@ -57,16 +57,17 @@ type Problem struct {
 	Msg  string
 }
 
-// ReadIDs reads a row's file ID and export number, and checks that nothing was typed past the header's columns.
-// When it cannot, it returns why, with the column to type into named by under ("file_date or retention").
+// ReadIDs reads a row's file ID and export number (its export cell, ReadExport; which device it names is checked for
+// the CSV as a whole, CheckDevice), and checks that nothing was typed past the header's columns. When it cannot, it
+// returns why, with the column to type into named by under ("file_date or retention").
 func ReadIDs(row Row, under string) (id, export int64, problem string) {
 	id, idErr := strconv.ParseInt(row.Get("id"), 10, 64)
-	export, exErr := strconv.ParseInt(row.Get("export"), 10, 64)
+	_, export, exOK := ReadExport(row.Get("export"))
 	switch {
 	case idErr != nil || id < 1:
 		return 0, 0, fmt.Sprintf("id %q is not a file ID", row.Get("id"))
-	case exErr != nil || export < 1:
-		return 0, 0, fmt.Sprintf("export %q is not an export number", row.Get("export"))
+	case !exOK:
+		return 0, 0, fmt.Sprintf("export %q is not an export ID", row.Get("export"))
 	case row.Beyond() != "":
 		return 0, 0, fmt.Sprintf("%q is outside the columns; put it under %s", row.Beyond(), under)
 	}

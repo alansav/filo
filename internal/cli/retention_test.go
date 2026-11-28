@@ -220,7 +220,8 @@ func TestRetentionRoundTrip(t *testing.T) {
 	contains("delete after a change", filo(ExitOK, "", false, "delete").stdout, "No files are past their retention.")
 
 	// A row added in the spreadsheet is refused.
-	if err := os.WriteFile(r3, append(mustRead(t, r3), []byte("9999,3,/x,y,1,m,,2027-01-01,,\n")...), 0o600); err != nil {
+	ex := strings.Split(strings.Split(string(mustRead(t, r3)), "\n")[1], ",")[1] // the export ID its rows name
+	if err := os.WriteFile(r3, append(mustRead(t, r3), []byte("9999,"+ex+",/x,y,1,m,,2027-01-01,,\n")...), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	contains("added row", filo(ExitError, "", false, "update", r3).stdout,
