@@ -153,6 +153,10 @@ func localSettings(ctx context.Context, s *store.Store, me store.Device, sd stor
 			return !alwaysAll[strings.TrimPrefix(key, keyAlways)]
 		case strings.HasPrefix(key, keyRecords):
 			return !recordHashes[strings.TrimPrefix(key, keyRecords)]
+		case strings.HasPrefix(key, keyIndex) && seen != "" && seen != indexKept:
+			// Last seen before schema 21, as the ID of the one device that wrote it: then a device that did not
+			// write an index only forgot it, for itself. That forget stays here, never a removal for all.
+			return seen == me.ID
 		}
 		return true
 	}
@@ -211,6 +215,11 @@ func (pb *pub) publishSettings(ctx context.Context, s *store.Store, me store.Dev
 			waiting = waiting || !d.Applied
 			refs = append(refs, Ref{Dev: d.Dev, Seq: d.Seq})
 			replaces = append(replaces, store.LineRef{Dev: d.Dev, Seq: d.Seq})
+		}
+		if strings.HasPrefix(k, keyIndex) && have && wasSeen && seen != value && sameSetting(k, seen, value) {
+			// Kept here, last seen as schema 17's writer's ID: seen as kept from now on, so a removal here later is
+			// this device's to share (holds).
+			pb.seen = append(pb.seen, seenValue{pb.sd.ID, k, value})
 		}
 		switch {
 		case waiting && !pb.seeding:

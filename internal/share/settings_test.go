@@ -305,3 +305,41 @@ func TestIndexValues(t *testing.T) {
 		t.Error("sameSetting: any two values that keep an index are one, and none is one with removed")
 	}
 }
+
+// TestIndexForgottenBeforeTheUpgrade: an index a device that did not write it forgot under schema 20 stays forgotten
+// there only, never a removal for every device; one it still keeps is its own to remove from then on.
+func TestIndexForgottenBeforeTheUpgrade(t *testing.T) {
+	ctx := context.Background()
+	a, b := pair(t, map[string]string{"x.pdf": "x"})
+	if _, err := a.s.AddTagIndex(ctx, a.rootID(), "Sync", "index", t0); err != nil {
+		t.Fatal(err)
+	}
+	a.publish(t0)
+	syncFilo(t, a, b)
+	b.imp(t0)
+	sds, _ := b.s.SyncedDirs(ctx)
+	key := keyIndex + "//index"
+	oldSeen := func() { // as schema 20 left it: seen as the writer's ID
+		t.Helper()
+		if err := b.s.SetSeen(ctx, sds[0].ID, key, a.dev().ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Kept on b: its first publish sees it as kept; a removal after that is shared.
+	oldSeen()
+	b.publish(t0.Add(time.Minute))
+	if seen, _ := b.s.Seen(ctx, sds[0].ID); seen[key] != indexKept {
+		t.Fatalf("b's seen value after publishing = %q, want %q", seen[key], indexKept)
+	}
+	// Forgotten on b before the upgrade: nothing is shared, a keeps it.
+	oldSeen()
+	ixs, _ := b.s.TagIndexes(ctx)
+	if err := b.s.RemoveTagIndex(ctx, ixs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	lines := b.lines(b.dev().ID)
+	b.publish(t0.Add(2 * time.Minute))
+	if b.lines(b.dev().ID) != lines {
+		t.Fatal("b shared, as a removal, an index it forgot before the upgrade")
+	}
+}
