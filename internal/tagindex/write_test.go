@@ -423,3 +423,26 @@ func TestWriteOthersPages(t *testing.T) {
 	check(t, "on disk after remove", onDisk(t, fresh), []string{".index/", ".index/b/", ".index/b/y.html=edited",
 		".index/c/", ".index/c/notes.txt=notes"})
 }
+
+// TestWriteAdoptsOnlyTheIndexsPaths: a path another device lists that is not NAME.html, .NAME or in .NAME/ is never
+// taken as Filo's, even with its content's hash: the person's file beside the index stays.
+func TestWriteAdoptsOnlyTheIndexsPaths(t *testing.T) {
+	ix := fixture(t)
+	for rel, c := range map[string]string{"photo.jpg": "photo", "other.html": "other"} {
+		if err := os.WriteFile(ix.Abs(rel), []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	others := Others{"photo.jpg": {hashOf([]byte("photo"))}, "other.html": {hashOf([]byte("other"))},
+		".index2": {""}}
+	res := Write(ix, pages(map[string]string{"index.html": "main"}), others)
+	if len(res.Problems) != 0 || res.Removed != 0 {
+		t.Fatalf("write: %+v", res)
+	}
+	check(t, "on disk", onDisk(t, ix), []string{"index.html=main", "other.html=other", "photo.jpg=photo"})
+	if n, _ := Plan(ix, others); n != 0 {
+		t.Errorf("Plan counts %d of the person's files", n)
+	}
+	res = Remove(ix, others)
+	check(t, "on disk after remove", onDisk(t, ix), []string{"index.html=main", "other.html=other", "photo.jpg=photo"})
+}

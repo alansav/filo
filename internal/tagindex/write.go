@@ -203,6 +203,9 @@ func AdoptedByPath(ix store.TagIndex, others Others) store.TagIndex {
 		files = map[string]string{}
 	}
 	for _, name := range slices.Sorted(maps.Keys(others)) {
+		if !indexPath(ix, name) {
+			continue
+		}
 		if h, own := files[name]; own && (h == "" || sameFile(ix.Abs(name), h)) {
 			continue
 		}
@@ -246,6 +249,9 @@ func newWriter(ix store.TagIndex) *writer {
 func (w *writer) adopt(others Others) {
 	w.others = others
 	for _, name := range slices.Sorted(maps.Keys(others)) { // a directory before what is in it
+		if !indexPath(w.ix, name) {
+			continue
+		}
 		parent, err := w.open(path.Dir(name))
 		if err != nil {
 			continue
@@ -262,6 +268,14 @@ func (w *writer) adopt(others Others) {
 			}
 		}
 	}
+}
+
+// indexPath reports whether name (relative to the index's directory) is one of the index's paths: NAME.html, .NAME,
+// or anything in .NAME/. Nothing else is ever taken as Filo's, whatever another device's list says: a file of the
+// person's beside the index is never replaced or removed.
+func indexPath(ix store.TagIndex, name string) bool {
+	return name == ix.Page() || name == ix.PagesDir() || strings.HasPrefix(name, ix.PagesDir()+"/") &&
+		!strings.Contains(name, "/../") && !strings.HasSuffix(name, "/..")
 }
 
 // close closes the directories opened.
