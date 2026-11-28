@@ -1993,11 +1993,13 @@ on the person's phone opens the file).
   name anywhere in the root and would hide every real `index.html` in it. `filo tag` refuses them as it refuses the
   database.
 - **Filo's own files.** Filo keeps the hash of every file it writes in an index, and replaces or removes one only
-  while it is still exactly what Filo wrote; a file at a path Filo has not written is never replaced. Anything else
+  while it is still exactly what Filo wrote, on this device or, in a synced directory, on a trusted device sharing it
+  (its written file, see "A tag index in a synced directory"); a file at a path no such device wrote is never
+  replaced. Anything else
   (a page edited by hand, a file dropped into `.NAME/`, a symlink) is left alone and reported. This is the one place
   outside its data directory, `--db` and `-o` files where Filo writes, besides `filo delete`: the files of a tag
-  index, created only where nothing exists, replaced or removed only while still what Filo wrote, and a whole index
-  removed only by `filo indexes remove`. `internal/tagindex` is the only code that writes or removes them. They are
+  index, created only where nothing exists, replaced or removed only while still what Filo (here or on a trusted
+  device) wrote, and a whole index removed only by `filo indexes remove`. `internal/tagindex` is the only code that writes or removes them. They are
   Filo's files, not the person's: `internal/dispose` stays the only code that deletes the person's files.
   Every look, write, rename and removal goes through the directories opened from the index's directory down, as
   `internal/dispose` reaches a file: the index's directory, `.NAME/` and each key's directory, each opened through
@@ -2052,8 +2054,8 @@ on the person's phone opens the file).
   tags). Indexes stay as they are (any number, on any directory, nested ones independent), and each find page covers
   the files under its directory; the person keeps one at `~` on the laptop and one at the top of the synced
   directory, opened on every device (desktop, laptop, iPad, iPhone and GrapheneOS, where a script was checked to
-  run from a local page). A synced directory's index is written by one device only (see Sharing decisions between
-  devices): two registers would write two pages over each other.
+  run from a local page). A synced directory's index is written by any device that shares it, each from its own
+  register (see "A tag index in a synced directory").
   - **Matching.** The selected tags of one key match either value (`sender:British Gas` or `sender:EDF`); tags of
     different keys, and the bare tags, must all match. The directory filter and the search combine with them. The
     search matches the file's name and directory, ignoring case. Counts narrow: only the tags still found among the
@@ -2101,6 +2103,53 @@ on the person's phone opens the file).
 - **Look.** One local stylesheet, `.NAME/style.css`: system fonts and nothing remote (it works offline), a viewport
   meta tag, one column, rows as cards on a narrow screen, tap targets of at least 44px, tags as chips, dark mode by
   `prefers-color-scheme`.
+- **A tag index in a synced directory** (designed with the person on 2026-11-28, after item 9: with one writer, an
+  index went stale whenever its writer was off, and a change made on the desktop waited for the laptop to be booted).
+  Every device that shares the synced directory writes the index from its own register. The journals bring every
+  device's decisions, and the sync service the files themselves, so a register that has read the journals and
+  scanned already holds what the others know; there is no writer, and no `take`. Rejected: one data file per
+  device merged by the find page's script (the page could not list the files, nor fetch them from a `file:` page on
+  every viewer, and the page would lose being one file with everything inside it); kept in mind should conflict
+  copies, below, become a nuisance.
+  - **When.** As for any index ("When the pages are written"): a device renders when the data in its own register
+    differs from what it last wrote in full, never because the pages on the disk differ, so two registers that
+    differ a little (one not scanned yet) never rewrite each other's pages run after run. The device whose data
+    changed last writes the whole index. Two devices that render while out of contact (the laptop away) change the
+    same pages, and the sync service keeps one and makes a conflict copy of the other: not Filo's, so left alone and
+    reported like any file Filo did not write; the content is right again once a device that has both renders.
+  - **Whose pages may be replaced.** Each device keeps, in `.filo/written.<device-id>`, the files of every index in
+    the synced directory that it last wrote, each with its hash (a directory with none), and when it last wrote each
+    index: a few signed lines in the journal's form (line 1 the header, each next line one index's files, chained
+    by `prev`, so no line passes 64 KiB). It is written by `internal/journal` whole, through a temporary file, when
+    what it would hold differs from what is there (so also on the first run after an upgrade, from
+    `tag_index_files`). A device replaces or removes an index file while it is exactly what it wrote, or what a
+    trusted device that has not been retired lists in its written file (its signature checked with that device's
+    key, as its journal); a file of a retired or untrusted device, or of none, is left alone and reported. Each
+    device writes only its own written file and never deletes one, like the journals, so the written files never
+    conflict; the index's pages directory holds only pages.
+  - **`filo indexes add`** is shared, as before; every device that takes it in renders the index on its next run
+    that changes its register. Two devices adding it are one index. **`refresh`** works on any device.
+  - **`filo indexes remove`** is shared, from any device: it lists and removes the files this device or any trusted
+    device wrote (its own and theirs, each while still as written), asking (or `-y`), as for any index. A device
+    taking in the removal only forgets the index: a journal line never deletes a file. If pages it wrote are still
+    there (rendered while out of contact, so not removed with the rest), it keeps the index as removed on that
+    device (`removed_by`, not rendered, its paths still skipped by scans) and reports it, `filo: the index
+    ~/Sync/index.html was removed on desktop (k2xq…7m); 38 pages this device wrote are left: filo indexes remove
+    ~/Sync removes them`; `filo indexes` flags it, and `filo indexes remove` removes them and forgets it.
+  - **`filo indexes`** names the device that wrote an index last, when it is another (`written 2026-11-28 14:03 by
+    laptop`, the device whose written file lists `NAME.html` as it is now, at the time it gives), and gives an index
+    in a synced directory a `·` line with the devices it is shared with (trusted, not retired; this one marked):
+
+    ```
+    Indexes   2 · ~/Documents, ~/Sync
+
+      Documents/bills/index.html   214 files    9 tags   written 2026-11-22 14:03
+      Sync/index.html              512 files   41 tags   written 2026-11-28 14:03 by laptop
+        · in the synced directory ~/Sync, with desktop (this device) and laptop
+    ```
+  - **The shared setting** `index:DIR//NAME` holds `1` for an index kept and `""` for one removed; a value item 9
+    wrote (the writer's ID, or `-`) reads as kept. An index removed on one device and kept on another in a conflict
+    stays (the safe side, as an excluded directory stays).
 - **Register (schema version 12)**: `tag_indexes` (root, directory, name, the data hash of the last full write,
   when, and the last problem) and `tag_index_files` (each file and directory Filo wrote in an index, with the file's
   hash).
@@ -2171,17 +2220,13 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   - Duplicates: a content always kept as separate copies, when a copy is inside (global, like a policy); members of
     sets of records inside; excluded directories inside, and one above it as "the whole synced directory is
     excluded".
-  - A tag index inside the synced directory: shared, and written by one device only (the one that added it, until
-    another takes it with `filo indexes take`), so two devices never rewrite the same pages. On the others it is
-    listed as written by that device, `refresh` refuses it and `remove` only forgets it; pages the taking device did
-    not write are left alone and reported, as for any index. Two devices that each added it: neither writes it until
-    one takes it.
+  - A tag index inside the synced directory: shared (added or removed on any device), and written by every device
+    that shares it, each from its own register (see Tag index pages, "A tag index in a synced directory").
   - Only a change made on this device is written: each setting's value this device last wrote or took in is kept
     (a policy once for all synced directories), so the safe side of a conflict, or a policy taken in from one
     synced directory, is never written back as a decision of its own (it would end the conflict, or carry one
     directory's value into another). Rule patterns compare in any case. At a join, a journal's old policy moves are
-    history and are not replayed: what is in effect comes as settings. A device that is not an index's writer
-    forgets it only for itself. An exclusion above a synced directory that another device's include cannot undo
+    history and are not replayed: what is in effect comes as settings. An exclusion above a synced directory that another device's include cannot undo
     here is reported.
   - Facts, which never conflict: **identity** (the first decision about a file gives it a shared file ID, made from
     the synced directory's ID, the file's content and its path, so two devices deciding about the same file before
@@ -2202,7 +2247,7 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   conflict. Journals arrive in any order, so a decision that replaces one not yet received marks it replaced ahead.
   Equal values merge silently. The things decided are small, so changes to different parts of a file do not
   conflict: a file's date, a file's retention, one tag on one file, a policy, a rule (directory and pattern), a
-  content, a set member, an excluded directory, an index's writer. **An open conflict never makes anything deletable
+  content, a set member, an excluded directory, a tag index. **An open conflict never makes anything deletable
   sooner**: the longer retention or policy value applies, a tag stays, a directory stays excluded. A conflict is
   counted by `filo report`, shown with both sides (device, time) by `filo show`, and marked in the combined CSV's
   `conflict` column (blank, or the field in conflict); any new decision about that thing, from any command on any
@@ -2240,8 +2285,10 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   journal of a device that is gone is written back from the register's copy by `filo devices restore`, its
   signatures still valid. A lost status file is written again on the next run.
 - **Files and format.** `.filo/` holds exactly `mark` (the synced directory's ID, the format version, who marked
-  it, signed), `journal.<device-id>` and `status.<device-id>` (last seen, and the highest line applied from each
-  journal; written whole, at most hourly). Anything else there is reported, never read (a conflict copy of a
+  it, signed), `journal.<device-id>`, `status.<device-id>` (last seen, and the highest line applied from each
+  journal; written whole, at most hourly) and `written.<device-id>` (the files of the tag indexes in the synced
+  directory that the device last wrote, with their hashes; written whole when they change; see Tag index pages, "A
+  tag index in a synced directory"). Anything else there is reported, never read (a conflict copy of a
   journal by name). A journal line is one JSON object, a tab, and the base64 ed25519 signature of exactly those
   bytes (no canonical JSON needed; a tab inside a JSON string is always `\t`). Every line has `v` (the format
   version), `dev`, `seq`, `prev` (the SHA-256 of the previous whole line), `time`, `kind`, then what it is about,
@@ -2326,7 +2373,8 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   files and Tags.
 - `filo tag FILE... TAG...`, `filo untag FILE... TAG...`, `filo tags` and `filo tags rename OLD NEW`: see Tags.
 - `filo indexes`, `filo indexes add [DIR] [--name NAME]`, `filo indexes remove [DIR] [--name NAME] [-y]` and `filo
-  indexes refresh [DIR] [--name NAME]`: see Tag index pages.
+  indexes refresh [DIR] [--name NAME]`: see Tag index pages. (`filo indexes take`, from item 9, was removed with
+  the single writer of a synced index, 2026-11-28.)
 - `filo delete [DIR] [-y]`: lists the files past their keep-until date and deletes the ones chosen (see Disposal).
 - `filo delete FILE.csv [-y]`: carries out a duplicates CSV (see Duplicates). An argument that is a directory is
   DIR; anything else is a CSV.
@@ -3004,7 +3052,8 @@ CREATE TABLE tag_indexes (
     data_hash TEXT,                     -- the data of the last full write; NULL = never written in full
     written_utc TEXT,                   -- when its pages were last brought up to date
     problem TEXT,                       -- why the last writing failed; NULL = it did not
-    writer TEXT,                        -- the device that writes its pages (schema 17); NULL = this one
+    removed_by TEXT,                    -- removed on that device while this one's pages are left (schema 21;
+                                        -- replaced schema 17's writer); NULL = kept
     UNIQUE (root_id, dir, name));
 CREATE TABLE tag_index_files (          -- every file and directory Filo wrote in an index
     index_id INTEGER NOT NULL REFERENCES tag_indexes(id),
