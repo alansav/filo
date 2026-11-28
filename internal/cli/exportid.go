@@ -13,8 +13,8 @@ import (
 // csvDevice checks whose export the CSV at path (data) is (docs/design.md, Lifespan, "An export ID names its
 // device"): export numbers are the register's own, so a CSV from another device would be read against this one's
 // exports. It is run before the CSV is parsed, so the person is told first. refused is the CSV refused as a whole:
-// exported on another device (named when this register met it in a synced directory's journal; the name comes from
-// that journal, and errorLine escapes it as every text), with what to do there by the kind of CSV, or mixing
+// exported on another device (named when this register met it in a synced directory's journal, then its ID; the
+// name comes from that journal, and errorLine escapes it as every text), with what to do there by the kind of CSV, or mixing
 // devices. noDevice is a CSV with rows of which none names a device, which the caller refuses with notThisDevice
 // once it knows the CSV is one of filo's exports (otherwise its columns say what it is not).
 func csvDevice(ctx context.Context, s *store.Store, path string, data []byte) (refused error, noDevice bool,
@@ -33,8 +33,8 @@ func csvDevice(ctx context.Context, s *store.Store, path string, data []byte) (r
 			return nil, false, err
 		}
 		for _, d := range devs {
-			if d.Dev == foreign.Device {
-				where = d.Name
+			if d.Dev == foreign.Device { // the ID too: two devices may share a name, and a journal makes it up
+				where = d.Name + " (" + d.Dev + ")"
 			}
 		}
 		verb := "update"

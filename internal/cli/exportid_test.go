@@ -58,13 +58,13 @@ func TestCSVFromAnotherDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.Close()
-	refused("a known device", otherEnv, csv+" was exported on laptop, not on this device: update it there",
+	refused("a known device", otherEnv, csv+" was exported on laptop ("+here+"), not on this device: update it there",
 		"update", csv)
 	// Told first, whatever else is wrong with the CSV: a broken quote here.
 	if err := os.WriteFile(csv, []byte(edited+"9,"+here+".1,\"x\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	refused("a broken CSV from another device", otherEnv, "was exported on laptop, not on this device", "update", csv)
+	refused("a broken CSV from another device", otherEnv, "was exported on laptop ("+here+"), not on this device", "update", csv)
 
 	write := func(s string) {
 		t.Helper()
@@ -92,13 +92,13 @@ func TestCSVFromAnotherDevice(t *testing.T) {
 	contains("duplicates CSV", string(mustRead(t, dups)), ","+here+".2,")
 	editCSV(t, dups, setCells("action", map[string]string{"same.txt": "keep"}))
 	refused("delete on another device", otherEnv,
-		dups+" was exported on laptop, not on this device: delete it there", "delete", "-y", dups)
+		dups+" was exported on laptop ("+here+"), not on this device: delete it there", "delete", "-y", dups)
 	refused("update of a duplicates CSV on another device", otherEnv,
-		dups+" was exported on laptop, not on this device: delete it there", "update", dups)
+		dups+" was exported on laptop ("+here+"), not on this device: delete it there", "update", dups)
 	if err := os.WriteFile(dups, append(mustRead(t, dups), []byte("9,"+here+".2,\"x\n")...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	refused("a broken duplicates CSV from another device", otherEnv, "was exported on laptop, not on this device",
+	refused("a broken duplicates CSV from another device", otherEnv, "was exported on laptop ("+here+"), not on this device",
 		"delete", "-y", dups)
 	d := string(mustRead(t, dups))
 	if err := os.WriteFile(dups, []byte(strings.ReplaceAll(d, here+".", there+".")), 0o600); err != nil {
