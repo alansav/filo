@@ -271,6 +271,10 @@ func (e *env) update(ctx context.Context, dbBefore string, args []string) error 
 		return openErr
 	}
 	defer e.closeStore(s)
+	// A CSV from another device is refused as such, before its exports are looked for in this register.
+	if err := fromThisDevice(ctx, s, path, data, "update", err == nil); err != nil {
+		return err
+	}
 	if err != nil {
 		if lost := lostColumn(ctx, s, path, exports, missing); lost != nil {
 			return lost

@@ -204,7 +204,8 @@ var commandHelps = map[string]commandHelp{
 				"them first and asks once (-y answers yes); no, or no terminal without -y, records nothing at all " +
 				"(exit 1 when there was no terminal to ask in).",
 			"A duplicates CSV (from export duplicates) is refused: its decisions are not recorded, but carried " +
-				"out by filo delete FILE.",
+				"out by filo delete FILE. So is a CSV exported on another device (its export cells name the " +
+				"device): update it there.",
 		},
 		flags: []view.Term{
 			{Name: "--dry-run", Text: "check everything and write nothing"},
@@ -235,7 +236,7 @@ var commandHelps = map[string]commandHelp{
 				"copy is deleted only while a copy kept is still there with the same content, and only if a copy " +
 				"kept lasts at least as long (its keep_until). A CSV can be edited further and run again: groups " +
 				"done are reported, and only what is still as exported is acted on. Exit code 1 if the CSV refuses " +
-				"a group.",
+				"a group. A CSV exported on another device is refused: carry it out there.",
 		},
 	},
 	"duplicates": {

@@ -67,6 +67,9 @@ func (e *env) deleteDuplicates(ctx context.Context, s *store.Store, csvPath stri
 	if err != nil {
 		return fmt.Errorf("%s: %w", csvPath, err)
 	}
+	if err := fromThisDevice(ctx, s, csvPath, data, "delete", true); err != nil {
+		return err
+	}
 	var ids []int64
 	for _, r := range parsed.Rows {
 		if !slices.Contains(ids, r.Key.Export) {
