@@ -249,6 +249,19 @@ func (e *env) update(ctx context.Context, dbBefore string, args []string) error 
 	if err != nil {
 		return fmt.Errorf("open %s: %w", path, err)
 	}
+	s, err := e.open(ctx, *db)
+	if err != nil {
+		return err
+	}
+	defer e.closeStore(s)
+	// A CSV from another device is refused as such first, whatever else is wrong with it.
+	foreign, noDevice, err := csvDevice(ctx, s, path, data)
+	if err != nil {
+		return err
+	}
+	if foreign != nil {
+		return foreign
+	}
 	// No decisions to delete are stored any more (docs/design.md, Duplicates): a duplicates CSV is carried out by
 	// filo delete, which checks it against the disk at the time.
 	if duplicates.IsDuplicatesCSV(data) {
@@ -266,14 +279,10 @@ func (e *env) update(ctx context.Context, dbBefore string, args []string) error 
 	if err != nil && missing == "" {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	s, openErr := e.open(ctx, *db)
-	if openErr != nil {
-		return openErr
-	}
-	defer e.closeStore(s)
-	// A CSV from another device is refused as such, before its exports are looked for in this register.
-	if err := fromThisDevice(ctx, s, path, data, "update", err == nil); err != nil {
-		return err
+	// A combined CSV whose rows name no device. One that lost a column is told by its columns: by them alone, an
+	// old one cannot be told from a CSV of the retention or tags exports, which are not filo CSVs any more.
+	if noDevice && err == nil {
+		return notThisDevice(path)
 	}
 	if err != nil {
 		if lost := lostColumn(ctx, s, path, exports, missing); lost != nil {

@@ -63,12 +63,20 @@ func (e *env) deleteDuplicates(ctx context.Context, s *store.Store, csvPath stri
 	if err != nil {
 		return fmt.Errorf("open %s: %w", csvPath, err)
 	}
+	// A CSV from another device is refused as such first, whatever else is wrong with it.
+	foreign, noDevice, err := csvDevice(ctx, s, csvPath, data)
+	if err != nil {
+		return err
+	}
+	if foreign != nil {
+		return foreign
+	}
 	parsed, err := duplicates.ParseCSV(data)
 	if err != nil {
 		return fmt.Errorf("%s: %w", csvPath, err)
 	}
-	if err := fromThisDevice(ctx, s, csvPath, data, "delete", true); err != nil {
-		return err
+	if noDevice {
+		return notThisDevice(csvPath)
 	}
 	var ids []int64
 	for _, r := range parsed.Rows {
