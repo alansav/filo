@@ -446,3 +446,25 @@ func TestWriteAdoptsOnlyTheIndexsPaths(t *testing.T) {
 	res = Remove(ix, others)
 	check(t, "on disk after remove", onDisk(t, ix), []string{"index.html=main", "other.html=other", "photo.jpg=photo"})
 }
+
+// TestPageHash: the main page's hash, for a regular file only: a symlink there is never followed (a FIFO: see
+// TestPageHashFIFO).
+func TestPageHash(t *testing.T) {
+	ix := fixture(t)
+	if _, ok := PageHash(ix); ok {
+		t.Error("a hash with no page")
+	}
+	if err := os.WriteFile(ix.Abs("index.html"), []byte("main"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if h, ok := PageHash(ix); !ok || h != hashOf([]byte("main")) {
+		t.Errorf("PageHash = %q, %v", h, ok)
+	}
+	os.Remove(ix.Abs("index.html"))
+	if err := os.Symlink("/dev/zero", ix.Abs("index.html")); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := PageHash(ix); ok {
+		t.Error("a symlink was read")
+	}
+}

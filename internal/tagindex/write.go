@@ -592,6 +592,24 @@ func sameFile(abs, sum string) bool {
 	return err == nil && hashOf(b) == sum
 }
 
+// maxPage is the largest main page PageHash reads: far more than any index's (about 150 bytes a file).
+const maxPage = 256 << 20
+
+// PageHash is the SHA-256 of the index's main page as it is on the disk, looked at by path (for a listing, which
+// changes nothing): only a regular file (never a symlink, a FIFO or a device) of at most maxPage bytes; ok is false
+// otherwise.
+func PageHash(ix store.TagIndex) (string, bool) {
+	fi, err := os.Lstat(ix.Abs(ix.Page()))
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxPage {
+		return "", false
+	}
+	b, err := os.ReadFile(ix.Abs(ix.Page()))
+	if err != nil {
+		return "", false
+	}
+	return hashOf(b), true
+}
+
 // sameIn is sameFile for the file name in the open directory dir.
 func sameIn(dir *os.Root, name, sum string) bool {
 	fi, err := dir.Lstat(name)

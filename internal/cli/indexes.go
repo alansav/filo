@@ -2,8 +2,6 @@ package cli
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -222,8 +220,7 @@ func (e *env) indexList(ctx context.Context, s *store.Store) error {
 		}
 		// In a synced directory, the main page as it is now may be another device's (docs/design.md, Tag index
 		// pages, "A tag index in a synced directory"): named, with when it wrote it.
-		if b, err := os.ReadFile(ix.Abs(ix.Page())); err == nil {
-			sum := hashOf(b)
+		if sum, ok := tagindex.PageHash(ix); ok {
 			if by, at := e.written.LastBy(ix, sum); by != "" && ix.Files[ix.Page()] != sum {
 				written = "written " + report.Time(at) + " by " + by
 			}
@@ -304,10 +301,6 @@ func knownName(ctx context.Context, s *store.Store, dev string) string {
 	return dev
 }
 
-func hashOf(b []byte) string {
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
-}
 
 // findIndex is the index on DIR named name, or its only one when name is "". With gone, a directory no longer on
 // the disk, or on a root that cannot be reached (not mounted), is found by its path alone, so its index can still be
