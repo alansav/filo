@@ -352,7 +352,7 @@ never touch the files, except for the renames and moves an edited `name` or `dir
     lstats, and hashes nothing. Every cheaper test misses something: a directory's mtime changes when a file in it is
     added, removed or renamed, but not when a file is edited in place; "scanned a few minutes ago" is a guess that
     leaves out a file saved since, unnoticed; watching the disk needs a process running all the time.
-- **Columns**, in order: `id` (file row ID), `export` (export number), `directory` (absolute), `name`, `size`
+- **Columns**, in order: `id` (file row ID), `export` (export ID, see "An export ID names its device" below), `directory` (absolute), `name`, `size`
   (bytes), `modified` (local time; a cue to when the file was last worked on), `file_date`, `retention`, `keep_until`
   (see Retention CSV columns), `tags` (see Tags), `conflict` (what devices sharing the file disagree on: `date`,
   `retention`, `tags`; blank for nothing; never read back: see Sharing decisions between devices). The name is a column of its own because file names often carry dates. Left out on purpose: a reason (one purpose only), an action (a
@@ -362,6 +362,28 @@ never touch the files, except for the renames and moves an edited `name` or `dir
   (and checks `keep_until` was left alone, and whether `name` or `directory` changed), so a spreadsheet may reorder
   columns or add its own. Rows are keyed on (export, id). Each export's rows, hashes and dates are stored in
   the register (`export_rows`).
+- **An export ID names its device** (decided with the person, 2026-11-28): the `export` cell is
+  `<device-id>.<export-number>`, such as `k2xq…7m.18`, the device's ID (see Sharing decisions between devices)
+  then the register's own export number; the same in every CSV Filo exports (combined and duplicates). Export
+  numbers are local to one register, so a CSV exported on the laptop and updated on the desktop would otherwise be
+  read against the desktop's export #18, and only the hash check stood in its way, row by row. No schema change:
+  `exports.id` stays the local number, and the device part is checked against `meta`'s `device_id`. A restored
+  register is the same device, so its CSVs still apply. The terminal keeps the short number (`Export #18`): it only
+  ever shows this device's exports. The cell starts with a letter or a digit of the ID, never a formula character, and
+  is written as it is.
+  - **A CSV from another device is refused as a whole**, before a row is read (`--dry-run` the same), exit 1,
+    nothing recorded, by `filo update` and `filo delete FILE.csv` alike: never guess, and a CSV that is partly
+    another export is not one export. Every row whose `export` cell has the form `<device-id>.<n>` counts:
+    - one device, another one: `filo: notes.csv was exported on desktop, not on this device: update it there`
+      (`delete it there` for a duplicates CSV), the name from `devices` when this register met the device in a
+      synced directory's journal (escaped like every text; it comes from another device), its ID otherwise:
+      `was exported on another device (k2xq…7m), not on this device`;
+    - more than one device: `filo: notes.csv mixes rows exported on different devices: export again`;
+    - no row in that form (a CSV exported before export IDs named their device, or one whose `export` column was
+      overwritten): `filo: notes.csv is not an export of this device: export again`. No transition: only the person
+      has used Filo, and exporting again costs seconds (the person's decision, 2026-11-28).
+  - A row whose cell is not in that form, in a CSV whose other rows are, is refused on its own line (`export "18"
+    is not an export ID`), as a cell that does not parse.
 - **Encoding.** UTF-8 with a byte order mark (so spreadsheets detect UTF-8), standard quoting. File names are written
   as they are, emoji and all; bytes that are not valid UTF-8 are shown as U+FFFD, which is harmless because the update
   never reads the name. A display cell that starts with `= + - @`, tab or CR gets a leading `'` so a spreadsheet does
@@ -429,8 +451,8 @@ never touch the files, except for the renames and moves an edited `name` or `dir
   newer decision); a retention period has no `file_date`; `keep_until` was changed; the same (export, id) appears
   more than once (every copy is refused). A deleted row changes nothing. The applied rows go in one transaction;
   `--dry-run` checks everything and writes nothing. The exit code is 1 if any row was refused.
-- **The update refuses a CSV as a whole** when it is not a combined CSV, before a row is applied: a duplicates CSV
-  points to `filo delete FILE`, a combined CSV that lost a column is named so (see Tags, "The combined CSV"), and
+- **The update refuses a CSV as a whole** when it is not a combined CSV, before a row is applied, or was exported
+  on another device (see "An export ID names its device" above): a duplicates CSV points to `filo delete FILE`, a combined CSV that lost a column is named so (see Tags, "The combined CSV"), and
   anything else is not a filo CSV. The retention and tags exports were removed on 2026-11-27 (roadmap 40); their
   CSVs get no pointer of their own, since only the person had used them: one without a `tags` or `retention` column
   is not a filo CSV, and a row of one under both headers is from another kind of export.
@@ -1088,7 +1110,8 @@ rules, the listing before the question and the check at the moment of deleting b
   deleted, so by then every copy's retention has passed.
 - **`filo delete FILE.csv [-y]`**, in order:
   1. Read the CSV: a CSV from the first design (a `delete` column) is refused ("this CSV is from an older export:
-     export again"); a combined CSV is refused; each group's values and structure are checked. A row not in its
+     export again"); a combined CSV is refused; one exported on another device is refused (see Lifespan, "An export
+     ID names its device"); each group's values and structure are checked. A row not in its
      export, or whose `group` is not the export's group for that file (its `group` edited, pasted from another
      export, added or duplicated), refuses both groups it touches; the other groups are still processed, and the
      output advises a new export. Sorting is fine: groups are found by each row's `group` cell, not by row order. A file in groups of two exports (overlapping
@@ -2701,7 +2724,7 @@ Next: filo scan <root>
   number the same way, `Scan #2`; an update's heading names the export it reads as a fact, `export #1`. Every
   message that names an export or a scan writes its number the same way (`changed since export #3`, `first seen
   2026-11-12 (scan #3)`, `last scan #4`), so one number never shows in two forms; only the CSV's `export` column
-  holds the bare number.
+  holds it otherwise, after the device's ID (see Lifespan, "An export ID names its device").
 - **`filo export duplicates`** has the same shape: `Export #2 (duplicates)`, groups, copies and the
   place; the rules of the `action` column as `·` lines (too long for the `Next:` line); `Next:` with the `filo delete`
   command (see Duplicates, Output). Copies in the heading count every copy in the CSV, also those outside DIR (a group
