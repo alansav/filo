@@ -48,8 +48,8 @@ func LostColumn(data []byte) (missing string, exports []int64) {
 	// Only the export cell counts: a row refused for its other cells (typed past the last column) still names its
 	// export. A broken quote ends the list; the exports read so far still say what the CSV is.
 	_ = sh.Each(func(row sheet.Row) {
-		ex, err := strconv.ParseInt(row.Get("export"), 10, 64)
-		if err == nil && ex > 0 && !slices.Contains(exports, ex) {
+		_, ex, ok := sheet.ReadExport(row.Get("export"))
+		if ok && !slices.Contains(exports, ex) {
 			exports = append(exports, ex)
 		}
 	})
@@ -83,15 +83,15 @@ func SetNameCells(items []store.FilesItem) {
 	}
 }
 
-// WriteCSV writes items as one export: the file_date, retention and keep_until they carry (the caller fills in
+// WriteCSV writes items as export exportID of device dev: the file_date, retention and keep_until they carry (the caller fills in
 // file_date from the name first, and records the same values with the export), and each one's tags cell. Times are
 // shown in loc. The name cell is the item's NameCell (SetNameCells), so the CSV holds what the export recorded.
-func WriteCSV(w io.Writer, exportID int64, items []store.FilesItem, loc *time.Location) error {
+func WriteCSV(w io.Writer, dev string, exportID int64, items []store.FilesItem, loc *time.Location) error {
 	cw, err := sheet.NewWriter(w, Header)
 	if err != nil {
 		return err
 	}
-	ex := strconv.FormatInt(exportID, 10)
+	ex := sheet.ExportCell(dev, exportID)
 	for _, it := range items {
 		cells := sheet.FileCells(it.RootPath, it.Path, it.Size, it.MtimeNS, loc)
 		cells[1] = it.NameCell

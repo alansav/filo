@@ -192,7 +192,8 @@ func TestFileCells(t *testing.T) {
 }
 
 func TestReadIDs(t *testing.T) {
-	sh, _ := Open([]byte("id,export,tags\n7,2,x\n0,2,x\nx,2,x\n7,0,x\n7,y,x\n7,2,x,typed\n"), "id", "export")
+	csv := "id,export,tags\n7,A.2,x\n0,A.2,x\nx,A.2,x\n7,A.0,x\n7,A.y,x\n7,2,x\n7,A.2,x,typed\n"
+	sh, _ := Open([]byte(strings.ReplaceAll(csv, "A", devA)), "id", "export")
 	want := []struct {
 		id, ex  int64
 		problem string
@@ -200,8 +201,9 @@ func TestReadIDs(t *testing.T) {
 		{7, 2, ""},
 		{0, 0, `id "0" is not a file ID`},
 		{0, 0, `id "x" is not a file ID`},
-		{0, 0, `export "0" is not an export number`},
-		{0, 0, `export "y" is not an export number`},
+		{0, 0, `export "` + devA + `.0" is not an export ID`},
+		{0, 0, `export "` + devA + `.y" is not an export ID`},
+		{0, 0, `export "2" is not an export ID`},
 		{0, 0, `"typed" is outside the columns; put it under tags`},
 	}
 	i := 0
