@@ -374,10 +374,12 @@ never touch the files, except for the renames and moves an edited `name` or `dir
   - **A CSV from another device is refused as a whole**, before a row is read (`--dry-run` the same), exit 1,
     nothing recorded, by `filo update` and `filo delete FILE.csv` alike: never guess, and a CSV that is partly
     another export is not one export. Every row whose `export` cell has the form `<device-id>.<n>` counts:
-    - one device, another one: `filo: notes.csv was exported on desktop, not on this device: update it there`
-      (`delete it there` for a duplicates CSV), the name from `devices` when this register met the device in a
-      synced directory's journal (escaped like every text; it comes from another device), its ID otherwise:
-      `was exported on another device (k2xq…7m), not on this device`;
+    - one device, another one: `filo: notes.csv was exported on desktop (k2xq…7m), not on this device: update it
+      there` (`delete it there` for a duplicates CSV), the name from `devices` when this register met the device in
+      a synced directory's journal (escaped like every text; it comes from another device), always followed by its
+      ID, so two devices of one name, or a name another device's journal made up, never mislead (the person's
+      decision, 2026-11-28, from the review); `was exported on another device (k2xq…7m), not on this device` for one
+      it never met;
     - more than one device: `filo: notes.csv mixes rows exported on different devices: export again`;
     - no row in that form (a CSV exported before export IDs named their device, or one whose `export` column was
       overwritten): `filo: notes.csv is not an export of this device: export again`. No transition: only the person
