@@ -34,8 +34,8 @@ filo indexes refresh [DIR] [--name NAME]
   device lists the files it wrote in a signed file of its own beside its
   journal, so a page another trusted device wrote is replaced or removed here as
   this device's own. Two devices that write it while out of contact make the
-  sync service keep a conflict copy: not Filo's, so it is reported, to move
-  aside.
+  sync service keep a conflict copy of a page: not Filo's, so left alone, for
+  you to remove.
 
 Flags
   --name NAME              add: the pages' name (letters, digits, - and _);
