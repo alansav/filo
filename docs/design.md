@@ -2137,8 +2137,8 @@ on the person's phone opens the file).
     there (rendered while out of contact, so not removed with the rest), it keeps the index as removed on that
     device (`removed_by`, not rendered, its paths still skipped by scans) and reports it among the synced
     directory's problems, `the index /home/u/Sync/index.html was removed on desktop (k2xq…7m); 38 pages this
-    device wrote are left: filo indexes remove /home/u/Sync removes them` (the full path: the journals are read
-    before the terminal's output is set up); `filo indexes` flags it, `refresh` refuses it, `filo indexes remove`
+    device wrote are left: filo indexes remove /home/u/Sync removes them` (the full path: the code that reads the
+    journals writes no terminal output); `filo indexes` flags it, `refresh` refuses it, `filo indexes remove`
     removes the pages and forgets it, and `add` keeps it again. Once none of its pages is left (removed by hand, or
     by the sync service), the next run forgets it.
   - **`filo indexes`** names the device that wrote an index last, when it is another (`written 2026-11-28 14:03 by
