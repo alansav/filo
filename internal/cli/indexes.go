@@ -285,14 +285,17 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 	if done, err := e.indexRemoveAway(ctx, s, ix, yes); done || err != nil {
 		return err
 	}
-	files, left := tagindex.Plan(ix, e.othersFor(ctx, s)(ix))
+	others := e.othersFor(ctx, s)(ix)
+	files, left := tagindex.Plan(ix, others)
+	// What is listed is what will be removed: the files this device wrote, and those other devices did (others).
+	shown := tagindex.AdoptedByPath(ix, others)
 	r := e.view
 	r.Heading("Remove index", view.Where{Roots: []string{ix.RootPath}}, ix.Rel(ix.Page()),
 		report.Plural(int64(files), "file", "files"))
 	r.Blank()
 	inPages := 0
 	mainPage := false
-	for p, h := range ix.Files {
+	for p, h := range shown.Files {
 		switch {
 		case h == "":
 		case p == ix.Page():
@@ -305,7 +308,7 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 	if mainPage {
 		rows = append(rows, view.TableRow{Name: r.Path(ix.RootPath, ix.Rel(ix.Page()))})
 	}
-	if _, ok := ix.Files[ix.PagesDir()]; ok {
+	if _, ok := shown.Files[ix.PagesDir()]; ok {
 		rows = append(rows, view.TableRow{Name: r.Path(ix.RootPath, ix.Rel(ix.PagesDir())) + "/",
 			Cells: []string{report.Plural(int64(inPages), "file", "files") + ": its pages and " + tagindex.Style}})
 	}
@@ -323,7 +326,7 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 	if err != nil || !ok {
 		return err
 	}
-	res := tagindex.Remove(ix, e.othersFor(ctx, s)(ix))
+	res := tagindex.Remove(ix, others)
 	if err := s.RemoveTagIndex(ctx, ix.ID); err != nil {
 		return err
 	}
@@ -336,7 +339,7 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 	facts := []string{"removed " + report.Plural(int64(res.Removed), "file", "files")}
 	var rest []tagindex.Problem
 	for _, p := range res.Problems {
-		if p.Path == "" || ix.Files[p.Path] != "" || !strings.HasPrefix(p.Why, "holds files") {
+		if p.Path == "" || shown.Files[p.Path] != "" || !strings.HasPrefix(p.Why, "holds files") {
 			rest = append(rest, p)
 			continue
 		}

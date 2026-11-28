@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -392,5 +393,31 @@ func TestRestoredRegisterIsAskedAbout(t *testing.T) {
 		"taken in")
 	if got := strings.TrimSpace(a.filo(0, "", false, "get", a.in("Sync/x.pdf"), "--retention").stdout); got != "forever" {
 		t.Fatalf("after taking its lines in: retention %q", got)
+	}
+}
+
+// TestSyncedIndexRemoveListsOthersPages: filo indexes remove lists, before it asks, the pages another device wrote
+// as well as this one's, and removes them all.
+func TestSyncedIndexRemoveListsOthersPages(t *testing.T) {
+	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas"})
+	a.filo(0, "", false, "indexes", "add", a.in("Sync"))
+	copyFilo(t, a, b, "Sync")
+	copyIndex(t, a, b, "Sync", "index")
+	b.filo(0, "", false, "scan")
+	// a writes pages b has never written (a tag's), synced to b.
+	a.filo(0, "", false, "tag", a.in("Sync/bills/gas.pdf"), "type:bill")
+	copyFilo(t, a, b, "Sync")
+	copyIndex(t, a, b, "Sync", "index")
+	files := 0
+	filepath.WalkDir(b.in("Sync/.index"), func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files++
+		}
+		return nil
+	})
+	r := b.filo(0, "", false, "indexes", "remove", b.in("Sync"), "-y")
+	b.contains("remove", r.stdout, fmt.Sprintf("%d files", files+1), fmt.Sprintf(".index/      %d files: its pages", files))
+	if b.exists("Sync/index.html") || b.exists("Sync/.index") {
+		t.Errorf("left after remove:\n%s", r.stdout)
 	}
 }

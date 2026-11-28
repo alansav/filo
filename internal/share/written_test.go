@@ -126,3 +126,33 @@ func TestWrittenFiles(t *testing.T) {
 		t.Errorf("a's list after its index went: %v, %v", ws, err)
 	}
 }
+
+// TestWrittenFileOfAnotherKey: a written file under this device's ID signed with another key (another machine using
+// the ID) is left as it is, and reported.
+func TestWrittenFileOfAnotherKey(t *testing.T) {
+	a, _ := pair(t, map[string]string{"x.pdf": "x"})
+	writtenIndex(t, a, map[string]string{"index.html": strings.Repeat("ab", 32)})
+	other := newNode(t, "copy")
+	lines, err := journal.NewWritten(other.dev().Key, a.dev().ID, map[string]journal.WrittenIndex{}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(a.sync, journal.FiloDir, journal.WrittenName(a.dev().ID))
+	data := []byte(strings.Join(func() []string {
+		var out []string
+		for _, l := range lines {
+			out = append(out, string(l)+"\n")
+		}
+		return out
+	}(), ""))
+	if err := os.WriteFile(name, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	problems, err := PublishWritten(context.Background(), a.s, t0)
+	if err != nil || len(problems) != 1 || !strings.Contains(problems[0], "another machine uses this ID") {
+		t.Fatalf("PublishWritten: %v, %v", problems, err)
+	}
+	if got, _ := os.ReadFile(name); string(got) != string(data) {
+		t.Error("the other machine's file was replaced")
+	}
+}

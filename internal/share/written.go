@@ -2,6 +2,7 @@ package share
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"time"
 
@@ -80,8 +81,15 @@ func writeWritten(sd store.SyncedDir, me store.Device, want map[string]journal.W
 	}
 	if exists {
 		if data, err := d.Read(name, 0); err == nil {
-			if have, err := journal.ReadWritten(data, me.ID, me.Public()); err == nil && sameWritten(have, want) {
+			have, err := journal.ReadWritten(data, me.ID, me.Public())
+			switch {
+			case err == nil && sameWritten(have, want):
 				return ""
+			case errors.Is(err, journal.ErrNotSigned):
+				// As for the journal: another machine uses this device's ID, and its file is not this one's to
+				// replace.
+				return d.Path() + " holds a list of tag index files under this device's ID that is not signed " +
+					"with its key: another machine uses this ID; it is left as it is"
 			}
 		}
 	}
