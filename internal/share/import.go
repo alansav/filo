@@ -293,6 +293,9 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 		return dr, err
 	}
 	dr.Waiting, dr.Problems = waiting, append(dr.Problems, problems...)
+	if err := forgetRemovedIndexes(ctx, s, sd); err != nil {
+		return dr, err
+	}
 	if c, err := s.Conflicts(ctx, sd.ID); err != nil {
 		return dr, err
 	} else {

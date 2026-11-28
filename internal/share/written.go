@@ -164,14 +164,15 @@ func (w Written) For(ix store.TagIndex) map[string][]string {
 }
 
 // LastBy names the other device that wrote ix's main page as it is now (its SHA-256, page), and when it wrote the
-// index: "" when none did (this device did, or nobody Filo trusts).
+// index: "" when none did (this device did, or nobody Filo trusts). Pages are written the same by devices that know
+// the same, so several may list it: the one that wrote it last is named.
 func (w Written) LastBy(ix store.TagIndex, page string) (name, at string) {
 	for _, d := range w.of(ix) {
-		if h, ok := d.Files[ix.Page()]; ok && h == page && h != "" {
-			return d.name, d.At
+		if h, ok := d.Files[ix.Page()]; ok && h == page && h != "" && (name == "" || d.At > at) {
+			name, at = d.name, d.At
 		}
 	}
-	return "", ""
+	return name, at
 }
 
 // ReadWritten reads the written files of the other devices in every joined synced directory: only those of devices

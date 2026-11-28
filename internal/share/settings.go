@@ -671,6 +671,26 @@ func applyIndex(ctx context.Context, s *store.Store, sd store.SyncedDir, dir, na
 	return true, "", nil
 }
 
+// forgetRemovedIndexes forgets each index of sd removed on another device once none of the pages this device wrote
+// for it is left (the person removed them, or the sync service did): nothing is left for filo indexes remove.
+func forgetRemovedIndexes(ctx context.Context, s *store.Store, sd store.SyncedDir) error {
+	ixs, err := s.TagIndexes(ctx)
+	if err != nil {
+		return err
+	}
+	for _, ix := range ixs {
+		if _, in := relIn(sd, ix.RootID, ix.Dir); !in || ix.RemovedBy == "" {
+			continue
+		}
+		if left, _ := tagindex.Plan(ix, nil); left == 0 {
+			if err := s.RemoveTagIndex(ctx, ix.ID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // deviceLabel names a device by its name and its ID ("desktop (k2xq…)"), or its ID alone when it is not known.
 func deviceLabel(ctx context.Context, s *store.Store, dev string) string {
 	if devs, err := s.KnownDevices(ctx); err == nil {

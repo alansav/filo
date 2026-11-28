@@ -200,6 +200,19 @@ func TestIndexRemovedWithPagesLeft(t *testing.T) {
 	if _, err := os.Stat(page); err != nil {
 		t.Errorf("the page was touched: %v", err)
 	}
+	// Its page gone (removed by hand, or by the sync service), the next import forgets it.
+	keep, _ := os.ReadFile(page)
+	if err := os.Remove(page); err != nil {
+		t.Fatal(err)
+	}
+	b.imp(t0.Add(150 * time.Second))
+	if ixs, _ := b.s.TagIndexes(ctx); len(ixs) != 0 {
+		t.Fatalf("b keeps an index removed elsewhere with nothing left: %+v", ixs)
+	}
+	// Back as it was, for what follows: removed on a, b's page left.
+	if err := os.WriteFile(page, keep, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	// Not held by b: nothing written back.
 	before := b.lines(b.dev().ID)
 	b.publish(t0.Add(3 * time.Minute))
@@ -241,5 +254,23 @@ func TestWrittenLastByAndSharedWith(t *testing.T) {
 	}
 	if _, ok, _ := SharedWith(ctx, b.s, store.TagIndex{RootID: b.rootID(), Dir: "", Name: "index"}); ok {
 		t.Error("an index outside the synced directory is shared")
+	}
+}
+
+// TestLastByTheLatest: of several devices that wrote the same page, the one that wrote it last is named.
+func TestLastByTheLatest(t *testing.T) {
+	sd := store.SyncedDir{ID: 1, RootID: 1, Dir: "Sync"}
+	h := strings.Repeat("ab", 32)
+	page := func(at string) journal.WrittenIndex {
+		return journal.WrittenIndex{At: at, Files: map[string]string{"index.html": h}}
+	}
+	w := Written{dirs: []store.SyncedDir{sd}, by: map[int64]map[string][]deviceWrote{1: {"//index": {
+		{name: "laptop", WrittenIndex: page("2026-11-27 10:00:00")},
+		{name: "phone", WrittenIndex: page("2026-11-28 09:00:00")},
+		{name: "tablet", WrittenIndex: page("2026-11-26 08:00:00")},
+	}}}}
+	if name, at := w.LastBy(store.TagIndex{RootID: 1, Dir: "Sync", Name: "index"}, h); name != "phone" ||
+		at != "2026-11-28 09:00:00" {
+		t.Errorf("LastBy = %q, %q; want phone, the latest", name, at)
 	}
 }
