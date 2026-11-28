@@ -16,9 +16,7 @@ done, and `design.md` only what exists.
 
 ## Current state
 
-Everything `docs/design.md` describes is built (schema 21), except a tag index in a synced directory written by
-every device (`docs/design.md`, Tag index pages, "A tag index in a synced directory"; on branch
-`indexes-in-synced-dirs` until merged): scan,
+Everything `docs/design.md` describes is built (schema 21): scan,
 register and report; retention through the CSV (`filo export`, `filo update`); `filo delete [DIR]
 [-y]`, which deletes a file only after it is re-read and found unchanged; register snapshots; duplicates (`filo delete
 FILE.csv`, `filo duplicates`); the terminal output (every command prints through `internal/view`); named retention
@@ -28,7 +26,8 @@ set`, `filo get`); finding files (`filo find`); tags (`filo tag`, `untag`, `tags
 retention and tags exports were removed), renaming by its `name` cell and moving by its `directory` cell (never a
 hidden file; a move leaves the directories it empties); bash completion (`filo completion bash`, tested with bash
 from `go test`); sharing decisions between devices through synced directories (`filo device`, `filo synced`,
-`filo devices`; item 9). What is next is in `docs/roadmap.md`,
+`filo devices`; item 9), each synced tag index written by every device that shares it (on branch
+`indexes-in-synced-dirs` until merged). What is next is in `docs/roadmap.md`,
 Priority.
 **`internal/dispose` is the only code allowed to change the user's files**: deleting them only from `filo delete`,
 renaming or moving them within their root only from `filo update` (a changed `name` or `directory` cell in the

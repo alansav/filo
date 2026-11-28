@@ -1122,6 +1122,45 @@ be told from the removed retention and tags exports' CSVs, which the design call
 the CSV with fewer wanted columns than the parser (a header splitting both ways under two separators, which no
 spreadsheet writes).
 
+## A tag index in a synced directory written by every device
+
+Raised by the person on 2026-11-28, after item 9 was merged: with one writer per synced index, the laptop put away
+meant changes made on the desktop never reached the index on the iPad and the phones. Designed with the person the
+same day, one topic at a time: every device renders from its own register (the journals and the sync service
+already bring it what the others know); the person's idea of one data file per device, merged by Filo or by the
+find page, was weighed (merged by Filo it adds nothing the register lacks; merged in the browser it costs the
+one-file page and the viewers' limits) and kept in mind should conflict copies become a nuisance. Then: a signed
+written file per device, first planned in `.NAME/` and moved to `.filo/written.<device-id>` once the code was read
+(the journal's rules, and `.NAME/` stays only pages); today's render rule kept (its own data hash, so no
+ping-pong); add, remove and refresh from any device, `take` removed, a removal taken in with this device's pages left
+kept as removed there; `filo indexes` naming the last writer and, at the person's request, the synced directory and
+the devices sharing it.
+
+Built on branch `indexes-in-synced-dirs` in two slices, each reviewed once (medium):
+
+- **Slice 1, every device writes a synced index**: the design; the written file's format (`internal/journal`);
+  adopting another trusted device's files as written (`internal/tagindex`); schema 21 (`writer` to `removed_by`),
+  the setting's new values with item 9's read as kept, and `take` gone; publishing and reading the written files.
+  Found while testing: a conflict copy of `NAME.html` lands beside it as the person's file, not in `.NAME/` (design
+  corrected). Its review found five: a trusted list could name a path outside the index (only the index's own paths
+  are adopted now); `remove`'s list left out other devices' pages; the upgrade would have turned a schema-20 local
+  forget into a removal for all (it stays local); a written file of another key under this ID is left alone; a line
+  long JSON escapes made is split again, and a path listed twice refused. Two more were slice 2's work.
+- **Slice 2, removal and the listing**: `·` lines under a table row (`internal/view`); a removal taken in with this
+  device's pages left (`removed_by`, reported, never deleting); who last wrote a page and who shares the synced
+  directory; the listing, `refresh` refusing a removed index, `add` keeping it again. Its review found four: the
+  listing read the main page without checking it is a regular file (a FIFO would block it: `tagindex.PageHash`
+  now); an index removed elsewhere stayed flagged once its pages were gone (forgotten at the next import); the last
+  writer is the latest of several that wrote the same page; and the design's message gave `~/Sync` where the code
+  gives the full path. Left as they are: which device is named among several current removals, `add` of a removed
+  index reporting rather than refusing what it cannot replace, the written file listing pages left from a removed
+  index (still this device's, safe to adopt if added again), and the short device name in the listing's table.
+- **Tests**: the written file's form and refusals, adopting files (and never one outside the index), the setting's
+  values old and new, publishing and reading the lists (trusted, untrusted, tampered, retired, another key), a
+  removal with pages left, and end-to-end with two devices whose pages and `.filo/` are copied as a sync service
+  would: each replaces the other's pages (failing without the other's list), `remove` lists and removes them, the
+  listing, and a removal elsewhere with pages left. Not run with a real sync service.
+
 ## Notes on decisions
 
 Short notes taken out of `design.md` on 2026-11-17, by the section they were in.
