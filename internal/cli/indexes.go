@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/alansav/filo/internal/report"
+	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tagindex"
 	"github.com/alansav/filo/internal/view"
@@ -123,7 +124,7 @@ func (e *env) indexAdd(ctx context.Context, s *store.Store, arg, name string) er
 	if err != nil {
 		return err
 	}
-	o, err := tagindex.Update(ctx, s, ix, true, now(), nil)
+	o, err := tagindex.Update(ctx, s, ix, true, now(), e.othersFor(ctx, s)(ix))
 	if err != nil {
 		return err
 	}
@@ -284,7 +285,7 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 	if done, err := e.indexRemoveAway(ctx, s, ix, yes); done || err != nil {
 		return err
 	}
-	files, left := tagindex.Plan(ix, nil)
+	files, left := tagindex.Plan(ix, e.othersFor(ctx, s)(ix))
 	r := e.view
 	r.Heading("Remove index", view.Where{Roots: []string{ix.RootPath}}, ix.Rel(ix.Page()),
 		report.Plural(int64(files), "file", "files"))
@@ -322,7 +323,7 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 	if err != nil || !ok {
 		return err
 	}
-	res := tagindex.Remove(ix, nil)
+	res := tagindex.Remove(ix, e.othersFor(ctx, s)(ix))
 	if err := s.RemoveTagIndex(ctx, ix.ID); err != nil {
 		return err
 	}
@@ -413,7 +414,7 @@ func (e *env) indexRefresh(ctx context.Context, s *store.Store, pos []string, na
 	var outs []tagindex.Outcome
 	if len(pos) == 0 && name == "" {
 		var err error
-		if outs, err = tagindex.UpdateAll(ctx, s, true, now(), nil); err != nil {
+		if outs, err = tagindex.UpdateAll(ctx, s, true, now(), e.othersFor(ctx, s)); err != nil {
 			return err
 		}
 	} else {
@@ -425,7 +426,7 @@ func (e *env) indexRefresh(ctx context.Context, s *store.Store, pos []string, na
 		if err != nil {
 			return err
 		}
-		o, err := tagindex.Update(ctx, s, ix, true, now(), nil)
+		o, err := tagindex.Update(ctx, s, ix, true, now(), e.othersFor(ctx, s)(ix))
 		if err != nil {
 			return err
 		}
@@ -482,7 +483,7 @@ func (e *env) refreshIndexes(ctx context.Context, s *store.Store) {
 	if e.indexesDone || !s.Changed() {
 		return
 	}
-	outs, err := tagindex.UpdateAll(ctx, s, false, now(), nil)
+	outs, err := tagindex.UpdateAll(ctx, s, false, now(), e.othersFor(ctx, s))
 	if err != nil {
 		e.errorLine("the change is made, but the tag indexes were not brought up to date: " + err.Error())
 		e.indexFailed = true
@@ -495,4 +496,21 @@ func (e *env) refreshIndexes(ctx context.Context, s *store.Store) {
 			e.indexFailed = true
 		}
 	}
+}
+
+// othersFor gives, for an index, the files the other trusted devices sharing its synced directory list as written
+// for it (docs/design.md, Tag index pages, "A tag index in a synced directory"), read once a run. A list that cannot
+// be read is a warning, and counts for nothing.
+func (e *env) othersFor(ctx context.Context, s *store.Store) func(store.TagIndex) tagindex.Others {
+	if e.written == nil {
+		w, err := share.ReadWritten(ctx, s)
+		if err != nil {
+			e.errorLine("warning: reading the tag index files other devices wrote: " + err.Error())
+		}
+		for _, p := range w.Problems {
+			e.errorLine("warning: " + p)
+		}
+		e.written = &w
+	}
+	return func(ix store.TagIndex) tagindex.Others { return tagindex.Others(e.written.For(ix)) }
 }
