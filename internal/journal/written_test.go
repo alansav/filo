@@ -2,6 +2,7 @@ package journal
 
 import (
 	"crypto/ed25519"
+	"errors"
 	"fmt"
 	"maps"
 	"strings"
@@ -125,5 +126,62 @@ func TestWrittenRefused(t *testing.T) {
 	}
 	if _, err := NewWritten(key, "not a device", nil, t0); err == nil {
 		t.Error("NewWritten for no device: want refused")
+	}
+}
+
+// TestWrittenLongNames: names whose JSON escapes are long are split over more lines all the same, never past
+// MaxLine.
+func TestWrittenLongNames(t *testing.T) {
+	dev, key := testDevice(t)
+	files := map[string]string{}
+	for i := range 2000 {
+		files[fmt.Sprintf(".index/k/%s-%04d.html", strings.Repeat("<>&", 10), i)] = strings.Repeat("cd", 32)
+	}
+	lines, err := NewWritten(key, dev, map[string]WrittenIndex{"//index": {Files: files}}, t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadWritten(joinLines(lines), dev, key.Public().(ed25519.PublicKey))
+	if err != nil || len(got["//index"].Files) != len(files) {
+		t.Fatalf("read back %d files, %v; want %d", len(got["//index"].Files), err, len(files))
+	}
+}
+
+// TestWrittenRepeats: a signed written file that lists a path twice, or one index at two times, is refused; one
+// signed with another key says so.
+func TestWrittenRepeats(t *testing.T) {
+	dev, key := testDevice(t)
+	h := strings.Repeat("ab", 32)
+	line := func(seq int64, prev []byte, b writtenBody) []byte {
+		t.Helper()
+		hd := Header{Dev: dev, Seq: seq, Time: "x", Kind: KindWrittenIndex}
+		if prev != nil {
+			hd.Prev = HashOf(prev)
+		}
+		raw, err := Encode(key, hd, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	first, err := Encode(key, Header{Dev: dev, Seq: 1, Time: "x", Kind: KindWritten}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, bodies := range map[string][2]writtenBody{
+		"a path twice":  {{Index: "//index", Files: [][2]string{{"index.html", h}}}, {Index: "//index", Files: [][2]string{{"index.html", h}}}},
+		"two times":     {{Index: "//index", At: "1"}, {Index: "//index", At: "2"}},
+		"a path twice!": {{Index: "//index", Files: [][2]string{{"index.html", h}, {"index.html", ""}}}, {Index: "a//b"}},
+	} {
+		l2 := line(2, first, bodies[0])
+		l3 := line(3, l2, bodies[1])
+		if _, err := ReadWritten(joinLines([][]byte{first, l2, l3}), dev, key.Public().(ed25519.PublicKey)); err == nil {
+			t.Errorf("%s: read, want refused", name)
+		}
+	}
+	_, other := testDevice(t)
+	lines, _ := NewWritten(key, dev, map[string]WrittenIndex{"//index": {}}, t0)
+	if _, err := ReadWritten(joinLines(lines), dev, other.Public().(ed25519.PublicKey)); !errors.Is(err, ErrNotSigned) {
+		t.Errorf("signed with another key: %v, want ErrNotSigned", err)
 	}
 }

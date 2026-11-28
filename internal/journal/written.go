@@ -43,6 +43,10 @@ type writtenBody struct {
 	Files [][2]string `json:"files"`
 }
 
+// ErrNotSigned is a written file whose lines are not signed with the key it was checked with: under this device's
+// ID, another machine using the same ID wrote it, and it is left alone.
+var ErrNotSigned = errors.New("the signature is not the device's")
+
 // newWrittenLimit is the most bytes the files of one line are let hold before the next line starts: well under
 // MaxLine, with room for the header, the signature and JSON's escapes. A test lowers it.
 var newWrittenLimit = 48 << 10
@@ -60,9 +64,21 @@ func NewWritten(key ed25519.PrivateKey, dev string, indexes map[string]WrittenIn
 	}
 	lines := [][]byte{first}
 	prev := first
-	add := func(b writtenBody) error {
+	// add adds the line of b, or, should it pass MaxLine all the same (names whose JSON escapes are long), the
+	// lines of each half of its files.
+	var add func(b writtenBody) error
+	add = func(b writtenBody) error {
 		raw, err := Encode(key, Header{Dev: dev, Seq: int64(len(lines) + 1), Prev: HashOf(prev), Time: at,
 			Kind: KindWrittenIndex}, b)
+		if err != nil && len(b.Files) > 1 {
+			half := len(b.Files) / 2
+			first, second := b, b
+			first.Files, second.Files = b.Files[:half], b.Files[half:]
+			if err := add(first); err != nil {
+				return err
+			}
+			return add(second)
+		}
 		if err != nil {
 			return err
 		}
@@ -84,7 +100,7 @@ func NewWritten(key ed25519.PrivateKey, dev string, indexes map[string]WrittenIn
 			if h != "" && !validHash(h) {
 				return nil, fmt.Errorf("index %q: %s: not a SHA-256", ix, p)
 			}
-			if size > 0 && size+len(p)+len(h) > newWrittenLimit {
+			if size > 0 && size+len(p)+len(h)+8 > newWrittenLimit {
 				if err := add(b); err != nil {
 					return nil, err
 				}
@@ -126,7 +142,7 @@ func ReadWritten(data []byte, dev string, pub ed25519.PublicKey) (map[string]Wri
 		case n == 1 && l.Kind != KindWritten, n > 1 && l.Kind != KindWrittenIndex:
 			return nil, fmt.Errorf("line %d is not a written file's", n)
 		case !l.Verify(pub):
-			return nil, fmt.Errorf("line %d: the signature is not the device's", n)
+			return nil, fmt.Errorf("line %d: %w", n, ErrNotSigned)
 		}
 		lines = append(lines, l)
 		data = rest
@@ -146,10 +162,15 @@ func ReadWritten(data []byte, dev string, pub ed25519.PublicKey) (map[string]Wri
 		w, ok := out[b.Index]
 		if !ok {
 			w = WrittenIndex{At: b.At, Files: map[string]string{}}
+		} else if w.At != b.At {
+			return nil, fmt.Errorf("line %d: index %s written at two times", l.Seq, b.Index)
 		}
 		for _, f := range b.Files {
 			if err := CheckPath(f[0]); err != nil {
 				return nil, fmt.Errorf("line %d: %w", l.Seq, err)
+			}
+			if _, twice := w.Files[f[0]]; twice {
+				return nil, fmt.Errorf("line %d: %s listed twice", l.Seq, f[0])
 			}
 			if f[1] != "" && !validHash(f[1]) {
 				return nil, fmt.Errorf("line %d: %s: not a SHA-256", l.Seq, f[0])
