@@ -7,7 +7,8 @@ type TableRow struct {
 	Name      string
 	Cells     []string
 	Attention string
-	Below     []string
+	Notes     []string // facts about the row, each a · line under it, before Below
+	Below     []string // what needs attention, each a [!] line under it
 }
 
 // TableGroup is a heading name (a directory) with its rows under it, and an optional note that needs attention on
@@ -134,6 +135,9 @@ func (r *Renderer) row(l layout, indent int, row TableRow, right []bool) {
 		spans = append(spans, spaces(3), r.mark(Attention), plain(" "+row.Attention))
 	}
 	r.write(spans...)
+	for _, n := range row.Notes {
+		r.write(spaces(indent+2), r.mark(Neutral), plain(" "+n))
+	}
 	for _, b := range row.Below {
 		r.write(spaces(indent+2), r.mark(Attention), plain(" "+b))
 	}

@@ -2,7 +2,6 @@ filo indexes
 filo indexes add [DIR] [--name NAME]
 filo indexes remove [DIR] [--name NAME] [-y]
 filo indexes refresh [DIR] [--name NAME]
-filo indexes take [DIR] [--name NAME] [-y]
 
   A tag index is a set of HTML pages that list the files under a directory, at
   any depth, by tag. NAME.html is the find page: pick several tags (two values
@@ -30,14 +29,20 @@ filo indexes take [DIR] [--name NAME] [-y]
   removed: remove says so and asks whether to remove the index anyway; its
   files, should they come back, are then registered by the next scan.
 
-  An index in a synced directory is written by one device only, so two never
-  rewrite each other's pages: the one that added it, until take makes this one
-  write it (after asking; pages it did not write are left alone and reported).
-  On the others it is listed as written by that device, refresh refuses it, and
-  remove only forgets it.
+  An index in a synced directory is shared: added or removed on any device, and
+  written by every device that shares it, each from its own register. Each
+  device lists the files it wrote in a signed file of its own beside its
+  journal, so a page another trusted device wrote is replaced or removed here as
+  this device's own. Two devices that write it while out of contact make the
+  sync service keep a conflict copy of a page: not Filo's, so left alone, for
+  you to remove. Removed on one device, an index goes on the others too; one
+  that still has pages it wrote (while out of contact) keeps it as removed on
+  that device, flagged by filo indexes, until remove removes them there. filo
+  indexes names the device that wrote an index last, when it is another, and the
+  synced directory an index is in, with the devices sharing it.
 
 Flags
   --name NAME              add: the pages' name (letters, digits, - and _);
                            remove and refresh: which index of DIR, when it has
                            several
-  -y                       remove, take: without asking
+  -y                       remove: without asking

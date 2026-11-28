@@ -16,8 +16,7 @@ done, and `design.md` only what exists.
 
 ## Current state
 
-Everything `docs/design.md` describes is built (schema 20 on branch `sync`: item 9's device identity, synced directories and shared decisions; schema 13
-on `main`): scan,
+Everything `docs/design.md` describes is built (schema 21): scan,
 register and report; retention through the CSV (`filo export`, `filo update`); `filo delete [DIR]
 [-y]`, which deletes a file only after it is re-read and found unchanged; register snapshots; duplicates (`filo delete
 FILE.csv`, `filo duplicates`); the terminal output (every command prints through `internal/view`); named retention
@@ -27,7 +26,8 @@ set`, `filo get`); finding files (`filo find`); tags (`filo tag`, `untag`, `tags
 retention and tags exports were removed), renaming by its `name` cell and moving by its `directory` cell (never a
 hidden file; a move leaves the directories it empties); bash completion (`filo completion bash`, tested with bash
 from `go test`); sharing decisions between devices through synced directories (`filo device`, `filo synced`,
-`filo devices`, `filo indexes take`; item 9, on branch `sync` until merged). What is next is in `docs/roadmap.md`,
+`filo devices`; item 9), each synced tag index written by every device that shares it (on branch
+`indexes-in-synced-dirs` until merged). What is next is in `docs/roadmap.md`,
 Priority.
 **`internal/dispose` is the only code allowed to change the user's files**: deleting them only from `filo delete`,
 renaming or moving them within their root only from `filo update` (a changed `name` or `directory` cell in the
@@ -44,12 +44,13 @@ own pages, see the hard rules). Stay inside the current piece of work.
   (see `docs/design.md`, Tags, "Renaming a file by its `name` cell"); and the output file named with `-o`: if that
   file exists, Filo asks before replacing it (no terminal: refused; `-y` does not answer it; see `docs/design.md`,
   Lifespan), and the files of a tag index (`NAME.html` and `.NAME/` in a directory given to `filo indexes add`), which
-  Filo creates only where nothing exists, replaces or removes only while still exactly what it wrote (its hash
+  Filo creates only where nothing exists, replaces or removes only while still exactly what it wrote, or, in a
+  synced directory, what a trusted device that has not been retired lists in its signed written file (its hash
   matches; anything else is left alone and reported), and removes as a whole only through `filo indexes remove`, which
   shows what it will remove and asks (or `-y`). `internal/tagindex` is the only code that writes or removes them
   (`TestOnlyWriteTouchesTheDisk` guards it); they are Filo's files, not the user's (see `docs/design.md`, Tag index
-  pages); and the files of a synced directory's `.filo/` (`mark`, `journal.<device-id>`, `status.<device-id>`), also
-  Filo's own: a device writes only its own journal and status file, the mark only when marking or when it is lost,
+  pages); and the files of a synced directory's `.filo/` (`mark`, `journal.<device-id>`, `status.<device-id>`,
+  `written.<device-id>`), also Filo's own: a device writes only its own journal, status and written files, the mark only when marking or when it is lost,
   and another device's journal only through `filo devices restore` (shows and asks, or `-y`), and never deletes one;
   `internal/journal` is the only code that writes them (`TestOnlyJournalWritesSyncedFiles` guards it; see
   `docs/design.md`, Sharing decisions between devices). A journal line never deletes, renames or moves a file.

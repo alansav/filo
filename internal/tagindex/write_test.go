@@ -59,7 +59,7 @@ func onDisk(t *testing.T, ix store.TagIndex) []string {
 
 func write(t *testing.T, ix *store.TagIndex, p Pages) Result {
 	t.Helper()
-	res := Write(*ix, p)
+	res := Write(*ix, p, nil)
 	ix.Files = res.Files
 	return res
 }
@@ -176,7 +176,7 @@ func TestWriteUnreachable(t *testing.T) {
 	if err := os.RemoveAll(ix.DirAbs()); err != nil {
 		t.Fatal(err)
 	}
-	res := Write(ix, pages(map[string]string{"index.html": "main 2"}))
+	res := Write(ix, pages(map[string]string{"index.html": "main 2"}), nil)
 	if len(res.Problems) != 1 || !strings.HasPrefix(res.Problem(), "its directory cannot be reached") ||
 		!maps.Equal(res.Files, before) {
 		t.Errorf("unreachable: %+v", res)
@@ -195,10 +195,10 @@ func TestRemoveAndPlan(t *testing.T) {
 	ix := fixture(t)
 	write(t, &ix, pages(map[string]string{"index.html": "main", ".index/style.css": "css", ".index/a/x.html": "x"},
 		".index", ".index/a"))
-	if n, left := Plan(ix); n != 3 || len(left) != 0 {
+	if n, left := Plan(ix, nil); n != 3 || len(left) != 0 {
 		t.Errorf("Plan = %d, %v; want 3 and nothing left", n, left)
 	}
-	res := Remove(ix)
+	res := Remove(ix, nil)
 	if res.Removed != 3 || len(res.Problems) != 0 || len(res.Files) != 0 {
 		t.Errorf("Remove = %+v", res)
 	}
@@ -213,7 +213,7 @@ func TestRemoveAndPlan(t *testing.T) {
 	if err := os.WriteFile(ix.Abs(".index/style.css"), []byte("restyled"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	n, left := Plan(ix)
+	n, left := Plan(ix, nil)
 	var got []string
 	for _, p := range left {
 		got = append(got, p.String())
@@ -223,7 +223,7 @@ func TestRemoveAndPlan(t *testing.T) {
 	if n != 1 {
 		t.Errorf("Plan counts %d files to remove, want 1", n)
 	}
-	res = Remove(ix)
+	res = Remove(ix, nil)
 	check(t, "problems", problems(res), []string{".index/style.css was changed since Filo wrote it: it stays",
 		".index holds files that are not Filo's: it stays"})
 	check(t, "on disk", onDisk(t, ix), []string{".index/", ".index/notes.txt=notes", ".index/style.css=restyled"})
@@ -347,4 +347,124 @@ func TestWriteForgetsFilesOfADirectoryNoLongerFilos(t *testing.T) {
 	check(t, "recorded", slices.Sorted(maps.Keys(ix.Files)), []string{".index", "index.html"})
 	res = write(t, &ix, pages(map[string]string{"index.html": "main 2"}, ".index"))
 	check(t, "problems the next time", problems(res), nil)
+}
+
+// othersOf is what another device's written file says it wrote, from its record of what it wrote.
+func othersOf(files map[string]string) Others {
+	out := Others{}
+	for p, h := range files {
+		out[p] = append(out[p], h)
+	}
+	return out
+}
+
+// TestWriteOthersPages: in a synced directory, pages another trusted device wrote, still as it wrote them, are
+// replaced and removed as this device's own, and recorded as its own; anything else stays as it is.
+func TestWriteOthersPages(t *testing.T) {
+	laptop := fixture(t)
+	write(t, &laptop, pages(map[string]string{"index.html": "main 1", ".index/style.css": "css",
+		".index/a/x.html": "x1", ".index/b/y.html": "y", ".index/c/z.html": "z"}, ".index", ".index/a", ".index/b",
+		".index/c"))
+	others := othersOf(laptop.Files)
+
+	// Changed since the laptop wrote it, and one it never wrote: not Filo's.
+	if err := os.WriteFile(laptop.Abs(".index/b/y.html"), []byte("edited"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(laptop.Abs(".index/c/notes.txt"), []byte("notes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	desktop := store.TagIndex{RootPath: laptop.RootPath, Dir: laptop.Dir, Name: laptop.Name} // nothing written here
+	res := Write(desktop, pages(map[string]string{"index.html": "main 2", ".index/style.css": "css",
+		".index/b/y.html": "y2", ".index/c/z.html": "z"}, ".index", ".index/b", ".index/c"), others)
+	check(t, "problems", problems(res), []string{".index/b/y.html was changed since Filo wrote it: not replaced"})
+	if res.Written != 1 || res.Removed != 1 {
+		t.Errorf("written %d, removed %d; want main replaced and the laptop's a/x.html (no longer needed) removed",
+			res.Written, res.Removed)
+	}
+	check(t, "on disk", onDisk(t, desktop), []string{".index/", ".index/b/", ".index/b/y.html=edited", ".index/c/",
+		".index/c/notes.txt=notes", ".index/c/z.html=z", ".index/style.css=css", "index.html=main 2"})
+	for _, p := range []string{"index.html", ".index", ".index/style.css", ".index/c", ".index/c/z.html"} {
+		if _, ok := res.Files[p]; !ok {
+			t.Errorf("%s is not recorded as this device's after the write: %v", p, res.Files)
+		}
+	}
+	if _, ok := res.Files[".index/b/y.html"]; ok {
+		t.Error("a page changed since the laptop wrote it is recorded as this device's")
+	}
+
+	// A page this device wrote, replaced since by the laptop as the laptop's written file says, is still Filo's.
+	desktop.Files = res.Files
+	if err := os.WriteFile(desktop.Abs("index.html"), []byte("main 3"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res = Write(desktop, pages(map[string]string{"index.html": "main 4", ".index/style.css": "css",
+		".index/c/z.html": "z"}, ".index", ".index/c"), Others{"index.html": {hashOf([]byte("main 3"))}})
+	check(t, "problems", problems(res), []string{".index/b holds files that are not Filo's: it stays"})
+	if onDisk(t, desktop)[len(onDisk(t, desktop))-1] != "index.html=main 4" {
+		t.Errorf("a page the laptop replaced: %v, %v", problems(res), onDisk(t, desktop))
+	}
+
+	// Plan and Remove take the laptop's files too, and leave the rest.
+	fresh := store.TagIndex{RootPath: laptop.RootPath, Dir: laptop.Dir, Name: laptop.Name}
+	others = othersOf(res.Files)
+	if n, left := Plan(fresh, others); n != 3 || len(left) != 2 {
+		t.Errorf("Plan = %d, %v; want 3 files, and the directory holding the edited page and the notes left", n,
+			left)
+	}
+	if n, _ := Plan(fresh, nil); n != 0 {
+		t.Errorf("Plan without the laptop's files = %d, want none of them", n)
+	}
+	res = Remove(fresh, others)
+	if res.Removed != 3 {
+		t.Errorf("Remove removed %d, want 3; problems %v", res.Removed, problems(res))
+	}
+	check(t, "on disk after remove", onDisk(t, fresh), []string{".index/", ".index/b/", ".index/b/y.html=edited",
+		".index/c/", ".index/c/notes.txt=notes"})
+}
+
+// TestWriteAdoptsOnlyTheIndexsPaths: a path another device lists that is not NAME.html, .NAME or in .NAME/ is never
+// taken as Filo's, even with its content's hash: the person's file beside the index stays.
+func TestWriteAdoptsOnlyTheIndexsPaths(t *testing.T) {
+	ix := fixture(t)
+	for rel, c := range map[string]string{"photo.jpg": "photo", "other.html": "other"} {
+		if err := os.WriteFile(ix.Abs(rel), []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	others := Others{"photo.jpg": {hashOf([]byte("photo"))}, "other.html": {hashOf([]byte("other"))},
+		".index2": {""}}
+	res := Write(ix, pages(map[string]string{"index.html": "main"}), others)
+	if len(res.Problems) != 0 || res.Removed != 0 {
+		t.Fatalf("write: %+v", res)
+	}
+	check(t, "on disk", onDisk(t, ix), []string{"index.html=main", "other.html=other", "photo.jpg=photo"})
+	if n, _ := Plan(ix, others); n != 0 {
+		t.Errorf("Plan counts %d of the person's files", n)
+	}
+	res = Remove(ix, others)
+	check(t, "on disk after remove", onDisk(t, ix), []string{"index.html=main", "other.html=other", "photo.jpg=photo"})
+}
+
+// TestPageHash: the main page's hash, for a regular file only: a symlink there is never followed (a FIFO: see
+// TestPageHashFIFO).
+func TestPageHash(t *testing.T) {
+	ix := fixture(t)
+	if _, ok := PageHash(ix); ok {
+		t.Error("a hash with no page")
+	}
+	if err := os.WriteFile(ix.Abs("index.html"), []byte("main"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if h, ok := PageHash(ix); !ok || h != hashOf([]byte("main")) {
+		t.Errorf("PageHash = %q, %v", h, ok)
+	}
+	os.Remove(ix.Abs("index.html"))
+	if err := os.Symlink("/dev/zero", ix.Abs("index.html")); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := PageHash(ix); ok {
+		t.Error("a symlink was read")
+	}
 }

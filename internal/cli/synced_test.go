@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -193,7 +194,10 @@ func TestDecisionsAreSharedThroughTheCommands(t *testing.T) {
 	b.lacks("b after resolving", out, "in conflict")
 }
 
-func TestSyncedIndexIsWrittenByOneDevice(t *testing.T) {
+// TestSyncedIndexIsWrittenByEveryDevice: an index added on one device is written by every device that shares the
+// synced directory, each from its own register (docs/design.md, Tag index pages, "A tag index in a synced
+// directory"); there is no take.
+func TestSyncedIndexIsWrittenByEveryDevice(t *testing.T) {
 	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas"})
 	a.filo(0, "", false, "tag", a.in("Sync/bills/gas.pdf"), "type:bill")
 	a.filo(0, "", false, "indexes", "add", a.in("Sync"))
@@ -201,23 +205,79 @@ func TestSyncedIndexIsWrittenByOneDevice(t *testing.T) {
 		t.Fatal("a did not write its index")
 	}
 	copyFilo(t, a, b, "Sync")
-	b.filo(0, "", false, "scan")
-	out := b.filo(0, "", false, "indexes").stdout
-	b.contains("b's indexes", out, "written by laptop")
-	b.filo(0, "", false, "tag", b.in("Sync/bills/gas.pdf"), "urgent") // a change: b's indexes are brought up to date
-	if b.exists("Sync/index.html") {
-		t.Fatal("b wrote the pages of an index another device writes")
-	}
-	b.filo(1, "", false, "indexes", "refresh", b.in("Sync"))
-	out = b.filo(0, "", false, "indexes", "take", b.in("Sync"), "-y").stdout
-	b.contains("take", out, "Taken")
+	b.filo(0, "", false, "scan") // takes in the index and the tag: the register changed, so b writes the pages
 	if !b.exists("Sync/index.html") {
-		t.Fatal("b did not write the index it took")
+		t.Fatal("b did not write the index a added")
 	}
-	// a learns that b writes it now, and stops.
+	page := string(mustRead(t, b.in("Sync/index.html")))
+	b.contains("b's page", page, "type", "bill")
+	b.filo(0, "", false, "indexes", "refresh", b.in("Sync"))
+	b.filo(2, "", false, "indexes", "take", b.in("Sync"))
+}
+
+// copyIndex copies the pages of the index NAME in dir from one device's tree to the other's, as the sync service
+// does: NAME.html and everything in .NAME/, replacing what is there.
+func copyIndex(t *testing.T, from, to *cliTest, dir, name string) {
+	t.Helper()
+	src := from.in(dir)
+	err := filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, p)
+		if rel != name+".html" && rel != "."+name && !strings.HasPrefix(rel, "."+name+string(filepath.Separator)) {
+			if d.IsDir() && rel != "." {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		dst := filepath.Join(to.in(dir), rel)
+		if d.IsDir() {
+			return os.MkdirAll(dst, 0o755)
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(dst, b, 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestSyncedIndexPagesOfAnotherDevice: the pages another trusted device wrote, synced here, are replaced as this
+// device's own, since its written file lists them; a file no device wrote, or one whose list is not here, is left alone and reported.
+func TestSyncedIndexPagesOfAnotherDevice(t *testing.T) {
+	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas", "bills/edf.pdf": "edf"})
+	a.filo(0, "", false, "tag", a.in("Sync/bills/gas.pdf"), "type:bill")
+	a.filo(0, "", false, "indexes", "add", a.in("Sync"))
+	if !a.exists("Sync/.filo/written." + deviceOf(t, a.db)) {
+		t.Fatal("a did not list the index files it wrote")
+	}
+	copyFilo(t, a, b, "Sync")
+	copyIndex(t, a, b, "Sync", "index")
+	r := b.filo(0, "", false, "scan") // takes in the index: writes it over a's pages, which a's list makes Filo's
+	b.lacks("b's scan", r.stderr, "not brought up to date")
+	b.filo(0, "", false, "tag", b.in("Sync/bills/edf.pdf"), "type:bill")
+	page := string(mustRead(t, b.in("Sync/index.html")))
+	b.contains("b's page", page, "gas.pdf", "edf.pdf")
+
+	// b's pages synced to a: a replaces them in turn.
 	copyFilo(t, b, a, "Sync")
-	out = a.filo(0, "", false, "indexes").stdout
-	a.contains("a's indexes after b took it", out, "written by desktop")
+	copyIndex(t, b, a, "Sync", "index")
+	r = a.filo(0, "", false, "tag", a.in("Sync/bills/edf.pdf"), "sender:EDF")
+	a.lacks("a's tag", r.stderr, "not brought up to date")
+	a.contains("a's page", string(mustRead(t, a.in("Sync/index.html"))), "sender")
+
+	// Without b's list (an untrusted or retired device's counts for nothing), its pages are not Filo's on a.
+	b.filo(0, "", false, "tag", b.in("Sync/bills/gas.pdf"), "urgent")
+	copyIndex(t, b, a, "Sync", "index")
+	if err := os.Remove(a.in("Sync/.filo/written." + deviceOf(t, b.db))); err != nil {
+		t.Fatal(err)
+	}
+	r = a.filo(1, "", false, "indexes", "refresh", a.in("Sync"))
+	a.contains("b's pages with no list", r.stdout, "not brought up to date")
 }
 
 func TestRulesAboveASyncedDirectory(t *testing.T) {
@@ -334,4 +394,87 @@ func TestRestoredRegisterIsAskedAbout(t *testing.T) {
 	if got := strings.TrimSpace(a.filo(0, "", false, "get", a.in("Sync/x.pdf"), "--retention").stdout); got != "forever" {
 		t.Fatalf("after taking its lines in: retention %q", got)
 	}
+}
+
+// TestSyncedIndexRemoveListsOthersPages: filo indexes remove lists, before it asks, the pages another device wrote
+// as well as this one's, and removes them all.
+func TestSyncedIndexRemoveListsOthersPages(t *testing.T) {
+	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas"})
+	a.filo(0, "", false, "indexes", "add", a.in("Sync"))
+	copyFilo(t, a, b, "Sync")
+	copyIndex(t, a, b, "Sync", "index")
+	b.filo(0, "", false, "scan")
+	// a writes pages b has never written (a tag's), synced to b.
+	a.filo(0, "", false, "tag", a.in("Sync/bills/gas.pdf"), "type:bill")
+	copyFilo(t, a, b, "Sync")
+	copyIndex(t, a, b, "Sync", "index")
+	files := 0
+	filepath.WalkDir(b.in("Sync/.index"), func(p string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files++
+		}
+		return nil
+	})
+	r := b.filo(0, "", false, "indexes", "remove", b.in("Sync"), "-y")
+	b.contains("remove", r.stdout, fmt.Sprintf("%d files", files+1), fmt.Sprintf(".index/      %d files: its pages", files))
+	if b.exists("Sync/index.html") || b.exists("Sync/.index") {
+		t.Errorf("left after remove:\n%s", r.stdout)
+	}
+}
+
+// TestSyncedIndexListing: filo indexes names the device that wrote an index's page as it is, and the synced
+// directory it is in, with the devices sharing it.
+func TestSyncedIndexListing(t *testing.T) {
+	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas"})
+	a.filo(0, "", false, "indexes", "add", a.in("Sync"))
+	copyFilo(t, a, b, "Sync")
+	copyIndex(t, a, b, "Sync", "index")
+	b.filo(0, "", false, "tag", b.in("Sync/bills/gas.pdf"), "type:bill") // b writes the pages
+	copyFilo(t, b, a, "Sync")
+	copyIndex(t, b, a, "Sync", "index")
+	out := a.filo(0, "", false, "indexes").stdout
+	a.contains("a's indexes", out, " by desktop\n", "- in the synced directory ", ", with laptop (this device) and desktop\n")
+	out = b.filo(0, "", false, "indexes").stdout
+	b.lacks("b's indexes", out, " by ")
+	b.contains("b's indexes", out, ", with desktop (this device) and laptop\n")
+}
+
+// TestSyncedIndexRemovedElsewhere: an index removed on one device while the other has pages it wrote (rendered while
+// out of contact) is kept there as removed, flagged, not refreshed, and filo indexes remove removes the pages; added
+// again, it is kept again.
+func TestSyncedIndexRemovedElsewhere(t *testing.T) {
+	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas"})
+	a.filo(0, "", false, "indexes", "add", a.in("Sync"))
+	copyFilo(t, a, b, "Sync")
+	b.filo(0, "", false, "scan") // b writes its own pages
+	if !b.exists("Sync/index.html") {
+		t.Fatal("b did not write the index")
+	}
+	a.filo(0, "", false, "indexes", "remove", a.in("Sync"), "-y")
+	copyFilo(t, a, b, "Sync") // the removal, but b's pages are its own: not removed by the sync here
+	out := b.filo(0, "", false, "indexes").stdout
+	b.contains("b's indexes", out, "removed on laptop", "this device wrote are left: filo indexes remove removes them",
+		"Next: filo indexes remove ")
+	b.filo(1, "", false, "indexes", "refresh", b.in("Sync"))
+	b.filo(0, "", false, "tag", b.in("Sync/bills/gas.pdf"), "sender:Quokka") // a change: the removed index is not written
+	if string(mustRead(t, b.in("Sync/index.html"))) == "" {
+		t.Fatal("the page went")
+	}
+	b.lacks("b's page", string(mustRead(t, b.in("Sync/index.html"))), "Quokka")
+
+	// Added again: kept, its pages written over.
+	b.filo(0, "", false, "indexes", "add", b.in("Sync"))
+	b.contains("b's page added again", string(mustRead(t, b.in("Sync/index.html"))), "Quokka")
+	b.lacks("b's indexes", b.filo(0, "", false, "indexes").stdout, "removed on")
+
+	// Removed elsewhere again, then removed here: the pages go.
+	copyFilo(t, b, a, "Sync")
+	a.filo(0, "", false, "scan")
+	a.filo(0, "", false, "indexes", "remove", a.in("Sync"), "-y")
+	copyFilo(t, a, b, "Sync")
+	b.filo(0, "", false, "indexes", "remove", b.in("Sync"), "-y")
+	if b.exists("Sync/index.html") || b.exists("Sync/.index") {
+		t.Fatal("filo indexes remove left the pages")
+	}
+	b.contains("b's indexes after remove", b.filo(0, "", false, "indexes").stdout, "none yet")
 }

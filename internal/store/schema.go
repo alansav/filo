@@ -3,7 +3,7 @@ package store
 // SchemaVersion is the schema this build reads and writes. It is stored in meta.schema_version when a database is
 // created. An older database with a migration in migrations is upgraded when it is opened; any other version is
 // refused.
-const SchemaVersion = 20
+const SchemaVersion = 21
 
 // Meta keys.
 const (
@@ -90,7 +90,8 @@ CREATE TABLE events (
     other_path TEXT,
     detail TEXT
 );
-` + reviewSQL + duplicatesSQL + policiesSQL + rulesSQL + tagsSQL + tagIndexSQL + syncedSQL + decisionsSQL + writersSQL + seenSQL + dirCursorsSQL
+` + reviewSQL + duplicatesSQL + policiesSQL + rulesSQL + tagsSQL + tagIndexSQL + syncedSQL + decisionsSQL + writersSQL + seenSQL + dirCursorsSQL +
+	removedBySQL
 
 // reviewSQL is the export and review tables, as of schema version 13.
 const reviewSQL = `
@@ -264,7 +265,18 @@ ALTER TABLE export_rows ADD COLUMN name TEXT;
 	// 19 -> 20: the publish cursors of each synced directory. A new table only: a directory with none starts from the
 	// register's cursors.
 	19: dirCursorsSQL,
+	// 20 -> 21: a tag index in a synced directory is written by every device (docs/design.md, Tag index pages, "A tag
+	// index in a synced directory"): the writer goes, and removed_by, a new state, takes its place.
+	20: removedBySQL,
 }
+
+// removedBySQL is what schema version 21 makes of tag_indexes.writer (schema 17), the one device that wrote a synced
+// index's pages: every device writes them now, so the column becomes removed_by, set when another device removed
+// the index while pages this device wrote are left (NULL: kept). No index is removed by the upgrade.
+const removedBySQL = `
+ALTER TABLE tag_indexes RENAME COLUMN writer TO removed_by;
+UPDATE tag_indexes SET removed_by = NULL;
+`
 
 // dirCursorsSQL is the publish cursors of each synced directory, added in schema version 20: how far this device has
 // written its decisions and facts to its journal there, so a directory that could not be written (its journal ahead,

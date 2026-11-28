@@ -294,21 +294,48 @@ func TestPolicyChangesForPublishing(t *testing.T) {
 	}
 }
 
-func TestIndexWriter(t *testing.T) {
+func TestIndexRemovedBy(t *testing.T) {
 	ctx := context.Background()
 	s, root := syncedTestStore(t)
 	ix, err := s.AddTagIndex(ctx, root.ID, "", "index", time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ix.Writer != "" {
-		t.Fatalf("a new index's writer = %q, want this device", ix.Writer)
+	if ix.RemovedBy != "" {
+		t.Fatalf("a new index is removed by %q, want kept", ix.RemovedBy)
 	}
-	if err := s.SetIndexWriter(ctx, ix.ID, "laptop-id"); err != nil {
+	if err := s.SetIndexRemovedBy(ctx, ix.ID, "laptop-id"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := s.TagIndex(ctx, ix.ID); got.Writer != "laptop-id" {
-		t.Fatalf("writer = %q", got.Writer)
+	if got, _ := s.TagIndex(ctx, ix.ID); got.RemovedBy != "laptop-id" {
+		t.Fatalf("removed by %q", got.RemovedBy)
+	}
+}
+
+// TestUpgradeTo21: schema 21 turns schema 17's writer into removed_by, and no index is removed by the upgrade: one
+// another device wrote is written by this one too from now on.
+func TestUpgradeTo21(t *testing.T) {
+	ctx := context.Background()
+	db := tempDB(t)
+	s := mustOpen(t, Options{DBPath: db})
+	r, err := s.AddRoot(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddTagIndex(ctx, r.ID, "", "index", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	mustClose(t, s)
+	rawExec(t, db, `ALTER TABLE tag_indexes RENAME COLUMN removed_by TO writer`,
+		`UPDATE tag_indexes SET writer = 'laptop-id'`, `UPDATE meta SET value = '20' WHERE key = 'schema_version'`)
+	s = mustOpen(t, Options{DBPath: db})
+	defer mustClose(t, s)
+	if v := readMeta(t, s)[metaSchemaVersion]; v != strconv.Itoa(SchemaVersion) {
+		t.Fatalf("schema_version = %s after upgrade, want %d", v, SchemaVersion)
+	}
+	ixs, err := s.TagIndexes(ctx)
+	if err != nil || len(ixs) != 1 || ixs[0].RemovedBy != "" {
+		t.Fatalf("indexes after the upgrade = %+v, %v; want the one, kept", ixs, err)
 	}
 }
 

@@ -95,13 +95,14 @@ const (
 	Mark                     // the mark
 	Journal                  // a device's journal
 	Status                   // a device's status file
+	Written                  // a device's written file: the tag index files it wrote
 )
 
 // Entry is one name in .filo/.
 type Entry struct {
 	Name string
 	Kind EntryKind
-	Dev  string // the device a journal or status file is of
+	Dev  string // the device a journal, status file or written file is of
 	// Note says what an Other is, when Filo can tell: "a copy of journal.<id>" for a sync service's conflict copy,
 	// "not a regular file" for one of Filo's names that is a directory or a link.
 	Note string
@@ -142,7 +143,7 @@ func classify(name string) Entry {
 	for _, p := range []struct {
 		prefix, what string
 		kind         EntryKind
-	}{{"journal.", "journal", Journal}, {"status.", "status file", Status}} {
+	}{{"journal.", "journal", Journal}, {"status.", "status file", Status}, {"written.", "written file", Written}} {
 		rest, ok := strings.CutPrefix(name, p.prefix)
 		if !ok {
 			continue

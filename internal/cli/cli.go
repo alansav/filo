@@ -34,6 +34,7 @@ type env struct {
 	// indexesDone: the command wrote or reported the tag index pages itself (filo indexes), so the end of the run
 	// does not; indexFailed: an index was not brought up to date at the end of the run, which then exits 1.
 	indexesDone, indexFailed bool
+	written                  *share.Written // the tag index files other devices wrote, read once (othersFor)
 	// syncedDirs are the joined synced directories, and imported what reading their journals found, when the
 	// register was opened.
 	syncedDirs []store.SyncedDir
@@ -321,6 +322,17 @@ func (e *env) closeStore(s *store.Store) {
 		}
 	}
 	e.refreshIndexes(context.Background(), s) // the run's change is committed: its pages follow, even after Ctrl-C
+	if e.cmd != "device" {
+		// What this device wrote of its synced tag indexes, for the other devices to replace (written whole, only
+		// when it changed: also on the first run after an upgrade).
+		problems, err := share.PublishWritten(context.Background(), s, now())
+		if err != nil {
+			problems = append(problems, err.Error())
+		}
+		for _, p := range problems {
+			e.errorLine("warning: " + p)
+		}
+	}
 	if err := s.Close(); err != nil {
 		for _, p := range joinedParts(err) {
 			e.errorLine("warning: " + p.Error())

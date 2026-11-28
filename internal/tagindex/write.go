@@ -68,6 +68,13 @@ func (r Result) ProblemIn(ix store.TagIndex) string {
 	return moved.Problem()
 }
 
+// Others is what the other trusted devices sharing an index's synced directory list as written for it, in their
+// written files (docs/design.md, Tag index pages, "A tag index in a synced directory"): by path relative to the
+// index's directory, each hash one of them wrote there ("" for a directory). nil for an index in no synced directory.
+// A file or directory still exactly as one of them wrote it is Filo's, as this device's own are: replaced and removed
+// in the same way, and recorded as this device's once it is.
+type Others map[string][]string
+
 const (
 	whyChanged  = "was changed since Filo wrote it: not replaced"
 	whyNotFilos = "is not Filo's: not replaced"
@@ -78,16 +85,14 @@ const (
 // still exactly what it wrote is replaced, through a temporary file renamed over it. Anything else at a page's path
 // (a file changed since, a file or directory Filo did not write, a symlink) is left alone and reported. Then the
 // files and directories Filo wrote before and no longer needs are removed, each only while still what Filo wrote
-// (a directory only when empty). ix.Files is what Filo wrote before.
-func Write(ix store.TagIndex, p Pages) Result {
-	w := writer{ix: ix, res: Result{Files: maps.Clone(ix.Files)}}
-	if w.res.Files == nil {
-		w.res.Files = map[string]string{}
-	}
+// (a directory only when empty). ix.Files is what Filo wrote before, on this device; others what other devices did.
+func Write(ix store.TagIndex, p Pages, others Others) Result {
+	w := newWriter(ix)
 	if !w.reachable() {
 		return w.res
 	}
 	defer w.close()
+	w.adopt(others)
 	failed := map[string]bool{} // directories that could not be made: their pages are not written
 	for _, d := range p.Dirs {
 		if failed[path.Dir(d)] || !w.dir(d) {
@@ -112,19 +117,18 @@ func Write(ix store.TagIndex, p Pages) Result {
 }
 
 // Remove removes every file and directory of an index that Filo wrote and that is still what it wrote (a directory
-// only when empty), for filo indexes remove. What is left is reported.
-func Remove(ix store.TagIndex) Result {
-	w := writer{ix: ix, res: Result{Files: maps.Clone(ix.Files)}}
-	if w.res.Files == nil {
-		w.res.Files = map[string]string{}
-	}
+// only when empty), for filo indexes remove, and so does every one another trusted device wrote (others) and that is
+// still as it wrote it. What is left is reported.
+func Remove(ix store.TagIndex, others Others) Result {
+	w := newWriter(ix)
 	if !w.reachable() {
 		return w.res
 	}
 	defer w.close()
+	w.adopt(others)
 	w.removeAll(func(string) bool { return true })
 	for _, name := range []string{ix.Page(), ix.PagesDir()} {
-		if _, ok := ix.Files[name]; ok {
+		if _, ok := w.ix.Files[name]; ok {
 			continue
 		}
 		if _, err := w.dirs["."].Lstat(name); err == nil {
@@ -134,9 +138,10 @@ func Remove(ix store.TagIndex) Result {
 	return w.res
 }
 
-// Plan is what Remove would remove: the files Filo wrote, and the ones at the index's paths that it did not write or
-// that were changed since (which it leaves). It changes nothing.
-func Plan(ix store.TagIndex) (files int, left []Problem) {
+// Plan is what Remove would remove: the files Filo wrote (here, or on another trusted device: others), and the ones
+// at the index's paths that it did not write or that were changed since (which it leaves). It changes nothing.
+func Plan(ix store.TagIndex, others Others) (files int, left []Problem) {
+	ix = AdoptedByPath(ix, others)
 	for name, h := range ix.Files {
 		if h == "" {
 			continue
@@ -190,9 +195,36 @@ func walkForeign(ix store.TagIndex, found func(name string)) {
 	})
 }
 
+// AdoptedByPath is ix with the files and directories of others that are still as another device wrote them added to
+// its Files, looked at by path: only for what changes nothing (Plan, and filo indexes remove's list).
+func AdoptedByPath(ix store.TagIndex, others Others) store.TagIndex {
+	files := maps.Clone(ix.Files)
+	if files == nil {
+		files = map[string]string{}
+	}
+	for _, name := range slices.Sorted(maps.Keys(others)) {
+		if !indexPath(ix, name) {
+			continue
+		}
+		if h, own := files[name]; own && (h == "" || sameFile(ix.Abs(name), h)) {
+			continue
+		}
+		for _, h := range others[name] {
+			fi, err := os.Lstat(ix.Abs(name))
+			if h == "" && err == nil && fi.IsDir() || h != "" && sameFile(ix.Abs(name), h) {
+				files[name] = h
+				break
+			}
+		}
+	}
+	ix.Files = files
+	return ix
+}
+
 type writer struct {
-	ix  store.TagIndex
-	res Result
+	ix     store.TagIndex
+	others Others // what other devices wrote (adopt): a path of theirs changed since is said to be
+	res    Result
 	// dirs are the directories opened, by path relative to the index's directory ('/'-separated, "." for itself):
 	// every look and change goes through the one that holds the file (see open).
 	dirs map[string]*os.Root
@@ -200,6 +232,50 @@ type writer struct {
 
 func (w *writer) problem(name, why string) {
 	w.res.Problems = append(w.res.Problems, Problem{Path: name, Why: why})
+}
+
+func newWriter(ix store.TagIndex) *writer {
+	ix.Files = maps.Clone(ix.Files) // adopt adds to it: never to the caller's
+	if ix.Files == nil {
+		ix.Files = map[string]string{}
+	}
+	return &writer{ix: ix, res: Result{Files: maps.Clone(ix.Files)}}
+}
+
+// adopt takes as Filo's the files and directories another trusted device wrote and that are still exactly as it
+// wrote them (a directory: still a real directory), looked at through the open directories, as every change is: from
+// then on they are this device's to replace or remove, and are recorded as its own. A path this device wrote and
+// that is still as it wrote it stays its own.
+func (w *writer) adopt(others Others) {
+	w.others = others
+	for _, name := range slices.Sorted(maps.Keys(others)) { // a directory before what is in it
+		if !indexPath(w.ix, name) {
+			continue
+		}
+		parent, err := w.open(path.Dir(name))
+		if err != nil {
+			continue
+		}
+		base := path.Base(name)
+		if h, own := w.ix.Files[name]; own && (h == "" || sameIn(parent, base, h)) {
+			continue
+		}
+		for _, h := range others[name] {
+			fi, err := parent.Lstat(base)
+			if h == "" && err == nil && fi.IsDir() || h != "" && sameIn(parent, base, h) {
+				w.ix.Files[name], w.res.Files[name] = h, h
+				break
+			}
+		}
+	}
+}
+
+// indexPath reports whether name (relative to the index's directory) is one of the index's paths: NAME.html, .NAME,
+// or anything in .NAME/. Nothing else is ever taken as Filo's, whatever another device's list says: a file of the
+// person's beside the index is never replaced or removed.
+func indexPath(ix store.TagIndex, name string) bool {
+	return name == ix.Page() || name == ix.PagesDir() || strings.HasPrefix(name, ix.PagesDir()+"/") &&
+		!strings.Contains(name, "/../") && !strings.HasSuffix(name, "/..")
 }
 
 // close closes the directories opened.
@@ -363,6 +439,10 @@ func (w *writer) file(name string, content []byte) {
 		was, ok := w.ix.Files[name]
 		if !ok || was == "" || !fi.Mode().IsRegular() {
 			delete(w.res.Files, name)
+			if _, theirs := w.others[name]; theirs && !ok && fi.Mode().IsRegular() {
+				w.problem(name, whyChanged) // another device wrote it, and it was changed since
+				return
+			}
 			w.problem(name, whyNotFilos)
 			return
 		}
@@ -510,6 +590,24 @@ func sameFile(abs, sum string) bool {
 	}
 	b, err := os.ReadFile(abs)
 	return err == nil && hashOf(b) == sum
+}
+
+// maxPage is the largest main page PageHash reads: far more than any index's (about 150 bytes a file).
+const maxPage = 256 << 20
+
+// PageHash is the SHA-256 of the index's main page as it is on the disk, looked at by path (for a listing, which
+// changes nothing): only a regular file (never a symlink, a FIFO or a device) of at most maxPage bytes; ok is false
+// otherwise.
+func PageHash(ix store.TagIndex) (string, bool) {
+	fi, err := os.Lstat(ix.Abs(ix.Page()))
+	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxPage {
+		return "", false
+	}
+	b, err := os.ReadFile(ix.Abs(ix.Page()))
+	if err != nil {
+		return "", false
+	}
+	return hashOf(b), true
 }
 
 // sameIn is sameFile for the file name in the open directory dir.

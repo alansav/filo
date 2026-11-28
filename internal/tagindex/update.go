@@ -22,9 +22,10 @@ func (o Outcome) Failed() bool { return len(o.Result.Problems) > 0 }
 // Update brings an index's pages up to date (docs/design.md, Tag index pages, "When the pages are written"): it
 // builds its data from the register and, unless force is set, does nothing when the data's hash is the one last
 // written in full; otherwise it renders and writes the pages and records what was written, with the data's hash
-// when every page was written, or why not (its paths relative to the root). An error is the register's; a page that could not be written is in the
-// outcome.
-func Update(ctx context.Context, s *store.Store, ix store.TagIndex, force bool, now time.Time) (Outcome, error) {
+// when every page was written, or why not (its paths relative to the root). others are the files other trusted
+// devices wrote for it (Write). An error is the register's; a page that could not be written is in the outcome.
+func Update(ctx context.Context, s *store.Store, ix store.TagIndex, force bool, now time.Time,
+	others Others) (Outcome, error) {
 	out := Outcome{Index: ix}
 	files, err := s.IndexFiles(ctx, ix.RootID, ix.Dir)
 	if err != nil {
@@ -47,7 +48,7 @@ func Update(ctx context.Context, s *store.Store, ix store.TagIndex, force bool, 
 		return out, err
 	}
 	out.Pages = len(p.Files) - 1
-	out.Result = Write(ix, p)
+	out.Result = Write(ix, p, others)
 	w := store.IndexWrite{Files: out.Result.Files}
 	if out.Failed() {
 		w.Problem = out.Result.ProblemIn(ix)
@@ -57,18 +58,24 @@ func Update(ctx context.Context, s *store.Store, ix store.TagIndex, force bool, 
 	return out, s.RecordTagIndex(ctx, ix.ID, w, now)
 }
 
-// UpdateAll brings every index's pages up to date, in the order store.TagIndexes gives them.
-func UpdateAll(ctx context.Context, s *store.Store, force bool, now time.Time) ([]Outcome, error) {
+// UpdateAll brings every index's pages up to date, in the order store.TagIndexes gives them; others, if not nil,
+// gives the files other trusted devices wrote for each.
+func UpdateAll(ctx context.Context, s *store.Store, force bool, now time.Time,
+	others func(store.TagIndex) Others) ([]Outcome, error) {
 	all, err := s.TagIndexes(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var out []Outcome
 	for _, ix := range all {
-		if ix.Writer != "" {
-			continue // another device writes its pages (docs/design.md, Sharing decisions between devices)
+		if ix.RemovedBy != "" {
+			continue // removed on another device; only its pages left here (docs/design.md, Tag index pages)
 		}
-		o, err := Update(ctx, s, ix, force, now)
+		var oth Others
+		if others != nil {
+			oth = others(ix)
+		}
+		o, err := Update(ctx, s, ix, force, now, oth)
 		if err != nil {
 			return out, err
 		}

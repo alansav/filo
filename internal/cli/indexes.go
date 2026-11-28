@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/alansav/filo/internal/report"
+	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tagindex"
 	"github.com/alansav/filo/internal/view"
@@ -22,7 +23,7 @@ import (
 // one and removes its files (asking first), refresh writes the pages again.
 
 const indexesUsage = "filo indexes | add [DIR] [--name NAME] | remove [DIR] [--name NAME] [-y] | " +
-	"refresh [DIR] [--name NAME] | take [DIR] [--name NAME] [-y]"
+	"refresh [DIR] [--name NAME]"
 
 // defaultIndexName is the name of an index given none: index.html and .index/.
 const defaultIndexName = "index"
@@ -37,7 +38,7 @@ func (e *env) indexes(ctx context.Context, dbBefore string, args []string) error
 	if err != nil {
 		return err
 	}
-	want := map[string]int{"": 0, "add": 1, "remove": 1, "refresh": 1, "take": 1}
+	want := map[string]int{"": 0, "add": 1, "remove": 1, "refresh": 1}
 	if _, known := want[sub]; !known {
 		return usageError{fmt.Sprintf("unknown indexes command %q; see filo help indexes", sub)}
 	}
@@ -46,8 +47,8 @@ func (e *env) indexes(ctx context.Context, dbBefore string, args []string) error
 		return usageError{"wrong number of arguments: " + indexesUsage}
 	case sub == "" && *name != "":
 		return usageError{"--name is for indexes add, remove and refresh"}
-	case *yes && sub != "remove" && sub != "take":
-		return usageError{"-y is for indexes remove and indexes take"}
+	case *yes && sub != "remove":
+		return usageError{"-y is for indexes remove"}
 	}
 	if len(pos) > 0 {
 		if err := checkTilde("DIR", pos[0]); err != nil {
@@ -75,8 +76,6 @@ func (e *env) indexes(ctx context.Context, dbBefore string, args []string) error
 		return e.indexRemove(ctx, s, arg, *name, *yes)
 	case "refresh":
 		return e.indexRefresh(ctx, s, pos, *name)
-	case "take":
-		return e.indexTake(ctx, s, arg, *name, *yes)
 	}
 	return e.indexList(ctx, s)
 }
@@ -110,14 +109,35 @@ func (e *env) indexAdd(ctx context.Context, s *store.Store, arg, name string) er
 			"register; filo roots set changes them", store.AbsPath(root.Path, dir))
 	}
 	ix := store.TagIndex{RootPath: root.Path, Dir: dir, Name: name}
+	// One removed on another device while pages this device wrote are left is kept again, its pages written over.
+	all, err := s.TagIndexes(ctx)
+	if err != nil {
+		return err
+	}
+	var again *store.TagIndex
+	for i, old := range all {
+		if old.RootID == root.ID && old.Dir == dir && strings.EqualFold(old.Name, name) && old.RemovedBy != "" {
+			again = &all[i]
+		}
+	}
 	for _, p := range []string{ix.Page(), ix.PagesDir()} {
+		if again != nil {
+			break
+		}
 		if _, err := os.Lstat(ix.Abs(p)); err == nil {
 			return fmt.Errorf("%s exists already: give another name with --name", e.indexPath(root.Path, ix.Rel(p)))
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("%s cannot be looked at: %w", ix.Abs(p), err)
 		}
 	}
-	ix, err = s.AddTagIndex(ctx, root.ID, dir, name, now())
+	if again != nil {
+		if err := s.SetIndexRemovedBy(ctx, again.ID, ""); err != nil {
+			return err
+		}
+		ix, err = s.TagIndex(ctx, again.ID)
+	} else {
+		ix, err = s.AddTagIndex(ctx, root.ID, dir, name, now())
+	}
 	if errors.Is(err, store.ErrIndexExists) {
 		return fmt.Errorf("%s has an index named %s already, in some case (filo indexes lists them)",
 			store.AbsPath(root.Path, dir), name)
@@ -125,7 +145,7 @@ func (e *env) indexAdd(ctx context.Context, s *store.Store, arg, name string) er
 	if err != nil {
 		return err
 	}
-	o, err := tagindex.Update(ctx, s, ix, true, now())
+	o, err := tagindex.Update(ctx, s, ix, true, now(), e.othersFor(ctx, s)(ix))
 	if err != nil {
 		return err
 	}
@@ -186,6 +206,8 @@ func (e *env) indexList(ctx context.Context, s *store.Store) error {
 	var roots []string
 	var rows []view.TableRow
 	var flagged []store.TagIndex
+	removed := 0
+	e.othersFor(ctx, s) // reads the other devices' written files once
 	for _, ix := range all {
 		roots = append(roots, ix.RootPath)
 		files, err := s.IndexFiles(ctx, ix.RootID, ix.Dir)
@@ -196,8 +218,31 @@ func (e *env) indexList(ctx context.Context, s *store.Store) error {
 		if ix.WrittenUTC != "" {
 			written = "written " + report.Time(ix.WrittenUTC)
 		}
-		if ix.Writer != "" {
-			written = "written by " + deviceName(ctx, s, ix.Writer)
+		// In a synced directory, the main page as it is now may be another device's (docs/design.md, Tag index
+		// pages, "A tag index in a synced directory"): named, with when it wrote it.
+		if sum, ok := tagindex.PageHash(ix); ok {
+			if by, at := e.written.LastBy(ix, sum); by != "" && ix.Files[ix.Page()] != sum {
+				written = "written " + report.Time(at) + " by " + by
+			}
+		}
+		var notes []string
+		if sh, ok, err := share.SharedWith(ctx, s, ix); err != nil {
+			return err
+		} else if ok {
+			with := append([]string{sh.Me + " (this device)"}, sh.Devices...)
+			notes = append(notes, "in the synced directory "+r.Tilde(sh.Dir.Abs())+", with "+joinAnd(with))
+		}
+		if ix.RemovedBy != "" {
+			left, _ := tagindex.Plan(ix, nil)
+			row := view.TableRow{Cells: []string{report.Plural(int64(len(files)), "file", "files"), "", written},
+				Attention: "removed on " + knownName(ctx, s, ix.RemovedBy), Notes: notes,
+				Below: []string{report.Plural(int64(left), "page", "pages") + " this device wrote " +
+					map[bool]string{true: "is", false: "are"}[left == 1] + " left: filo indexes remove removes " +
+					map[bool]string{true: "it", false: "them"}[left == 1]}}
+			rows = append(rows, row)
+			flagged = append(flagged, ix)
+			removed++
+			continue
 		}
 		problem := ix.Problem
 		tagCount := ""
@@ -208,7 +253,8 @@ func (e *env) indexList(ctx context.Context, s *store.Store) error {
 		} else {
 			tagCount = report.Plural(int64(d.Tags()), "tag", "tags")
 		}
-		row := view.TableRow{Cells: []string{report.Plural(int64(len(files)), "file", "files"), tagCount, written}}
+		row := view.TableRow{Cells: []string{report.Plural(int64(len(files)), "file", "files"), tagCount, written},
+			Notes: notes}
 		if problem != "" {
 			row.Attention = "not up to date"
 			row.Below = []string{problem}
@@ -227,15 +273,32 @@ func (e *env) indexList(ctx context.Context, s *store.Store) error {
 	r.Blank()
 	r.Table(rows, true, true)
 	r.Blank()
-	switch len(flagged) {
-	case 0:
+	switch {
+	case len(flagged) == 0:
 		r.Next("Next: open an index's page in a browser")
-	case 1:
+	case len(flagged) == 1 && removed == 1:
+		r.Next("Next: filo indexes remove " + shellQuote(flagged[0].DirAbs()))
+	case len(flagged) == 1:
 		r.Next("Next: move aside what is flagged, then filo indexes refresh " + shellQuote(flagged[0].DirAbs()))
+	case removed == len(flagged):
+		r.Next("Next: filo indexes remove DIR for each")
 	default:
-		r.Next("Next: move aside what is flagged, then filo indexes refresh")
+		r.Next("Next: move aside what is flagged, then filo indexes refresh (filo indexes remove for one removed " +
+			"on another device)")
 	}
 	return nil
+}
+
+// knownName is a device's name as this register knows it, or its ID.
+func knownName(ctx context.Context, s *store.Store, dev string) string {
+	if devs, err := s.KnownDevices(ctx); err == nil {
+		for _, d := range devs {
+			if d.Dev == dev {
+				return d.Name
+			}
+		}
+	}
+	return dev
 }
 
 // findIndex is the index on DIR named name, or its only one when name is "". With gone, a directory no longer on
@@ -286,26 +349,20 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 	if err != nil {
 		return err
 	}
-	if ix.Writer != "" {
-		// Another device writes its pages: this one only forgets it, and touches none of them.
-		if err := s.RemoveTagIndex(ctx, ix.ID); err != nil {
-			return err
-		}
-		e.view.Heading("Index forgotten", view.Where{Roots: []string{ix.RootPath}}, ix.Rel(ix.Page()))
-		e.view.Count(view.Neutral, "its pages are written by "+deviceName(ctx, s, ix.Writer)+": left as they are")
-		return nil
-	}
 	if done, err := e.indexRemoveAway(ctx, s, ix, yes); done || err != nil {
 		return err
 	}
-	files, left := tagindex.Plan(ix)
+	others := e.othersFor(ctx, s)(ix)
+	files, left := tagindex.Plan(ix, others)
+	// What is listed is what will be removed: the files this device wrote, and those other devices did (others).
+	shown := tagindex.AdoptedByPath(ix, others)
 	r := e.view
 	r.Heading("Remove index", view.Where{Roots: []string{ix.RootPath}}, ix.Rel(ix.Page()),
 		report.Plural(int64(files), "file", "files"))
 	r.Blank()
 	inPages := 0
 	mainPage := false
-	for p, h := range ix.Files {
+	for p, h := range shown.Files {
 		switch {
 		case h == "":
 		case p == ix.Page():
@@ -318,7 +375,7 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 	if mainPage {
 		rows = append(rows, view.TableRow{Name: r.Path(ix.RootPath, ix.Rel(ix.Page()))})
 	}
-	if _, ok := ix.Files[ix.PagesDir()]; ok {
+	if _, ok := shown.Files[ix.PagesDir()]; ok {
 		rows = append(rows, view.TableRow{Name: r.Path(ix.RootPath, ix.Rel(ix.PagesDir())) + "/",
 			Cells: []string{report.Plural(int64(inPages), "file", "files") + ": its pages and " + tagindex.Style}})
 	}
@@ -336,7 +393,7 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 	if err != nil || !ok {
 		return err
 	}
-	res := tagindex.Remove(ix)
+	res := tagindex.Remove(ix, others)
 	if err := s.RemoveTagIndex(ctx, ix.ID); err != nil {
 		return err
 	}
@@ -349,7 +406,7 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 	facts := []string{"removed " + report.Plural(int64(res.Removed), "file", "files")}
 	var rest []tagindex.Problem
 	for _, p := range res.Problems {
-		if p.Path == "" || ix.Files[p.Path] != "" || !strings.HasPrefix(p.Why, "holds files") {
+		if p.Path == "" || shown.Files[p.Path] != "" || !strings.HasPrefix(p.Why, "holds files") {
 			rest = append(rest, p)
 			continue
 		}
@@ -427,7 +484,7 @@ func (e *env) indexRefresh(ctx context.Context, s *store.Store, pos []string, na
 	var outs []tagindex.Outcome
 	if len(pos) == 0 && name == "" {
 		var err error
-		if outs, err = tagindex.UpdateAll(ctx, s, true, now()); err != nil {
+		if outs, err = tagindex.UpdateAll(ctx, s, true, now(), e.othersFor(ctx, s)); err != nil {
 			return err
 		}
 	} else {
@@ -439,11 +496,11 @@ func (e *env) indexRefresh(ctx context.Context, s *store.Store, pos []string, na
 		if err != nil {
 			return err
 		}
-		if ix.Writer != "" {
-			return fmt.Errorf("%s is written by %s, not this device (filo indexes take makes this device write it)",
-				e.indexPath(ix.RootPath, ix.Rel(ix.Page())), deviceName(ctx, s, ix.Writer))
+		if ix.RemovedBy != "" {
+			return fmt.Errorf("%s was removed on %s: filo indexes remove %s removes the pages this device wrote",
+				e.indexPath(ix.RootPath, ix.Rel(ix.Page())), knownName(ctx, s, ix.RemovedBy), shellQuote(ix.DirAbs()))
 		}
-		o, err := tagindex.Update(ctx, s, ix, true, now())
+		o, err := tagindex.Update(ctx, s, ix, true, now(), e.othersFor(ctx, s)(ix))
 		if err != nil {
 			return err
 		}
@@ -500,7 +557,7 @@ func (e *env) refreshIndexes(ctx context.Context, s *store.Store) {
 	if e.indexesDone || !s.Changed() {
 		return
 	}
-	outs, err := tagindex.UpdateAll(ctx, s, false, now())
+	outs, err := tagindex.UpdateAll(ctx, s, false, now(), e.othersFor(ctx, s))
 	if err != nil {
 		e.errorLine("the change is made, but the tag indexes were not brought up to date: " + err.Error())
 		e.indexFailed = true
@@ -515,60 +572,19 @@ func (e *env) refreshIndexes(ctx context.Context, s *store.Store) {
 	}
 }
 
-// indexTake makes this device the one that writes an index in a synced directory, after asking: the other devices
-// stop writing it once they read this device's journal.
-func (e *env) indexTake(ctx context.Context, s *store.Store, arg, name string, yes bool) error {
-	ix, err := findIndex(ctx, s, arg, name, false)
-	if err != nil {
-		return err
-	}
-	r := e.view
-	if ix.Writer == "" {
-		r.Heading("Index unchanged", view.Where{Roots: []string{ix.RootPath}}, ix.Rel(ix.Page()),
-			"this device writes it already")
-		return nil
-	}
-	r.Heading("Take index", view.Where{Roots: []string{ix.RootPath}}, ix.Rel(ix.Page()))
-	r.Count(view.Neutral, "written by "+deviceName(ctx, s, ix.Writer)+" until now; from now on by this device")
-	r.Count(view.Neutral, "pages this device did not write are left alone and reported: move them aside, then "+
-		"filo indexes refresh")
-	if err := e.outputErr(); err != nil {
-		return err
-	}
-	ok, err := e.confirmChange(ctx, "Write this index from this device?", yes, nil)
-	if err != nil || !ok {
-		return err
-	}
-	if err := s.SetIndexWriter(ctx, ix.ID, ""); err != nil {
-		return err
-	}
-	ix.Writer = ""
-	o, err := tagindex.Update(ctx, s, ix, true, now())
-	if err != nil {
-		return err
-	}
-	if !yes {
-		r.Blank()
-	}
-	r.Outcome("Taken", ix.Rel(ix.Page()))
-	if o.Failed() {
-		e.indexProblems(o.Result.Problems, ix)
-		return errReported
-	}
-	return nil
-}
-
-// deviceName is a device's name as this register knows it, or its ID; "-" (no device, in a conflict) says so.
-func deviceName(ctx context.Context, s *store.Store, dev string) string {
-	if dev == "-" {
-		return "no device (two took it: filo indexes take on one)"
-	}
-	if devs, err := s.KnownDevices(ctx); err == nil {
-		for _, d := range devs {
-			if d.Dev == dev {
-				return d.Name
-			}
+// othersFor gives, for an index, the files the other trusted devices sharing its synced directory list as written
+// for it (docs/design.md, Tag index pages, "A tag index in a synced directory"), read once a run. A list that cannot
+// be read is a warning, and counts for nothing.
+func (e *env) othersFor(ctx context.Context, s *store.Store) func(store.TagIndex) tagindex.Others {
+	if e.written == nil {
+		w, err := share.ReadWritten(ctx, s)
+		if err != nil {
+			e.errorLine("warning: reading the tag index files other devices wrote: " + err.Error())
 		}
+		for _, p := range w.Problems {
+			e.errorLine("warning: " + p)
+		}
+		e.written = &w
 	}
-	return dev
+	return func(ix store.TagIndex) tagindex.Others { return tagindex.Others(e.written.For(ix)) }
 }
