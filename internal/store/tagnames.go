@@ -61,10 +61,16 @@ var ErrNoSuchTag = errors.New("no file has the tag")
 
 // Renamed is what RenameTag did: how many files that had the old tag it changed, how many of them had the new tag
 // already (the two merged into one), and how many other files had the new tag in another spelling, now respelled.
+// confirm, if not nil, is asked with what the rename would do before it is made; false leaves everything as it was.
 type Renamed struct {
 	Files     int
 	Merged    int
 	Respelled int
+	// Existing is how many files had the new tag before (the new key, for a key): more than none, the rename merges
+	// two tags that cannot be told apart again. A rename that changes only the spelling counts none.
+	Existing int
+	// Applied: the rename was made; false when confirm declined it, or nothing needed changing.
+	Applied bool
 }
 
 // RenameTag renames a tag across every file not deleted by filo that has it (docs/design.md, Tags, "filo tags
@@ -73,7 +79,8 @@ type Renamed struct {
 // With old.AnyValue, every tag with old's key gets to's key instead, each value kept (spelled as the new key's tag is
 // already, if it is). A file with both keeps one. Rows of files deleted by filo stay as they are. ErrNoSuchTag if no
 // file has old.
-func (s *Store) RenameTag(ctx context.Context, old, to tags.Search, now time.Time) (Renamed, error) {
+func (s *Store) RenameTag(ctx context.Context, old, to tags.Search, now time.Time,
+	confirm func(Renamed) (bool, error)) (Renamed, error) {
 	var res Renamed
 	if old.AnyValue != to.AnyValue {
 		return res, errors.New("give both as key: to rename a key, or both as tags")
@@ -101,6 +108,22 @@ func (s *Store) RenameTag(ctx context.Context, old, to tags.Search, now time.Tim
 	}
 	if len(rows) == 0 {
 		return res, ErrNoSuchTag
+	}
+	// The files that have the new tag already, before anything changes: those a merge joins to the old tag's.
+	existing := `SELECT COUNT(DISTINCT t.file_id) FROM tags t JOIN files f ON f.id = t.file_id
+		WHERE f.deleted_utc IS NULL AND t.key = ? AND t.folded = ?`
+	eargs := []any{to.Key, tags.Fold(to.Value)}
+	sameTag := old.Key == to.Key && tags.Fold(old.Value) == tags.Fold(to.Value)
+	if to.AnyValue {
+		existing = `SELECT COUNT(DISTINCT t.file_id) FROM tags t JOIN files f ON f.id = t.file_id
+			WHERE f.deleted_utc IS NULL AND t.key = ?`
+		eargs = eargs[:1]
+		sameTag = old.Key == to.Key
+	}
+	if !sameTag {
+		if err := tx.QueryRowContext(ctx, existing, eargs...).Scan(&res.Existing); err != nil {
+			return res, fmt.Errorf("read tag: %w", err)
+		}
 	}
 	// The new tag for each old one, spelled once.
 	target := map[string]tags.Tag{} // by the old tag's folded value
@@ -167,8 +190,15 @@ func (s *Store) RenameTag(ctx context.Context, old, to tags.Search, now time.Tim
 	if res.Files+res.Respelled == 0 {
 		return res, nil
 	}
+	if confirm != nil {
+		ok, err := confirm(res)
+		if err != nil || !ok {
+			return res, err
+		}
+	}
 	if err := s.commit(tx); err != nil {
 		return res, fmt.Errorf("commit rename: %w", err)
 	}
+	res.Applied = true
 	return res, nil
 }

@@ -1,5 +1,5 @@
 filo tags
-filo tags rename OLD NEW
+filo tags rename OLD NEW [-y] [--dry-run]
 
   Lists every tag in use with how many files have it (files deleted by filo do
   not count), and how many files have a tag and how many none.
@@ -8,3 +8,11 @@ filo tags rename OLD NEW
   typed: it fixes a typo in a key or a value, or changes only the case
   (sender:british gas to sender:British Gas). With key: for both (sendr:
   sender:) it renames the key of every value. A file that has both keeps one.
+
+  When NEW is a tag (or key) some file has already, the two merge and cannot be
+  told apart again, so rename shows how many files have each and asks first; no
+  terminal and no -y changes nothing.
+
+Flags
+  -y, --yes                rename: merge without asking
+  --dry-run                rename: show what would change, and change nothing

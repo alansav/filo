@@ -381,13 +381,19 @@ var commandHelps = map[string]commandHelp{
 		},
 	},
 	"tags": {
-		usage: []string{"filo tags", "filo tags rename OLD NEW"},
+		usage: []string{"filo tags", "filo tags rename OLD NEW [-y] [--dry-run]"},
 		before: []string{
 			"Lists every tag in use with how many files have it (files deleted by filo do not count), and how many " +
 				"files have a tag and how many none.",
 			"tags rename gives every file that has OLD the tag NEW instead, spelled as typed: it fixes a typo in a " +
 				"key or a value, or changes only the case (sender:british gas to sender:British Gas). With key: for " +
 				"both (sendr: sender:) it renames the key of every value. A file that has both keeps one.",
+			"When NEW is a tag (or key) some file has already, the two merge and cannot be told apart again, so " +
+				"rename shows how many files have each and asks first; no terminal and no -y changes nothing.",
+		},
+		flags: []view.Term{
+			{Name: "-y, --yes", Text: "rename: merge without asking"},
+			{Name: "--dry-run", Text: "rename: show what would change, and change nothing"},
 		},
 	},
 	"indexes": {

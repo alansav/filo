@@ -1759,8 +1759,8 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   that had it in another spelling is respelled, and counted apart (`2 other files respelled`). OLD that no file has is an error ("no file
   has the tag X (filo tags lists them)"). **A merge asks first** (decided 2026-11-29): when NEW is a tag some file
   has already, other than OLD in another spelling, the two become one and cannot be told apart again, so it lists
-  the counts and asks (`Merge sender:british gas into sender:British Gas on 3 files, 2 of which have it already?
-  [y/N]`); `-y` answers, `--dry-run` shows it and stops, no terminal and no `-y` changes nothing. A rename to a tag no
+  the counts in its heading (`Merge type:invoice into type:bill   1 file has type:invoice · 1 file has type:bill
+  already`) and asks `Merge type:invoice into type:bill? They cannot be told apart again. [y/N]`; `-y` answers, `--dry-run` shows it and stops, no terminal and no `-y` changes nothing. A rename to a tag no
   file has goes ahead and says what it did.
 
   ```
