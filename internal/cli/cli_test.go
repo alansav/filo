@@ -642,3 +642,18 @@ func TestLongForms(t *testing.T) {
 	ct.contains("--yes", ct.filo(ExitOK, "", false, "retention", "set", "bills", "3y", "--yes").stdout,
 		"bills is 3y")
 }
+
+// TestFileSubcommand: filo file finds set or get wherever they are among the flags, shows its help for -h, and names
+// a word it does not know.
+func TestFileSubcommand(t *testing.T) {
+	ct := newCLITest(t)
+	ct.write("a.txt", "a")
+	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
+	ct.filo(ExitOK, "", false, "file", "set", ct.in("a.txt"), "--retention", "forever")
+	ct.contains("a field flag before get", ct.filo(ExitOK, "", false, "file", "--retention", "get",
+		ct.in("a.txt")).stdout, "forever")
+	ct.contains("-h", ct.filo(ExitOK, "", false, "file", "-h").stdout, "filo file set FILE...", "filo file get FILE...")
+	ct.contains("--help", ct.filo(ExitOK, "", false, "file", "--help").stdout, "filo file get FILE...")
+	ct.contains("unknown", ct.filo(ExitUsage, "", false, "file", "frob").stderr, `unknown file command "frob"`)
+	ct.contains("none", ct.filo(ExitUsage, "", false, "file").stderr, "file needs set or get")
+}

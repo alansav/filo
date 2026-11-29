@@ -206,13 +206,7 @@ func (c *completer) answer() (string, []cand) {
 	if len(h.parts) > 0 {
 		// A page of parts (file set, file get): the part of the subcommand typed, or all their usage lines to
 		// offer the subcommands.
-		sub := ""
-		for _, w := range rest {
-			if !strings.HasPrefix(w, "-") {
-				sub = w
-				break
-			}
-		}
+		sub, _ := fileSub(rest)
 		if p := h.part(sub); len(p.parts) == 0 {
 			h = p
 		} else {

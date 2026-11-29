@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/alansav/filo/internal/report"
@@ -183,15 +184,20 @@ func (e *env) run(ctx context.Context, args []string) error {
 	case "info":
 		return e.show(ctx, *db, rest)
 	case "file":
-		switch sub, rest := rootsSub(rest); sub {
+		switch sub, rest := fileSub(rest); sub {
 		case "set":
 			return e.set(ctx, *db, rest)
 		case "get":
 			return e.get(ctx, *db, rest)
-		case "":
-			return usageError{"file needs set or get"}
 		default:
-			return usageError{fmt.Sprintf("unknown file command %q", sub)}
+			if slices.Contains(rest, "-h") || slices.Contains(rest, "--help") {
+				showCommandHelp(e.view, commandHelps["file"])
+				return flag.ErrHelp
+			}
+			if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+				return usageError{fmt.Sprintf("unknown file command %q", rest[0])}
+			}
+			return usageError{"file needs set or get"}
 		}
 	case "find":
 		return e.find(ctx, *db, rest)
@@ -225,6 +231,22 @@ func (e *env) flags(name string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	return fs
+}
+
+// fileSub finds filo file's subcommand, set or get, among args, and returns it with the other arguments; "" when
+// neither is given. It looks for the words themselves, not for the first positional argument: a field of file get
+// (--retention) takes no value, a flag of file set (--retention 7y) does, so a flag before the subcommand cannot be
+// told apart otherwise.
+func fileSub(args []string) (string, []string) {
+	for i, a := range args {
+		if a == "--" {
+			break
+		}
+		if a == "set" || a == "get" {
+			return a, append(slices.Clone(args[:i]), args[i+1:]...)
+		}
+	}
+	return "", args
 }
 
 // yesFlag is -y and its long form --yes: go ahead without asking (docs/design.md, Commands and scheduling: every
