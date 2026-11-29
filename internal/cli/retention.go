@@ -18,10 +18,12 @@ func (e *env) retention(ctx context.Context, dbBefore string, args []string) err
 	fl := e.flags("retention")
 	db := dbFlag(fl, dbBefore)
 	yes := yesFlag(fl)
+	dry := dryRunFlag(fl)
 	pos, err := e.parse(fl, "retention", rest)
 	if err != nil {
 		return err
 	}
+	e.dryRun = *dry
 	want := map[string][2]int{"": {0, 0}, "add": {1, 2}, "set": {2, 2}, "rename": {2, 2}, "remove": {1, 1},
 		"info": {1, 1}}
 	n, known := want[sub]
@@ -30,8 +32,8 @@ func (e *env) retention(ctx context.Context, dbBefore string, args []string) err
 		return usageError{fmt.Sprintf("unknown retention command %q", sub)}
 	case len(pos) < n[0] || len(pos) > n[1]:
 		return usageError{"wrong number of arguments for filo retention " + sub + "; see filo help retention"}
-	case *yes && sub != "set" && sub != "rename":
-		return usageError{"-y is for retention set and rename"}
+	case (*yes || *dry) && sub != "set" && sub != "rename":
+		return usageError{"-y and --dry-run are for retention set and rename"}
 	}
 	s, err := e.open(ctx, *db)
 	if err != nil {
@@ -236,6 +238,12 @@ func (e *env) policySet(ctx context.Context, s *store.Store, name, value string,
 		if err != nil || !ok {
 			return err
 		}
+	} else if e.dryRun {
+		r.Heading("Change "+p.From.Name, view.Where{}, valueWord(p.From.Value)+" -> "+value,
+			report.Plural(int64(p.Files), "file", "files"))
+		r.Blank()
+		r.Next("Dry run: nothing changed.")
+		return nil
 	}
 	n, err := s.SetPolicy(ctx, name, value, now())
 	if err != nil {

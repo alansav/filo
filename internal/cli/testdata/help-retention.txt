@@ -1,7 +1,7 @@
 filo retention
 filo retention add NAME [VALUE]
-filo retention set NAME VALUE [-y]
-filo retention rename OLD NEW [-y]
+filo retention set NAME VALUE [-y] [--dry-run]
+filo retention rename OLD NEW [-y] [--dry-run]
 filo retention remove NAME
 filo retention info NAME
 
@@ -20,6 +20,8 @@ filo retention info NAME
 
 Flags
   -y, --yes                set and rename: go ahead without asking
+  --dry-run                set and rename: show what would change, and change
+                           nothing
 
   A file kept until 2026-12-31 is past its retention on 2026-12-31: it is listed
   by the next filo dispose, which asks before deleting anything.

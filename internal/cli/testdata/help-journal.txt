@@ -1,10 +1,10 @@
 filo journal [DIR]
-filo journal add DIR [-y]
-filo journal remove DIR [-y]
+filo journal add DIR [-y] [--dry-run]
+filo journal remove DIR [-y] [--dry-run]
 filo journal ignore DIR
-filo journal trust DEVICE [-y]
-filo journal retire DEVICE [-y]
-filo journal restore DEVICE [-y]
+filo journal trust DEVICE [-y] [--dry-run]
+filo journal retire DEVICE [-y] [--dry-run]
+filo journal restore DEVICE [-y] [--dry-run]
 
   A synced directory is one a sync service (any of them) copies between devices.
   A journal there lets the devices that run Filo share their decisions about its
@@ -47,3 +47,5 @@ filo journal restore DEVICE [-y]
 Flags
   -y, --yes                add, remove, trust, retire and restore: without
                            asking
+  --dry-run                add, remove, trust, retire and restore: show what
+                           would change, and change nothing

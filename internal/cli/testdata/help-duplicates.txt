@@ -1,6 +1,6 @@
 filo duplicates
 filo duplicates export [DIR] -o FILE [--no-scan] [--in-git] [--in-synced]
-filo duplicates apply FILE [-y]
+filo duplicates apply FILE [-y] [--dry-run]
 filo duplicates exclude DIR
 filo duplicates include PATH
 
@@ -48,3 +48,5 @@ Flags
   --in-git                 export: allow FILE inside a git repository
   --in-synced              export: allow FILE inside a synced directory
   -y, --yes                apply: do all of the CSV without asking
+  --dry-run                apply: check the CSV and show what it would do, and
+                           do nothing

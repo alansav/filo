@@ -40,6 +40,9 @@ type env struct {
 	// register was opened.
 	syncedDirs []store.SyncedDir
 	imported   share.Report
+	// dryRun: --dry-run was given to a command that asks; every question it would ask is shown and answered no,
+	// without a terminal (docs/design.md, Commands and scheduling, "Consistent flags").
+	dryRun bool
 }
 
 // usageError is reported with exit code 2.
@@ -257,6 +260,9 @@ func yesFlag(fs *flag.FlagSet) *bool {
 	fs.BoolVar(yes, "yes", false, "")
 	return yes
 }
+
+// dryRunFlag is --dry-run for a command that asks: once the flags are parsed, set e.dryRun from it.
+func dryRunFlag(fs *flag.FlagSet) *bool { return fs.Bool("dry-run", false, "") }
 
 // outputFlag is -o FILE and its long form --output FILE.
 func outputFlag(fs *flag.FlagSet) *string {

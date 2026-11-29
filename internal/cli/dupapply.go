@@ -106,7 +106,7 @@ func (e *env) applyDuplicates(ctx context.Context, s *store.Store, csvPath strin
 
 	r := e.view
 	l := &dupList{csv: filepath.Base(csvPath), exports: ids, jobs: jobs, problems: problems, links: links}
-	asking := !yes && e.canPrompt()
+	asking := !yes && !e.dryRun && e.canPrompt()
 	max := 0
 	if asking {
 		max = r.Overview()
@@ -126,6 +126,9 @@ func (e *env) applyDuplicates(ctx context.Context, s *store.Store, csvPath strin
 		return nothing("Nothing to do.")
 	}
 
+	if e.dryRun {
+		return nothing("Dry run: nothing deleted or recorded.")
+	}
 	selecting := false
 	var pr *prompter
 	if !yes {

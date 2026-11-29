@@ -22,8 +22,8 @@ import (
 // confirms one moved there; remove leaves one; ignore stops a found mark being reported; trust, retire and restore
 // act on a device, after asking.
 
-const journalUsage = "filo journal [DIR] | add DIR [-y] | remove DIR [-y] | ignore DIR | trust DEVICE [-y] | " +
-	"retire DEVICE [-y] | restore DEVICE [-y]"
+const journalUsage = "filo journal [DIR] | add DIR [-y] [--dry-run] | remove DIR [-y] [--dry-run] | ignore DIR | " +
+	"trust DEVICE [-y] [--dry-run] | retire DEVICE [-y] [--dry-run] | restore DEVICE [-y] [--dry-run]"
 
 func (e *env) journal(ctx context.Context, dbBefore string, args []string) error {
 	sub, rest := rootsSub(args)
@@ -40,10 +40,12 @@ func (e *env) journal(ctx context.Context, dbBefore string, args []string) error
 	fl := e.flags("journal")
 	db := dbFlag(fl, dbBefore)
 	yes := yesFlag(fl)
+	dry := dryRunFlag(fl)
 	pos, err := e.parse(fl, "journal", rest)
 	if err != nil {
 		return err
 	}
+	e.dryRun = *dry
 	n := 1
 	switch {
 	case sub == "" && len(pos) > 1:
@@ -53,8 +55,8 @@ func (e *env) journal(ctx context.Context, dbBefore string, args []string) error
 	case len(pos) != 1:
 		return usageError{"wrong number of arguments: " + journalUsage}
 	}
-	if *yes && sub != "add" && sub != "remove" {
-		return usageError{"-y is for journal add, remove, trust, retire and restore"}
+	if (*yes || *dry) && sub != "add" && sub != "remove" {
+		return usageError{"-y and --dry-run are for journal add, remove, trust, retire and restore"}
 	}
 	var abs string
 	if n == 1 {
@@ -325,6 +327,14 @@ func (e *env) journalAdd(ctx context.Context, s *store.Store, abs string, yes bo
 	case t.Plan != nil:
 		return e.journalJoin(ctx, s, t, yes)
 	}
+	if e.dryRun {
+		r.Heading("Synced directory to mark", view.Where{}, r.Tilde(t.Abs))
+		r.Count(view.Neutral, "its decisions would be shared through "+r.Tilde(filepath.Join(t.Abs, journal.FiloDir))+
+			"/, which scans skip")
+		r.Blank()
+		r.Next("Dry run: nothing changed.")
+		return nil
+	}
 	sd, problems, err := share.Mark(ctx, s, t, now())
 	if err != nil {
 		return err
@@ -474,10 +484,12 @@ func (e *env) journalDevice(ctx context.Context, dbBefore, sub string, args []st
 	fl := e.flags("journal " + sub)
 	db := dbFlag(fl, dbBefore)
 	yes := yesFlag(fl)
+	dry := dryRunFlag(fl)
 	pos, err := e.parse(fl, "journal", args)
 	if err != nil {
 		return err
 	}
+	e.dryRun = *dry
 	if len(pos) != 1 {
 		return usageError{"wrong number of arguments: " + journalUsage}
 	}
@@ -776,7 +788,7 @@ func (e *env) warnNotSeen(ctx context.Context, s *store.Store, rep share.Report)
 		e.errorLine(fmt.Sprintf("%s has not been seen in its synced directories for %s: if it is gone, filo "+
 			"journal retire %s", kd.Name, howLong(now.Sub(seen)), kd.Name))
 		retire := false
-		if e.canPrompt() {
+		if e.canPrompt() && !e.dryRun { // a dry run asks nothing it would act on
 			r := e.view
 			r.Paragraph(0, fmt.Sprintf("Retiring %s keeps every decision it made; anything it writes from now on "+
 				"is refused, here and on every device that trusts this one. If it is still in use, it then has to "+
@@ -826,7 +838,7 @@ func lastSign(dr share.DirReport, j store.JournalState) (time.Time, bool) {
 // device ID, and to be trusted again). Later, or no terminal, leaves it: nothing is written there meanwhile, and
 // filo journal says so. It returns the report as it is after.
 func (e *env) askAhead(ctx context.Context, s *store.Store, rep share.Report) (share.Report, error) {
-	if !e.canPrompt() || e.cmd == "__complete" {
+	if !e.canPrompt() || e.cmd == "__complete" || e.dryRun {
 		return rep, nil
 	}
 	var ahead []store.SyncedDir

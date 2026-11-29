@@ -149,7 +149,7 @@ func TestIndexesRefusals(t *testing.T) {
 		{ExitUsage, []string{"indexes", "add", in("received"), "--page", ".x"}, "--page .x: an index name holds"},
 		{ExitUsage, []string{"indexes", "add", in("received"), in("notes")}, "wrong number of arguments"},
 		{ExitUsage, []string{"indexes", "list"}, `unknown indexes command "list"`},
-		{ExitUsage, []string{"indexes", "add", in("received"), "-y"}, "-y is for indexes remove"},
+		{ExitUsage, []string{"indexes", "add", in("received"), "-y"}, "-y and --dry-run are for indexes remove"},
 		{ExitUsage, []string{"indexes", "--page", "x"}, "--page is for indexes add, remove and refresh"},
 		{ExitUsage, []string{"indexes", "add"}, "indexes add needs the DIR the index is in"},
 		{ExitUsage, []string{"indexes", "remove", "--page", "x"}, "indexes remove needs the DIR the index is in"},

@@ -23,10 +23,12 @@ func (e *env) dispose(ctx context.Context, dbBefore string, args []string) error
 	fl := e.flags("dispose")
 	db := dbFlag(fl, dbBefore)
 	yes := yesFlag(fl)
+	dry := dryRunFlag(fl)
 	pos, err := e.parse(fl, "dispose", args)
 	if err != nil {
 		return err
 	}
+	e.dryRun = *dry
 	if len(pos) > 1 {
 		return usageError{"dispose takes at most one DIR"}
 	}
@@ -61,7 +63,7 @@ func (e *env) dispose(ctx context.Context, dbBefore string, args []string) error
 	}
 	// Ask only if both the question can be seen (stdout) and answered (stdin): with stdout in a file, the list and the
 	// question would go there while filo waited on the keyboard.
-	asking := !*yes && e.canPrompt()
+	asking := !*yes && !e.dryRun && e.canPrompt()
 	// The full list unless a question follows: with -y, or with no terminal to ask in, the output is the record.
 	max := 0
 	if asking {
@@ -69,6 +71,10 @@ func (e *env) dispose(ctx context.Context, dbBefore string, args []string) error
 	}
 	cut := list.draw(r, max)
 
+	if e.dryRun {
+		r.Next("Dry run: nothing deleted.")
+		return nil
+	}
 	selecting := false
 	var pr *prompter
 	if !*yes {

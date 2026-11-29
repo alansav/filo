@@ -1,6 +1,6 @@
 filo indexes
 filo indexes add DIR [--page NAME]
-filo indexes remove DIR [--page NAME] [-y]
+filo indexes remove DIR [--page NAME] [-y] [--dry-run]
 filo indexes refresh [DIR] [--page NAME]
 
   A tag index is a set of HTML pages that list the files under a directory, at
@@ -45,3 +45,4 @@ Flags
                            remove and refresh: which index of DIR, when it has
                            several
   -y, --yes                remove: without asking
+  --dry-run                remove: list what it would remove, and remove nothing

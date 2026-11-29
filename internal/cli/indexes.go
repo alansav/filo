@@ -22,7 +22,7 @@ import (
 // date by Filo. With no subcommand it lists the indexes; add declares one and writes its pages, remove stops keeping
 // one and removes its files (asking first), refresh writes the pages again.
 
-const indexesUsage = "filo indexes | add DIR [--page NAME] | remove DIR [--page NAME] [-y] | " +
+const indexesUsage = "filo indexes | add DIR [--page NAME] | remove DIR [--page NAME] [-y] [--dry-run] | " +
 	"refresh [DIR] [--page NAME]"
 
 // defaultIndexName is the name of an index given none: index.html and .index/.
@@ -34,10 +34,12 @@ func (e *env) indexes(ctx context.Context, dbBefore string, args []string) error
 	db := dbFlag(fl, dbBefore)
 	name := fl.String("page", "", "")
 	yes := yesFlag(fl)
+	dry := dryRunFlag(fl)
 	pos, err := e.parse(fl, "indexes", rest)
 	if err != nil {
 		return err
 	}
+	e.dryRun = *dry
 	// [min, max] arguments: add and remove need their DIR (docs/design.md, Commands and scheduling: an omitted DIR
 	// means every root, which makes no sense for one index); refresh without one refreshes every index.
 	want := map[string][2]int{"": {0, 0}, "add": {1, 1}, "remove": {1, 1}, "refresh": {0, 1}}
@@ -52,8 +54,8 @@ func (e *env) indexes(ctx context.Context, dbBefore string, args []string) error
 		return usageError{"wrong number of arguments: " + indexesUsage}
 	case sub == "" && *name != "":
 		return usageError{"--page is for indexes add, remove and refresh"}
-	case *yes && sub != "remove":
-		return usageError{"-y is for indexes remove"}
+	case (*yes || *dry) && sub != "remove":
+		return usageError{"-y and --dry-run are for indexes remove"}
 	}
 	if len(pos) > 0 {
 		if err := checkTilde("DIR", pos[0]); err != nil {

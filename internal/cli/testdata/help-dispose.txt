@@ -1,4 +1,4 @@
-filo dispose [DIR] [-y]
+filo dispose [DIR] [-y] [--dry-run]
 
   Lists the files past their retention under DIR (inside a root), or under every
   root, whose content has not changed since the retention was set, then asks:
@@ -10,6 +10,7 @@ filo dispose [DIR] [-y]
 
 Flags
   -y, --yes                delete them all without asking
+  --dry-run                list them, and delete nothing
 
   Just before deleting, each file is read again. It is deleted only if it is
   still at its path as the same file and its content is still the content its

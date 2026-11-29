@@ -60,10 +60,12 @@ func (e *env) duplicatesApply(ctx context.Context, dbBefore string, args []strin
 	fl := e.flags("duplicates apply")
 	db := dbFlag(fl, dbBefore)
 	yes := yesFlag(fl)
+	dry := dryRunFlag(fl)
 	pos, err := e.parse(fl, "duplicates", args)
 	if err != nil {
 		return err
 	}
+	e.dryRun = *dry
 	if len(pos) != 1 {
 		return usageError{"duplicates apply takes exactly one FILE"}
 	}

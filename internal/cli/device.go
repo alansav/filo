@@ -14,17 +14,19 @@ import (
 // shows the device's name, ID and key fingerprint, which another device's join prompt asks the person to compare;
 // name renames it; new gives a copied register a new ID and key, after asking.
 
-const deviceUsage = "filo device | name NAME | new [-y]"
+const deviceUsage = "filo device | name NAME | new [-y] [--dry-run]"
 
 func (e *env) device(ctx context.Context, dbBefore string, args []string) error {
 	sub, rest := rootsSub(args)
 	fl := e.flags("device")
 	db := dbFlag(fl, dbBefore)
 	yes := yesFlag(fl)
+	dry := dryRunFlag(fl)
 	pos, err := e.parse(fl, "device", rest)
 	if err != nil {
 		return err
 	}
+	e.dryRun = *dry
 	want := map[string]int{"": 0, "name": 1, "new": 0}
 	n, known := want[sub]
 	switch {
@@ -32,8 +34,8 @@ func (e *env) device(ctx context.Context, dbBefore string, args []string) error 
 		return usageError{fmt.Sprintf("unknown device command %q; see filo help device", sub)}
 	case len(pos) != n:
 		return usageError{"wrong number of arguments: " + deviceUsage}
-	case *yes && sub != "new":
-		return usageError{"-y is for device new"}
+	case (*yes || *dry) && sub != "new":
+		return usageError{"-y and --dry-run are for device new"}
 	}
 	if sub == "name" {
 		if err := device.CheckName(pos[0]); err != nil {

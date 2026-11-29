@@ -236,7 +236,7 @@ var commandHelps = map[string]commandHelp{
 		},
 	},
 	"dispose": {
-		usage: []string{"filo dispose [DIR] [-y]"},
+		usage: []string{"filo dispose [DIR] [-y] [--dry-run]"},
 		before: []string{
 			"Lists the files past their retention under DIR (inside a root), or under every root, whose content " +
 				"has not changed since the retention was set, then asks: all, select one by one, list them all, or " +
@@ -244,7 +244,10 @@ var commandHelps = map[string]commandHelp{
 				"file: d delete, r new retention, s skip or q quit. Enter, or an answer filo does not know, never deletes anything. Without a terminal it only " +
 				"lists. Disposing of a file deletes it, permanently: there is no recycle bin, so keep backups.",
 		},
-		flags: []view.Term{{Name: "-y, --yes", Text: "delete them all without asking"}},
+		flags: []view.Term{
+			{Name: "-y, --yes", Text: "delete them all without asking"},
+			{Name: "--dry-run", Text: "list them, and delete nothing"},
+		},
 		after: []string{
 			"Just before deleting, each file is read again. It is deleted only if it is still at its path as the " +
 				"same file and its content is still the content its retention was set on; otherwise it is skipped " +
@@ -258,7 +261,7 @@ var commandHelps = map[string]commandHelp{
 		usage: []string{
 			"filo duplicates",
 			"filo duplicates export [DIR] -o FILE [--no-scan] [--in-git] [--in-synced]",
-			"filo duplicates apply FILE [-y]",
+			"filo duplicates apply FILE [-y] [--dry-run]",
 			"filo duplicates exclude DIR",
 			"filo duplicates include PATH",
 		},
@@ -295,14 +298,15 @@ var commandHelps = map[string]commandHelp{
 			{Name: "--in-git", Text: "export: allow FILE inside a git repository"},
 			{Name: "--in-synced", Text: "export: allow FILE inside a synced directory"},
 			{Name: "-y, --yes", Text: "apply: do all of the CSV without asking"},
+			{Name: "--dry-run", Text: "apply: check the CSV and show what it would do, and do nothing"},
 		},
 	},
 	"retention": {
 		usage: []string{
 			"filo retention",
 			"filo retention add NAME [VALUE]",
-			"filo retention set NAME VALUE [-y]",
-			"filo retention rename OLD NEW [-y]",
+			"filo retention set NAME VALUE [-y] [--dry-run]",
+			"filo retention rename OLD NEW [-y] [--dry-run]",
 			"filo retention remove NAME",
 			"filo retention info NAME",
 		},
@@ -317,7 +321,10 @@ var commandHelps = map[string]commandHelp{
 				"NEW: into a new name it is a rename, into an existing policy a merge (it asks first); remove deletes " +
 				"a policy no file uses; info lists its value and its files.",
 		},
-		flags: []view.Term{{Name: "-y, --yes", Text: "set and rename: go ahead without asking"}},
+		flags: []view.Term{
+			{Name: "-y, --yes", Text: "set and rename: go ahead without asking"},
+			{Name: "--dry-run", Text: "set and rename: show what would change, and change nothing"},
+		},
 		after: []string{
 			"A file kept until 2026-12-31 is past its retention on 2026-12-31: it is listed by the next filo " +
 				"dispose, which asks before deleting anything.",
@@ -385,7 +392,7 @@ var commandHelps = map[string]commandHelp{
 	},
 	"indexes": {
 		usage: []string{"filo indexes", "filo indexes add DIR [--page NAME]",
-			"filo indexes remove DIR [--page NAME] [-y]", "filo indexes refresh [DIR] [--page NAME]"},
+			"filo indexes remove DIR [--page NAME] [-y] [--dry-run]", "filo indexes refresh [DIR] [--page NAME]"},
 		before: []string{
 			"A tag index is a set of HTML pages that list the files under a directory, at any depth, by tag. " +
 				"NAME.html is the find page: pick several tags (two values of one key match either, different " +
@@ -419,10 +426,11 @@ var commandHelps = map[string]commandHelp{
 			{Name: "--page NAME", Text: "add: the pages' name (letters, digits, - and _); remove and refresh: " +
 				"which index of DIR, when it has several"},
 			{Name: "-y, --yes", Text: "remove: without asking"},
+			{Name: "--dry-run", Text: "remove: list what it would remove, and remove nothing"},
 		},
 	},
 	"device": {
-		usage: []string{"filo device", "filo device name NAME", "filo device new [-y]"},
+		usage: []string{"filo device", "filo device name NAME", "filo device new [-y] [--dry-run]"},
 		before: []string{
 			"Every register is a device, with a random ID, a signing key and a name (the host name when it was " +
 				"made). Decisions shared through a synced directory are signed with the key, and another device " +
@@ -434,12 +442,14 @@ var commandHelps = map[string]commandHelp{
 		},
 		flags: []view.Term{
 			{Name: "-y, --yes", Text: "new: without asking"},
+			{Name: "--dry-run", Text: "new: show what would change, and change nothing"},
 		},
 	},
 	"journal": {
-		usage: []string{"filo journal [DIR]", "filo journal add DIR [-y]", "filo journal remove DIR [-y]",
-			"filo journal ignore DIR", "filo journal trust DEVICE [-y]", "filo journal retire DEVICE [-y]",
-			"filo journal restore DEVICE [-y]"},
+		usage: []string{"filo journal [DIR]", "filo journal add DIR [-y] [--dry-run]",
+			"filo journal remove DIR [-y] [--dry-run]", "filo journal ignore DIR",
+			"filo journal trust DEVICE [-y] [--dry-run]", "filo journal retire DEVICE [-y] [--dry-run]",
+			"filo journal restore DEVICE [-y] [--dry-run]"},
 		before: []string{
 			"A synced directory is one a sync service (any of them) copies between devices. A journal there lets " +
 				"the devices that run Filo share their decisions about its files: each keeps its own register, and " +
@@ -470,6 +480,7 @@ var commandHelps = map[string]commandHelp{
 		},
 		flags: []view.Term{
 			{Name: "-y, --yes", Text: "add, remove, trust, retire and restore: without asking"},
+			{Name: "--dry-run", Text: "add, remove, trust, retire and restore: show what would change, and change nothing"},
 		},
 	},
 	"file": {

@@ -52,9 +52,15 @@ func (e *env) askYesNo(ctx context.Context, pr *prompter, question string, relis
 }
 
 // confirmChange asks question before a change, unless yes (-y) says to go ahead. Without a terminal nothing is done,
-// and one line says so; declined, one line says nothing changed. relist is as for askYesNo.
+// and one line says so; declined, one line says nothing changed. A dry run (e.dryRun) shows what was to be asked
+// and does nothing, even with -y. relist is as for askYesNo.
 func (e *env) confirmChange(ctx context.Context, question string, yes bool, relist func()) (bool, error) {
 	r := e.view
+	if e.dryRun {
+		r.Blank()
+		r.Next("Dry run: nothing changed. The question would be: " + question)
+		return false, nil
+	}
 	if yes {
 		return true, nil
 	}
