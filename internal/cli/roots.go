@@ -391,8 +391,15 @@ func (e *env) rootsRemove(ctx context.Context, dbBefore string, args []string) e
 		facts = append(facts, report.Plural(p.Excluded, "directory excluded from duplicates",
 			"directories excluded from duplicates"))
 	}
+	if p.FoundMarks > 0 {
+		facts = append(facts, report.Plural(p.FoundMarks, "journal found and not joined", "journals found and not joined"))
+	}
 	r.Count(view.Neutral, r.Join(facts...))
 	for _, sd := range p.Synced {
+		if sd.State == store.SyncedIgnored {
+			r.Count(view.Neutral, "the journal found at "+r.Tilde(sd.Abs())+" and ignored: forgotten that it was ignored")
+			continue
+		}
 		r.Count(view.Neutral, "synced directory "+r.Tilde(sd.Abs())+": this device leaves its journal, and writes "+
 			"nothing to it, so the other devices keep every decision")
 	}
@@ -423,7 +430,7 @@ func (e *env) rootsRemove(ctx context.Context, dbBefore string, args []string) e
 		return err
 	}
 	if err := s.RemoveRoot(ctx, root.ID); err != nil {
-		return err
+		return fmt.Errorf("%s: %w", root.Path, err)
 	}
 	r.Outcome("Forgotten", r.Tilde(root.Path), report.Plural(p.Files, "file", "files"))
 	return nil
@@ -433,6 +440,13 @@ func (e *env) rootsRemove(ctx context.Context, dbBefore string, args []string) e
 // not mounted, or gone), by its path as typed, so a root that is not reachable can still be removed.
 func rootNamed(ctx context.Context, s *store.Store, arg string) (store.Root, error) {
 	root, err := s.RootAt(ctx, arg)
+	if errors.Is(err, store.ErrNoRoot) {
+		// A directory inside a root names the root it is in (docs/design.md, Roots, "Removing a root").
+		if in, rel, rerr := s.Resolve(ctx, arg); rerr == nil && rel != "" {
+			return store.Root{}, fmt.Errorf("%s is inside the root %s, not a root itself: filo roots remove takes a "+
+				"root (filo roots lists them)", store.AbsPath(in.Path, rel), in.Path)
+		}
+	}
 	if err == nil || errors.Is(err, store.ErrNoRoot) {
 		return root, err
 	}

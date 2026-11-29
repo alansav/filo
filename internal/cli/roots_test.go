@@ -272,5 +272,9 @@ func TestRootsRemoveRefusedAndGone(t *testing.T) {
 	ct.contains("gone from the disk", ct.filo(ExitOK, "", false, "roots", "remove", b, "-y").stdout,
 		"Forgotten")
 	ct.contains("not a root", ct.filo(ExitError, "", false, "roots", "remove", ct.work).stderr, "is not a root")
+	ct.write("c/d/z.txt", "z")
+	ct.filo(ExitOK, "", false, "roots", "add", ct.in("c"))
+	ct.contains("inside a root", ct.filo(ExitError, "", false, "roots", "remove", ct.in("c/d")).stderr,
+		ct.in("c/d")+" is inside the root "+ct.in("c")+", not a root itself")
 	ct.contains("usage", ct.filo(ExitUsage, "", false, "roots", "remove").stderr, "roots remove takes exactly one DIR")
 }
