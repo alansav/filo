@@ -131,7 +131,7 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 		return dr, nil
 	}
 
-	known, err := knownDevices(ctx, s)
+	known, err := knownDevicesIn(ctx, s, sd.ID)
 	if err != nil {
 		return dr, err
 	}
@@ -209,6 +209,9 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 		}
 		present[e.Dev] = true
 		kd, isKnown := devs[e.Dev]
+		if isKnown && kd.Untrusted() {
+			continue // untrusted here on purpose: not read, and not reported as waiting for a decision
+		}
 		if !isKnown || !kd.Trusted() {
 			if nd, ok := firstLine(d, e); ok {
 				if !isKnown || kd.Key != nd.Key || kd.Name != nd.Name {

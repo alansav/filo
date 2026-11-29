@@ -25,6 +25,9 @@ const (
 	KindName   = "name"   // the device renamed itself
 	KindTrust  = "trust"  // the device vouches for another
 	KindRetire = "retire" // the device retires another
+	// KindUntrust: the device no longer trusts another in this journal; that one's lines after Last are refused.
+	// A Filo from before schema 22 ignores it, as it does any kind it does not know.
+	KindUntrust = "untrust"
 )
 
 // NameBody is a name line's.
@@ -44,6 +47,9 @@ type RetireBody struct {
 	Device string `json:"device"`
 	Last   int64  `json:"last"`
 }
+
+// UntrustBody is an untrust line's body: the device untrusted, and the last of its lines that counts.
+type UntrustBody RetireBody
 
 // statusEvery is how often a device's status file is written at most.
 const statusEvery = time.Hour
@@ -360,14 +366,22 @@ func readStatus(d *journal.Dir, name string, key []byte) (journal.StatusBody, bo
 
 func knownDevices(ctx context.Context, s *store.Store) (map[string]store.KnownDevice, error) {
 	list, err := s.KnownDevices(ctx)
-	if err != nil {
-		return nil, err
-	}
+	return byDev(list), err
+}
+
+// knownDevicesIn are the devices met in a journal, by ID, each with its standing in synced directory syncedID's
+// journal (docs/design.md, Sharing decisions between devices, "Trust, per journal").
+func knownDevicesIn(ctx context.Context, s *store.Store, syncedID int64) (map[string]store.KnownDevice, error) {
+	list, err := s.KnownDevicesIn(ctx, syncedID)
+	return byDev(list), err
+}
+
+func byDev(list []store.KnownDevice) map[string]store.KnownDevice {
 	m := map[string]store.KnownDevice{}
 	for _, d := range list {
 		m[d.Dev] = d
 	}
-	return m, nil
+	return m
 }
 
 // Mark makes directory t (from Inspect, with neither Plan nor Moved) a new synced directory: its mark, this
@@ -454,9 +468,9 @@ func Join(ctx context.Context, s *store.Store, t Target, now time.Time) (store.S
 				"this device trusts for it: not joined (another device may be using its ID)", kd.Name, t.Abs)
 		}
 		kd.Dev, kd.Key, kd.Name, kd.CreatedUTC = pd.Dev, key, pd.Name, pd.Created
-		if kd.TrustedUTC == "" {
-			kd.TrustedUTC = timeText(now)
-		}
+		// Joining trusts the devices shown in this journal only, whatever their standing in others.
+		kd.TrustedUTC, kd.VouchedBy, kd.RetiredUTC, kd.RetiredBy = timeText(now), "", "", ""
+		kd.UntrustedUTC, kd.UntrustedBy, kd.UntrustedSeq = "", "", 0
 		devs[pd.Dev] = kd
 		reads = append(reads, &read{dev: pd.Dev, lines: res.Lines, problem: pd.Problem})
 	}
@@ -641,9 +655,26 @@ func settle(reads []*read, state map[string]store.JournalState, me string, devs 
 			break
 		}
 	}
+	// An untrust line, of a device whose lines still count, cuts its device's lines read this run after its Last, as
+	// a retirement does; it is applied to devs with the other lines (applyLines).
+	untrusted := map[string]int64{}
 	for i, r := range reads {
 		r.lines, r.problem = origs[i].lines, origs[i].problem
 		r.cut(retired[r.dev])
+	}
+	for _, r := range reads {
+		for _, l := range r.lines {
+			var b UntrustBody
+			if l.Kind == KindUntrust && l.Body(&b) == nil && device.ValidID(b.Device) && b.Last >= 0 && b.Device != me {
+				if _, ok := untrusted[b.Device]; !ok {
+					untrusted[b.Device] = max(b.Last, 1)
+				}
+			}
+		}
+	}
+	for i, r := range reads {
+		r.lines, r.problem = origs[i].lines, origs[i].problem
+		r.cut(earliest(retired[r.dev], untrusted[r.dev]))
 	}
 	var notes []string
 	for _, r := range reads {
@@ -681,6 +712,19 @@ func applyLines(lines []journal.Line, devs map[string]store.KnownDevice, now tim
 					devs[by] = kd
 				}
 			}
+		case KindUntrust:
+			var b UntrustBody
+			if l.Body(&b) != nil || !device.ValidID(b.Device) || b.Last < 0 {
+				continue
+			}
+			if kd, ok := devs[b.Device]; ok && !kd.Untrusted() {
+				kd.UntrustedUTC, kd.UntrustedBy, kd.UntrustedSeq = timeText(now), by, b.Last
+				devs[b.Device] = kd
+				for _, d := range unvouch(devs, b.Device) {
+					notes = append(notes, fmt.Sprintf("%s is no longer trusted here: %s, who vouched for it, was "+
+						"untrusted (filo journal trust %s trusts it again)", d.Name, kd.Name, d.Dev[:8]))
+				}
+			}
 		case KindTrust:
 			var b TrustBody
 			if l.Body(&b) != nil || !device.ValidID(b.Device) || device.CheckName(b.Name) != nil {
@@ -694,7 +738,7 @@ func applyLines(lines []journal.Line, devs map[string]store.KnownDevice, now tim
 			case ok && kd.Key != "" && kd.Key != b.Key:
 				notes = append(notes, fmt.Sprintf("%s vouched for %s with another key than its journal's: not "+
 					"trusted by that", nameOf(devs, by), b.Name))
-			case ok && kd.Trusted():
+			case ok && (kd.Trusted() || kd.Untrusted()): // a vouch never overrides an untrust here
 			default:
 				kd.Dev, kd.Key, kd.Name, kd.TrustedUTC, kd.VouchedBy = b.Device, b.Key, b.Name, timeText(now), by
 				devs[b.Device] = kd
@@ -780,4 +824,12 @@ func matchAll(ctx context.Context, s *store.Store, sd store.SyncedDir) error {
 		}
 	}
 	return nil
+}
+
+// earliest is the line to cut a journal at, of two (0 = none): the earlier one given.
+func earliest(a, b int64) int64 {
+	if a == 0 || (b > 0 && b < a) {
+		return b
+	}
+	return a
 }

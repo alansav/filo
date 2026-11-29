@@ -46,7 +46,7 @@ func TakeOwn(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.T
 				"this device (filo device new gives this one a new ID)", k.Seq)
 		}
 	}
-	known, err := knownDevices(ctx, s)
+	known, err := knownDevicesIn(ctx, s, sd.ID)
 	if err != nil {
 		return 0, nil, err
 	}

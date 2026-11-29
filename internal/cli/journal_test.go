@@ -81,7 +81,7 @@ func TestJournalMarkJoinTrustRetire(t *testing.T) {
 	a.contains("a's synced", out, "desktop", "is not trusted: filo journal trust desktop",
 		"Next: filo journal trust desktop, once its fingerprint matches filo device on that device")
 	out = a.filo(0, "y\n", true, "journal", "trust", "desktop").stdout
-	a.contains("trust", out, "fingerprint", "Trust desktop?", "Trusted   desktop")
+	a.contains("trust", out, "fingerprint", "Trust desktop in "+a.in("Sync")+"?", "Trusted   desktop . in "+a.in("Sync"))
 	out = a.filo(0, "", false, "journal", a.in("Sync")).stdout
 	a.contains("devices after trusting", out, "desktop", "trusted")
 	a.contains("report", a.filo(0, "", false, "report").stdout, "Synced   1 joined", "no problems")
@@ -522,4 +522,77 @@ func TestJournalUnknownWord(t *testing.T) {
 	ct := newCLITest(t)
 	ct.contains("unknown", ct.filo(ExitUsage, "", false, "journal", "trsut").stderr,
 		`unknown journal command "trsut", and no directory of that name`)
+}
+
+// TestTrustPerJournalScenarios: the person's scenarios (docs/design.md, Sharing decisions between devices, "Trust, per
+// journal"): laptop and desktop are the person's, their-pc another person's, which shares only Family. (a) The
+// person's two devices trust each other in each synced directory. (b1) Trusted on the laptop in Family, their-pc is
+// trusted there on the desktop too, through the vouch, and nowhere else. (b2) Untrusted on the laptop, its later
+// decisions are refused, on the desktop too, and it is no longer reported as waiting.
+func TestTrustPerJournalScenarios(t *testing.T) {
+	lap, desk, pc := newCLITest(t), newCLITest(t), newCLITest(t)
+	for i, c := range []*cliTest{lap, desk, pc} {
+		c.write("Family/photo.txt", "photo")
+		c.write("Family/menu.txt", "menu")
+		if i < 2 {
+			c.write("Private/tax.txt", "tax")
+		}
+		c.filo(0, "", false, "device", "name", []string{"laptop", "desktop", "their-pc"}[i])
+		c.filo(0, "", false, "roots", "add", c.root)
+	}
+	// (a) The laptop starts both journals, the desktop joins them, the laptop trusts it in each.
+	lap.filo(0, "", false, "journal", "add", lap.in("Family"))
+	lap.filo(0, "", false, "journal", "add", lap.in("Private"))
+	for _, dir := range []string{"Family", "Private"} {
+		copyFilo(t, lap, desk, dir)
+		desk.filo(0, "", false, "scan")
+		desk.filo(0, "", false, "journal", "add", desk.in(dir), "-y")
+		copyFilo(t, desk, lap, dir)
+		lap.filo(0, "", false, "scan")
+		lap.contains("a: trust desktop in "+dir, lap.filo(0, "", false, "journal", "trust", "desktop", lap.in(dir),
+			"-y").stdout, "Trusted   desktop . in "+lap.in(dir))
+	}
+	lap.contains("a: give the DIR", lap.filo(2, "", false, "journal", "untrust", "desktop").stderr,
+		"desktop has a journal in 2 synced directories: give the DIR")
+	// their-pc joins Family, trusting the laptop and the desktop there.
+	copyFilo(t, lap, pc, "Family")
+	pc.filo(0, "", false, "scan")
+	pc.filo(0, "", false, "journal", "add", pc.in("Family"), "-y")
+	copyFilo(t, pc, lap, "Family")
+	lap.filo(0, "", false, "scan")
+	lap.contains("b: waiting for a decision", lap.filo(0, "", false, "journal").stdout,
+		"Next: filo journal trust their-pc")
+
+	// (b1) The laptop trusts their-pc in Family; the desktop follows the vouch, in Family only.
+	lap.filo(0, "", false, "journal", "trust", "their-pc", "-y")
+	copyFilo(t, lap, desk, "Family")
+	desk.filo(0, "", false, "scan")
+	out := desk.filo(0, "", false, "journal").stdout
+	desk.contains("b1: vouched for on the desktop", out, "trusted, vouched for by laptop")
+	private := desk.filo(0, "", false, "journal", desk.in("Private")).stdout
+	desk.lacks("b1: nothing in Private", private, "their-pc")
+	// A tag their-pc makes in Family reaches the desktop.
+	pc.filo(0, "", false, "tag", pc.in("Family/photo.txt"), "who:gran")
+	copyFilo(t, pc, desk, "Family")
+	desk.filo(0, "", false, "scan")
+	desk.contains("b1: their decision taken in", desk.filo(0, "", false, "info", desk.in("Family/photo.txt")).stdout,
+		"who:gran")
+
+	// (b2) The laptop untrusts their-pc in Family: carried to the desktop; their later decisions are refused.
+	copyFilo(t, pc, lap, "Family")
+	lap.filo(0, "", false, "scan")
+	lap.contains("b2: untrust", lap.filo(0, "", false, "journal", "untrust", "their-pc", "-y").stdout,
+		"Untrusted   their-pc")
+	copyFilo(t, lap, desk, "Family")
+	desk.filo(0, "", false, "scan")
+	desk.contains("b2: untrust followed on the desktop", desk.filo(0, "", false, "journal").stdout,
+		"untrusted by laptop")
+	pc.filo(0, "", false, "tag", pc.in("Family/menu.txt"), "who:aunt")
+	for _, c := range []*cliTest{lap, desk} {
+		copyFilo(t, pc, c, "Family")
+		c.filo(0, "", false, "scan")
+		c.lacks("b2: a later decision refused", c.filo(0, "", false, "info", c.in("Family/menu.txt")).stdout, "who:aunt")
+		c.contains("b2: an earlier one stays", c.filo(0, "", false, "info", c.in("Family/photo.txt")).stdout, "who:gran")
+		c.lacks("b2: not reported", c.filo(0, "", false, "journal").stdout, "is not trusted", "Next: filo journal trust")
+	}
 }

@@ -73,8 +73,9 @@ var overview = struct {
 			{Name: "journal [DIR]", Text: "the synced directories with a journal, their devices, and the next step"},
 			{Name: "journal add|remove|ignore DIR",
 				Text: "start a journal in a synced directory or join one, leave it, or stop reporting one found"},
-			{Name: "journal trust|retire|restore DEVICE",
-				Text: "trust a device met in a journal, retire one that is gone, or write back its lost journal"},
+			{Name: "journal trust|untrust|retire DEVICE [DIR]",
+				Text: "trust a device in a synced directory, stop trusting it there, or retire one that is gone"},
+			{Name: "journal restore DEVICE", Text: "write back a device's lost journal, from this register"},
 			{Name: "device", Text: "this device's name, ID and key fingerprint"},
 			{Name: "device name|new …", Text: "rename this device, or give a register copied from another machine a new ID"},
 		}},
@@ -465,7 +466,8 @@ var commandHelps = map[string]commandHelp{
 	"journal": {
 		usage: []string{"filo journal [DIR]", "filo journal add DIR [-y] [--dry-run]",
 			"filo journal remove DIR [-y] [--dry-run]", "filo journal ignore DIR",
-			"filo journal trust DEVICE [-y] [--dry-run]", "filo journal retire DEVICE [-y] [--dry-run]",
+			"filo journal trust DEVICE [DIR] [-y] [--dry-run]", "filo journal untrust DEVICE [DIR] [-y] [--dry-run]",
+			"filo journal retire DEVICE [DIR] [-y] [--dry-run]",
 			"filo journal restore DEVICE [-y] [--dry-run]"},
 		before: []string{
 			"A synced directory is one a sync service (any of them) copies between devices. A journal there lets " +
@@ -485,10 +487,16 @@ var commandHelps = map[string]commandHelp{
 			"Every scan notes the journals it finds; one this device has not joined is reported until it is " +
 				"joined, or ignored with ignore. remove stops this device sharing decisions in DIR (its files and " +
 				"the journals stay), or forgets that a journal was ignored.",
-			"DEVICE is a device's name, or the start of its ID. trust trusts a device met in a journal that this " +
-				"device does not trust yet, after showing its fingerprint and asking: its decisions are then taken " +
-				"in, and a line in this device's journal vouches for it, so the devices that trust this one trust " +
-				"it too. retire is for a device that is gone (reinstalled, lost, broken): Filo cannot tell by " +
+			"Trust is per synced directory: trusting a device in one gives it nothing in another, so a directory " +
+				"synced with another person's device as well as your own can take their decisions, or not, without " +
+				"touching the rest. DEVICE is a device's name, or the start of its ID; DIR is the synced directory, " +
+				"and may be left out when the device has a journal in only one. trust trusts a device met in a " +
+				"journal there, after showing its fingerprint and asking: its decisions there are then taken in, and " +
+				"a line in this device's journal there vouches for it, so the devices that trust this one there trust " +
+				"it too. untrust stops trusting a device there, on purpose: its decisions so far stay, later ones are " +
+				"refused, it is no longer reported as waiting, and devices trusted there only through its vouch lose " +
+				"their trust too (trust undoes it). A Filo from before this version ignores an untrust: upgrade every " +
+				"device. retire is for a device that is gone (reinstalled, lost, broken): Filo cannot tell by " +
 				"itself. Its decisions so far stay, and its journal is never deleted, but anything it writes from " +
 				"then on is refused, here and on every device that trusts this one. restore writes back a device's " +
 				"journal where it is lost or cut short, from the lines this register keeps of it (the same lines, " +
@@ -497,7 +505,8 @@ var commandHelps = map[string]commandHelp{
 		},
 		flags: []view.Term{
 			{Name: "-y, --yes", Text: "add, remove, trust, retire and restore: without asking"},
-			{Name: "--dry-run", Text: "add, remove, trust, retire and restore: show what would change, and change nothing"},
+			{Name: "--dry-run", Text: "add, remove, trust, untrust, retire and restore: show what would change, and " +
+				"change nothing"},
 		},
 	},
 	"file": {

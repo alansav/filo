@@ -78,9 +78,11 @@ Synced directories
   journal add|remove|ignore DIR
                            start a journal in a synced directory or join one,
                            leave it, or stop reporting one found
-  journal trust|retire|restore DEVICE
-                           trust a device met in a journal, retire one that is
-                           gone, or write back its lost journal
+  journal trust|untrust|retire DEVICE [DIR]
+                           trust a device in a synced directory, stop trusting
+                           it there, or retire one that is gone
+  journal restore DEVICE   write back a device's lost journal, from this
+                           register
   device                   this device's name, ID and key fingerprint
   device name|new …        rename this device, or give a register copied from
                            another machine a new ID

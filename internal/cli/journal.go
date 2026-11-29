@@ -23,12 +23,12 @@ import (
 // act on a device, after asking.
 
 const journalUsage = "filo journal [DIR] | add DIR [-y] [--dry-run] | remove DIR [-y] [--dry-run] | ignore DIR | " +
-	"trust DEVICE [-y] [--dry-run] | retire DEVICE [-y] [--dry-run] | restore DEVICE [-y] [--dry-run]"
+	"trust|untrust|retire DEVICE [DIR] [-y] [--dry-run] | restore DEVICE [-y] [--dry-run]"
 
 func (e *env) journal(ctx context.Context, dbBefore string, args []string) error {
 	sub, rest := rootsSub(args)
 	switch sub {
-	case "trust", "retire", "restore":
+	case "trust", "untrust", "retire", "restore":
 		return e.journalDevice(ctx, dbBefore, sub, rest)
 	case "", "add", "remove", "ignore":
 	default:
@@ -167,7 +167,11 @@ func (e *env) journalList(ctx context.Context, s *store.Store, dir string) error
 	for _, dr := range rep.Dirs {
 		r.Blank()
 		e.renderSyncedDir(dr, devs)
-		e.renderDevices(dr, me.ID, devs)
+		in, err := s.KnownDevicesIn(ctx, dr.Dir.ID) // each device's standing in this journal
+		if err != nil {
+			return err
+		}
+		e.renderDevices(dr, me.ID, in)
 	}
 	e.renderFound(found)
 	if next := journalNext(rep, found, me.ID, devs); next != "" {
@@ -494,7 +498,8 @@ func shortTime(s string) string {
 	return t.Local().Format("2006-01-02 15:04")
 }
 
-// journalDevice is filo journal trust, retire and restore (sub): an act on one device, after asking.
+// journalDevice is filo journal trust, untrust, retire and restore (sub): an act on one device, after asking; trust,
+// untrust and retire in one synced directory's journal (DIR, which may be left out when the device is in one only).
 func (e *env) journalDevice(ctx context.Context, dbBefore, sub string, args []string) error {
 	fl := e.flags("journal " + sub)
 	db := dbFlag(fl, dbBefore)
@@ -505,8 +510,15 @@ func (e *env) journalDevice(ctx context.Context, dbBefore, sub string, args []st
 		return err
 	}
 	e.dryRun = *dry
-	if len(pos) != 1 {
+	if len(pos) < 1 || len(pos) > 2 || (sub == "restore" && len(pos) != 1) {
 		return usageError{"wrong number of arguments: " + journalUsage}
+	}
+	dirArg := ""
+	if len(pos) == 2 {
+		if err := checkTilde("DIR", pos[1]); err != nil {
+			return err
+		}
+		dirArg = pos[1]
 	}
 	s, err := e.open(ctx, *db)
 	if err != nil {
@@ -516,13 +528,60 @@ func (e *env) journalDevice(ctx context.Context, dbBefore, sub string, args []st
 	if _, err := e.importAll(ctx, s); err != nil {
 		return err
 	}
+	if sub == "restore" {
+		return e.journalRestore(ctx, s, pos[0], *yes)
+	}
+	kd, err := share.FindDevice(ctx, s, pos[0])
+	if err != nil {
+		return err
+	}
+	sd, err := deviceDir(ctx, s, kd, dirArg)
+	if err != nil {
+		return err
+	}
+	if kd, err = share.DeviceIn(ctx, s, kd, sd); err != nil {
+		return err
+	}
 	switch sub {
 	case "trust":
-		return e.journalTrust(ctx, s, pos[0], *yes)
-	case "retire":
-		return e.journalRetire(ctx, s, pos[0], *yes)
+		return e.journalTrust(ctx, s, kd, sd, *yes)
+	case "untrust":
+		return e.journalUntrust(ctx, s, kd, sd, *yes)
 	}
-	return e.journalRestore(ctx, s, pos[0], *yes)
+	return e.journalRetire(ctx, s, kd, sd, *yes)
+}
+
+// deviceDir is the synced directory a trust, untrust or retire acts in: DIR when given (a synced directory this
+// device joined), or else the one synced directory where kd has a journal.
+func deviceDir(ctx context.Context, s *store.Store, kd store.KnownDevice, dirArg string) (store.SyncedDir, error) {
+	if dirArg != "" {
+		abs, err := syncedDirArg(dirArg, false)
+		if err != nil {
+			return store.SyncedDir{}, err
+		}
+		dirs, err := s.SyncedDirs(ctx)
+		if err != nil {
+			return store.SyncedDir{}, err
+		}
+		for _, d := range dirs {
+			if d.Abs() == abs && d.State == store.SyncedJoined {
+				return d, nil
+			}
+		}
+		return store.SyncedDir{}, fmt.Errorf("%s is not a synced directory this device joined (filo journal lists them)", abs)
+	}
+	in, err := share.Where(ctx, s, kd.Dev)
+	if err != nil {
+		return store.SyncedDir{}, err
+	}
+	switch len(in) {
+	case 0:
+		return store.SyncedDir{}, fmt.Errorf("%s has no journal in a synced directory this device joined", kd.Name)
+	case 1:
+		return in[0], nil
+	}
+	return store.SyncedDir{}, usageError{fmt.Sprintf("%s has a journal in %d synced directories: give the DIR "+
+		"(trust is per synced directory; filo journal lists them)", kd.Name, len(in))}
 }
 
 // renderDevices writes the devices of one synced directory: each one's name and key fingerprint, whether it is
@@ -548,6 +607,8 @@ func (e *env) renderDevices(dr share.DirReport, me string, devs []store.KnownDev
 			facts = append(facts, "this device")
 		case j.RetiredSeq > 0:
 			facts = append(facts, "retired by "+nameIn(byDev, kd.RetiredBy))
+		case kd.Untrusted():
+			facts = append(facts, "untrusted by "+nameIn(byDev, kd.UntrustedBy))
 		case kd.VouchedBy != "":
 			facts = append(facts, "trusted, vouched for by "+nameIn(byDev, kd.VouchedBy))
 		case kd.Trusted():
@@ -588,39 +649,30 @@ func nameIn(devs map[string]store.KnownDevice, dev string) string {
 	return dev
 }
 
-func (e *env) journalTrust(ctx context.Context, s *store.Store, arg string, yes bool) error {
-	kd, err := share.FindDevice(ctx, s, arg)
-	if err != nil {
-		return err
-	}
+func (e *env) journalTrust(ctx context.Context, s *store.Store, kd store.KnownDevice, sd store.SyncedDir,
+	yes bool) error {
 	if kd.Trusted() {
-		return fmt.Errorf("%s is trusted already", kd.Name)
-	}
-	in, err := share.Where(ctx, s, kd.Dev)
-	if err != nil {
-		return err
+		return fmt.Errorf("%s is trusted in %s already", kd.Name, sd.Abs())
 	}
 	r := e.view
 	fp, err := decodeKey(kd.Key)
 	if err != nil {
 		return err
 	}
-	r.Heading("Trust", view.Where{}, kd.Name)
+	r.Heading("Trust", view.Where{}, kd.Name, "in "+r.Tilde(sd.Abs()))
 	r.Fields(0, []view.Field{{Label: "ID", Value: kd.Dev}, {Label: "fingerprint", Value: fp,
 		Note: "compare it with filo device on " + kd.Name}})
-	for _, sd := range in {
-		r.Count(view.Neutral, "shares decisions in "+r.Tilde(sd.Abs()))
-	}
-	r.Paragraph(0, "Trusting it takes in the decisions it shares, and vouches for it: the other devices that "+
-		"trust this one trust it too.")
+	r.Paragraph(0, "Trusting it here takes in the decisions it shares in this synced directory, and vouches for it "+
+		"here: your other devices that trust this one here trust it too. It gives it nothing in any other synced "+
+		"directory.")
 	if err := e.outputErr(); err != nil {
 		return err
 	}
-	ok, err := e.confirmChange(ctx, "Trust "+kd.Name+"?", yes, nil)
+	ok, err := e.confirmChange(ctx, "Trust "+kd.Name+" in "+r.Tilde(sd.Abs())+"?", yes, nil)
 	if err != nil || !ok {
 		return err
 	}
-	terr := share.Trust(ctx, s, kd, in, now())
+	terr := share.Trust(ctx, s, kd, sd, now())
 	if _, err := e.importAll(ctx, s); err != nil {
 		return err
 	}
@@ -628,18 +680,47 @@ func (e *env) journalTrust(ctx context.Context, s *store.Store, arg string, yes 
 		r.Blank()
 	}
 	if terr != nil {
-		r.Outcome("Trusted", kd.Name)
-		return fmt.Errorf("the vouch was not written everywhere: %w", terr)
+		r.Outcome("Trusted", kd.Name, "in "+r.Tilde(sd.Abs()))
+		return fmt.Errorf("the vouch was not written: %w", terr)
 	}
-	r.Outcome("Trusted", kd.Name, report.Plural(int64(len(in)), "synced directory", "synced directories"))
+	r.Outcome("Trusted", kd.Name, "in "+r.Tilde(sd.Abs()))
 	return nil
 }
 
-func (e *env) journalRetire(ctx context.Context, s *store.Store, arg string, yes bool) error {
-	kd, err := share.FindDevice(ctx, s, arg)
-	if err != nil {
+// journalUntrust is filo journal untrust DEVICE [DIR]: the device is not trusted in that synced directory, on
+// purpose (docs/design.md, Sharing decisions between devices, "Trust, per journal").
+func (e *env) journalUntrust(ctx context.Context, s *store.Store, kd store.KnownDevice, sd store.SyncedDir,
+	yes bool) error {
+	r := e.view
+	r.Heading("Untrust", view.Where{}, kd.Name, kd.Dev[:8], "in "+r.Tilde(sd.Abs()))
+	r.Paragraph(0, "Its decisions taken in so far stay. Anything it writes in this synced directory from now on is "+
+		"refused, here and on your other devices that read this one's journal there, and it is no longer reported "+
+		"as waiting for a decision. Devices trusted there only because it vouched for them are not trusted either. "+
+		"filo journal trust undoes it.")
+	if err := e.outputErr(); err != nil {
 		return err
 	}
+	ok, err := e.confirmChange(ctx, "Untrust "+kd.Name+" in "+r.Tilde(sd.Abs())+"?", yes, nil)
+	if err != nil || !ok {
+		return err
+	}
+	lost, uerr := share.Untrust(ctx, s, kd, sd, now())
+	if uerr != nil && lost == nil && !errors.Is(uerr, share.ErrRetiredHere) {
+		return uerr
+	}
+	if !yes {
+		r.Blank()
+	}
+	r.Outcome("Untrusted", kd.Name, "in "+r.Tilde(sd.Abs()))
+	for _, d := range lost {
+		r.Count(view.Attention, d.Name+" was trusted only because "+kd.Name+" vouched for it: no longer trusted here "+
+			"(filo journal trust "+d.Dev[:8]+" trusts it again)")
+	}
+	return uerr
+}
+
+func (e *env) journalRetire(ctx context.Context, s *store.Store, kd store.KnownDevice, sd store.SyncedDir,
+	yes bool) error {
 	me, err := s.Device(ctx)
 	if err != nil {
 		return err
@@ -648,31 +729,28 @@ func (e *env) journalRetire(ctx context.Context, s *store.Store, arg string, yes
 	case kd.Dev == me.ID:
 		return errors.New("this device cannot retire itself: retire it from another device")
 	case kd.Retired():
-		return fmt.Errorf("%s is retired already", kd.Name)
-	}
-	in, err := share.Where(ctx, s, kd.Dev)
-	if err != nil {
-		return err
+		return fmt.Errorf("%s is retired in %s already", kd.Name, sd.Abs())
 	}
 	r := e.view
-	r.Heading("Retire", view.Where{}, kd.Name, kd.Dev[:8])
-	r.Paragraph(0, "Its decisions so far stay. Anything it writes from now on is refused, here and on every "+
-		"device that trusts this one; its journal is never deleted. If it is still in use, it must join again as "+
-		"a new device (filo device new there).")
+	r.Heading("Retire", view.Where{}, kd.Name, kd.Dev[:8], "in "+r.Tilde(sd.Abs()))
+	r.Paragraph(0, "For a device that is gone. Its decisions so far stay. Anything it writes in this synced "+
+		"directory from now on is refused, here and on your other devices; its journal is never deleted. If it is "+
+		"still in use, it must join again as a new device (filo device new there); for one still in use that "+
+		"should no longer decide here, filo journal untrust.")
 	if err := e.outputErr(); err != nil {
 		return err
 	}
-	ok, err := e.confirmChange(ctx, "Retire "+kd.Name+"?", yes, nil)
+	ok, err := e.confirmChange(ctx, "Retire "+kd.Name+" in "+r.Tilde(sd.Abs())+"?", yes, nil)
 	if err != nil || !ok {
 		return err
 	}
-	if err := share.Retire(ctx, s, kd, in, now()); err != nil {
+	if err := share.Retire(ctx, s, kd, sd, now()); err != nil {
 		return err
 	}
 	if !yes {
 		r.Blank()
 	}
-	r.Outcome("Retired", kd.Name, report.Plural(int64(len(in)), "synced directory", "synced directories"))
+	r.Outcome("Retired", kd.Name, "in "+r.Tilde(sd.Abs()))
 	return nil
 }
 
@@ -817,8 +895,17 @@ func (e *env) warnNotSeen(ctx context.Context, s *store.Store, rep share.Report)
 			if err != nil {
 				return err
 			}
-			if err := share.Retire(ctx, s, kd, in, now); err != nil {
-				return err
+			for _, sd := range in { // a device gone is retired in every synced directory where it has a journal
+				d, err := share.DeviceIn(ctx, s, kd, sd)
+				if err != nil {
+					return err
+				}
+				if d.Retired() {
+					continue
+				}
+				if err := share.Retire(ctx, s, d, sd, now); err != nil {
+					return err
+				}
 			}
 			e.view.Next(kd.Name + " retired.")
 			continue

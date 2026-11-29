@@ -454,7 +454,7 @@ func argSource(cmd, sub, name string) srcKind {
 		return srcRootDirs
 	case "duplicates include PATH":
 		return srcNotCounted
-	case "journal trust DEVICE", "journal retire DEVICE", "journal restore DEVICE":
+	case "journal trust DEVICE", "journal untrust DEVICE", "journal retire DEVICE", "journal restore DEVICE":
 		return srcDevices
 	case "retention add NAME", "retention add VALUE", "retention set VALUE", "device name NAME":
 		return srcNothing

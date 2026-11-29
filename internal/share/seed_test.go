@@ -50,7 +50,7 @@ func TestSeeding(t *testing.T) {
 	a.imp(t0.Add(time.Minute))
 	kd, _ := FindDevice(ctx, a.s, "desktop")
 	in, _ := Where(ctx, a.s, kd.Dev)
-	if err := Trust(ctx, a.s, kd, in, t0); err != nil {
+	if err := trustEach(ctx, a.s, kd, in, t0); err != nil {
 		t.Fatal(err)
 	}
 	da := a.imp(t0.Add(2 * time.Minute))

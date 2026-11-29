@@ -514,14 +514,18 @@ func (e *env) deleteOrigins(ctx context.Context, s *store.Store, l *deleteList, 
 			}
 		}
 	}
-	trusted := map[string]bool{}
-	for _, d := range devs {
-		trusted[d.Dev] = d.Trusted() && !d.Retired()
-	}
 	now := now()
 	for _, dr := range rep.Dirs {
 		if !inDir[dr.Dir.ID] {
 			continue
+		}
+		in, err := s.KnownDevicesIn(ctx, dr.Dir.ID) // trusted in this synced directory's journal
+		if err != nil {
+			return err
+		}
+		trusted := map[string]bool{}
+		for _, d := range in {
+			trusted[d.Dev] = d.Trusted() && !d.Retired()
 		}
 		for _, j := range dr.Journals {
 			if j.Dev == me.ID || j.RetiredSeq > 0 || !trusted[j.Dev] {
