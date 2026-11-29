@@ -1,4 +1,4 @@
-// Package share is sharing decisions between devices (docs/design.md, Sharing decisions between devices): marking a
+// Package share is sharing decisions between devices (docs/design/sharing.md): marking a
 // directory as synced, joining one marked on another device, and reading the journals there into the register. It
 // holds the steps; package journal reads and writes .filo/, and package store keeps the register's side.
 package share
@@ -20,7 +20,7 @@ import (
 	"github.com/alansav/filo/internal/store"
 )
 
-// Kinds of lines this package writes and reads besides decisions (docs/design.md, Files and format).
+// Kinds of lines this package writes and reads besides decisions (docs/design/sharing.md, Files and format).
 const (
 	KindName   = "name"   // the device renamed itself
 	KindTrust  = "trust"  // the device vouches for another
@@ -370,7 +370,7 @@ func knownDevices(ctx context.Context, s *store.Store) (map[string]store.KnownDe
 }
 
 // knownDevicesIn are the devices met in a journal, by ID, each with its standing in synced directory syncedID's
-// journal (docs/design.md, Sharing decisions between devices, "Trust, per journal").
+// journal (docs/design/sharing.md, "Trust, per journal").
 func knownDevicesIn(ctx context.Context, s *store.Store, syncedID int64) (map[string]store.KnownDevice, error) {
 	list, err := s.KnownDevicesIn(ctx, syncedID)
 	return byDev(list), err

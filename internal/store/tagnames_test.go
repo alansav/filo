@@ -9,7 +9,7 @@ import (
 	"github.com/alansav/filo/internal/tags"
 )
 
-// Tags (docs/design.md, Tags): listing and renaming them, slice 3.
+// Tags (docs/design/tags.md): listing and renaming them, slice 3.
 
 func mustSearch(t *testing.T, s string) tags.Search {
 	t.Helper()

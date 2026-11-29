@@ -129,7 +129,7 @@ type NewFile struct {
 	LinkTarget string
 	LinkBroken bool
 	Unreadable bool       // could not be opened or read: flagged unreadable since this scan
-	Tags       []tags.Tag // the tags it takes from its copies (docs/design.md, Tags), spelled as they are
+	Tags       []tags.Tag // the tags it takes from its copies (docs/design/tags.md), spelled as they are
 }
 
 // Event is one reported change. FileID 0 means no file.
@@ -165,8 +165,8 @@ func (s *Store) ApplyScan(ctx context.Context, rec ScanRecord, ch Changes) (int6
 }
 
 // ApplyScanRules is ApplyScan, returning also what the directory rules did: in the same transaction, after the
-// changes, the rules set the policy of every file in the scan's scope with no retention (docs/design.md, Lifespan,
-// Directory rules), stamped with this scan.
+// changes, the rules set the policy of every file in the scan's scope with no retention (docs/design/lifespan.md,
+// docs/design/directory-rules.md), stamped with this scan.
 func (s *Store) ApplyScanRules(ctx context.Context, rec ScanRecord, ch Changes) (int64, RuleRun, error) {
 	var run RuleRun
 	ignores, err := json.Marshal(rec.Ignores)
@@ -309,7 +309,7 @@ func (s *Store) ApplyScanRules(ctx context.Context, rec ScanRecord, ch Changes) 
 
 // onlyRecord reports whether the scan found nothing: no path or file to write, and no event but a directory on
 // another filesystem, which every scan finds again. Its scan record is then all it writes, so it takes no snapshot
-// (docs/design.md, Register snapshots, "When"). An error found again does count: it records an event.
+// (docs/design/register-snapshots.md, "When"). An error found again does count: it records an event.
 func (ch Changes) onlyRecord() bool {
 	if len(ch.Close) > 0 || len(ch.Updates) > 0 || len(ch.Open) > 0 || len(ch.New) > 0 || len(ch.Unreadable) > 0 {
 		return false

@@ -584,7 +584,7 @@ func TestRootsAddAbsorbs(t *testing.T) {
 	}
 }
 
-// TestReportGolden: filo report's whole plain output (docs/design.md, Terminal output), with times shown as <time>
+// TestReportGolden: filo report's whole plain output (docs/design/terminal-output.md), with times shown as <time>
 // and the work directory as <work>: every section, the empty ones as one line.
 func TestReportGolden(t *testing.T) {
 	ct := newCLITest(t)
@@ -629,7 +629,7 @@ func TestOutputErrorFails(t *testing.T) {
 	}
 }
 
-// TestLongForms: every short flag has a long form that does the same (docs/design.md, Commands and scheduling,
+// TestLongForms: every short flag has a long form that does the same (docs/design/commands.md,
 // "Consistent flags"): --output for -o, --null for -0, --yes for -y.
 func TestLongForms(t *testing.T) {
 	ct := newCLITest(t)
@@ -660,7 +660,7 @@ func TestFileSubcommand(t *testing.T) {
 }
 
 // TestDryRunChangesNothing: every command that asks takes --dry-run, which shows what it would do and changes
-// nothing, without a terminal, even with -y (docs/design.md, Commands and scheduling, "Consistent flags").
+// nothing, without a terminal, even with -y (docs/design/commands.md, "Consistent flags").
 func TestDryRunChangesNothing(t *testing.T) {
 	ct := newCLITest(t)
 	setNow(t, time.Date(2026, 11, 29, 12, 0, 0, 0, time.Local))

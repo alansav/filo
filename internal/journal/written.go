@@ -12,7 +12,7 @@ import (
 	"github.com/alansav/filo/internal/device"
 )
 
-// A device's written file, written.<device-id> (docs/design.md, Tag index pages, "A tag index in a synced
+// A device's written file, written.<device-id> (docs/design/tag-index-pages.md, "A tag index in a synced
 // directory"): the files of every tag index in the synced directory that the device last wrote, each with its
 // SHA-256 (hex; "" for a directory), so the other devices may replace or remove them. It is a short chain of signed
 // lines in the journal's form: line 1 says what the file is, and each next line holds (a part of) one index's files,

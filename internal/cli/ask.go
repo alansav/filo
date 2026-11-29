@@ -8,7 +8,7 @@ import (
 )
 
 // canPrompt reports whether a question can be asked: both the question (stdout) and the answer (stdin) are in a
-// terminal. With stdout in a file, the question could not be seen (docs/design.md, Terminal output).
+// terminal. With stdout in a file, the question could not be seen (docs/design/terminal-output.md).
 func (e *env) canPrompt() bool { return realTerminal(e.stdin) && e.view.Terminal() }
 
 // askChoice asks question until the answer is one of choices (a key or its word, any case); an answer it does not
@@ -31,7 +31,7 @@ func (e *env) askChoice(ctx context.Context, pr *prompter, question string, choi
 }
 
 // askYesNo asks a yes/no question on pr, Enter being no. relist, if not nil, offers l too: the list above the question
-// was cut, and l shows it whole before asking again (docs/design.md, Terminal output: everything a yes acts on can be
+// was cut, and l shows it whole before asking again (docs/design/terminal-output.md: everything a yes acts on can be
 // seen first).
 func (e *env) askYesNo(ctx context.Context, pr *prompter, question string, relist func()) (bool, error) {
 	choices := []view.Choice{{Key: "y", Word: "yes"}, {Key: "n", Word: "no"}}

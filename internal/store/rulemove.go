@@ -9,7 +9,8 @@ import (
 	"time"
 )
 
-// Moving and copying directory rules (docs/design.md, Lifespan, Directory rules, filo rules move and copy).
+// Moving and copying directory rules (docs/design/lifespan.md, docs/design/directory-rules.md, filo rules move and
+// copy).
 
 var (
 	// ErrNoRulesToMove means a move or copy from a directory with no rules at or below it.

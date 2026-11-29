@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// ShowFile (docs/design.md, Showing and setting a file's details): a file found by a path it has now or had last,
+// ShowFile (docs/design/showing-and-setting.md): a file found by a path it has now or had last,
 // with its whole record.
 func TestShowFile(t *testing.T) {
 	e := newReviewEnv(t)

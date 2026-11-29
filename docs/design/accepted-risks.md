@@ -5,8 +5,8 @@ runs as the user and could delete files directly, so an altered register matters
 snapshot, a database in a synced directory, a `--db` from elsewhere). Accepted: a register whose *root* path was altered
 to another directory is not detected (the paths below it are checked, and the confirmation list shows absolute paths);
 `filo dispose -y` deletes without a person reading the list, which is the point of `-y`; on platforms other than Linux,
-and on Linux where no private directory can be had (see Disposal), a file swapped in the microseconds between the last
-check and the unlink is deleted (anyone able to do that can delete
+and on Linux where no private directory can be had (see [Disposal](disposal.md)), a file swapped in the microseconds
+between the last check and the unlink is deleted (anyone able to do that can delete
 it directly); SQLite
 parses a database before Filo checks it is one of its own (kept small by staying on a current driver); ownership of the
 snapshot directory, and of the database's directory, is not checked on non-Unix platforms; and the directories above
@@ -18,9 +18,10 @@ into place after a check that the name is free, and a program not taking Filo's 
 and be overwritten (the directory is private to the user; the no-replace `renameat2` that renames and moves use is
 Linux-only, and snapshots do not use it). A directory on the path of a file being deleted, renamed or
 moved that is itself moved in the instant between the last look and the call is not caught: the file acted on is
-still the one checked, in the directory checked, wherever that has just been moved to (see Disposal). `filo find -0` writes file names unescaped (see Finding files): it is refused when
-stdout is a terminal, but a pipe that ends in one (`filo find -0 | cat`) shows the raw names, as `find -print0 | cat`
-does; a list of names for `xargs -0` has to be the names. Sharing decisions between devices (2026-11-28): a trusted device
-that is compromised can make any decision the person could make on it, in the synced directories it shares (the
-journal never deletes, renames or moves a file; deleting still asks on each device); and a device that only syncs
-files and runs no Filo is not seen by Filo at all.
+still the one checked, in the directory checked, wherever that has just been moved to (see [Disposal](disposal.md)).
+`filo find -0` writes file names unescaped (see [Finding files](finding-files.md)): it is refused when stdout is a
+terminal, but a pipe that ends in one (`filo find -0 | cat`) shows the raw names, as `find -print0 | cat` does; a list
+of names for `xargs -0` has to be the names. Sharing decisions between devices (2026-11-28): a trusted device that is
+compromised can make any decision the person could make on it, in the synced directories it shares (the journal never
+deletes, renames or moves a file; deleting still asks on each device); and a device that only syncs files and runs no
+Filo is not seen by Filo at all.

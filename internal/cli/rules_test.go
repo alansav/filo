@@ -9,7 +9,8 @@ import (
 	"github.com/alansav/filo/internal/store"
 )
 
-// filo rules (docs/design.md, Lifespan, Directory rules; slice 2): the list, add (with --dry-run), set and remove.
+// filo rules (docs/design/lifespan.md, docs/design/directory-rules.md; slice 2): the list, add (with --dry-run), set
+// and remove.
 
 // ruleTest is a tree of bank statements, a 2024 directory and an electric bill, registered and scanned.
 type ruleTest struct{ *cliTest }
@@ -41,7 +42,7 @@ func newRuleTest(t *testing.T) ruleTest {
 	return ruleTest{ct}
 }
 
-// TestRulesGolden: the agreed output (docs/design.md, Directory rules, Output) of a session: a dry run, adds (one
+// TestRulesGolden: the agreed output (docs/design/directory-rules.md, Output) of a session: a dry run, adds (one
 // creating its policy), the list with a tie and a directory gone, set and remove.
 func TestRulesGolden(t *testing.T) {
 	rt := newRuleTest(t)
@@ -209,8 +210,8 @@ func TestRulesReviewFindings(t *testing.T) {
 		t.Errorf("a set that changed nothing left a snapshot: %d, was %d", after, before)
 	}
 
-	// Scenario C4: a hard link is a file of its own, dated by its own directory's rule (docs/design.md, Directory
-	// rules); its other link follows the rule of its directory.
+	// Scenario C4: a hard link is a file of its own, dated by its own directory's rule (docs/design/directory-rules.md);
+	// its other link follows the rule of its directory.
 	rt.write("docs/a.pdf", "linked")
 	if err := os.MkdirAll(rt.in("private"), 0o755); err != nil {
 		t.Fatal(err)
@@ -231,7 +232,7 @@ func TestRulesReviewFindings(t *testing.T) {
 		"none at or below it (the rules above it are listed by filo rules)")
 }
 
-// TestScanRulesGolden: what a scan says about the directory rules (docs/design.md, Directory rules, Output): the
+// TestScanRulesGolden: what a scan says about the directory rules (docs/design/directory-rules.md, Output): the
 // policies they set, a line per rule lined up, and every tie, every scan.
 func TestScanRulesGolden(t *testing.T) {
 	rt := newRuleTest(t)

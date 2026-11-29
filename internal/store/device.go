@@ -11,7 +11,7 @@ import (
 	"github.com/alansav/filo/internal/device"
 )
 
-// The device's identity, in meta (docs/design.md, Sharing decisions between devices): made with the database, or by
+// The device's identity, in meta (docs/design/sharing.md): made with the database, or by
 // the upgrade to schema 14. The device is its register: a restored register is the same device.
 const (
 	metaDeviceID   = "device_id"

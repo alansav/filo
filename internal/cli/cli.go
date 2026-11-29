@@ -28,7 +28,7 @@ const (
 type env struct {
 	out       *firstError // stdout, keeping its first write error
 	stdin     io.Reader
-	view      *view.Renderer // stdout: the terminal output components (docs/design.md, Terminal output)
+	view      *view.Renderer // stdout: the terminal output components (docs/design/terminal-output.md)
 	rawStderr io.Writer      // stderr: only through errorLine, and the progress line (scan.go)
 	getenv    func(string) string
 	cmd       string // the command run, for a usage error's pointer to its help
@@ -41,7 +41,7 @@ type env struct {
 	syncedDirs []store.SyncedDir
 	imported   share.Report
 	// dryRun: --dry-run was given to a command that asks; every question it would ask is shown and answered no,
-	// without a terminal (docs/design.md, Commands and scheduling, "Consistent flags").
+	// without a terminal (docs/design/commands.md, "Consistent flags").
 	dryRun bool
 }
 
@@ -84,7 +84,7 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	}
 }
 
-// errorLine writes text to stderr as one line, plain (docs/design.md, Terminal output, Help and errors): "filo:
+// errorLine writes text to stderr as one line, plain (docs/design/terminal-output.md, Help and errors): "filo:
 // <text>", escaped with view.Escape (a newline in it too, since a file name can hold one) and written in one write.
 // Filo's own errors of several parts are split by the caller, part by part (closeStore). It and the progress line
 // are the only writers to stderr (TestOutputGoesThroughTheRenderer).
@@ -252,7 +252,7 @@ func fileSub(args []string) (string, []string) {
 	return "", args
 }
 
-// yesFlag is -y and its long form --yes: go ahead without asking (docs/design.md, Commands and scheduling: every
+// yesFlag is -y and its long form --yes: go ahead without asking (docs/design/commands.md: every
 // short flag has a long form).
 func yesFlag(fs *flag.FlagSet) *bool {
 	yes := new(bool)
@@ -330,12 +330,12 @@ func (e *env) open(ctx context.Context, db string) (*store.Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	// What the schema upgrade this run made dropped or changed, said once (docs/design.md, Duplicates, Register).
+	// What the schema upgrade this run made dropped or changed, said once (docs/design/duplicates.md, Register).
 	for _, note := range s.UpgradeNotes() {
 		e.errorLine("warning: " + note)
 	}
 	// Every run reads the synced directories' journals before it changes anything, so what it decides is decided on
-	// what the other devices decided (docs/design.md, Sharing decisions between devices, Timing). What it finds is
+	// what the other devices decided (docs/design/sharing.md, Timing). What it finds is
 	// reported by filo journal, filo report and the scans; a failure here never stops the command.
 	if e.cmd != "device" {
 		rep, err := e.importAll(ctx, s)

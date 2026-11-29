@@ -9,7 +9,7 @@ import (
 	"github.com/alansav/filo/internal/store"
 )
 
-// Tag index pages (docs/design.md, Tag index pages, "Scans skip them"): an index's main page and pages directory are
+// Tag index pages (docs/design/tag-index-pages.md, "Scans skip them"): an index's main page and pages directory are
 // Filo's own files, which no scan records, even when the root includes hidden files; a file of the same name
 // elsewhere is the person's.
 func TestTagIndexFilesNotRecorded(t *testing.T) {

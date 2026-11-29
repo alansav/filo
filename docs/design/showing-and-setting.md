@@ -41,7 +41,7 @@ always Filo's). `duplicates` is empty for a file with no content to decide on (a
 read), and records when any copy of the content is one; `modified` is empty when not known. **No `-0`** (decided
 2026-11-21): `get`'s rows carry values as well as the path, so they are no list of names for `xargs -0`, and a raw
 name would have been the one exception to escaping. Everything `get` prints is escaped; NUL-separated names belong
-to `filo find -0` (see Finding files), whose output is the list of files.
+to `filo find -0` (see [Finding files](finding-files.md)), whose output is the list of files.
 
 Agreed with the person on 2026-11-20. Everything Filo holds about a file, from the command line, and every decision
 it shows can be changed by a command: quicker than an export, edit and update round for a few files (the CSV stays

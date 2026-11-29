@@ -59,7 +59,7 @@ func TestUpdateWithGroupColumn(t *testing.T) {
 		"Update   r.csv", "1 file given a retention")
 }
 
-// TestUpdateRefusesDuplicatesCSV: decisions to delete are not stored any more (docs/design.md, Duplicates), so filo
+// TestUpdateRefusesDuplicatesCSV: decisions to delete are not stored any more (docs/design/duplicates.md), so filo
 // update refuses a duplicates CSV, in one line, pointing at filo duplicates apply, and records nothing.
 func TestUpdateRefusesDuplicatesCSV(t *testing.T) {
 	ct := newCLITest(t)

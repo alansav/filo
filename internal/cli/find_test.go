@@ -39,7 +39,7 @@ func newFindTest(t *testing.T) *cliTest {
 	return ct
 }
 
-// TestFindGolden: filo find's whole output in a terminal (docs/design.md, Finding files): the scan's block, then
+// TestFindGolden: filo find's whole output in a terminal (docs/design/finding-files.md): the scan's block, then
 // every file found by root and path with its date and size; a DIR; nothing found; --no-scan; several roots.
 func TestFindGolden(t *testing.T) {
 	ct := newFindTest(t)
@@ -199,7 +199,7 @@ func TestFindRefusals(t *testing.T) {
 		in("house/gas safety certificate.pdf"))
 }
 
-// TestFindTags: filo find --tag and --no-tag (docs/design.md, Tags, "Finding by tag"): in a terminal each file's
+// TestFindTags: filo find --tag and --no-tag (docs/design/tags.md, "Finding by tag"): in a terminal each file's
 // tags follow its path; piped, the list is paths only; a bad search is a usage error.
 func TestFindTags(t *testing.T) {
 	ct := newFindTest(t)

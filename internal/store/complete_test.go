@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// TestOpenReadOnly: completion's open (docs/design.md, Bash completion, "Read only, and fast") creates nothing when
+// TestOpenReadOnly: completion's open (docs/design/bash-completion.md, "Read only, and fast") creates nothing when
 // there is no register, reads one another run holds open (no lock), refuses another schema version, and writes
 // nothing at all, not even a snapshot.
 func TestOpenReadOnly(t *testing.T) {

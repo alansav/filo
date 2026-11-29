@@ -9,9 +9,10 @@ import (
 	"time"
 )
 
-// Named retention policies (docs/design.md, Lifespan, Named retention policies): a retention written once and named,
-// so changing it changes every file using it. A file on a policy has files.policy_id set and no retention of its own;
-// its keep_until is worked out from the policy's value and stored, so the statuses and filo dispose read it as before.
+// Named retention policies (docs/design/lifespan.md, docs/design/named-retention-policies.md): a retention written once
+// and named, so changing it changes every file using it. A file on a policy has files.policy_id set and no retention of
+// its own; its keep_until is worked out from the policy's value and stored, so the statuses and filo dispose read it as
+// before.
 
 // policyJoin and retentionColumns are the one spelling, in SQL, of a file's retention as read: its policy's name if
 // it is on one, else its own; then the policy's name and its value ("" for none). A query on alias f (files) adds
@@ -35,7 +36,7 @@ func IsPolicyRef(retention string) bool {
 }
 
 // NeedsFileDate reports whether a file has a policy whose value is a period and no file_date to count from it: its
-// keep_until cannot be worked out, so it is never deleted (docs/design.md, Named retention policies).
+// keep_until cannot be worked out, so it is never deleted (docs/design/named-retention-policies.md).
 func (f FileItem) NeedsFileDate() bool {
 	return f.Policy != "" && f.FileDate == "" && IsPeriod(f.PolicyValue)
 }
@@ -224,7 +225,8 @@ type PolicyFile struct {
 	OldKeepUntil string
 }
 
-// PolicyPreview is what a change of policy would do, for the question before it (docs/design.md, Changing a policy).
+// PolicyPreview is what a change of policy would do, for the question before it
+// (docs/design/named-retention-policies.md, Changing a policy).
 type PolicyPreview struct {
 	From, To   Policy       // the policy now, and as it would be (To.Value the new value; for a move, the policy moved to)
 	Files      int          // present files whose keep_until is worked out again
@@ -385,7 +387,7 @@ func (s *Store) MovePolicy(ctx context.Context, from, to string, now time.Time) 
 	}
 	// The files moved (not those filo deleted), each recorded in the history below: a file's retention now reads as
 	// another name, so a CSV exported before this is refused for it ("changed after export"), and never moves it
-	// back onto the old name (docs/design.md, Named retention policies).
+	// back onto the old name (docs/design/named-retention-policies.md).
 	moved, err := queryAll(ctx, tx, func(rows *sql.Rows) (int64, error) {
 		var id int64
 		err := rows.Scan(&id)
@@ -452,7 +454,7 @@ func (s *Store) RemovePolicy(ctx context.Context, name string, now time.Time) er
 	if p.Files > 0 {
 		return fmt.Errorf("%s is used by %d files: %w", p.Name, p.Files, ErrPolicyInUse)
 	}
-	// A rule naming it would name nothing (docs/design.md, Directory rules, Policies and rules).
+	// A rule naming it would name nothing (docs/design/directory-rules.md, Policies and rules).
 	if n, err := rulesUsing(ctx, tx, p.ID); err != nil || n > 0 {
 		if err != nil {
 			return err

@@ -1,4 +1,4 @@
-// Package info is filo info (docs/design.md, Showing and setting a file's details): everything Filo holds about a
+// Package info is filo info (docs/design/showing-and-setting.md): everything Filo holds about a
 // file, read from the register, with a quick look at the disk (an lstat, no content read) and, with --verify, a
 // re-hash. It never changes anything: neither the files nor the register.
 package info
@@ -57,8 +57,8 @@ type File struct {
 	DiskWhy   string // DiskNoRoot, DiskError: why
 	Verify    Verify
 	VerifyWhy string // VerifyFailed: why
-	// Shared are the decisions in effect about it from the devices sharing its synced directory (docs/design.md,
-	// Sharing decisions between devices): where each came from, and both sides of a conflict.
+	// Shared are the decisions in effect about it from the devices sharing its synced directory (docs/design/sharing.md):
+	// where each came from, and both sides of a conflict.
 	Shared []Shared
 }
 
@@ -71,9 +71,9 @@ type Shared struct {
 	Conflict bool   // another device decided otherwise, and neither has seen the other's
 }
 
-// Look checks the file on disk: an lstat compared with the register, as a scan compares (docs/design.md, Scan and
-// reconcile, step 3), and, when verify is set, a re-hash of a present regular file. root is the file's root, checked
-// first, so an unmounted disk never reads as a file gone.
+// Look checks the file on disk: an lstat compared with the register, as a scan compares
+// (docs/design/scan-and-reconcile.md, step 3), and, when verify is set, a re-hash of a present regular file. root is
+// the file's root, checked first, so an unmounted disk never reads as a file gone.
 func Look(ctx context.Context, sh store.Shown, root store.Root, verify bool) File {
 	f := File{Shown: sh}
 	if err := store.CheckRoot(root); err != nil {
@@ -500,7 +500,7 @@ func shortTime(s string) string {
 }
 
 // recordedAs are the commands the register records by the names they had when the run was recorded, with the names
-// they have now (docs/design.md, Commands and scheduling: renamed 2026-11-29).
+// they have now (docs/design/commands.md: renamed 2026-11-29).
 var recordedAs = map[string]string{"set": "file set", "delete": "dispose", "policies": "retention"}
 
 // commandName is how a recorded command (review_batches.command) is named now.

@@ -62,6 +62,6 @@
 - Each scan records its root, its **scope** (a path relative to the root, empty for everything) and the hidden/ignore
   settings it ran with (the root's at the time).
 - A file moved from one root to another is linked as a returned file when the old root is scanned first; scanned the
-  other way round it is new plus missing (see Move detection). File identity is not tied to a root.
+  other way round it is new plus missing (see [Move detection](move-detection.md)). File identity is not tied to a root.
 - Location history: each file's paths are stored as intervals (`valid_from_scan`, `valid_to_scan`, NULL = current),
   so the tree at any scan is recorded.

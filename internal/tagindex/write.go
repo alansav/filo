@@ -69,7 +69,7 @@ func (r Result) ProblemIn(ix store.TagIndex) string {
 }
 
 // Others is what the other trusted devices sharing an index's synced directory list as written for it, in their
-// written files (docs/design.md, Tag index pages, "A tag index in a synced directory"): by path relative to the
+// written files (docs/design/tag-index-pages.md, "A tag index in a synced directory"): by path relative to the
 // index's directory, each hash one of them wrote there ("" for a directory). nil for an index in no synced directory.
 // A file or directory still exactly as one of them wrote it is Filo's, as this device's own are: replaced and removed
 // in the same way, and recorded as this device's once it is.
@@ -80,7 +80,7 @@ const (
 	whyNotFilos = "is not Filo's: not replaced"
 )
 
-// Write writes an index's pages into its directory (docs/design.md, Tag index pages, "Filo's own files"): a page
+// Write writes an index's pages into its directory (docs/design/tag-index-pages.md, "Filo's own files"): a page
 // whose content is unchanged is left as it is; one at a path where nothing is is created; one Filo wrote and that is
 // still exactly what it wrote is replaced, through a temporary file renamed over it. Anything else at a page's path
 // (a file changed since, a file or directory Filo did not write, a symlink) is left alone and reported. Then the

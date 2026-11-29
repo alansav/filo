@@ -1,4 +1,4 @@
-// Package tagcsv writes and reads the tags cell of the combined CSV (docs/design.md, Tags, "The combined CSV"): a
+// Package tagcsv writes and reads the tags cell of the combined CSV (docs/design/tags.md, "The combined CSV"): a
 // file's tags in one cell, separated by "; ", which the update reads back as the file's tags. The CSV itself is
 // package filecsv's; the spelling rules are package tags'.
 package tagcsv

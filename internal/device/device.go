@@ -1,6 +1,6 @@
-// Package device is a device's identity for sharing decisions between devices (docs/design.md, Sharing decisions
-// between devices): a random device ID, an ed25519 signing key and a name. A register has one of each, kept in its
-// meta table; this package makes and checks them and knows nothing of the register.
+// Package device is a device's identity for sharing decisions between devices (docs/design/sharing.md): a random device
+// ID, an ed25519 signing key and a name. A register has one of each, kept in its meta table; this package makes and
+// checks them and knows nothing of the register.
 package device
 
 import (

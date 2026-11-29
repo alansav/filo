@@ -17,7 +17,7 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// fileSet is filo file set FILE... (docs/design.md, Showing and setting a file's details): a file_date and a retention set by
+// fileSet is filo file set FILE... (docs/design/showing-and-setting.md): a file_date and a retention set by
 // command, by the combined CSV's retention rules, all or nothing. It asks only when a stored value would be replaced (-y
 // answers yes; with no terminal nothing changes); --dry-run shows what it would do.
 func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error {

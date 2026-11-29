@@ -19,7 +19,7 @@ import (
 var ErrNoRegister = errors.New("no register")
 
 // OpenReadOnly opens the register at dbPath ("" for the default) only to read it, for bash completion
-// (docs/design.md, Bash completion, "Read only, and fast"): it never creates a database or a directory, never
+// (docs/design/bash-completion.md, "Read only, and fast"): it never creates a database or a directory, never
 // upgrades the schema, takes no lock and waits for nothing, and its Close writes no snapshot. A register with
 // another schema version is refused (ErrSchemaVersion), as is one that is not there (ErrNoRegister). The database
 // and its directory get the same checks as Open's (no symlinked database, no directory others can write to).
@@ -95,7 +95,7 @@ type Entry struct {
 const pathsAbove = "\xff"
 
 // EntriesIn returns the names directly in dir (relative to the root, '/'-separated, "" for the root itself) that
-// start with prefix, each once (docs/design.md, Bash completion, "Read only, and fast"): first the names of current
+// start with prefix, each once (docs/design/bash-completion.md, "Read only, and fast"): first the names of current
 // paths, in order, one range query per name on the index of current paths (a directory's whole tree is stepped over
 // in one); then the names of the paths of files not present (missing, or deleted by filo), from the absent of those
 // paths registered last: no index covers them, so the table is read from its newest row back, stopping there.

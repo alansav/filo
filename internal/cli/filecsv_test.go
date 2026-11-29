@@ -26,7 +26,7 @@ func edits(es ...func(map[string]string)) func(map[string]string) {
 	}
 }
 
-// TestFilesCSVGolden: filo export and filo update of the combined CSV (docs/design.md, Tags, "The combined CSV"):
+// TestFilesCSVGolden: filo export and filo update of the combined CSV (docs/design/tags.md, "The combined CSV"):
 // the export, a dry run, an update that clears a retention and removes a tag, asked about and confirmed, a CSV
 // applied again, and one with a refused row, declined.
 func TestFilesCSVGolden(t *testing.T) {
@@ -174,7 +174,7 @@ func TestFilesUpdateInterruptedAtPrompt(t *testing.T) {
 // setNames returns a CSV edit that sets the name cell of the rows whose name is a key.
 func setNames(values map[string]string) func(map[string]string) { return setCells("name", values) }
 
-// TestRenameGolden: renaming by the name cell (docs/design.md, Tags, "Renaming a file by its name cell"): a dry
+// TestRenameGolden: renaming by the name cell (docs/design/tags.md, "Renaming a file by its name cell"): a dry
 // run, the renames asked about and made, the next scan finding nothing, and the refusals.
 func TestRenameGolden(t *testing.T) {
 	ct := newTagTest(t)
@@ -308,7 +308,7 @@ func TestRenameRowNotes(t *testing.T) {
 // setDirs returns a CSV edit that sets the directory cell of the rows whose name is a key.
 func setDirs(values map[string]string) func(map[string]string) { return setCells("directory", values) }
 
-// TestMoveGolden: moving by the directory cell (docs/design.md, Tags, "Moving a file by its directory cell"): a dry
+// TestMoveGolden: moving by the directory cell (docs/design/tags.md, "Moving a file by its directory cell"): a dry
 // run, moves into new directories (one under a new name) and to the top of the root, a symlink that would break, the
 // emptied directories left, the next scan, and the refusals.
 func TestMoveGolden(t *testing.T) {
@@ -363,7 +363,7 @@ func TestMoveGolden(t *testing.T) {
 }
 
 // TestUpdateNeverMovesHiddenFiles: in a root that includes hidden files, a changed CSV can neither move a private
-// key out of .ssh/ nor move a key a synced directory received into it (docs/design.md, Tags, "A hidden file is never
+// key out of .ssh/ nor move a key a synced directory received into it (docs/design/tags.md, "A hidden file is never
 // renamed or moved by the CSV"); a hidden file's retention is still set.
 func TestUpdateNeverMovesHiddenFiles(t *testing.T) {
 	ct := newCLITest(t)

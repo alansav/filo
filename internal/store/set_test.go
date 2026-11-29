@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// SetFiles (docs/design.md, Showing and setting a file's details): the CSV's rules, all or nothing, a question only
+// SetFiles (docs/design/showing-and-setting.md): the CSV's rules, all or nothing, a question only
 // when a stored value would be replaced.
 func TestSetFiles(t *testing.T) {
 	e := newReviewEnv(t)
@@ -166,7 +166,7 @@ func TestSetReplacesARulesPolicy(t *testing.T) {
 	}
 }
 
-// --duplicates (docs/design.md, Showing and setting a file's details): a decision about a content, asked when it
+// --duplicates (docs/design/showing-and-setting.md): a decision about a content, asked when it
 // replaces or undoes one already stored, all or nothing with the rest.
 func TestSetDuplicates(t *testing.T) {
 	e := newReviewEnv(t)

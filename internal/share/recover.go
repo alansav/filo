@@ -12,9 +12,9 @@ import (
 )
 
 // TakeOwn takes in the lines this device's journal in sd holds past what the register does: the register was
-// restored from a snapshot or a backup, and those are decisions this device made after it (docs/design.md, Identity
-// cases). They are kept, and applied here like another device's, so the register catches up. It returns how many
-// lines it took in, and the problems met (a line not applied).
+// restored from a snapshot or a backup, and those are decisions this device made after it (docs/design/sharing.md,
+// Identity cases). They are kept, and applied here like another device's, so the register catches up. It returns how
+// many lines it took in, and the problems met (a line not applied).
 func TakeOwn(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.Time) (int, []string, error) {
 	me, err := s.Device(ctx)
 	if err != nil {
@@ -97,8 +97,8 @@ func TakeOwn(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.T
 
 // Restore writes back the journal of device kd (not this one) in each synced directory in where it is missing, or
 // holds fewer good lines than the register keeps of it (cut, or damaged): the same lines, byte for byte, so their
-// signatures still check (docs/design.md, Losing a journal). A journal with more good lines than the register's, or
-// one that differs from them, is left alone. It returns the directories written to.
+// signatures still check (docs/design/sharing.md, Losing a journal). A journal with more good lines than the
+// register's, or one that differs from them, is left alone. It returns the directories written to.
 func Restore(ctx context.Context, s *store.Store, kd store.KnownDevice, in []store.SyncedDir) ([]store.SyncedDir,
 	error) {
 	me, err := s.Device(ctx)

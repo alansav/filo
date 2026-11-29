@@ -23,7 +23,7 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   no identity, so its upgrade makes a new one: it is a new device, as after a reinstall, and the device it was since
   the upgrade is one of the others (found again when it joins; offered to retire). A register with only part of an
   identity is refused, never completed, since completing it would pair a known ID with a key no other device knows. Every `--db` is its own device. A phone that only syncs
-  files has none. See Register.
+  files has none. See [Register](register.md).
 - **The synced directory.** Any directory inside a root, or a root itself, marked by the person. Filo knows it by a
   random ID in its mark, never by its path, so it can sit at a different path on each device (`~/Sync` on one, the
   root `/data/Sync` on another); each register maps the ID to its root and directory, and a root absorbing another
@@ -57,8 +57,9 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
     last line; its lines up to there stay valid, anything after is refused, and its journal is never deleted, so a
     device joining later still gets its decisions. A retired device that is still alive sees the line, stops writing
     in that journal, and must join again as a new device.
-  - The same trust decides whose tag index pages are this device's own to replace (see Tag index pages): a device
-    trusted in the journal of the synced directory the index is in. Accepted risk: a compromised trusted device.
+  - The same trust decides whose tag index pages are this device's own to replace (see [Tag index
+    pages](tag-index-pages.md)): a device trusted in the journal of the synced directory the index is in. Accepted risk:
+    a compromised trusted device.
   - The person's scenarios, as the test list: (a) two devices of one person: `journal add DIR` on the first, the
     sync copies `.filo/`, `journal add DIR` on the second (joins, trusting the first there), `journal trust DEVICE
     DIR` on the first; (b1) another person's device joins and is trusted on one of the person's devices: the vouch
@@ -85,7 +86,8 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
     sets of records inside; excluded directories inside, and one above it as "the whole synced directory is
     excluded".
   - A tag index inside the synced directory: shared (added or removed on any device), and written by every device
-    that shares it, each from its own register (see Tag index pages, "A tag index in a synced directory").
+    that shares it, each from its own register (see [Tag index pages](tag-index-pages.md), "A tag index in a synced
+    directory").
   - Only a change made on this device is written: each setting's value this device last wrote or took in is kept
     (a policy once for all synced directories), so the safe side of a conflict, or a policy taken in from one
     synced directory, is never written back as a decision of its own (it would end the conflict, or carry one
@@ -151,11 +153,11 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
 - **Files and format.** `.filo/` holds exactly `mark` (the synced directory's ID, the format version, who marked
   it, signed), `journal.<device-id>`, `status.<device-id>` (last seen, and the highest line applied from each
   journal; written whole, at most hourly) and `written.<device-id>` (the files of the tag indexes in the synced
-  directory that the device last wrote, with their hashes; written whole when they change; see Tag index pages, "A
-  tag index in a synced directory"). Anything else there is reported, never read (a conflict copy of a
-  journal by name). A journal line is one JSON object, a tab, and the base64 ed25519 signature of exactly those
-  bytes (no canonical JSON needed; a tab inside a JSON string is always `\t`). Every line has `v` (the format
-  version), `dev`, `seq`, `prev` (the SHA-256 of the previous whole line), `time`, `kind`, then what it is about,
+  directory that the device last wrote, with their hashes; written whole when they change; see [Tag index
+  pages](tag-index-pages.md), "A tag index in a synced directory"). Anything else there is reported, never read (a
+  conflict copy of a journal by name). A journal line is one JSON object, a tab, and the base64 ed25519 signature of
+  exactly those bytes (no canonical JSON needed; a tab inside a JSON string is always `\t`). Every line has `v` (the
+  format version), `dev`, `seq`, `prev` (the SHA-256 of the previous whole line), `time`, `kind`, then what it is about,
   `replaces` and the value. Line 1 is the device itself (ID, public key, name, created); other kinds besides
   decisions and facts are `name`, `trust` and `retire`. A device's key never changes; a new key is a new device.
   Reading checks a line is at most 64 KiB, its paths relative, `/`-separated, with no `..`, empty or absolute
@@ -192,4 +194,4 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   files only, a device writing only its own journal and status file (and the mark when it is lost), another
   device's journal only through `filo journal restore`, all through one package with a guard test.
 - **A move out of a synced directory.** A move by the `directory` cell out of a synced directory into an unsynced
-  part of its root is a delete on the other devices, so the update's summary notes it (see Tags, moving).
+  part of its root is a delete on the other devices, so the update's summary notes it (see [Tags](tags.md), moving).

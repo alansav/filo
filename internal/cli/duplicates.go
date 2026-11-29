@@ -23,7 +23,7 @@ func (e *env) exportDuplicates(ctx context.Context, s *store.Store, f store.Filt
 		return err
 	}
 	groups = distinctOnDisk(groups)
-	// docs/design.md, Terminal output, Export, in the words of Duplicates, Output.
+	// docs/design/terminal-output.md, Export, in the words of Duplicates, Output.
 	v := e.view
 	if len(groups) == 0 {
 		v.Heading("Export (duplicates)", where, "no groups")
@@ -31,7 +31,7 @@ func (e *env) exportDuplicates(ctx context.Context, s *store.Store, f store.Filt
 		v.Next("Nothing exported.")
 		return nil
 	}
-	me, err := s.Device(ctx) // the export IDs name it (docs/design.md, Lifespan, "An export ID names its device")
+	me, err := s.Device(ctx) // the export IDs name it (docs/design/lifespan.md, "An export ID names its device")
 	if err != nil {
 		return err
 	}
@@ -55,7 +55,7 @@ func (e *env) exportDuplicates(ctx context.Context, s *store.Store, f store.Filt
 	v.Heading(fmt.Sprintf("Export #%d (duplicates)", id), where,
 		report.Plural(int64(len(groups)), "group", "groups"), report.Plural(copies, "copy", "copies"))
 	v.Blank()
-	// docs/design.md, Duplicates, Output.
+	// docs/design/duplicates.md, Output.
 	v.Count(view.Neutral, "in each group: keep for the copy to keep, delete for the rest; always on every row if the "+
 		"content belongs everywhere")
 	v.Count(view.Neutral, "keep on two or more copies: they are kept as separate files, each with its own retention")

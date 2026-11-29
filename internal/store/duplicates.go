@@ -47,7 +47,7 @@ func (d DupContent) OneRecordSet() bool {
 	return true
 }
 
-// IsGroup reports whether the content is a duplicate group (docs/design.md, Duplicates: "A group"): two or more
+// IsGroup reports whether the content is a duplicate group (docs/design/duplicates.md: "A group"): two or more
 // copies, the content not always, and not all of them one set of records.
 func (d DupContent) IsGroup() bool { return len(d.Copies) > 1 && !d.Always && !d.OneRecordSet() }
 
@@ -286,7 +286,7 @@ func LastsAtLeast(kept, other string) bool {
 	return kept >= other
 }
 
-// NotCounted is what is kept out of the duplicate groups on purpose (docs/design.md, Duplicates), for the report's
+// NotCounted is what is kept out of the duplicate groups on purpose (docs/design/duplicates.md), for the report's
 // "Not counted" line.
 type NotCounted struct {
 	Dirs       int64 // excluded directories

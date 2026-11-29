@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-// Named retention policies (docs/design.md, Lifespan, Named retention policies): the register and store, slice 1.
+// Named retention policies (docs/design/lifespan.md, docs/design/named-retention-policies.md): the register and store,
+// slice 1.
 
 var policyNow = time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
 

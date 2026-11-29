@@ -26,7 +26,8 @@ retention: the file becomes a candidate at its date and is deleted only through 
   | moved in from elsewhere with its retention | nothing: a move keeps the retention |
   | *unreadable*, or the new side of a *possible move* | nothing until resolved: no content to record, and a move may bring its own retention |
   | under a directory the latest scan covering it could not read | nothing: what is there now is not known |
-  | a hard link (Filo keeps each as a file of its own, see Move detection) | the rule of its own directory, as any file; its other links follow theirs (decided 2026-11-16) |
+  | a hard link (Filo keeps each as a file of its own, see [Move detection](move-detection.md)) | the rule of its own
+  directory, as any file; its other links follow theirs (decided 2026-11-16) |
   | dated by the rule, then its retention cleared in the CSV | stays undated |
   | dated by the rule, then the rule removed or changed | keeps its policy |
 

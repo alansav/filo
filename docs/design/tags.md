@@ -112,15 +112,16 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   (`*` allowed). Values match ignoring case; the key is lower-cased as when tagging. The heading names the search
   (`tagged sender:British Gas`, `not tagged type:`). In a terminal, a file's tags follow its path, and Filo's own
   notes come after them in brackets, so no tag reads as one (`could not be read`); piped and with `-0`, the list is
-  paths only, as before. A file with hard links is one file to `find` (see Finding files), and the register keeps
-  each link as a file of its own, each with its own tags: `find` takes the tags of all its links together, so a file
-  tagged through one link is tagged. `filo info FILE` has a Tags part: how many, then one tag a line (or `none`), so
-  a tag named `none` cannot be mistaken; a file deleted by Filo shows the tags it had, `as when it was deleted`.
+  paths only, as before. A file with hard links is one file to `find` (see [Finding files](finding-files.md)), and the
+  register keeps each link as a file of its own, each with its own tags: `find` takes the tags of all its links
+  together, so a file tagged through one link is tagged. `filo info FILE` has a Tags part: how many, then one tag a line
+  (or `none`), so a tag named `none` cannot be mistaken; a file deleted by Filo shows the tags it had, `as when it was
+  deleted`.
 - **The combined CSV** (decided 2026-11-27): `filo export [DIR] -o FILE [--no-scan] [--workers N]`, with no word
   after `export`, writes every column a person edits in one CSV, so a tag seen while dating files, or a date seen
   while tagging, is set in the same pass: `id, export, directory, name, size, modified, file_date, retention,
-  keep_until, tags`. A scan of DIR (or every root) first, every present file (see Lifespan), the `!` mark on a
-  `file_date` read from the name, the formula guard, `-o` asked about if it exists. The export is recorded as kind
+  keep_until, tags`. A scan of DIR (or every root) first, every present file (see [Lifespan](lifespan.md)), the `!` mark
+  on a `file_date` read from the name, the formula guard, `-o` asked about if it exists. The export is recorded as kind
   `files`; each row keeps the hash, `file_date`, `retention`, `keep_until` and the tags cell as exported (no schema
   change: `exports.kind` is text). It replaced the retention CSV (`filo export retention`) and the tags CSV (`filo
   export tags`), each with half its columns, which were removed on 2026-11-27 (roadmap 40) once it had been used.
@@ -137,13 +138,13 @@ so files can be found by tag; a project is a tag (`project:house sale`).
     tag` refuses a symlink ("give the file it points to").
   - **Read back by `filo update FILE [--dry-run] [-y]`**, which takes a CSV with `id`, `export`, `retention` and
     `tags` columns. Each row is checked with the rules of both halves: the retention half as described under
-    Lifespan and Retention CSV columns (file_date, retention, the `!` mark, keep_until left alone, the file unchanged
-    since the export, a newer decision not overwritten), the tags half as above. **A row refused by either half is
-    refused whole**, with each reason, so a file never ends up half updated; the other rows still apply. A file
-    listed twice (even under two exports) is refused every time it appears. A row from another kind of export is
-    refused. A CSV whose rows name `files` exports but which has lost its `retention` or its `tags` column (deleted
-    or renamed in the spreadsheet) is refused as a whole, naming the column, since a lost `tags` column would
-    otherwise read as every tag removed.
+    [Lifespan](lifespan.md) and [Retention CSV columns](retention-csv-columns.md) (file_date, retention, the `!` mark,
+    keep_until left alone, the file unchanged since the export, a newer decision not overwritten), the tags half as
+    above. **A row refused by either half is refused whole**, with each reason, so a file never ends up half updated;
+    the other rows still apply. A file listed twice (even under two exports) is refused every time it appears. A row
+    from another kind of export is refused. A CSV whose rows name `files` exports but which has lost its `retention` or
+    its `tags` column (deleted or renamed in the spreadsheet) is refused as a whole, naming the column, since a lost
+    `tags` column would otherwise read as every tag removed.
   - **One question, before anything is written.** If any row clears a stored retention, removes a tag, or names a
     policy that does not exist yet, the update first lists them (the first ones of each, `l` lists all) and asks
     once, `Apply the update? Nothing is recorded otherwise. [y/N/l]`, since an emptied column (a spreadsheet that
@@ -281,7 +282,7 @@ so files can be found by tag; a project is a tag (`project:house sale`).
     moved", exit 1.
     Syncthing: a move inside one synced folder reaches the other devices as a rename; a move out of one into an
     unsynced part of the root is a delete there, noted by the summary in a synced directory (see
-    Sharing decisions between devices).
+    [Sharing decisions between devices](sharing.md)).
   - **Output**: the summary's moves part lists each move by destination, from where, under its new name if that
     changed (with the rename's notes), each new directory marked, and "only spaces in the directory changed" for a
     cell that differs from the file's directory only by spaces at the start or end of a part; the result counts files moved and directories made;
@@ -290,5 +291,5 @@ so files can be found by tag; a project is a tag (`project:house sale`).
     kind `rename`; the `moved` event says "moved by filo update".
 - **Register (schema version 11)**: a `tags` table on file ids (the key, the value as spelled and its folded form),
   and `tag_changes`, the history of every tag added or removed and by which command, so each change can be written
-  to the journal (see Sharing decisions between
-  devices) without rework. `export_rows` gain `tags`, the cell as exported.
+  to the journal (see [Sharing decisions between
+  devices](sharing.md)) without rework. `export_rows` gain `tags`, the cell as exported.

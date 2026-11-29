@@ -13,9 +13,9 @@ import (
 	"github.com/alansav/filo/internal/rules"
 )
 
-// Directory rules (docs/design.md, Lifespan, Directory rules): a policy for the files under a directory of a root,
-// or only those whose name matches a pattern. Which rule decides for a file is package rules' work; this file keeps
-// the rules themselves.
+// Directory rules (docs/design/lifespan.md, docs/design/directory-rules.md): a policy for the files under a directory
+// of a root, or only those whose name matches a pattern. Which rule decides for a file is package rules' work; this
+// file keeps the rules themselves.
 
 var (
 	// ErrRuleExists means the directory has a rule with that pattern already (in any case).

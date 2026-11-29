@@ -1,8 +1,8 @@
 # Retention CSV columns
 Retention is usually counted from a document's own date ("keep tax records for seven years"), not from today or from
 when the file reached the disk. So the combined CSV has a date to count from and a retention that can be a period.
-(Until 2026-11-27 these columns were also a CSV of their own, from `filo export retention`; see Tags, "The combined
-CSV".)
+(Until 2026-11-27 these columns were also a CSV of their own, from `filo export retention`; see [Tags](tags.md), "The
+combined CSV".)
 
 - **Columns**, in order: `id, export, directory, name, size, modified, file_date, retention, keep_until`, then
   `tags`.
@@ -17,8 +17,8 @@ CSV".)
       typed, apart from case and leading zeros: units are never converted (`7d` stays `7d`, `12m` stays `12m`);
     - `forever` (any case);
     - a date, `YYYY-MM-DD`: a fixed end date;
-    - a policy name (see Named retention policies): the file takes that policy's value, whatever it is now or later
-      becomes. `forever` is a reserved word, not a policy.
+    - a policy name (see [Named retention policies](named-retention-policies.md)): the file takes that policy's value,
+      whatever it is now or later becomes. `forever` is a reserved word, not a policy.
   - `keep_until`: **display only**. The export fills in the end date Filo worked out (or `forever`), so the
     spreadsheet can sort and filter by it. The update only checks it was left alone, comparing it as a date (so
     surrounding spaces or `FOREVER` do not count as a change): a row whose `keep_until` holds another date is refused,

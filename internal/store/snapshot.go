@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// Snapshots of the register (docs/design.md, Register snapshots). After every run that wrote to the register, a
+// Snapshots of the register (docs/design/register-snapshots.md). After every run that wrote to the register, a
 // consistent copy is written with VACUUM INTO next to the database, in <db>.snapshots/, and older copies are pruned
 // by a rotation like Borg's. VACUUM INTO is used rather than copying the file because the database is in WAL mode:
 // filo.db alone can miss commits still in the -wal file, or catch a page being written.

@@ -6,8 +6,8 @@
   Filo creates (mode 0700), and an explicit `--db` path must have an existing parent.
 - **Never synced.** The default location is outside every root, so the register is never inside a synced directory and
   never scanned. The register stays per device; each has a device ID, key and name in `meta`, so the decisions it
-  shares through a synced directory's journal name their device (see Sharing decisions between devices; until
-  2026-11-28 there was no device column, because nothing left the device).
+  shares through a synced directory's journal name their device (see [Sharing decisions between devices](sharing.md);
+  until 2026-11-28 there was no device column, because nothing left the device).
 - Driver: `modernc.org/sqlite` (pure Go, no CGO, plain `database/sql`), chosen 2026-11-11 at v1.62.0.
 - `meta.schema_version` must equal the build's version. An older database is upgraded when it is opened, one version
   at a time, each step in its own transaction with the version bump (from any version from 1 to 19); a newer version, or an older

@@ -16,7 +16,7 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// filo journal (docs/design.md, Sharing decisions between devices, "Commands"). With no subcommand it lists the
+// filo journal (docs/design/sharing.md, "Commands"). With no subcommand it lists the
 // synced directories with a journal, each with its devices, and the marks found, then the next step; add starts a
 // journal (marks a directory), joins one marked on another device (after showing the devices there and asking), or
 // confirms one moved there; remove leaves one; ignore stops a found mark being reported; trust, retire and restore
@@ -102,7 +102,7 @@ func syncedDirArg(arg string, onDisk bool) (string, error) {
 	return p, nil
 }
 
-// importAll reads every joined synced directory's journals before the command goes on (docs/design.md, Timing).
+// importAll reads every joined synced directory's journals before the command goes on (docs/design/sharing.md, Timing).
 func (e *env) importAll(ctx context.Context, s *store.Store) (share.Report, error) {
 	return share.Import(ctx, s, now())
 }
@@ -192,7 +192,7 @@ func deviceArg(d store.KnownDevice, devs []store.KnownDevice) string {
 	return shellQuote(d.Name)
 }
 
-// journalNext is the step filo journal suggests (docs/design.md, Sharing decisions between devices, "Commands"): a
+// journalNext is the step filo journal suggests (docs/design/sharing.md, "Commands"): a
 // mark found and not joined, then a device waiting for a decision, then a journal no other device has written to
 // yet; "" when nothing waits.
 func journalNext(rep share.Report, found []share.Found, me string, devs []store.KnownDevice) string {
@@ -697,7 +697,7 @@ func (e *env) journalTrust(ctx context.Context, s *store.Store, kd store.KnownDe
 }
 
 // journalUntrust is filo journal untrust DEVICE [DIR]: the device is not trusted in that synced directory, on
-// purpose (docs/design.md, Sharing decisions between devices, "Trust, per journal").
+// purpose (docs/design/sharing.md, "Trust, per journal").
 func (e *env) journalUntrust(ctx context.Context, s *store.Store, kd store.KnownDevice, sd store.SyncedDir,
 	yes bool) error {
 	r := e.view
@@ -852,7 +852,7 @@ func (e *env) syncedReport(ctx context.Context, s *store.Store) error {
 func decodeKey(key string) (string, error) { return share.FingerprintOf(key) }
 
 // notSeenAfter is how long a trusted device may go unseen in its synced directories before every command warns
-// about it, and how long a "no" to retiring it lasts (docs/design.md, Sharing decisions between devices, Timing).
+// about it, and how long a "no" to retiring it lasts (docs/design/sharing.md, Timing).
 const notSeenAfter = 30 * 24 * time.Hour
 
 // warnNotSeen warns about each trusted device (not this one, not retired) not seen for notSeenAfter in any synced
@@ -950,8 +950,8 @@ func lastSign(dr share.DirReport, j store.JournalState) (time.Time, bool) {
 }
 
 // askAhead asks, for each synced directory where this device's journal holds lines its register does not, which it
-// is (docs/design.md, Identity cases): the register was restored from a snapshot or a backup (those lines are this
-// device's decisions made after it: taken in), or it was copied from another machine (this register needs a new
+// is (docs/design/sharing.md, Identity cases): the register was restored from a snapshot or a backup (those lines are
+// this device's decisions made after it: taken in), or it was copied from another machine (this register needs a new
 // device ID, and to be trusted again). Later, or no terminal, leaves it: nothing is written there meanwhile, and
 // filo journal says so. It returns the report as it is after.
 func (e *env) askAhead(ctx context.Context, s *store.Store, rep share.Report) (share.Report, error) {

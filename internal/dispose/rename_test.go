@@ -325,7 +325,7 @@ func TestMoveUnmakesDirs(t *testing.T) {
 	}
 }
 
-// TestMoveLeavesDirectories: the directories the moves empty stay (docs/design.md, Tags, "Moving a file by its
+// TestMoveLeavesDirectories: the directories the moves empty stay (docs/design/tags.md, "Moving a file by its
 // directory cell", "What it leaves behind"): a move is sorting, and an emptied inbox is filled again.
 func TestMoveLeavesDirectories(t *testing.T) {
 	if runtime.GOOS != "linux" {

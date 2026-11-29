@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-// FoundFile is one regular file at its current path, as filo find lists it (docs/design.md, Finding files).
+// FoundFile is one regular file at its current path, as filo find lists it (docs/design/finding-files.md).
 type FoundFile struct {
 	FileID     int64
 	RootID     int64

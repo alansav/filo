@@ -276,7 +276,7 @@ func TestTempFilesInThePagesDirectory(t *testing.T) {
 
 // TestWriteNeverFollowsASwappedDirectory: a pages directory, or a key's, swapped for a symlink to a directory outside
 // the index while the pages are written (another device syncing the directory) is never followed: nothing lands
-// outside, and the pages go into the directories Filo opened (docs/design.md, Tag index pages, "Filo's own files").
+// outside, and the pages go into the directories Filo opened (docs/design/tag-index-pages.md, "Filo's own files").
 func TestWriteNeverFollowsASwappedDirectory(t *testing.T) {
 	for _, swapped := range []string{".index", ".index/a"} {
 		t.Run(swapped, func(t *testing.T) {

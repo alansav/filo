@@ -8,7 +8,7 @@ import (
 	"github.com/alansav/filo/internal/store"
 )
 
-// TestUpdatePolicies: policy names in the retention column (docs/design.md, Named retention policies): filo update
+// TestUpdatePolicies: policy names in the retention column (docs/design/named-retention-policies.md): filo update
 // lists the policies a CSV would create and asks once; declined or without a terminal, nothing is recorded; a dry
 // run lists them; an export shows a file's policy, and an untouched row of it is unchanged.
 func TestUpdatePolicies(t *testing.T) {

@@ -15,7 +15,7 @@ import (
 	"github.com/alansav/filo/internal/store"
 )
 
-// TestExportGolden: filo export's whole plain output (docs/design.md, Terminal output, Export): a combined export
+// TestExportGolden: filo export's whole plain output (docs/design/terminal-output.md, Export): a combined export
 // of a directory with a file_date read from a file name, one with nothing to export, and a duplicates export. The CSVs
 // themselves are tested in the round trips.
 func TestExportGolden(t *testing.T) {
@@ -46,7 +46,7 @@ func TestExportGolden(t *testing.T) {
 	golden(t, "export.txt", ct.root, got)
 }
 
-// TestExportReplace: an existing -o file is replaced only after asking (docs/design.md, Lifespan, "An existing FILE
+// TestExportReplace: an existing -o file is replaced only after asking (docs/design/lifespan.md, "An existing FILE
 // is replaced only after asking"): no terminal refuses, no or Enter keeps it, yes replaces it with mode 0600 and no
 // temporary file left; a directory, a symlink and a device are never replaced; -y is not a flag of export.
 func TestExportReplace(t *testing.T) {
@@ -203,7 +203,7 @@ func TestWriteExportReplace(t *testing.T) {
 	}
 }
 
-// TestExportScansFirst: every export scans first unless --no-scan (docs/design.md, Lifespan, "A scan first"): a file
+// TestExportScansFirst: every export scans first unless --no-scan (docs/design/lifespan.md, "A scan first"): a file
 // saved since the last scan is in the CSV; export DIR scans DIR only, duplicates export every root; --no-scan
 // exports the register as it is and says so; a root that fails to scan, or Ctrl-C during the scan, stops the export
 // with no CSV written.
@@ -319,7 +319,7 @@ func TestExportNoScanLine(t *testing.T) {
 		"-o", csv("3.csv")).stdout, "  - not scanned first: as of the last scan, ")
 }
 
-// TestExportRefusesAGitRepositoryOrASyncedDirectory (docs/design.md, Lifespan): a CSV is not written inside a git
+// TestExportRefusesAGitRepositoryOrASyncedDirectory (docs/design/lifespan.md): a CSV is not written inside a git
 // repository or a synced directory unless --in-git or --in-synced allows it, however the path reaches it; a refusal
 // writes and records nothing.
 func TestExportRefusesAGitRepositoryOrASyncedDirectory(t *testing.T) {

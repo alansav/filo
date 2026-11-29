@@ -18,7 +18,7 @@ import (
 	"github.com/alansav/filo/internal/walk"
 )
 
-// filo indexes (docs/design.md, Tag index pages): HTML pages that list the files under a directory by tag, kept up to
+// filo indexes (docs/design/tag-index-pages.md): HTML pages that list the files under a directory by tag, kept up to
 // date by Filo. With no subcommand it lists the indexes; add declares one and writes its pages, remove stops keeping
 // one and removes its files (asking first), refresh writes the pages again.
 
@@ -40,7 +40,7 @@ func (e *env) indexes(ctx context.Context, dbBefore string, args []string) error
 		return err
 	}
 	e.dryRun = *dry
-	// [min, max] arguments: add and remove need their DIR (docs/design.md, Commands and scheduling: an omitted DIR
+	// [min, max] arguments: add and remove need their DIR (docs/design/commands.md: an omitted DIR
 	// means every root, which makes no sense for one index); refresh without one refreshes every index.
 	want := map[string][2]int{"": {0, 0}, "add": {1, 1}, "remove": {1, 1}, "refresh": {0, 1}}
 	n, known := want[sub]
@@ -225,8 +225,8 @@ func (e *env) indexList(ctx context.Context, s *store.Store) error {
 		if ix.WrittenUTC != "" {
 			written = "written " + report.Time(ix.WrittenUTC)
 		}
-		// In a synced directory, the main page as it is now may be another device's (docs/design.md, Tag index
-		// pages, "A tag index in a synced directory"): named, with when it wrote it.
+		// In a synced directory, the main page as it is now may be another device's (docs/design/tag-index-pages.md, "A tag
+		// index in a synced directory"): named, with when it wrote it.
 		if sum, ok := tagindex.PageHash(ix); ok {
 			if by, at := e.written.LastBy(ix, sum); by != "" && ix.Files[ix.Page()] != sum {
 				written = "written " + report.Time(at) + " by " + by
@@ -408,8 +408,9 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 		r.Outcome("Done", "removed "+r.Path(ix.RootPath, ix.Rel(ix.Page()))+" and "+r.Path(ix.RootPath, pagesDir)+"/")
 		return nil
 	}
-	// "Done   removed 12 files · records/.tags/ kept, with the 1 file that is not Filo's" (docs/design.md, Tag index
-	// pages): a directory kept is named with what kept it, listed above the question; anything else left is listed.
+	// "Done   removed 12 files · records/.tags/ kept, with the 1 file that is not Filo's"
+	// (docs/design/tag-index-pages.md): a directory kept is named with what kept it, listed above the question; anything
+	// else left is listed.
 	facts := []string{"removed " + report.Plural(int64(res.Removed), "file", "files")}
 	var rest []tagindex.Problem
 	for _, p := range res.Problems {
@@ -556,9 +557,9 @@ func (e *env) indexRefresh(ctx context.Context, s *store.Store, pos []string, na
 	return nil
 }
 
-// refreshIndexes brings every index up to date at the end of a run that changed the register (docs/design.md, Tag
-// index pages, "When the pages are written"), saying nothing when that works. An index that could not be brought up
-// to date is one line on stderr, and the run exits 1; the run's own change stands.
+// refreshIndexes brings every index up to date at the end of a run that changed the register
+// (docs/design/tag-index-pages.md, "When the pages are written"), saying nothing when that works. An index that could
+// not be brought up to date is one line on stderr, and the run exits 1; the run's own change stands.
 func (e *env) refreshIndexes(ctx context.Context, s *store.Store) {
 	if e.indexesDone || !s.Changed() {
 		return
@@ -579,7 +580,7 @@ func (e *env) refreshIndexes(ctx context.Context, s *store.Store) {
 }
 
 // othersFor gives, for an index, the files the other trusted devices sharing its synced directory list as written
-// for it (docs/design.md, Tag index pages, "A tag index in a synced directory"), read once a run. A list that cannot
+// for it (docs/design/tag-index-pages.md, "A tag index in a synced directory"), read once a run. A list that cannot
 // be read is a warning, and counts for nothing.
 func (e *env) othersFor(ctx context.Context, s *store.Store) func(store.TagIndex) tagindex.Others {
 	if e.written == nil {

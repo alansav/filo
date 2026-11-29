@@ -8,7 +8,7 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// Render writes what filo find found, for reading in a terminal (docs/design.md, Finding files): a heading (how many
+// Render writes what filo find found, for reading in a terminal (docs/design/finding-files.md): a heading (how many
 // files, their size, the search, where), then every file, never cut, by root and then path, with its modified date
 // and size, and its tags after the path. where names the roots searched and, with one, the directory under it;
 // notScanned, if not "", is the line under the heading that says the list is as of an earlier scan (--no-scan).

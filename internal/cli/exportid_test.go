@@ -10,7 +10,7 @@ import (
 	"github.com/alansav/filo/internal/store"
 )
 
-// TestCSVFromAnotherDevice: a CSV is read back only by the register that exported it (docs/design.md, Lifespan, "An
+// TestCSVFromAnotherDevice: a CSV is read back only by the register that exported it (docs/design/lifespan.md, "An
 // export ID names its device"). Another register refuses it as a whole, naming the device when it met it in a
 // journal, and so does this one for a CSV mixing devices or one whose rows name none; nothing is recorded or deleted.
 func TestCSVFromAnotherDevice(t *testing.T) {

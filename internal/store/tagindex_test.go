@@ -13,7 +13,7 @@ import (
 	"github.com/alansav/filo/internal/tags"
 )
 
-// Tag index pages (docs/design.md, Tag index pages): the register's indexes and the files written for them.
+// Tag index pages (docs/design/tag-index-pages.md): the register's indexes and the files written for them.
 
 var indexNow = time.Date(2026, 11, 22, 14, 3, 0, 0, time.UTC)
 

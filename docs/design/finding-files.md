@@ -1,7 +1,7 @@
 # Finding files
 `filo find` (roadmap item 19). Agreed with the person on 2026-11-21. Finds files in the register by name, to read
 in a terminal or to hand to standard tools (`xargs`, `tar`) through a pipe. It covers what the register holds, not
-file contents (see `roadmap.md`, Rejected, "Building search"); tags add `--tag` and `--no-tag` (see Tags).
+file contents (see `roadmap.md`, Rejected, "Building search"); tags add `--tag` and `--no-tag` (see [Tags](tags.md)).
 
 - **`filo find [DIR] [--name PATTERN] [-0] [--no-scan] [--workers N]`.** Conditions combine with AND only; an OR is
   two runs. With no `--name`, every file under DIR.
@@ -24,16 +24,16 @@ file contents (see `roadmap.md`, Rejected, "Building search"); tags add `--tag` 
   ("give the directory it points to") is a usage error. A path not on the disk that the register never held a file
   under is an error, as for `filo info` (a review finding, 2026-11-21): a mistyped DIR must not read as a search that
   found nothing.
-- **A scan first**, as every export does (see Lifespan, "A scan first"), for the same reason: a file saved since the
-  last scan is found, and the incremental scan is the "is a scan needed?" check. It scans DIR when one is given
-  (its root, when DIR is gone from the disk, so the files it held are found missing), otherwise every root. `--no-scan` skips it and lists from the register as it is; `--workers N` is passed to the
-  scan and refused with `--no-scan`. In a terminal the scan's block comes first, as before an export (two lines when
-  nothing changed). Piped, the scan prints nothing on stdout, so the list stays a list of paths. A root that fails
-  to scan stops the command with nothing listed and exit status 1, as an export stops, so a missing disk never
-  gives a list that looks complete: in a terminal its block says why, piped one `filo:` line on stderr does.
-  With `--no-scan` in a terminal, one `·` line names when the last scan of the place finished, as an export's does.
-  Since a scan that found nothing takes no snapshot (see Register snapshots), a `find` leaves none unless its scan
-  found something.
+- **A scan first**, as every export does (see [Lifespan](lifespan.md), "A scan first"), for the same reason: a file
+  saved since the last scan is found, and the incremental scan is the "is a scan needed?" check. It scans DIR when one
+  is given (its root, when DIR is gone from the disk, so the files it held are found missing), otherwise every root.
+  `--no-scan` skips it and lists from the register as it is; `--workers N` is passed to the scan and refused with
+  `--no-scan`. In a terminal the scan's block comes first, as before an export (two lines when nothing changed). Piped,
+  the scan prints nothing on stdout, so the list stays a list of paths. A root that fails to scan stops the command with
+  nothing listed and exit status 1, as an export stops, so a missing disk never gives a list that looks complete: in a
+  terminal its block says why, piped one `filo:` line on stderr does. With `--no-scan` in a terminal, one `·` line names
+  when the last scan of the place finished, as an export's does. Since a scan that found nothing takes no snapshot (see
+  [Register snapshots](register-snapshots.md)), a `find` leaves none unless its scan found something.
 - **What is listed**: the regular files the last scan saw at their current paths, each once. Empty files are
   listed, and so are files that could not be read (noted `could not be read`: they are there, and only their hash
   is unknown). A possible move is listed at its new path. A file with hard links is one file: listed once, under one
@@ -54,16 +54,17 @@ file contents (see `roadmap.md`, Rejected, "Building search"); tags add `--tag` 
       2026-09-02   180 KiB   received/2026/09/2026-09-02 British Gas Bill for September 2026.pdf
       2026-10-03   184 KiB   received/2026/10/2026-10-03 British Gas Bill for October 2026.pdf
   ```
-- **Piped**: one absolute path per line, escaped as all output is (see Commands and scheduling, "Output cannot act
-  on the terminal"), since a piped list often ends in a terminal (`| less`). Almost every name is unchanged by it.
-  A space that ends a name stays a space (not `\x20`, as elsewhere): the line is for a tool, which needs the bytes.
-  When escaping changed a name, the list is still written and then one stderr line says so,
+- **Piped**: one absolute path per line, escaped as all output is (see [Commands and scheduling](commands.md), "Output
+  cannot act on the terminal"), since a piped list often ends in a terminal (`| less`). Almost every name is unchanged
+  by it. A space that ends a name stays a space (not `\x20`, as elsewhere): the line is for a tool, which needs the
+  bytes. When escaping changed a name, the list is still written and then one stderr line says so,
   `filo: 1 name was escaped and will not match on disk; use -0`, with exit status 1, so a script does not skip a
   file unnoticed. Nothing found: no output.
 - **`-0`**: the absolute paths as they are, byte for byte, each followed by a NUL, which no path can hold, for
   `xargs -0` and `tar --null -T -`. It is **the one output not escaped**: a list of names for a tool must be the
   names. It is refused when stdout is a terminal (a usage error, "-0 writes raw names for a pipe, such as xargs
-  -0"), so raw names never go to the screen directly; `filo find -0 | cat` still can (see Accepted risks).
+  -0"), so raw names never go to the screen directly; `filo find -0 | cat` still can (see [Accepted
+  risks](accepted-risks.md)).
 - **Exit status**: 0 when it searched, matches or none (a script tests for empty output; exit 1 means something
   went wrong, as everywhere in Filo); 1 on an error, a root that failed to scan, or a piped name changed by
   escaping; 2 on a usage error.

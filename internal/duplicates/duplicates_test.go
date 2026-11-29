@@ -108,7 +108,7 @@ func plan(t *testing.T, data []byte) (map[GroupKey]GroupPlan, []string) {
 	return out, msgs
 }
 
-// TestPlanGroupRules: each row of the group rules table (docs/design.md, Duplicates), for group 1 of export 7.
+// TestPlanGroupRules: each row of the group rules table (docs/design/duplicates.md), for group 1 of export 7.
 func TestPlanGroupRules(t *testing.T) {
 	g1 := func(a1, a2, a3 string) []byte {
 		return csvOf([4]string{"7", "1", "1", a1}, [4]string{"7", "1", "2", a2}, [4]string{"7", "1", "3", a3})

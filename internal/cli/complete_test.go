@@ -78,7 +78,7 @@ func completionTree(t *testing.T) *cliTest {
 	return ct
 }
 
-// TestCompleteCommandsAndFlags: the commands, subcommands and flags, from the help (docs/design.md, Bash completion).
+// TestCompleteCommandsAndFlags: the commands, subcommands and flags, from the help (docs/design/bash-completion.md).
 func TestCompleteCommandsAndFlags(t *testing.T) {
 	ct := completionTree(t)
 	var all []string
@@ -207,7 +207,7 @@ func TestCompleteWithoutARegister(t *testing.T) {
 }
 
 // TestEveryPlaceholderHasASource: every argument of every usage line and every flag's value has a source, or is
-// one of the new values completion does not guess (docs/design.md, Bash completion, "What each argument
+// one of the new values completion does not guess (docs/design/bash-completion.md, "What each argument
 // completes").
 func TestEveryPlaceholderHasASource(t *testing.T) {
 	for cmd, h := range commandHelps {

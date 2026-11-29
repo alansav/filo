@@ -105,7 +105,7 @@ func DeviceIn(ctx context.Context, s *store.Store, kd store.KnownDevice, sd stor
 
 // Trust trusts device kd (met in a journal, with its standing in sd's journal from KnownDevicesIn) in synced
 // directory sd only, and vouches for it there with a trust line in this device's journal, so the person's other
-// devices trust it there too (docs/design.md, Sharing decisions between devices, "Trust, per journal"). A device
+// devices trust it there too (docs/design/sharing.md, "Trust, per journal"). A device
 // untrusted there is trusted again.
 func Trust(ctx context.Context, s *store.Store, kd store.KnownDevice, sd store.SyncedDir, now time.Time) error {
 	if kd.Trusted() {

@@ -511,8 +511,8 @@ func TestRecordFilesExportRollsBackOnWriteError(t *testing.T) {
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
-// A file_date read from the file name is exported marked, and counts only once the mark is removed (docs/design.md,
-// Retention CSV columns).
+// A file_date read from the file name is exported marked, and counts only once the mark is removed
+// (docs/design/retention-csv-columns.md).
 func TestUpdateMarkedFileDate(t *testing.T) {
 	e := newReviewEnv(t)
 	const today = "2026-11-11"

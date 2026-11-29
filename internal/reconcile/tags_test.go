@@ -9,7 +9,7 @@ import (
 	"github.com/alansav/filo/internal/tags"
 )
 
-// Tags (docs/design.md, Tags): what a scan does with them.
+// Tags (docs/design/tags.md): what a scan does with them.
 
 func (e *env) scan() Summary {
 	e.t.Helper()

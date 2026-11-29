@@ -25,7 +25,7 @@
     `indexes remove`, `journal add`, `remove`, `trust`, `untrust`, `retire` and `restore`, and `device new`. A
     command that only adds, filling a blank rather than replacing anything, does not ask; of those, `rules add`,
     `move` and `copy` take `--dry-run`, since one rule can date many files. The one question `-y` does not answer
-    is replacing an existing `-o` file (see Lifespan).
+    is replacing an existing `-o` file (see [Lifespan](lifespan.md)).
   - **Every short flag has a long form**: `-y`/`--yes`, `-o`/`--output`, `-0`/`--null` (as `xargs --null`),
     `-r`/`--recursive`.
   - **One meaning per flag**: `--name PATTERN` is always a glob on file names (`find`, `rules`); a tag index's own
@@ -71,17 +71,17 @@
   the clipboard, or read in another order than it is. Filo writes each line with one call, so a newline passes only as
   the last byte of a write: one inside a write can only come from a name and is shown as `\n`, so a name cannot add
   invented lines to that list. Tabs are shown as `\t` and a backslash as `\\`, so an escape cannot be confused with a
-  name holding the same text. The Renderer (see Terminal output) escapes every text it is given this way (`view.Escape`)
-  and then adds only its own colour codes; it is the only way to stdout, and stderr has one too, `errorLine` (each line
-  escaped, `filo: ` before it), besides the progress line's own control codes. The one exception is `filo find -0`,
-  a NUL-separated list of names for a tool, written as they are by the Renderer's raw path writer and refused when
-  stdout is a terminal (see Finding files); and the candidates of `filo __complete`, for bash, also written raw by the
-  Renderer and never to a terminal, each without a control character (see Bash completion). A test
-  (`TestOutputGoesThroughTheRenderer`) fails on any other write in the CLI (see Help and errors). Trailing alignment is
-  dropped from a line, but a space that ends a file name is shown as `\x20` (2026-11-16, from the code review), so
-  `report ` and `report` never read the same; and a relative path that starts with `~` (a directory named `~` inside a
-  root) is shown as `./~/…`, so it never reads as a path in the home directory. The CSV export guards against
-  spreadsheet formulas separately.
+  name holding the same text. The Renderer (see [Terminal output](terminal-output.md)) escapes every text it is given
+  this way (`view.Escape`) and then adds only its own colour codes; it is the only way to stdout, and stderr has one
+  too, `errorLine` (each line escaped, `filo: ` before it), besides the progress line's own control codes. The one
+  exception is `filo find -0`, a NUL-separated list of names for a tool, written as they are by the Renderer's raw path
+  writer and refused when stdout is a terminal (see [Finding files](finding-files.md)); and the candidates of `filo
+  __complete`, for bash, also written raw by the Renderer and never to a terminal, each without a control character (see
+  [Bash completion](bash-completion.md)). A test (`TestOutputGoesThroughTheRenderer`) fails on any other write in the
+  CLI (see Help and errors). Trailing alignment is dropped from a line, but a space that ends a file name is shown as
+  `\x20` (2026-11-16, from the code review), so `report ` and `report` never read the same; and a relative path that
+  starts with `~` (a directory named `~` inside a root) is shown as `./~/…`, so it never reads as a path in the home
+  directory. The CSV export guards against spreadsheet formulas separately.
 - **Prompts only in a terminal** (2026-11-12, replacing "no interactive prompts"). A command asks only where a person
   should look first: `filo dispose`, `filo duplicates apply` and `filo indexes remove` before removing anything;
   `filo roots remove` before forgetting a root; `filo update` before clearing retentions, removing tags, creating
@@ -92,34 +92,35 @@
   on standard input, is always the safe choice, so Filo still works the same from a script or a timer.
 - `filo roots` lists roots (settings, mount point, files, size, last scan); `filo roots add DIR [--include-hidden]
   [--ignore NAME]... [--no-scan]` registers one and scans it (absorbing any roots inside it on the same filesystem,
-  see Roots); `filo roots set DIR [--include-hidden | --skip-hidden] [--ignore NAME]...` replaces its settings;
-  `filo roots remove DIR [-y] [--dry-run]` forgets one (see Roots, "Removing a root").
-- `filo scan [DIR] [--workers N] [--allow-empty]` scans DIR, which must be inside a registered root (see Roots), with
-  the root's settings; with no DIR, every root in turn, each in its own transaction. A root that fails (for example
-  unmounted) is reported in its place on stdout (see Terminal output, Scan and roots) and the others are still
-  scanned. `--workers` is 1–64, default 4.
-- `filo report [--top N]`: see section 4.
+  see [Roots](roots.md)); `filo roots set DIR [--include-hidden | --skip-hidden] [--ignore NAME]...` replaces its
+  settings; `filo roots remove DIR [-y] [--dry-run]` forgets one (see [Roots](roots.md), "Removing a root").
+- `filo scan [DIR] [--workers N] [--allow-empty]` scans DIR, which must be inside a registered root (see
+  [Roots](roots.md)), with the root's settings; with no DIR, every root in turn, each in its own transaction. A root
+  that fails (for example unmounted) is reported in its place on stdout (see [Terminal output](terminal-output.md), Scan
+  and roots) and the others are still scanned. `--workers` is 1–64, default 4.
+- `filo report [--top N]`: see [Scan and reconcile](scan-and-reconcile.md).
 - `filo export [DIR] -o FILE [--no-scan] [--workers N]` and `filo update FILE [--dry-run] [-y]`: the combined CSV,
-  see Tags and Lifespan. Every export scans first unless `--no-scan` is given (see Lifespan, "A scan first"), with
-  `--workers` as for `filo scan` (refused with `--no-scan`). `update` tells the kind from the CSV's header, and
-  refuses a duplicates CSV, which `filo duplicates apply` carries out.
-- `filo retention [NAME]`, `add`, `set`, `rename`, `remove`, `info`: see Named retention policies. `filo rules [DIR]`,
-  `add`, `set`, `remove`, `move`, `copy`: see Directory rules.
+  see [Tags](tags.md) and [Lifespan](lifespan.md). Every export scans first unless `--no-scan` is given (see
+  [Lifespan](lifespan.md), "A scan first"), with `--workers` as for `filo scan` (refused with `--no-scan`). `update`
+  tells the kind from the CSV's header, and refuses a duplicates CSV, which `filo duplicates apply` carries out.
+- `filo retention [NAME]`, `add`, `set`, `rename`, `remove`, `info`: see [Named retention
+  policies](named-retention-policies.md). `filo rules [DIR]`, `add`, `set`, `remove`, `move`, `copy`: see [Directory
+  rules](directory-rules.md).
 - `filo dispose [DIR] [-y] [--dry-run]`: lists the files past their keep-until date and deletes the ones chosen (see
-  Disposal).
+  [Disposal](disposal.md)).
 - `filo duplicates`, `filo duplicates exclude DIR`, `filo duplicates include PATH`: what is not counted as
   duplicates (excluded directories, contents always, sets of records), and undoing it. `filo duplicates export [DIR]
-  -o FILE` and `filo duplicates apply FILE.csv [-y] [--dry-run]`: the duplicates CSV (see Duplicates).
+  -o FILE` and `filo duplicates apply FILE.csv [-y] [--dry-run]`: the duplicates CSV (see [Duplicates](duplicates.md)).
 - `filo info PATH... [-r] [--history] [--verify]`, `filo file set FILE... [flags]` and `filo file get
-  FILE... --FIELD...`: see Showing and setting a file's details.
-- `filo find [DIR] [--name PATTERN] [--tag TAG]... [--no-tag TAG]... [-0] [--no-scan] [--workers N]`: see Finding
-  files and Tags.
+  FILE... --FIELD...`: see [Showing and setting a file's details](showing-and-setting.md).
+- `filo find [DIR] [--name PATTERN] [--tag TAG]... [--no-tag TAG]... [-0] [--no-scan] [--workers N]`: see [Finding
+  files](finding-files.md) and [Tags](tags.md).
 - `filo tag FILE... TAG...`, `filo untag FILE... TAG...`, `filo tags` and `filo tags rename OLD NEW [-y]
-  [--dry-run]`: see Tags.
+  [--dry-run]`: see [Tags](tags.md).
 - `filo indexes`, `filo indexes add DIR [--page NAME]`, `filo indexes remove DIR [--page NAME] [-y] [--dry-run]` and
-  `filo indexes refresh [DIR] [--page NAME]` (no DIR: every index): see Tag index pages.
+  `filo indexes refresh [DIR] [--page NAME]` (no DIR: every index): see [Tag index pages](tag-index-pages.md).
 - `filo journal [DIR]`, `filo journal add|remove|ignore DIR`, `filo journal trust|untrust|retire|restore DEVICE DIR`,
-  `filo device`, `filo device name NAME` and `filo device new`: see Sharing decisions between devices.
+  `filo device`, `filo device name NAME` and `filo device new`: see [Sharing decisions between devices](sharing.md).
 - `filo completion bash` and `filo help [COMMAND]`.
 - `--db PATH` is accepted before or after any command; `FILO_DB` is the fallback, then the default location. Flags may
   come before or after PATH. Built on the standard library's `flag` package (no CLI framework).
@@ -128,7 +129,7 @@
   current directory (and `--db "~/f.db"` would create one). Filo does not expand it itself, because a name starting
   with `~` is legal. The one-line error suggests `$HOME/...` (or the full path for `~user`), and `./~...` for a name
   that really starts with `~`. Checked before the database is opened, so nothing is created.
-- Output: see Terminal output. Errors are one line,
+- Output: see [Terminal output](terminal-output.md). Errors are one line,
   `filo: <message>`. Exit codes: 0 success (files that could not be read inside a completed scan are reported but do
   not fail it); 1 an error, or any root that failed in a scan of every root; 2 a usage error.
 - A progress line (walking, hashing with files and bytes, writing) is drawn on stderr only when stderr is a terminal,

@@ -1,4 +1,4 @@
-// Package find selects the files filo find lists (docs/design.md, Finding files): by base name, with * the only
+// Package find selects the files filo find lists (docs/design/finding-files.md): by base name, with * the only
 // wildcard and case ignored, and with a file's hard links listed once.
 package find
 
@@ -24,7 +24,7 @@ type File struct {
 	Tags []tags.Tag
 }
 
-// Query is what filo find looks for: every condition must hold (docs/design.md, Finding files and Tags).
+// Query is what filo find looks for: every condition must hold (docs/design/finding-files.md and docs/design/tags.md).
 type Query struct {
 	Name      string        // the base name, with * the one wildcard; "" matches every name
 	Tagged    []tags.Search // each must find one of the file's tags

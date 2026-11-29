@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// File decisions shared between devices (docs/design.md, Sharing decisions between devices): every file decision
+// File decisions shared between devices (docs/design/sharing.md): every file decision
 // line of a synced directory, read from a journal or written by this device, by what it decides, and whether it is
 // still in effect; and the shared IDs of the files they are about.
 
@@ -528,8 +528,8 @@ func (s *Store) MarkPolicyChangesJournal(ctx context.Context, after int64) error
 }
 
 // SettingsFID is the file ID the decisions that are not about one file are kept under: policies, rules, directories
-// excluded from duplicates, contents always kept, sets of records, tag indexes (docs/design.md, Sharing decisions
-// between devices). It is no file's: a file's shared ID is 26 characters.
+// excluded from duplicates, contents always kept, sets of records, tag indexes (docs/design/sharing.md). It is no
+// file's: a file's shared ID is 26 characters.
 const SettingsFID = "-"
 
 // CurrentByKey returns the current decisions of synced directory id kept under fid, by key.
@@ -551,7 +551,7 @@ func (s *Store) CurrentByKey(ctx context.Context, id int64, fid string) (map[str
 	return out, rows.Err()
 }
 
-// AlwaysHashes returns the contents marked always, every one (docs/design.md, Duplicates).
+// AlwaysHashes returns the contents marked always, every one (docs/design/duplicates.md).
 func (s *Store) AlwaysHashes(ctx context.Context) ([]string, error) {
 	return queryAll(ctx, s.db, func(rows *sql.Rows) (string, error) {
 		var h string

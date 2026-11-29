@@ -33,7 +33,7 @@ type TagItem struct {
 }
 
 // TagItems returns the regular files present at scope and below in a root (0 for every root), each with its tags,
-// ordered by root and then path (docs/design.md, Tag index pages).
+// ordered by root and then path (docs/design/tag-index-pages.md).
 func (s *Store) TagItems(ctx context.Context, rootID int64, scope string) ([]TagItem, error) {
 	fs, err := s.FindFiles(ctx, rootID, scope)
 	if err != nil {

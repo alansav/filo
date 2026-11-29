@@ -10,7 +10,7 @@ import (
 	"github.com/alansav/filo/internal/complete"
 )
 
-// TestHelpListsTheRealFlags: the help is the one list of every command's flags (docs/design.md, Terminal output,
+// TestHelpListsTheRealFlags: the help is the one list of every command's flags (docs/design/terminal-output.md,
 // Help and errors; Bash completion, "The help is the list of flags"). Each flag a usage line names is one its command
 // really defines (captured when it parses them); and a command's flag list is exactly the flags it defines, across
 // its usage lines (file set and file get have a page each). A usage line may name fewer than its flag set holds:

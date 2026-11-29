@@ -1,4 +1,4 @@
-// Package tags holds the spelling rules of tags (docs/design.md, Tags): how a typed tag is read as a key and a value,
+// Package tags holds the spelling rules of tags (docs/design/tags.md): how a typed tag is read as a key and a value,
 // how a search is read, and how values compare, ignoring case. It knows nothing of the register.
 package tags
 

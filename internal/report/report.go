@@ -135,7 +135,7 @@ func Build(ctx context.Context, s *store.Store, top int, today string) (Report, 
 }
 
 // PolicyAttention is what needs attention about a policy, "" if nothing: no value, a date passed, files with no
-// file_date under a period (docs/design.md, Named retention policies). today is YYYY-MM-DD.
+// file_date under a period (docs/design/named-retention-policies.md). today is YYYY-MM-DD.
 func PolicyAttention(p store.Policy, today string) string {
 	dated := p.Value != "" && p.Value != store.Forever && !store.IsPeriod(p.Value)
 	switch {
@@ -151,7 +151,7 @@ func PolicyAttention(p store.Policy, today string) string {
 	return ""
 }
 
-// Render writes the report through the terminal output components (docs/design.md, Terminal output). Every section
+// Render writes the report through the terminal output components (docs/design/terminal-output.md). Every section
 // is shown, so it is seen to have been checked: an empty one is one line ending in "none", except Roots and Register
 // snapshots, which say "none yet" with what to do, and Duplicates, which says "no groups" when it still says what is
 // not counted on purpose.
@@ -266,7 +266,7 @@ func (r Report) Render(v *view.Renderer) {
 }
 
 // RootEntries writes each root with its totals, its settings, the filesystem it is mounted on and its last scan:
-// the report's Roots section and filo roots (docs/design.md, Terminal output, Scan and roots).
+// the report's Roots section and filo roots (docs/design/terminal-output.md, Scan and roots).
 func RootEntries(v *view.Renderer, roots []store.RootTotal) {
 	for _, t := range roots {
 		facts := []string{Plural(t.Files, "file", "files"), Size(t.Bytes)}

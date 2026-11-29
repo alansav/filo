@@ -1,6 +1,6 @@
 # Disposal
 Package `internal/dispose`, the only code that changes the user's files: deleting them from `filo dispose`, and
-renaming or moving them within their root from `filo update`, making the directories a move needs (see Tags,
+renaming or moving them within their root from `filo update`, making the directories a move needs (see [Tags](tags.md),
 "Renaming a file by its `name` cell" and "Moving a file by its `directory` cell"). A test
 (`TestOnlyDisposeChangesUserFiles`) fails on any call that removes or renames on the disk anywhere else, but in the
 three files that handle only Filo's own files: the register's snapshots, an `-o` output file, and a tag index's pages.
@@ -10,8 +10,9 @@ three files that handle only Filo's own files: the register's snapshots, an `-o`
   through as it is deleted, below, exists only for that instant.) So the list the person confirms, and the
   check below, are what keep it safe.
 - **`filo dispose [DIR] [-y] [--dry-run]`** (`--dry-run`: the list, then nothing deleted) lists the candidates (expired files) under DIR, or under every root, with their end date,
-  size and path, and their total size; `filo dispose DIR` narrows it. In a terminal the list is cut at 10 (see Terminal
-  output, Long lists), and it asks `Delete all N, select one by one, list them all, or none? [a/s/l/N]`:
+  size and path, and their total size; `filo dispose DIR` narrows it. In a terminal the list is cut at 10 (see [Terminal
+  output](terminal-output.md), Long lists), and it asks `Delete all N, select one by one, list them all, or none?
+  [a/s/l/N]`:
   - *a* deletes them all, each through the check below. If the list was cut, it first shows every file and asks once
     more (`Delete these N files? [y/N]`), so nothing is deleted that was not on screen;
   - *s* goes file by file: `d delete · r new retention · s skip · q quit`. *r* asks for a new retention (a date, a
@@ -56,8 +57,8 @@ three files that handle only Filo's own files: the register's snapshots, an `-o`
   section, from the deleted rows.
 - **Syncthing propagates deletes**: a delete on one device removes the file on every device that shares the Syncthing
   folder. Filo treats synced roots like any other, except that in a synced directory `filo dispose` shows where each
-  retention came from and when the other devices were last seen (see Sharing decisions between devices). Accepted
-  risks: a delete made on a decision another device has changed but not yet synced, and a delete on one device
+  retention came from and when the other devices were last seen (see [Sharing decisions between devices](sharing.md)).
+  Accepted risks: a delete made on a decision another device has changed but not yet synced, and a delete on one device
   racing an edit of the same file on another (what happens is the sync service's choice).
 - **Details:**
   - *A delete run is recorded as a scan of kind `delete`.* A closed path and an event both need a scan, so the run
@@ -104,9 +105,9 @@ three files that handle only Filo's own files: the register's snapshots, an `-o`
     file checked that then cannot be unlinked there (an append-only file) is put back the same way, and the run says
     it could not be deleted (exit 1). If its name is taken again by then, or `renameat2` is refused, it stays in the
     private directory and the run says where (exit 1). Such a directory, or one left by a run that was killed in
-    between, is reported by every scan and never touched by Filo (see Scan). A directory at the private directory's
-    name that is not empty, or not the one opened, is never used and left alone: the file stays, and the run fails
-    with exit 1.
+    between, is reported by every scan and never touched by Filo (see [Scan](scan.md)). A directory at the private
+    directory's name that is not empty, or not the one opened, is never used and left alone: the file stays, and the run
+    fails with exit 1.
     *Where no private directory can be had,* the file is unlinked at its name after the last look, as before #21, so
     the instant between the two remains there: when the directory cannot be made for a full disk, a used-up quota or
     a read-only filesystem (deleting must still free space on a full disk), and when the directory made comes out

@@ -12,7 +12,7 @@ import (
 )
 
 // groupFixture is a register with one root (/r, id 1) and one scan, for testing which contents are duplicate groups
-// (docs/design.md, Duplicates: "A group").
+// (docs/design/duplicates.md: "A group").
 type groupFixture struct {
 	t      *testing.T
 	s      *Store

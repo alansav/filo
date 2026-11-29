@@ -44,8 +44,9 @@ rules, the listing before the question and the check at the moment of deleting b
   directory, name, size, modified, file_date, retention, keep_until, action`. `copies` is the group's size, so a
   filtered view shows when copies are hidden. The retention columns are display only. `export_rows` records each
   row's hash, group and path. **A scan first**, of every root, not only DIR, since a group's copies can be anywhere;
-  `--no-scan` skips it (see Lifespan, "A scan first"). The `action` cell is blank, except `keep` on a copy that is one of a set of records (a
-  new copy of records is exported with them: `delete` it, or `keep` it to join the set).
+  `--no-scan` skips it (see [Lifespan](lifespan.md), "A scan first"). The `action` cell is blank, except `keep` on a
+  copy that is one of a set of records (a new copy of records is exported with them: `delete` it, or `keep` it to join
+  the set).
 - **Why the export reads the register, not the disk alone** (considered 2026-11-16: an export that only walks DIR
   and hashes it, with no root or scan, so the CSV is never stale and no setup is needed; rejected, and the scan first
   above fixes staleness instead):
@@ -88,8 +89,8 @@ rules, the listing before the question and the check at the moment of deleting b
   deleted, so by then every copy's retention has passed.
 - **`filo duplicates apply FILE.csv [-y] [--dry-run]`** (`--dry-run`: the checks and the overview, then nothing deleted or recorded), in order:
   1. Read the CSV: a CSV from the first design (a `delete` column) is refused ("this CSV is from an older export:
-     export again"); a combined CSV is refused; one exported on another device is refused (see Lifespan, "An export
-     ID names its device"); each group's values and structure are checked. A row not in its
+     export again"); a combined CSV is refused; one exported on another device is refused (see [Lifespan](lifespan.md),
+     "An export ID names its device"); each group's values and structure are checked. A row not in its
      export, or whose `group` is not the export's group for that file (its `group` edited, pasted from another
      export, added or duplicated), refuses both groups it touches; the other groups are still processed, and the
      output advises a new export. Sorting is fine: groups are found by each row's `group` cell, not by row order. A file in groups of two exports (overlapping

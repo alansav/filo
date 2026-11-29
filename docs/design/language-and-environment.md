@@ -15,4 +15,4 @@
   settings live in a named volume (`filo-claude`). Git commits and pushes happen on the host: the container has no git
   identity and no SSH keys.
 - OS-specific behaviour (hidden-file rules, inode lookup, symlinks, path separators) lives behind small functions.
-  Only Unix builds run: other platforms refuse to open the register (see Register).
+  Only Unix builds run: other platforms refuse to open the register (see [Register](register.md)).

@@ -15,8 +15,8 @@ place: if the law moves financial records from 7 to 10 years, `filo retention se
 - **Creating a policy** (the person's choice over creating them by command only: a policy created ahead may never be
   used): a name in the CSV that is not a policy yet creates one **with no value**. `filo update` lists the policies it
   is about to create, with how many rows name each, in the update's one question (`Apply the update? Nothing is
-  recorded otherwise. [y/N/l]`, see Tags, "The combined CSV"). Declined, or no terminal and no `-y`, nothing is
-  recorded; `--dry-run` lists them. Its files
+  recorded otherwise. [y/N/l]`, see [Tags](tags.md), "The combined CSV"). Declined, or no terminal and no `-y`, nothing
+  is recorded; `--dry-run` lists them. Its files
   need a retention until the policy gets a value. A policy made in error (`bils`) is fixed with `filo retention rename
   bils bills`, then `remove bils`.
 - **`filo retention`**:

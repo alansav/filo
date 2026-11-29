@@ -5,9 +5,10 @@ what it is not yet) and `history.md` (the past: how it got here).
 
 Filo as built: schema version 22. Last updated: 2026-11-29.
 
-This file records what Filo does and why, as built. Work not done yet, ideas, open questions and ideas rejected are
-in `roadmap.md`, where designs are worked out; a design moves here, in its own commit, when work on it starts (see
-`CLAUDE.md`, "After writing code").
+This file and the subject files under `design/` (listed below) record what Filo does and why, as built. Work not done
+yet, ideas, open questions and ideas rejected are in `roadmap.md`, where designs are worked out; a design moves into
+its subject's file (or a new one, listed below), in its own commit, when work on it starts (see `CLAUDE.md`, "After
+writing code").
 
 ## 1. Problem and principles
 

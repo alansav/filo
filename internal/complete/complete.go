@@ -1,4 +1,4 @@
-// Package complete holds the text side of bash completion (docs/design.md, Bash completion): it splits the command
+// Package complete holds the text side of bash completion (docs/design/bash-completion.md): it splits the command
 // line bash hands over into arguments as the shell will, works out what of the argument being completed comes before
 // the word bash replaces, quotes candidates for where they are inserted, and reads the help's usage lines. It reads
 // neither the disk nor the register; package cli decides what to offer.

@@ -16,7 +16,7 @@ import (
 // took matches how long a scan took, which differs between runs.
 var took = regexp.MustCompile(`under 0\.1 s|\d+\.\d s|\d+ min \d+ s`)
 
-// TestScanGolden: filo scan's whole plain output (docs/design.md, Terminal output, Scan and roots): a scan with every
+// TestScanGolden: filo scan's whole plain output (docs/design/terminal-output.md, Scan and roots): a scan with every
 // kind of change and a kind cut at reconcile.SampleSize, a clean scan of a directory, and every root with one
 // unmounted. Unreadable files are left to TestEndToEnd, since they read differently as root.
 func TestScanGolden(t *testing.T) {
@@ -99,7 +99,7 @@ func TestDuration(t *testing.T) {
 }
 
 // TestScanCopyTags: a new file that took the tags of copies whose tags differed is counted and listed with what it
-// took; one that took matching tags is not (docs/design.md, Tags, "A copy keeps the tags").
+// took; one that took matching tags is not (docs/design/tags.md, "A copy keeps the tags").
 func TestScanCopyTags(t *testing.T) {
 	ct := newCLITest(t)
 	ct.write("a.pdf", "bill")

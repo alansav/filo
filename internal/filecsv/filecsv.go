@@ -1,4 +1,4 @@
-// Package filecsv writes and reads the combined CSV (docs/design.md, Tags, "The combined CSV"): every present file
+// Package filecsv writes and reads the combined CSV (docs/design/tags.md, "The combined CSV"): every present file
 // with its file_date, retention, keep_until and tags, so both are edited in one pass. Its retention cells are read
 // with package retention's rules and its tags cell with package tagcsv's; the register side (listing files,
 // recording exports, applying updates) is in package store.
@@ -21,9 +21,9 @@ import (
 )
 
 // Header is the CSV's columns, in order: retention.Header (the file and its retention), then tags, then conflict
-// (what devices sharing the file disagree on: date, retention, tags; blank for nothing; docs/design.md, Sharing
-// decisions between devices). The update finds columns by name, so a spreadsheet may reorder them or add its own; it
-// reads id, export, file_date, retention and tags, checks that keep_until was left alone, and never reads conflict.
+// (what devices sharing the file disagree on: date, retention, tags; blank for nothing; docs/design/sharing.md). The
+// update finds columns by name, so a spreadsheet may reorder them or add its own; it reads id, export, file_date,
+// retention and tags, checks that keep_until was left alone, and never reads conflict.
 var Header = append(append([]string{}, retention.Header...), "tags", "conflict")
 
 // ErrNotFilesCSV means the header lacks the columns the update needs.
@@ -35,7 +35,7 @@ var ErrNotFilesCSV = errors.New("not a filo CSV: the header needs id, export, re
 // nothing.
 // The caller asks the register whether those exports are combined ones: a combined CSV that lost its retention or
 // tags column (deleted or renamed in the spreadsheet) is refused naming it, since a lost tags column would otherwise
-// read as every tag removed (docs/design.md, Tags, "The combined CSV").
+// read as every tag removed (docs/design/tags.md, "The combined CSV").
 func LostColumn(data []byte) (missing string, exports []int64) {
 	sh, _ := sheet.Open(data, "id", "export")
 	if sh == nil || sh.Has("retention") == sh.Has("tags") {
@@ -58,7 +58,7 @@ func LostColumn(data []byte) (missing string, exports []int64) {
 
 // NameCell is a file name as the combined CSV writes it: as sheet.Cell writes any display cell (valid UTF-8, an
 // apostrophe before one a spreadsheet would read as a formula), and an apostrophe before a name that starts with one
-// itself, so that ReadName, dropping one, always gives back the name as it is (docs/design.md, Tags, "Renaming a
+// itself, so that ReadName, dropping one, always gives back the name as it is (docs/design/tags.md, "Renaming a
 // file by its name cell").
 func NameCell(name string) string {
 	if strings.HasPrefix(name, "'") {

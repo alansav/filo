@@ -421,7 +421,7 @@ func problemRead(st store.JournalState, dev, problem string) (*read, string) {
 var ErrRetiredHere = errors.New("this device was retired there")
 
 // ErrAhead is this device's journal holding lines its register does not: the register was restored from a
-// snapshot or a backup, or copied from another machine (docs/design.md, Identity cases).
+// snapshot or a backup, or copied from another machine (docs/design/sharing.md, Identity cases).
 var ErrAhead = errors.New("this device's journal holds lines this register does not")
 
 // checkOwn compares this device's journal with what the register holds and writes it back when it falls short

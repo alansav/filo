@@ -19,8 +19,8 @@ const (
 	StatusUnreadable Status = "unreadable"
 	// StatusPossibleMove: the new side of a possible move recorded after its last decision.
 	StatusPossibleMove Status = "possible_move"
-	// StatusNeedsFileDate: its policy is a period, and it has no file_date to count from (docs/design.md, Named
-	// retention policies). Never a deletion candidate.
+	// StatusNeedsFileDate: its policy is a period, and it has no file_date to count from
+	// (docs/design/named-retention-policies.md). Never a deletion candidate.
 	StatusNeedsFileDate Status = "needs_file_date"
 	// StatusUndated: it has no keep_until (a policy with no value included).
 	StatusUndated Status = "undated"
@@ -387,8 +387,8 @@ type checked struct {
 	newPolicy                        bool   // one that does not exist yet: created with no value, once confirmed
 }
 
-// checkRow applies the update's rules to the retention half of one row of a combined CSV (docs/design.md, Retention
-// CSV columns).
+// checkRow applies the update's rules to the retention half of one row of a combined CSV
+// (docs/design/retention-csv-columns.md).
 func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, policies policyCache) (checked, error) {
 	var c checked
 	if !ex.found {
@@ -538,7 +538,7 @@ func newBatch(ctx context.Context, tx *sql.Tx, now time.Time, command, detail st
 func nullInt(v int64) sql.NullInt64 { return sql.NullInt64{Int64: v, Valid: v != 0} }
 
 // A file_date the export read from the file name is written marked, "!2023-07-14", and counts only once the person
-// removes the mark (docs/design.md, Retention CSV columns).
+// removes the mark (docs/design/retention-csv-columns.md).
 const dateMark = "!"
 
 // MarkedDate marks a file_date read from a file name.

@@ -17,7 +17,7 @@ import (
 )
 
 // ExportFiles is the combined CSV's export kind (exports.kind): every column a person edits, file_date, retention
-// and tags, in one CSV (docs/design.md, Tags, "The combined CSV").
+// and tags, in one CSV (docs/design/tags.md, "The combined CSV").
 const ExportFiles = "files"
 
 // KindName is an export kind as messages name it: "combined" for ExportFiles, as the help and design call it, the
@@ -35,7 +35,7 @@ type FilesItem struct {
 	Tags     []tags.Tag
 	NameCell string // the name cell the CSV shows (package filecsv fills it in), recorded so an edit can be told
 	// Conflict names what devices sharing the file disagree on: "date", "retention", "tags", space-separated; "" for
-	// nothing (docs/design.md, Sharing decisions between devices).
+	// nothing (docs/design/sharing.md).
 	Conflict string
 }
 
@@ -179,11 +179,12 @@ type filesRowCheck struct {
 }
 
 // UpdateFiles checks each row of a combined CSV against the register with the rules of both a retention and a tags
-// update, and of a rename for a changed name cell, and records the ones that pass in one transaction (docs/design.md,
-// Tags, "The combined CSV" and "Renaming a file by its name cell"). A row refused by any half is refused whole, with
-// each reason. If any row clears a retention, removes a tag, names a new policy or renames a file, Confirm is given
-// all of them, once, before anything is written; unless it returns true nothing is recorded (Declined). A dry run asks
-// nothing and writes nothing. today is the local date (YYYY-MM-DD); detail names the source for the history.
+// update, and of a rename for a changed name cell, and records the ones that pass in one transaction
+// (docs/design/tags.md, "The combined CSV" and "Renaming a file by its name cell"). A row refused by any half is
+// refused whole, with each reason. If any row clears a retention, removes a tag, names a new policy or renames a file,
+// Confirm is given all of them, once, before anything is written; unless it returns true nothing is recorded
+// (Declined). A dry run asks nothing and writes nothing. today is the local date (YYYY-MM-DD); detail names the source
+// for the history.
 func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time, today, detail string,
 	opt FilesUpdateOptions) (FilesUpdateResult, error) {
 	var res FilesUpdateResult
@@ -377,7 +378,7 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 	return res, nil
 }
 
-// checkRename applies the register's rules to a row whose name or directory cell changed (docs/design.md, Tags,
+// checkRename applies the register's rules to a row whose name or directory cell changed (docs/design/tags.md,
 // "Renaming a file by its name cell" and "Moving a file by its directory cell"): the rename or move it asks for, or why
 // it is refused; neither for cells left as exported. opt.CheckPath is the new path's rules (package dispose's), for
 // the root's settings. holder is the file that has the new path already, when that is why it is refused.
@@ -497,7 +498,7 @@ func dirLabel(dir string) string {
 	return dir + "/"
 }
 
-// dirInRoot reads a directory cell (docs/design.md, Tags, "Moving a file by its directory cell"): the full path of a
+// dirInRoot reads a directory cell (docs/design/tags.md, "Moving a file by its directory cell"): the full path of a
 // directory inside the root at root, or the root itself; a doubled or trailing / is tidied, and nothing else is
 // guessed at. It returns the directory relative to the root ('/'-separated, "" for the root), or why not.
 func dirInRoot(root, cell string) (string, string) {

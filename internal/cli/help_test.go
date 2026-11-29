@@ -12,7 +12,7 @@ import (
 )
 
 // TestHelpGolden: filo help and filo help COMMAND, their whole plain output, wrapped at 80 columns as when piped
-// (docs/design.md, Terminal output, Help and errors). One golden file per page.
+// (docs/design/terminal-output.md, Help and errors). One golden file per page.
 func TestHelpGolden(t *testing.T) {
 	ct := newCLITest(t)
 	golden(t, "help.txt", ct.root, ct.filo(ExitOK, "", false, "help").stdout)
@@ -48,10 +48,11 @@ func TestErrorLine(t *testing.T) {
 	}
 }
 
-// TestOutputGoesThroughTheRenderer guards docs/design.md, Help and errors: in internal/cli, stdout is written only
-// by the Renderer and stderr only by errorLine and the progress line. Any other fmt.Fprint*, io.WriteString, use of
-// os.Stdout or os.Stderr, or Write or WriteString on stdout or stderr fails, so an unescaped print cannot come back
-// unnoticed. The writers allowed are named by their receiver and name, so another function called draw is not.
+// TestOutputGoesThroughTheRenderer guards docs/design/terminal-output.md, Help and errors: in internal/cli, stdout is
+// written only by the Renderer and stderr only by errorLine and the progress line. Any other fmt.Fprint*,
+// io.WriteString, use of os.Stdout or os.Stderr, or Write or WriteString on stdout or stderr fails, so an unescaped
+// print cannot come back unnoticed. The writers allowed are named by their receiver and name, so another function
+// called draw is not.
 func TestOutputGoesThroughTheRenderer(t *testing.T) {
 	allowed := map[string]bool{"env.errorLine": true, "progress.draw": true, "progress.clear": true,
 		"firstError.Write": true} // firstError passes the Renderer's writes on

@@ -18,7 +18,7 @@ import (
 )
 
 // dispose is filo dispose [DIR]: it lists the deletion candidates, asks, and deletes the ones chosen, each after the
-// check at the moment of deleting (docs/design.md, Disposal).
+// check at the moment of deleting (docs/design/disposal.md).
 func (e *env) dispose(ctx context.Context, dbBefore string, args []string) error {
 	fl := e.flags("dispose")
 	db := dbFlag(fl, dbBefore)
@@ -102,7 +102,7 @@ func (e *env) dispose(ctx context.Context, dbBefore string, args []string) error
 				if !cut {
 					break ask
 				}
-				// Everything deleted is on screen right before the last question (docs/design.md, Terminal output).
+				// Everything deleted is on screen right before the last question (docs/design/terminal-output.md).
 				r.Blank()
 				list.draw(r, 0)
 				sure, err := e.askChoice(ctx, pr, fmt.Sprintf("Delete these %s?", report.Plural(int64(total), "file",
@@ -378,7 +378,7 @@ type deleteList struct {
 	expired []view.FileRow // past their retention
 	exBytes int64
 	// devices says, for the synced directories the files are in, when each other device was last seen there: what
-	// it decided since is not known here (docs/design.md, Sharing decisions between devices, Timing).
+	// it decided since is not known here (docs/design/sharing.md, Timing).
 	devices []string
 }
 

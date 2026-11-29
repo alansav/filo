@@ -165,7 +165,7 @@ Done   deleted 1 file . freed 5 B . removed 1 empty directory
   command lists all of a scan's events). Directories that failed to list are already error events. A directory on
   another filesystem is shown (`· 1 directory on another filesystem, not scanned`, event word `other filesystem`) but is
   not a change: every scan finds it. `Next: filo report` only when something changed, failed or needs attention. What
-  the directory rules did, and the files two rules tie on, are shown as under Directory rules.
+  the directory rules did, and the files two rules tie on, are shown as under [Directory rules](directory-rules.md).
 - **`filo scan` of every root**: one block per root, each with its own heading, so it reads like a scan of that root
   alone. A root that fails is a block of its own on stdout, right under its heading, in order between the others:
   `✗ not scanned: the root looks unmounted (/mnt/disk is not mounted)` for an unmounted disk, the error's own text
@@ -307,11 +307,11 @@ Next: filo scan <root>
   number the same way, `Scan #2`; an update's heading names the export it reads as a fact, `export #1`. Every
   message that names an export or a scan writes its number the same way (`changed since export #3`, `first seen
   2026-11-12 (scan #3)`, `last scan #4`), so one number never shows in two forms; only the CSV's `export` column
-  holds it otherwise, after the device's ID (see Lifespan, "An export ID names its device").
+  holds it otherwise, after the device's ID (see [Lifespan](lifespan.md), "An export ID names its device").
 - **`filo duplicates export`** has the same shape: `Export #2 (duplicates)`, groups, copies and the
   place; the rules of the `action` column as `·` lines (too long for the `Next:` line); `Next:` with the `filo duplicates apply`
-  command (see Duplicates, Output). Copies in the heading count every copy in the CSV, also those outside DIR (a group
-  comes with all its copies).
+  command (see [Duplicates](duplicates.md), Output). Copies in the heading count every copy in the CSV, also those
+  outside DIR (a group comes with all its copies).
 
 ```
 $ filo export tax
@@ -349,14 +349,14 @@ Nothing exported.
   boundaries by a `Paragraph` component, to the terminal's width, or 80 columns when piped (so `filo help > file` reads
   well). Commands and flags keep two columns, a description that does not fit wrapping under its own column. The words
   stay as they are, regrouped under `Commands` and `Flags` with a usage line per command (the long report paragraph
-  split into sentences). The overview lists the commands under the areas of Commands and scheduling (Register, The
-  spreadsheet, Retention, Duplicates, Files and tags, Finding, Synced directories, Shell), each area a bold heading,
-  related verbs of a group on one line. The overview ends with `Next: filo help COMMAND for a command's flags and rules`.
-  The help (`internal/cli/help.go`) is the one written list of every command's usage lines and flags: a flag added,
-  changed or removed in a command is changed in its help, in the same commit (its usage lines and its flag list, with
-  the placeholder word for a flag's value), as are the overview's lines when a command or subcommand changes.
-  `TestHelpListsTheRealFlags` fails when a command's flag list differs from the flags it defines (see Bash
-  completion, "The help is the list of flags"); the descriptions are kept by hand.
+  split into sentences). The overview lists the commands under the areas of [Commands and scheduling](commands.md)
+  (Register, The spreadsheet, Retention, Duplicates, Files and tags, Finding, Synced directories, Shell), each area a
+  bold heading, related verbs of a group on one line. The overview ends with `Next: filo help COMMAND for a command's
+  flags and rules`. The help (`internal/cli/help.go`) is the one written list of every command's usage lines and flags:
+  a flag added, changed or removed in a command is changed in its help, in the same commit (its usage lines and its flag
+  list, with the placeholder word for a flag's value), as are the overview's lines when a command or subcommand changes.
+  `TestHelpListsTheRealFlags` fails when a command's flag list differs from the flags it defines (see [Bash
+  completion](bash-completion.md), "The help is the list of flags"); the descriptions are kept by hand.
 - **Errors and warnings** stay on stderr, plain (no colour, symbols or `~`: they end up in logs and get copied, and a
   full path is unambiguous there), one line each, `filo: <message>` and `filo: warning: <message>`. A usage error is
   one line too, pointing at the command's own help, `filo: roots add takes exactly one DIR (see filo help roots)`;

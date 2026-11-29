@@ -6,8 +6,8 @@ Agreed 2026-11-20, designed 2026-11-28 (roadmap 36). Tab completes Filo's comman
   <(filo completion bash)` in `.bashrc` (always current, run at each shell start), or the output saved once to
   `~/.local/share/bash-completion/completions/filo`, which the `bash-completion` package loads on the first Tab
   (written again after an upgrade that changes commands). Filo never edits `.bashrc` itself (hard rules);
-  `scripts/install.sh`, which the person runs, adds the `source` line (see Language and environment, "Build and
-  install"). Bash only
+  `scripts/install.sh`, which the person runs, adds the `source` line (see [Language and
+  environment](language-and-environment.md), "Build and install"). Bash only
   (zsh can load bash completions); no framework (Cobra would be a dependency and a rewrite of every command's
   parsing).
 - **The script stays a few lines.** On Tab it runs a hidden `filo __complete LINE WORD` with the command line up to

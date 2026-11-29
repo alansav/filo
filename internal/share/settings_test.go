@@ -234,7 +234,7 @@ func appendLine(t *testing.T, n *node, kept []store.JournalLine, kind string, bo
 }
 
 // TestIndexOnEveryDevice: a tag index in a synced directory is kept or removed from any device, and written by every
-// one (docs/design.md, Tag index pages, "A tag index in a synced directory"): two devices adding it are one index,
+// one (docs/design/tag-index-pages.md, "A tag index in a synced directory"): two devices adding it are one index,
 // and either removes it for both.
 func TestIndexOnEveryDevice(t *testing.T) {
 	ctx := context.Background()

@@ -64,7 +64,7 @@ type Result struct {
 	FailedDirs []string // directories that could not be listed, or only partly
 	OtherFS    []string // directories skipped because they are on another filesystem
 	// FiloDirs are the directories walked that hold a .filo directory ('/'-separated, relative to the root; "" for
-	// the root itself): where a synced directory's mark may be (docs/design.md, Sharing decisions between devices).
+	// the root itself): where a synced directory's mark may be (docs/design/sharing.md).
 	// The .filo directory itself is never walked.
 	FiloDirs []string
 

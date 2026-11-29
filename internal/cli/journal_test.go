@@ -206,7 +206,7 @@ func TestDecisionsAreSharedThroughTheCommands(t *testing.T) {
 }
 
 // TestJournalIndexIsWrittenByEveryDevice: an index added on one device is written by every device that shares the
-// synced directory, each from its own register (docs/design.md, Tag index pages, "A tag index in a synced
+// synced directory, each from its own register (docs/design/tag-index-pages.md, "A tag index in a synced
 // directory"); there is no take.
 func TestJournalIndexIsWrittenByEveryDevice(t *testing.T) {
 	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas"})
@@ -524,7 +524,7 @@ func TestJournalUnknownWord(t *testing.T) {
 		`unknown journal command "trsut", and no directory of that name`)
 }
 
-// TestTrustPerJournalScenarios: the person's scenarios (docs/design.md, Sharing decisions between devices, "Trust, per
+// TestTrustPerJournalScenarios: the person's scenarios (docs/design/sharing.md, "Trust, per
 // journal"): laptop and desktop are the person's, their-pc another person's, which shares only Family. (a) The
 // person's two devices trust each other in each synced directory. (b1) Trusted on the laptop in Family, their-pc is
 // trusted there on the desktop too, through the vouch, and nowhere else. (b2) Untrusted on the laptop, its later

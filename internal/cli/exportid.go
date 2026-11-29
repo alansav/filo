@@ -10,7 +10,7 @@ import (
 	"github.com/alansav/filo/internal/store"
 )
 
-// csvDevice checks whose export the CSV at path (data) is (docs/design.md, Lifespan, "An export ID names its
+// csvDevice checks whose export the CSV at path (data) is (docs/design/lifespan.md, "An export ID names its
 // device"): export numbers are the register's own, so a CSV from another device would be read against this one's
 // exports. It is run before the CSV is parsed, so the person is told first. refused is the CSV refused as a whole:
 // exported on another device (named when this register met it in a synced directory's journal, then its ID; the

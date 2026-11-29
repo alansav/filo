@@ -8,7 +8,7 @@ import (
 	"github.com/alansav/filo/internal/store"
 )
 
-// filo duplicates, exclude and include (docs/design.md, Duplicates, "filo duplicates" and Output): what is not
+// filo duplicates, exclude and include (docs/design/duplicates.md, "filo duplicates" and Output): what is not
 // counted as duplicates, and undoing it.
 
 // backupTree is a tree with a backup directory: Documents/report.pdf and Documents/notes.txt are each copied once into
@@ -131,7 +131,7 @@ func TestDuplicatesUsage(t *testing.T) {
 	}
 }
 
-// TestDuplicatesGolden: the whole plain output of filo duplicates, exclude and include (docs/design.md, Duplicates,
+// TestDuplicatesGolden: the whole plain output of filo duplicates, exclude and include (docs/design/duplicates.md,
 // Output): the list with each kind, and each command's answers.
 func TestDuplicatesGolden(t *testing.T) {
 	files := map[string]string{"2020/terms.pdf": "terms", "2021/terms.pdf": "terms"}

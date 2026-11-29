@@ -300,7 +300,7 @@ func TestPruneReportsRemovalErrors(t *testing.T) {
 
 // TestNoSnapshotForAScanThatFoundNothing: a scan whose record is all it writes (nothing found, or only a directory on
 // another filesystem, found again by every scan) is committed but takes no snapshot and leaves last_write_utc alone;
-// a scan that found anything, an error included, takes one (docs/design.md, Register snapshots, "When").
+// a scan that found anything, an error included, takes one (docs/design/register-snapshots.md, "When").
 func TestNoSnapshotForAScanThatFoundNothing(t *testing.T) {
 	ctx := context.Background()
 	for _, tc := range []struct {

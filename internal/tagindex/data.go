@@ -1,4 +1,4 @@
-// Package tagindex writes the tag index pages (docs/design.md, Tag index pages): HTML pages listing the files under a
+// Package tagindex writes the tag index pages (docs/design/tag-index-pages.md): HTML pages listing the files under a
 // directory by tag, kept up to date by Filo. It is the only code that writes or removes an index's files, and it
 // replaces or removes one only while it is still exactly what Filo wrote.
 package tagindex
@@ -188,7 +188,7 @@ func keyDir(key string) string {
 
 // PageName is the name of a tag's page in its key's directory: a slug of its value (a-z, 0-9 and -, at most 40) and
 // eight hex digits of the SHA-256 of its key and folded value, so different tags whose slugs are the same have
-// different pages, and a tag keeps its page through a rename of its case (docs/design.md, Tag index pages, "Pages").
+// different pages, and a tag keeps its page through a rename of its case (docs/design/tag-index-pages.md, "Pages").
 // It never starts with _, nor is it index.html.
 func PageName(t tags.Tag) string {
 	sum := sha256.Sum256([]byte(t.Key + "\x00" + t.Folded()))

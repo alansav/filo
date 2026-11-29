@@ -7,7 +7,7 @@ import (
 	"fmt"
 )
 
-// Removing a root (docs/design.md, Roots, "Removing a root"): the register forgets it as if it had never been added.
+// Removing a root (docs/design/roots.md, "Removing a root"): the register forgets it as if it had never been added.
 // No file on disk is touched, and no journal line is written, so another device keeps every decision.
 
 // ErrRootHasIndex refuses removing a root while a tag index has pages inside it: only filo indexes remove removes
