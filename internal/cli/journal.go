@@ -912,7 +912,7 @@ func (e *env) askAhead(ctx context.Context, s *store.Store, rep share.Report) (s
 	return e.importAll(ctx, s)
 }
 
-// devicesRestore writes back device DEVICE's journal where it is lost or cut short, from the lines this register keeps
+// journalRestore writes back device DEVICE's journal where it is lost or cut short, from the lines this register keeps
 // of it, after showing where and asking (or -y).
 func (e *env) journalRestore(ctx context.Context, s *store.Store, arg string, yes bool) error {
 	kd, err := share.FindDevice(ctx, s, arg)

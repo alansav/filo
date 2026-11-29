@@ -55,7 +55,7 @@ type goneCopy struct {
 	why string // "deleted by filo" or "removed outside filo"
 }
 
-// deleteDuplicates carries out a duplicates CSV (docs/design.md, Duplicates, filo duplicates apply FILE.csv): it reads it,
+// applyDuplicates carries out a duplicates CSV (docs/design.md, Duplicates, filo duplicates apply FILE.csv): it reads it,
 // checks each decided group against the disk, lists what it will and will not do, asks, and carries it out a group at
 // a time, each with the check at the moment of deleting.
 func (e *env) applyDuplicates(ctx context.Context, s *store.Store, csvPath string, yes bool) error {

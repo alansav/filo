@@ -149,7 +149,7 @@ func (e *env) lookUp(ctx context.Context, s *store.Store, arg string, o showOpti
 	if f.Shared, err = sharedOf(ctx, s, sh.FileID); err != nil {
 		return nil, 0, err
 	}
-	kind := shownGone // a missing or deleted file: filo set does not take it
+	kind := shownGone // a missing or deleted file: filo file set does not take it
 	if sh.Present {
 		kind = shownFile
 	}
