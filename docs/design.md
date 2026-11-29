@@ -1342,8 +1342,8 @@ Next: edit the action column, then filo duplicates apply '<work>/my d.csv'
 ### Showing and setting a file's details
 `filo info`, `filo file set` and `filo file get` (roadmap item 37; named `show`, `set` and `get` until 2026-11-29, when
 `info` became the one word for a file or a directory, and setting and getting one detail moved under `file`). The notes first say how each command was built where it
-differs from, or adds to, the design agreed on 2026-11-20 that follows them. The README's "One file at a time" and
-`filo help info` and `filo help file` describe it for the person.
+differs from, or adds to, the design agreed on 2026-11-20 that follows them. `filo help info` and `filo help file`
+describe it for the person.
 
 **`filo info`, as built** (`internal/cli/info.go`, `internal/info`, `store.ShowFile` and `ShowDir`; the output is in
 `internal/cli/testdata/info.txt` and `info-dir.txt`). A directory gone from the disk is shown from
@@ -2531,7 +2531,7 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
 
 Agreed 2026-11-20, designed 2026-11-28 (roadmap 36). Tab completes Filo's commands, flags and arguments in bash.
 
-- **Loading it.** `filo completion bash` prints the script and writes nothing. The README shows two ways: `source
+- **Loading it.** `filo completion bash` prints the script and writes nothing. The README and `filo help completion` show two ways: `source
   <(filo completion bash)` in `.bashrc` (always current, run at each shell start), or the output saved once to
   `~/.local/share/bash-completion/completions/filo`, which the `bash-completion` package loads on the first Tab
   (written again after an upgrade that changes commands). Filo never edits `.bashrc` itself (hard rules);

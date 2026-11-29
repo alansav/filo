@@ -10,19 +10,22 @@ files, and of Filo's register and its snapshots.
 
 **What Filo promises:**
 
-- **It is read-only on your files**, except in three places, each of which shows what it will do and asks first:
+- **It never changes your files**, except in three places, each of which shows what it will do and asks first:
   `filo dispose` deletes the files past their retention that you confirm, `filo duplicates apply` deletes the copies
-  you marked in a duplicates CSV, and `filo update` renames or moves a file within its root when you change its
-  `name` or `directory` cell in the CSV.
+  you marked in a duplicates CSV (both then remove the directories they emptied), and `filo update` renames or moves a
+  file within its root when you change its `name` or `directory` cell in the CSV (making the directories a move
+  needs). Besides its register, it writes only its own files: an export's `-o` file (asking before replacing one),
+  the pages of a tag index, and the `.filo/` directory of a synced directory.
 - **It deletes a file only if it can still read it and it is exactly the content its retention was set on.**
 - **It asks before anything it cannot undo**, only in a terminal (so a script or a timer never says yes by
-  accident); `-y` answers for you, and `--dry-run` shows what would happen and changes nothing.
+  accident). Every command that asks takes `-y`, which answers for you, and `--dry-run`, which shows what would happen
+  and changes nothing; the one question `-y` never answers is replacing an existing `-o` file.
 - **Every run that changes the register keeps a snapshot of it**, so a mistake can be undone by restoring one.
 
 ## Install
 
 Filo is pure Go. It needs Go 1.27.4 or later (or Podman, to build in the dev container) and runs on Linux, macOS and
-the BSDs (not Windows yet).
+the BSDs. Not Windows yet: file locking and inode lookup are not implemented there.
 
 ```sh
 git clone https://github.com/alansav/filo.git
@@ -31,7 +34,8 @@ scripts/install.sh    # builds bin/filo, copies it to ~/.local/bin, loads tab co
 ```
 
 Run it again after every update. Tab completion covers commands, flags, files, tags and policy names; to load it
-yourself, add `source <(filo completion bash)` to `~/.bashrc` (see `filo help completion`).
+yourself, add `source <(filo completion bash)` to `~/.bashrc`, or save `filo completion bash` once to
+`~/.local/share/bash-completion/completions/filo` (see `filo help completion`).
 
 ## Quick start
 
@@ -41,7 +45,8 @@ filo report                             # what is there, and what needs a decisi
 filo export ~/Documents -o ~/docs.csv   # every file, with its retention and tags, as CSV
 # open docs.csv in a spreadsheet: fill in retention (7y, forever, 2030-12-31, or a policy name such as bills),
 # add tags (sender:British Gas; type:bill), or change a name or directory to rename or move a file; save as CSV
-filo update ~/docs.csv                  # apply what you changed (it lists anything it would clear, and asks)
+filo update ~/docs.csv                  # apply what you changed (it lists what it would clear, create, rename
+                                        # or move, and asks)
 filo dispose                            # list the files past their retention, and delete the ones you choose
 ```
 
@@ -58,8 +63,9 @@ Filo's commands come in a few groups, each with its help page:
   directories. Edit it in any spreadsheet and give it back; a row changed since its export is refused, never guessed.
 - **Retention** (`filo help retention`, `rules`, `dispose`): a retention is a period from the file's own date (`7y`),
   a date, or `forever`, usually through a named policy (`filo retention add bills 7y`), which a directory rule can
-  give new files as they arrive (`filo rules add --directory ~/Documents/bills --retention bills`). Reaching its
-  date makes a file a candidate for `filo dispose`, never a deletion by itself.
+  give new files as they arrive (`filo rules add --directory ~/Documents/bills --retention bills`). A file kept until
+  2026-12-31 is a candidate on 2026-12-31: reaching its date makes it one for `filo dispose`, which asks, never a
+  deletion by itself.
 - **Duplicates** (`filo help duplicates`): `filo duplicates export -o FILE` writes every group of identical files;
   you mark which copy to keep, and `filo duplicates apply FILE` carries it out, checking each copy again first.
 - **Files and tags** (`filo help info`, `file`, `tag`, `tags`): `filo info PATH` shows everything Filo holds about
@@ -78,6 +84,7 @@ service copies like any other file. **Make sure your sync service copies hidden 
 arrives.
 
 ```sh
+filo roots add ~/Sync          # on each device: the synced directory must be in a root
 filo journal add ~/Sync        # on the first device: start a journal there
 # let the sync service copy ~/Sync, .filo/ included, to your other devices; then on each of them:
 filo journal add ~/Sync        # join it: shows the devices there, with fingerprints to compare, and asks
@@ -104,7 +111,10 @@ every device.
 
 ## Scheduling
 
-A daily scan only reads. A systemd user timer is enough (this example has not been tested by the project yet):
+A daily scan never deletes, renames or moves a file of yours. It updates the register (with its snapshot) and
+writes Filo's own files: the tag index pages it keeps up to date, and this device's files in each synced directory's
+`.filo/`, which the sync service then copies. A systemd user timer is enough (this example has not been tested by
+the project yet):
 
 ```ini
 # ~/.config/systemd/user/filo-scan.service
