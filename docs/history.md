@@ -1207,6 +1207,30 @@ Built on branch `improve-commands` in six slices, each reviewed once (medium):
   devices; another person's trusted in one directory only; untrusted, then trusted again). Not tested: an untrust and
   a retire read in one run, and lines arriving after their untrust. Not run with a real sync service.
 
+## Splitting the design: how item 31 was built
+
+Agreed with the person on 2026-11-29 as the next item after 45, to cut what each session reads: `design.md` had grown
+to 3,342 lines (280 KB), read whole before every change. Built on branch `tidy-design-docs` on the same day, in one
+session:
+
+- **The split**: `design.md` keeps its header and "1. Problem and principles", then lists the subjects; each former
+  section (the twenty of "2. Settled decisions", and the data model, scan and reconcile, accepted risks) became
+  `docs/design/<subject>.md`, its heading the file's title, short names where the heading was long (`sharing.md`,
+  `showing-and-setting.md`, `commands.md`). The text was moved with no word changed, checked by a script: every line
+  of the old file but the headings appears exactly once in the new ones.
+- **The citations**: the Go comments citing `docs/design.md, <Section>` (about 280, a sub-topic kept after a comma,
+  some cited without their section and mapped to it) name `docs/design/<subject>.md`, re-wrapped to 120 columns where
+  a citation spanned two lines; only comments changed. Inside the design files, a reference to a section now in
+  another file became a link to it (about 100; code blocks left alone). The roadmap's references followed;
+  `history.md` is left as written, its references those of their time.
+- **CLAUDE.md**: the design is the index and the subject files, an item's design moves into its subject's file, and
+  the citations name those files. Also, agreed the same day after item 45's single long session: one slice per
+  session (save the stopping point and stop), and one review per item, over the whole branch after the last slice.
+  The auto-mode classifier refused Claude's edit of CLAUDE.md; the change was written as a patch, and applied once
+  the person asked.
+- **Review**: none, by the person's choice: documents and comments only, with the checks green on every commit.
+- **Also on the branch**: item 47 (retention until an event) noted on the roadmap, not designed.
+
 ## Notes on decisions
 
 Short notes taken out of `design.md` on 2026-11-17, by the section they were in.

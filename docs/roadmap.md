@@ -299,11 +299,6 @@ as output changes and the doc is not updated. A test could check that every exam
 appears in a golden file, so a change to the output that is not carried into the doc fails the build. A Go test
 reading a document is a small coupling; in return "design.md matches the app" becomes a check, not a habit.
 
-#### 31. Splitting design.md by feature (V4, C3)
-`design.md` is about 1,800 lines. One file per feature (`design/duplicates.md`, `design/rules.md`, …) would make each
-branch's design commit, and each read before a change, smaller. The cost: the code comments that cite "design.md,
-Duplicates" and the like are updated to the new paths.
-
 #### 32. history.md append-only (V3, C1)
 New entries go at the end, dated, and old ones are never rewritten, so the past cannot drift the way `design.md`
 did. A rule for `CLAUDE.md`, no code.
