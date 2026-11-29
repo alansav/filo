@@ -27,7 +27,9 @@ func (e *env) find(ctx context.Context, dbBefore string, args []string) error {
 	var tagged, notTagged stringList
 	fl.Var(&tagged, "tag", "")
 	fl.Var(&notTagged, "no-tag", "")
-	nul := fl.Bool("0", false, "")
+	nul := new(bool)
+	fl.BoolVar(nul, "0", false, "")
+	fl.BoolVar(nul, "null", false, "")
 	noScan := fl.Bool("no-scan", false, "")
 	workers := fl.Int("workers", reconcile.DefaultWorkers, "")
 	pos, err := e.parse(fl, "find", args)

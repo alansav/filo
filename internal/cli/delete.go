@@ -22,7 +22,7 @@ import (
 func (e *env) dispose(ctx context.Context, dbBefore string, args []string) error {
 	fl := e.flags("dispose")
 	db := dbFlag(fl, dbBefore)
-	yes := fl.Bool("y", false, "")
+	yes := yesFlag(fl)
 	pos, err := e.parse(fl, "dispose", args)
 	if err != nil {
 		return err

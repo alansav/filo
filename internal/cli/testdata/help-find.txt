@@ -22,7 +22,7 @@ Flags
                            matches any run of characters, and case is ignored
   --no-tag TAG             a tag the file lacks (repeatable): --no-tag sender:
                            lists the files with no sender
-  -0                       piped only: the paths as they are, each ended by a
+  -0, --null               piped only: the paths as they are, each ended by a
                            NUL, for xargs -0
   --no-scan                skip the scan: list from the register as it is
   --workers N              for the scan: files hashed in parallel, 1-64 (default

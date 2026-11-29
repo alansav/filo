@@ -32,4 +32,4 @@ filo update FILE [--dry-run] [-y]
 
 Flags
   --dry-run                check everything and write nothing
-  -y                       apply without asking
+  -y, --yes                apply without asking

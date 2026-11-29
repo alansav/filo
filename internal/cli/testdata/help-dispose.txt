@@ -9,7 +9,7 @@ filo dispose [DIR] [-y]
   deletes it, permanently: there is no recycle bin, so keep backups.
 
 Flags
-  -y                       delete them all without asking
+  -y, --yes                delete them all without asking
 
   Just before deleting, each file is read again. It is deleted only if it is
   still at its path as the same file and its content is still the content its

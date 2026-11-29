@@ -19,7 +19,7 @@ filo retention info NAME
   policy no file uses; info lists its value and its files.
 
 Flags
-  -y                       set and rename: go ahead without asking
+  -y, --yes                set and rename: go ahead without asking
 
   A file kept until 2026-12-31 is past its retention on 2026-12-31: it is listed
   by the next filo dispose, which asks before deleting anything.

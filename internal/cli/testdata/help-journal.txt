@@ -45,5 +45,5 @@ filo journal restore DEVICE [-y]
   written back by every run.
 
 Flags
-  -y                       add, remove, trust, retire and restore: without
+  -y, --yes                add, remove, trust, retire and restore: without
                            asking

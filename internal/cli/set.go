@@ -29,7 +29,7 @@ func (e *env) set(ctx context.Context, dbBefore string, args []string) error {
 	noRetention := fs.Bool("no-retention", false, "")
 	dups := fs.String("duplicates", "", "")
 	dry := fs.Bool("dry-run", false, "")
-	yes := fs.Bool("y", false, "")
+	yes := yesFlag(fs)
 	pos, err := e.parse(fs, "file", args)
 	if err != nil {
 		return err

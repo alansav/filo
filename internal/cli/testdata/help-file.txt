@@ -29,7 +29,7 @@ Flags
   --duplicates D           always, records or counted: a decision about the
                            files' content
   --dry-run                show what would change, and change nothing
-  -y                       replace values without asking
+  -y, --yes                replace values without asking
 
   A file left past its retention is listed, to check for a typo such as 7d for
   7y; nothing is deleted until filo dispose is run.

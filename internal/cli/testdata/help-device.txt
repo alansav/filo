@@ -16,4 +16,4 @@ filo device new [-y]
   needs nothing.
 
 Flags
-  -y                       new: without asking
+  -y, --yes                new: without asking

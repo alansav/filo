@@ -17,7 +17,7 @@ func (e *env) policies(ctx context.Context, dbBefore string, args []string) erro
 	sub, rest := rootsSub(args)
 	fl := e.flags("retention")
 	db := dbFlag(fl, dbBefore)
-	yes := fl.Bool("y", false, "")
+	yes := yesFlag(fl)
 	pos, err := e.parse(fl, "retention", rest)
 	if err != nil {
 		return err

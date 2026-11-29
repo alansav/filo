@@ -33,7 +33,7 @@ func (e *env) indexes(ctx context.Context, dbBefore string, args []string) error
 	fl := e.flags("indexes")
 	db := dbFlag(fl, dbBefore)
 	name := fl.String("page", "", "")
-	yes := fl.Bool("y", false, "")
+	yes := yesFlag(fl)
 	pos, err := e.parse(fl, "indexes", rest)
 	if err != nil {
 		return err

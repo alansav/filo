@@ -138,7 +138,7 @@ func TestUsageAndHelp(t *testing.T) {
 		{"help export", []string{"help", "export"}, ExitOK, "keep_until", ""},
 		{"scan no longer takes root settings", []string{"--db", db, "scan", "--include-hidden"}, ExitUsage, "",
 			"include-hidden"},
-		{"review is gone", []string{"--db", db, "review"}, ExitUsage, "", "export and update"},
+		{"review is gone", []string{"--db", db, "review"}, ExitUsage, "", `unknown command "review"`},
 		{"unknown roots command", []string{"--db", db, "roots", "bogus"}, ExitUsage, "", `unknown roots command "bogus"`},
 		{"roots set without a dir", []string{"--db", db, "roots", "set"}, ExitUsage, "",
 			"filo: roots set takes exactly one DIR (see filo help roots)\n"},
@@ -626,4 +626,19 @@ func TestOutputErrorFails(t *testing.T) {
 			t.Errorf("%s: code %d, stderr %q; want 1 and the write error", cmd, code, errb.String())
 		}
 	}
+}
+
+// TestLongForms: every short flag has a long form that does the same (docs/design.md, Commands and scheduling,
+// "Consistent flags"): --output for -o, --null for -0, --yes for -y.
+func TestLongForms(t *testing.T) {
+	ct := newCLITest(t)
+	ct.write("a.txt", "a")
+	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
+	csv := filepath.Join(ct.work, "all.csv")
+	ct.filo(ExitOK, "", false, "export", "--output", csv)
+	ct.contains("--output", string(mustRead(t, csv)), "a.txt")
+	ct.contains("--null", ct.filo(ExitOK, "", false, "find", "--null").stdout, ct.in("a.txt")+"\x00")
+	ct.filo(ExitOK, "", false, "retention", "add", "bills", "7y")
+	ct.contains("--yes", ct.filo(ExitOK, "", false, "retention", "set", "bills", "3y", "--yes").stdout,
+		"bills is 3y")
 }

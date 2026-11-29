@@ -20,7 +20,7 @@ func (e *env) device(ctx context.Context, dbBefore string, args []string) error 
 	sub, rest := rootsSub(args)
 	fl := e.flags("device")
 	db := dbFlag(fl, dbBefore)
-	yes := fl.Bool("y", false, "")
+	yes := yesFlag(fl)
 	pos, err := e.parse(fl, "device", rest)
 	if err != nil {
 		return err

@@ -59,7 +59,7 @@ func (e *env) duplicates(ctx context.Context, dbBefore string, args []string) er
 func (e *env) duplicatesApply(ctx context.Context, dbBefore string, args []string) error {
 	fl := e.flags("duplicates apply")
 	db := dbFlag(fl, dbBefore)
-	yes := fl.Bool("y", false, "")
+	yes := yesFlag(fl)
 	pos, err := e.parse(fl, "duplicates", args)
 	if err != nil {
 		return err

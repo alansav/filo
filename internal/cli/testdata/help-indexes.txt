@@ -44,4 +44,4 @@ Flags
   --page NAME              add: the pages' name (letters, digits, - and _);
                            remove and refresh: which index of DIR, when it has
                            several
-  -y                       remove: without asking
+  -y, --yes                remove: without asking

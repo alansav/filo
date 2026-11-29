@@ -35,7 +35,7 @@ func (e *env) journal(ctx context.Context, dbBefore string, args []string) error
 	}
 	fl := e.flags("journal")
 	db := dbFlag(fl, dbBefore)
-	yes := fl.Bool("y", false, "")
+	yes := yesFlag(fl)
 	pos, err := e.parse(fl, "journal", rest)
 	if err != nil {
 		return err
@@ -458,7 +458,7 @@ func shortTime(s string) string {
 func (e *env) devices(ctx context.Context, dbBefore, sub string, args []string) error {
 	fl := e.flags("journal " + sub)
 	db := dbFlag(fl, dbBefore)
-	yes := fl.Bool("y", false, "")
+	yes := yesFlag(fl)
 	pos, err := e.parse(fl, "journal", args)
 	if err != nil {
 		return err

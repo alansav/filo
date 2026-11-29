@@ -211,8 +211,6 @@ func (e *env) run(ctx context.Context, args []string) error {
 		return e.completion(rest)
 	case "__complete": // run by the completion script on Tab; not in the help
 		return e.completeCmd(ctx, rest)
-	case "review":
-		return usageError{"review was replaced by export and update; see filo help"}
 	default:
 		return usageError{fmt.Sprintf("unknown command %q", cmd)}
 	}
@@ -227,6 +225,23 @@ func (e *env) flags(name string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	return fs
+}
+
+// yesFlag is -y and its long form --yes: go ahead without asking (docs/design.md, Commands and scheduling: every
+// short flag has a long form).
+func yesFlag(fs *flag.FlagSet) *bool {
+	yes := new(bool)
+	fs.BoolVar(yes, "y", false, "")
+	fs.BoolVar(yes, "yes", false, "")
+	return yes
+}
+
+// outputFlag is -o FILE and its long form --output FILE.
+func outputFlag(fs *flag.FlagSet) *string {
+	out := new(string)
+	fs.StringVar(out, "o", "", "")
+	fs.StringVar(out, "output", "", "")
+	return out
 }
 
 // parseLeading parses flags that come before the command, leaving the command and everything after it.

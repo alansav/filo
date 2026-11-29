@@ -21,7 +21,7 @@ filo export [DIR] -o FILE [flags]
   time.
 
 Flags
-  -o FILE                  the CSV to write; an existing file is replaced only
+  -o, --output FILE        the CSV to write; an existing file is replaced only
                            after asking
   --no-scan                export the register as it is, without scanning first
   --in-git                 allow FILE inside a git repository

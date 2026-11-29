@@ -55,7 +55,7 @@ func (e *env) export(ctx context.Context, dbBefore, kind string, args []string) 
 	}
 	fl := e.flags(name)
 	db := dbFlag(fl, dbBefore)
-	out := fl.String("o", "", "")
+	out := outputFlag(fl)
 	noScan := fl.Bool("no-scan", false, "")
 	workers := fl.Int("workers", reconcile.DefaultWorkers, "")
 	inGit := fl.Bool("in-git", false, "")
@@ -227,7 +227,7 @@ func (e *env) update(ctx context.Context, dbBefore string, args []string) error 
 	fs := e.flags("update")
 	db := dbFlag(fs, dbBefore)
 	dry := fs.Bool("dry-run", false, "")
-	yes := fs.Bool("y", false, "")
+	yes := yesFlag(fs)
 	pos, err := e.parse(fs, "update", args)
 	if err != nil {
 		return err

@@ -40,11 +40,11 @@ filo duplicates include PATH
   files. PATH may be gone from the disk.
 
 Flags
-  -o FILE                  export: the CSV to write; an existing file is
+  -o, --output FILE        export: the CSV to write; an existing file is
                            replaced only after asking
   --no-scan                export: the register as it is, without scanning first
   --workers N              export: files hashed in parallel by the scan, 1-64
                            (default 4)
   --in-git                 export: allow FILE inside a git repository
   --in-synced              export: allow FILE inside a synced directory
-  -y                       apply: do all of the CSV without asking
+  -y, --yes                apply: do all of the CSV without asking

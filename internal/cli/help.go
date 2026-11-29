@@ -187,7 +187,7 @@ var commandHelps = map[string]commandHelp{
 				"row whose date is still marked is refused. On a large system, export one directory at a time.",
 		},
 		flags: []view.Term{
-			{Name: "-o FILE", Text: "the CSV to write; an existing file is replaced only after asking"},
+			{Name: "-o, --output FILE", Text: "the CSV to write; an existing file is replaced only after asking"},
 			{Name: "--no-scan", Text: "export the register as it is, without scanning first"},
 			{Name: "--in-git", Text: "allow FILE inside a git repository"},
 			{Name: "--in-synced", Text: "allow FILE inside a synced directory"},
@@ -222,7 +222,7 @@ var commandHelps = map[string]commandHelp{
 		},
 		flags: []view.Term{
 			{Name: "--dry-run", Text: "check everything and write nothing"},
-			{Name: "-y", Text: "apply without asking"},
+			{Name: "-y, --yes", Text: "apply without asking"},
 		},
 	},
 	"dispose": {
@@ -234,7 +234,7 @@ var commandHelps = map[string]commandHelp{
 				"file: d delete, r new retention, s skip or q quit. Enter, or an answer filo does not know, never deletes anything. Without a terminal it only " +
 				"lists. Disposing of a file deletes it, permanently: there is no recycle bin, so keep backups.",
 		},
-		flags: []view.Term{{Name: "-y", Text: "delete them all without asking"}},
+		flags: []view.Term{{Name: "-y, --yes", Text: "delete them all without asking"}},
 		after: []string{
 			"Just before deleting, each file is read again. It is deleted only if it is still at its path as the " +
 				"same file and its content is still the content its retention was set on; otherwise it is skipped " +
@@ -279,12 +279,12 @@ var commandHelps = map[string]commandHelp{
 				"the whole set of identical files kept as separate files. PATH may be gone from the disk.",
 		},
 		flags: []view.Term{
-			{Name: "-o FILE", Text: "export: the CSV to write; an existing file is replaced only after asking"},
+			{Name: "-o, --output FILE", Text: "export: the CSV to write; an existing file is replaced only after asking"},
 			{Name: "--no-scan", Text: "export: the register as it is, without scanning first"},
 			{Name: "--workers N", Text: "export: files hashed in parallel by the scan, 1-64 (default 4)"},
 			{Name: "--in-git", Text: "export: allow FILE inside a git repository"},
 			{Name: "--in-synced", Text: "export: allow FILE inside a synced directory"},
-			{Name: "-y", Text: "apply: do all of the CSV without asking"},
+			{Name: "-y, --yes", Text: "apply: do all of the CSV without asking"},
 		},
 	},
 	"retention": {
@@ -307,7 +307,7 @@ var commandHelps = map[string]commandHelp{
 				"NEW: into a new name it is a rename, into an existing policy a merge (it asks first); remove deletes " +
 				"a policy no file uses; info lists its value and its files.",
 		},
-		flags: []view.Term{{Name: "-y", Text: "set and rename: go ahead without asking"}},
+		flags: []view.Term{{Name: "-y, --yes", Text: "set and rename: go ahead without asking"}},
 		after: []string{
 			"A file kept until 2026-12-31 is past its retention on 2026-12-31: it is listed by the next filo " +
 				"dispose, which asks before deleting anything.",
@@ -334,7 +334,7 @@ var commandHelps = map[string]commandHelp{
 				"characters, and case is ignored"},
 			{Name: "--no-tag TAG", Text: "a tag the file lacks (repeatable): --no-tag sender: lists the files with " +
 				"no sender"},
-			{Name: "-0", Text: "piped only: the paths as they are, each ended by a NUL, for xargs -0"},
+			{Name: "-0, --null", Text: "piped only: the paths as they are, each ended by a NUL, for xargs -0"},
 			{Name: "--no-scan", Text: "skip the scan: list from the register as it is"},
 			{Name: "--workers N", Text: "for the scan: files hashed in parallel, 1-64 (default 4; use 1 on a spinning disk)"},
 		},
@@ -408,7 +408,7 @@ var commandHelps = map[string]commandHelp{
 		flags: []view.Term{
 			{Name: "--page NAME", Text: "add: the pages' name (letters, digits, - and _); remove and refresh: " +
 				"which index of DIR, when it has several"},
-			{Name: "-y", Text: "remove: without asking"},
+			{Name: "-y, --yes", Text: "remove: without asking"},
 		},
 	},
 	"device": {
@@ -423,7 +423,7 @@ var commandHelps = map[string]commandHelp{
 				"same machine stays the same device and needs nothing.",
 		},
 		flags: []view.Term{
-			{Name: "-y", Text: "new: without asking"},
+			{Name: "-y, --yes", Text: "new: without asking"},
 		},
 	},
 	"journal": {
@@ -459,7 +459,7 @@ var commandHelps = map[string]commandHelp{
 				"else would write back. A device's own journal is written back by every run.",
 		},
 		flags: []view.Term{
-			{Name: "-y", Text: "add, remove, trust, retire and restore: without asking"},
+			{Name: "-y, --yes", Text: "add, remove, trust, retire and restore: without asking"},
 		},
 	},
 	"file": {
@@ -488,7 +488,7 @@ var commandHelps = map[string]commandHelp{
 					{Name: "--no-retention", Text: "clear the retention: the files need one again"},
 					{Name: "--duplicates D", Text: "always, records or counted: a decision about the files' content"},
 					{Name: "--dry-run", Text: "show what would change, and change nothing"},
-					{Name: "-y", Text: "replace values without asking"},
+					{Name: "-y, --yes", Text: "replace values without asking"},
 				},
 				after: []string{
 					"A file left past its retention is listed, to check for a typo such as 7d for 7y; nothing is deleted " +
