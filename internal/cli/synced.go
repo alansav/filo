@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/alansav/filo/internal/journal"
@@ -31,6 +32,9 @@ func (e *env) journal(ctx context.Context, dbBefore string, args []string) error
 		return e.devices(ctx, dbBefore, sub, rest)
 	case "", "add", "remove", "ignore":
 	default:
+		if _, err := os.Stat(sub); err != nil {
+			return usageError{fmt.Sprintf("unknown journal command %q, and no directory of that name", sub)}
+		}
 		sub, rest = "", args // filo journal DIR
 	}
 	fl := e.flags("journal")
@@ -164,17 +168,28 @@ func (e *env) journalList(ctx context.Context, s *store.Store, dir string) error
 		e.renderDevices(dr, me.ID, devs)
 	}
 	e.renderFound(found)
-	if next := journalNext(rep, found, me.ID); next != "" {
+	if next := journalNext(rep, found, me.ID, devs); next != "" {
 		r.Blank()
 		r.Next(next)
 	}
 	return nil
 }
 
+// deviceArg is how a command names device d: its name, or the start of its ID when another device known has the
+// same name (names come from host names, and share.FindDevice refuses an ambiguous one).
+func deviceArg(d store.KnownDevice, devs []store.KnownDevice) string {
+	for _, o := range devs {
+		if o.Dev != d.Dev && strings.EqualFold(o.Name, d.Name) {
+			return d.Dev[:8]
+		}
+	}
+	return shellQuote(d.Name)
+}
+
 // journalNext is the step filo journal suggests (docs/design.md, Sharing decisions between devices, "Commands"): a
 // mark found and not joined, then a device waiting for a decision, then a journal no other device has written to
 // yet; "" when nothing waits.
-func journalNext(rep share.Report, found []share.Found, me string) string {
+func journalNext(rep share.Report, found []share.Found, me string, devs []store.KnownDevice) string {
 	for _, f := range found {
 		if f.Kind == share.FoundNew {
 			return "Next: filo journal add " + shellQuote(f.Abs()) + " joins the journal found there"
@@ -182,7 +197,7 @@ func journalNext(rep share.Report, found []share.Found, me string) string {
 	}
 	for _, dr := range rep.Dirs {
 		if len(dr.Strange) > 0 {
-			return "Next: filo journal trust " + dr.Strange[0].Name + ", once its fingerprint matches filo device " +
+			return "Next: filo journal trust " + deviceArg(dr.Strange[0], devs) + ", once its fingerprint matches filo device " +
 				"on that device"
 		}
 	}
@@ -234,7 +249,7 @@ func (e *env) renderSyncedDir(dr share.DirReport, devs []store.KnownDevice) {
 	}
 	for _, d := range dr.Strange {
 		r.Count(view.Attention, fmt.Sprintf("%s (%s) shares decisions there but is not trusted: filo journal "+
-			"trust %s", d.Name, d.Dev[:8], d.Name))
+			"trust %s", d.Name, d.Dev[:8], deviceArg(d, devs)))
 	}
 	for _, o := range dr.Others {
 		what := "not Filo's: left alone"

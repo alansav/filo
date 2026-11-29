@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/alansav/filo/internal/store"
 )
 
 // copyFilo is the sync service between two test trees: every file of from's DIR/.filo copied into to's, unless what
@@ -483,4 +485,32 @@ func TestSyncedIndexRemovedElsewhere(t *testing.T) {
 		t.Fatal("filo indexes remove left the pages")
 	}
 	b.contains("b's indexes after remove", b.filo(0, "", false, "indexes").stdout, "none yet")
+}
+
+// TestDeviceArg: a device is named by its name in a suggested command, or by the start of its ID when another known
+// device has the same name, which filo journal trust NAME would refuse as ambiguous.
+func TestDeviceArg(t *testing.T) {
+	a := store.KnownDevice{Dev: "aaaaaaaa1111", Name: "laptop"}
+	b := store.KnownDevice{Dev: "bbbbbbbb2222", Name: "Laptop"}
+	c := store.KnownDevice{Dev: "cccccccc3333", Name: "my pc"}
+	for _, tc := range []struct {
+		d    store.KnownDevice
+		devs []store.KnownDevice
+		want string
+	}{
+		{a, []store.KnownDevice{a, c}, "laptop"},
+		{a, []store.KnownDevice{a, b, c}, "aaaaaaaa"},
+		{c, []store.KnownDevice{a, b, c}, "'my pc'"},
+	} {
+		if got := deviceArg(tc.d, tc.devs); got != tc.want {
+			t.Errorf("deviceArg(%s) = %q, want %q", tc.d.Name, got, tc.want)
+		}
+	}
+}
+
+// TestJournalUnknownWord: a word that is neither a journal subcommand nor a directory is a usage error.
+func TestJournalUnknownWord(t *testing.T) {
+	ct := newCLITest(t)
+	ct.contains("unknown", ct.filo(ExitUsage, "", false, "journal", "trsut").stderr,
+		`unknown journal command "trsut", and no directory of that name`)
 }
