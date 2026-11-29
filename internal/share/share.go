@@ -56,7 +56,7 @@ func self(d store.Device, now time.Time) store.KnownDevice {
 	return store.KnownDevice{Dev: d.ID, Key: device.EncodePublic(d.Public()), Name: d.Name, TrustedUTC: timeText(now)}
 }
 
-// Target is what `filo synced add` found at a directory.
+// Target is what `filo journal add` found at a directory.
 type Target struct {
 	Root store.Root
 	Rel  string // relative to the root
@@ -70,7 +70,7 @@ type Target struct {
 // ErrNested is a directory inside a synced directory, or holding one.
 var ErrNested = errors.New("a synced directory cannot hold another")
 
-// Inspect looks at directory abs for `filo synced add`: whether it can be marked, joined, or confirmed as where a
+// Inspect looks at directory abs for `filo journal add`: whether it can be marked, joined, or confirmed as where a
 // synced directory moved to.
 func Inspect(ctx context.Context, s *store.Store, abs string) (Target, error) {
 	root, rel, err := s.Resolve(ctx, abs)
@@ -119,7 +119,7 @@ func Inspect(ctx context.Context, s *store.Store, abs string) (Target, error) {
 			if sd.State == store.SyncedJoined {
 				return Target{}, fmt.Errorf("%s is joined already", t.Abs)
 			}
-			return Target{}, fmt.Errorf("%s was ignored: filo synced remove %s forgets that, then it can be "+
+			return Target{}, fmt.Errorf("%s was ignored: filo journal remove %s forgets that, then it can be "+
 				"joined", t.Abs, t.Abs)
 		}
 		if sd.State == store.SyncedJoined {

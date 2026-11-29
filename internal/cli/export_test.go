@@ -424,7 +424,7 @@ func TestExportRefusesAGitRepositoryOrASyncedDirectory(t *testing.T) {
 			if csv == "" { // a joined synced directory whose mark is then lost
 				ct.write("Sync/x.txt", "x")
 				ct.filo(ExitOK, "", false, "scan")
-				ct.filo(ExitOK, "", false, "synced", "add", ct.in("Sync"))
+				ct.filo(ExitOK, "", false, "journal", "add", ct.in("Sync"))
 				if err := os.Remove(ct.in("Sync/.filo/mark")); err != nil {
 					t.Fatal(err)
 				}

@@ -72,20 +72,18 @@ Commands
   device name NAME         rename this device
   device new [-y]          give a register copied from another machine a new
                            device ID and key
-  synced                   list the synced directories, and the marks of others
-                           found by the scans
-  synced add DIR [-y]      mark DIR as a synced directory, or join one marked on
-                           another device
-  synced remove DIR [-y]   stop sharing decisions in a synced directory
-  synced ignore DIR        stop reporting a synced directory found at DIR
-  devices [DIR]            list the devices sharing decisions in each synced
-                           directory
-  devices trust DEVICE [-y]
+  journal [DIR]            the synced directories with a journal, their devices,
+                           and the next step
+  journal add DIR [-y]     start a journal in a synced directory, or join one
+                           started on another device
+  journal remove DIR [-y]  stop sharing decisions in a synced directory
+  journal ignore DIR       stop reporting a journal found at DIR
+  journal trust DEVICE [-y]
                            trust a device met in a journal, and vouch for it
-  devices retire DEVICE [-y]
+  journal retire DEVICE [-y]
                            retire a device that is gone: its later decisions are
                            refused
-  devices restore DEVICE [-y]
+  journal restore DEVICE [-y]
                            write back a lost journal of a device, from this
                            register
   completion bash          print the script that makes Tab complete filo's

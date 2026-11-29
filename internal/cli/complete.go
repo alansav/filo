@@ -460,7 +460,7 @@ func argSource(cmd, sub, name string) srcKind {
 		return srcRootDirs
 	case "duplicates include PATH":
 		return srcNotCounted
-	case "devices trust DEVICE", "devices retire DEVICE", "devices restore DEVICE":
+	case "journal trust DEVICE", "journal retire DEVICE", "journal restore DEVICE":
 		return srcDevices
 	case "retention add NAME", "retention add VALUE", "retention set VALUE", "device name NAME":
 		return srcNothing
@@ -1020,7 +1020,7 @@ func pathJoin(dir, name string) string {
 	return dir + "/" + name
 }
 
-// deviceCands are the names of the devices met in a journal, but this one's: filo devices trust, retire, restore.
+// deviceCands are the names of the devices met in a journal, but this one's: filo journal trust, retire, restore.
 func (c *completer) deviceCands() []cand {
 	s := c.store()
 	if s == nil {

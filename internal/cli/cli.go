@@ -205,10 +205,8 @@ func (e *env) run(ctx context.Context, args []string) error {
 		return e.indexes(ctx, *db, rest)
 	case "device":
 		return e.device(ctx, *db, rest)
-	case "synced":
-		return e.synced(ctx, *db, rest)
-	case "devices":
-		return e.devices(ctx, *db, rest)
+	case "journal":
+		return e.journal(ctx, *db, rest)
 	case "completion":
 		return e.completion(rest)
 	case "__complete": // run by the completion script on Tab; not in the help
@@ -295,7 +293,7 @@ func (e *env) open(ctx context.Context, db string) (*store.Store, error) {
 	}
 	// Every run reads the synced directories' journals before it changes anything, so what it decides is decided on
 	// what the other devices decided (docs/design.md, Sharing decisions between devices, Timing). What it finds is
-	// reported by filo synced, filo report and the scans; a failure here never stops the command.
+	// reported by filo journal, filo report and the scans; a failure here never stops the command.
 	if e.cmd != "device" {
 		rep, err := e.importAll(ctx, s)
 		if err != nil {

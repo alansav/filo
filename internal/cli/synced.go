@@ -15,40 +15,49 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// filo synced and filo devices (docs/design.md, Sharing decisions between devices). synced lists the synced
-// directories and the marks found; add marks a directory, joins a marked one (after showing the devices there and
-// asking), or confirms one moved there; remove leaves one; ignore stops a found mark being reported. devices lists
-// the devices of each synced directory; trust and retire act on one, after asking.
+// filo journal (docs/design.md, Sharing decisions between devices, "Commands"). With no subcommand it lists the
+// synced directories with a journal, each with its devices, and the marks found, then the next step; add starts a
+// journal (marks a directory), joins one marked on another device (after showing the devices there and asking), or
+// confirms one moved there; remove leaves one; ignore stops a found mark being reported; trust, retire and restore
+// act on a device, after asking.
 
-const syncedUsage = "filo synced | add DIR [-y] | remove DIR [-y] | ignore DIR"
+const journalUsage = "filo journal [DIR] | add DIR [-y] | remove DIR [-y] | ignore DIR | trust DEVICE [-y] | " +
+	"retire DEVICE [-y] | restore DEVICE [-y]"
 
-const devicesUsage = "filo devices [DIR] | trust DEVICE [-y] | retire DEVICE [-y] | restore DEVICE [-y]"
-
-func (e *env) synced(ctx context.Context, dbBefore string, args []string) error {
+func (e *env) journal(ctx context.Context, dbBefore string, args []string) error {
 	sub, rest := rootsSub(args)
-	fl := e.flags("synced")
+	switch sub {
+	case "trust", "retire", "restore":
+		return e.devices(ctx, dbBefore, sub, rest)
+	case "", "add", "remove", "ignore":
+	default:
+		sub, rest = "", args // filo journal DIR
+	}
+	fl := e.flags("journal")
 	db := dbFlag(fl, dbBefore)
 	yes := fl.Bool("y", false, "")
-	pos, err := e.parse(fl, "synced", rest)
+	pos, err := e.parse(fl, "journal", rest)
 	if err != nil {
 		return err
 	}
-	want := map[string]int{"": 0, "add": 1, "remove": 1, "ignore": 1}
-	n, known := want[sub]
+	n := 1
 	switch {
-	case !known:
-		return usageError{fmt.Sprintf("unknown synced command %q; see filo help synced", sub)}
-	case len(pos) != n:
-		return usageError{"wrong number of arguments: " + syncedUsage}
-	case *yes && sub != "add" && sub != "remove":
-		return usageError{"-y is for synced add and synced remove"}
+	case sub == "" && len(pos) > 1:
+		return usageError{"wrong number of arguments: " + journalUsage}
+	case sub == "":
+		n = len(pos)
+	case len(pos) != 1:
+		return usageError{"wrong number of arguments: " + journalUsage}
+	}
+	if *yes && sub != "add" && sub != "remove" {
+		return usageError{"-y is for journal add, remove, trust, retire and restore"}
 	}
 	var abs string
 	if n == 1 {
 		if err := checkTilde("DIR", pos[0]); err != nil {
 			return err
 		}
-		if abs, err = syncedDirArg(pos[0], sub != "remove"); err != nil {
+		if abs, err = syncedDirArg(pos[0], sub != "remove" && sub != ""); err != nil {
 			return err
 		}
 	}
@@ -65,7 +74,7 @@ func (e *env) synced(ctx context.Context, dbBefore string, args []string) error 
 	case "ignore":
 		return e.syncedIgnore(ctx, s, abs)
 	}
-	return e.syncedList(ctx, s)
+	return e.journalList(ctx, s, abs)
 }
 
 // syncedDirArg is DIR made absolute, with symlinks resolved; it must be a directory on the disk if onDisk.
@@ -92,7 +101,9 @@ func (e *env) importAll(ctx context.Context, s *store.Store) (share.Report, erro
 	return share.Import(ctx, s, now())
 }
 
-func (e *env) syncedList(ctx context.Context, s *store.Store) error {
+// journalList is filo journal [DIR]: each synced directory with a journal (or DIR's), its devices, the marks found,
+// then the next step to take.
+func (e *env) journalList(ctx context.Context, s *store.Store, dir string) error {
 	rep, err := e.importAll(ctx, s)
 	if err != nil {
 		return err
@@ -112,11 +123,23 @@ func (e *env) syncedList(ctx context.Context, s *store.Store) error {
 			ignored++
 		}
 	}
+	var shown []share.DirReport
+	for _, dr := range rep.Dirs {
+		if dir == "" || dr.Dir.Abs() == dir {
+			shown = append(shown, dr)
+		}
+	}
+	if dir != "" {
+		if len(shown) == 0 {
+			return fmt.Errorf("%s is not a joined synced directory (filo journal lists them)", dir)
+		}
+		rep.Dirs, found, ignored = shown, nil, 0
+	}
 	if len(rep.Dirs) == 0 && len(found) == 0 {
 		r.Heading("Synced directories", view.Where{}, "none")
 		r.Blank()
-		r.Next("Next: filo synced add DIR marks a directory a sync service shares, or joins one marked on " +
-			"another device")
+		r.Next("Next: filo journal add DIR starts a journal in a directory a sync service shares, or joins one " +
+			"started on another device")
 		return nil
 	}
 	facts := []string{report.Count(int64(len(rep.Dirs))) + " joined"}
@@ -131,12 +154,52 @@ func (e *env) syncedList(ctx context.Context, s *store.Store) error {
 	if err != nil {
 		return err
 	}
+	me, err := s.Device(ctx)
+	if err != nil {
+		return err
+	}
 	for _, dr := range rep.Dirs {
 		r.Blank()
 		e.renderSyncedDir(dr, devs)
+		e.renderDevices(dr, me.ID, devs)
 	}
 	e.renderFound(found)
+	if next := journalNext(rep, found, me.ID); next != "" {
+		r.Blank()
+		r.Next(next)
+	}
 	return nil
+}
+
+// journalNext is the step filo journal suggests (docs/design.md, Sharing decisions between devices, "Commands"): a
+// mark found and not joined, then a device waiting for a decision, then a journal no other device has written to
+// yet; "" when nothing waits.
+func journalNext(rep share.Report, found []share.Found, me string) string {
+	for _, f := range found {
+		if f.Kind == share.FoundNew {
+			return "Next: filo journal add " + shellQuote(f.Abs()) + " joins the journal found there"
+		}
+	}
+	for _, dr := range rep.Dirs {
+		if len(dr.Strange) > 0 {
+			return "Next: filo journal trust " + dr.Strange[0].Name + ", once its fingerprint matches filo device " +
+				"on that device"
+		}
+	}
+	for _, dr := range rep.Dirs {
+		alone := true
+		for _, j := range dr.Journals {
+			if j.Dev != me {
+				alone = false
+			}
+		}
+		if alone {
+			return "Next: once the sync service has copied " + shellQuote(dr.Dir.Abs()) + " (with its hidden " +
+				journal.FiloDir + " directory), filo journal add " + shellQuote(dr.Dir.Abs()) + " on each other " +
+				"device joins it"
+		}
+	}
+	return ""
 }
 
 // renderSyncedDir writes one joined synced directory: its path and devices, then its problems and notes.
@@ -170,7 +233,7 @@ func (e *env) renderSyncedDir(dr share.DirReport, devs []store.KnownDevice) {
 		r.Count(view.Done, n)
 	}
 	for _, d := range dr.Strange {
-		r.Count(view.Attention, fmt.Sprintf("%s (%s) shares decisions there but is not trusted: filo devices "+
+		r.Count(view.Attention, fmt.Sprintf("%s (%s) shares decisions there but is not trusted: filo journal "+
 			"trust %s", d.Name, d.Dev[:8], d.Name))
 	}
 	for _, o := range dr.Others {
@@ -194,11 +257,11 @@ func (e *env) renderFound(found []share.Found) {
 		p := r.Tilde(f.Abs())
 		switch f.Kind {
 		case share.FoundNew:
-			r.Count(view.Attention, p+": a synced directory this device has not joined: filo synced add "+
-				shellQuote(f.Abs())+" joins it, filo synced ignore "+shellQuote(f.Abs())+" stops this")
+			r.Count(view.Attention, p+": a synced directory this device has not joined: filo journal add "+
+				shellQuote(f.Abs())+" joins it, filo journal ignore "+shellQuote(f.Abs())+" stops this")
 		case share.FoundMoved:
 			r.Count(view.Attention, p+" holds the mark of "+r.Tilde(f.Of.Abs())+", which is gone from there: "+
-				"if it moved, filo synced add "+shellQuote(f.Abs())+" says so")
+				"if it moved, filo journal add "+shellQuote(f.Abs())+" says so")
 		case share.FoundCopy:
 			if f.Problem != "" {
 				r.Count(view.Attention, p+" holds the mark of "+r.Tilde(f.Of.Abs())+": "+f.Problem)
@@ -265,7 +328,8 @@ func (e *env) syncedAdd(ctx context.Context, s *store.Store, abs string, yes boo
 		return err
 	}
 	r.Blank()
-	r.Next("Next: once the sync service has copied it, filo synced add DIR on each other device joins it")
+	r.Next("Next: once the sync service has copied it, with its hidden " + journal.FiloDir + " directory, filo journal add " +
+		"DIR on each other device joins it; filo indexes add DIR browses its files by tag on every device")
 	return nil
 }
 
@@ -341,7 +405,7 @@ func (e *env) syncedRemove(ctx context.Context, s *store.Store, abs string, yes 
 		}
 	}
 	if sd == nil {
-		return fmt.Errorf("%s is not a synced directory this device knows (filo synced lists them)", abs)
+		return fmt.Errorf("%s is not a synced directory this device knows (filo journal lists them)", abs)
 	}
 	r := e.view
 	if sd.State == store.SyncedIgnored {
@@ -376,7 +440,7 @@ func (e *env) syncedIgnore(ctx context.Context, s *store.Store, abs string) erro
 	}
 	r := e.view
 	r.Heading("Ignored", view.Where{}, r.Tilde(abs))
-	r.Count(view.Neutral, "its mark is no longer reported, here or in a copy; filo synced remove "+shellQuote(abs)+
+	r.Count(view.Neutral, "its mark is no longer reported, here or in a copy; filo journal remove "+shellQuote(abs)+
 		" undoes this")
 	return nil
 }
@@ -390,40 +454,24 @@ func shortTime(s string) string {
 	return t.Local().Format("2006-01-02 15:04")
 }
 
-func (e *env) devices(ctx context.Context, dbBefore string, args []string) error {
-	sub, rest := rootsSub(args)
-	if sub != "" && sub != "trust" && sub != "retire" && sub != "restore" {
-		sub, rest = "", args // filo devices DIR
-	}
-	fl := e.flags("devices")
+// devices is filo journal trust, retire and restore (sub): an act on one device, after asking.
+func (e *env) devices(ctx context.Context, dbBefore, sub string, args []string) error {
+	fl := e.flags("journal " + sub)
 	db := dbFlag(fl, dbBefore)
 	yes := fl.Bool("y", false, "")
-	pos, err := e.parse(fl, "devices", rest)
+	pos, err := e.parse(fl, "journal", args)
 	if err != nil {
 		return err
 	}
-	switch {
-	case sub == "" && len(pos) > 1, sub != "" && len(pos) != 1:
-		return usageError{"wrong number of arguments: " + devicesUsage}
-	case *yes && sub == "":
-		return usageError{"-y is for devices trust, retire and restore"}
-	}
-	var dir string
-	if sub == "" && len(pos) == 1 {
-		if err := checkTilde("DIR", pos[0]); err != nil {
-			return err
-		}
-		if dir, err = syncedDirArg(pos[0], false); err != nil {
-			return err
-		}
+	if len(pos) != 1 {
+		return usageError{"wrong number of arguments: " + journalUsage}
 	}
 	s, err := e.open(ctx, *db)
 	if err != nil {
 		return err
 	}
 	defer e.closeStore(s)
-	rep, err := e.importAll(ctx, s)
-	if err != nil {
+	if _, err := e.importAll(ctx, s); err != nil {
 		return err
 	}
 	switch sub {
@@ -431,94 +479,64 @@ func (e *env) devices(ctx context.Context, dbBefore string, args []string) error
 		return e.devicesTrust(ctx, s, pos[0], *yes)
 	case "retire":
 		return e.devicesRetire(ctx, s, pos[0], *yes)
-	case "restore":
-		return e.devicesRestore(ctx, s, pos[0], *yes)
 	}
-	return e.devicesList(ctx, s, rep, dir)
+	return e.devicesRestore(ctx, s, pos[0], *yes)
 }
 
-func (e *env) devicesList(ctx context.Context, s *store.Store, rep share.Report, dir string) error {
-	me, err := s.Device(ctx)
-	if err != nil {
-		return err
-	}
-	devs, err := s.KnownDevices(ctx)
-	if err != nil {
-		return err
-	}
+// renderDevices writes the devices of one synced directory: each one's name and key fingerprint, whether it is
+// trusted (and who vouched for it), when it last ran there, and whether it has this device's latest decisions.
+func (e *env) renderDevices(dr share.DirReport, me string, devs []store.KnownDevice) {
+	r := e.view
 	byDev := map[string]store.KnownDevice{}
 	for _, d := range devs {
 		byDev[d.Dev] = d
 	}
-	r := e.view
-	var shown []share.DirReport
-	for _, dr := range rep.Dirs {
-		if dir == "" || dr.Dir.Abs() == dir {
-			shown = append(shown, dr)
+	mine := int64(0)
+	for _, j := range dr.Journals {
+		if j.Dev == me {
+			mine = j.Seq
 		}
 	}
-	if dir != "" && len(shown) == 0 {
-		return fmt.Errorf("%s is not a joined synced directory (filo synced lists them)", dir)
-	}
-	if len(shown) == 0 {
-		r.Heading("Devices", view.Where{}, "no synced directory joined")
-		r.Blank()
-		r.Next("Next: filo synced add DIR")
-		return nil
-	}
-	r.Heading("Devices", view.Where{}, report.Plural(int64(len(shown)), "synced directory", "synced directories"))
-	for _, dr := range shown {
-		r.Blank()
-		r.Section(r.Tilde(dr.Dir.Abs()), report.Plural(int64(len(dr.Journals)+len(dr.Strange)), "device", "devices"))
-		mine := int64(0)
-		for _, j := range dr.Journals {
-			if j.Dev == me.ID {
-				mine = j.Seq
+	var fields []view.Field
+	for _, j := range dr.Journals {
+		kd := byDev[j.Dev]
+		facts := []string{j.Dev[:8]}
+		switch {
+		case j.Dev == me:
+			facts = append(facts, "this device")
+		case j.RetiredSeq > 0:
+			facts = append(facts, "retired by "+nameIn(byDev, kd.RetiredBy))
+		case kd.VouchedBy != "":
+			facts = append(facts, "trusted, vouched for by "+nameIn(byDev, kd.VouchedBy))
+		case kd.Trusted():
+			facts = append(facts, "trusted")
+		}
+		st, seen := dr.Status[j.Dev]
+		if seen {
+			facts = append(facts, "last seen "+shortTime(st.Seen))
+		}
+		facts = append(facts, report.Plural(j.Seq, "line", "lines"))
+		if j.Dev != me && j.RetiredSeq == 0 && seen {
+			switch got := st.Applied[me]; {
+			case got >= mine:
+				facts = append(facts, "has this device's latest")
+			case got == 0:
+				facts = append(facts, "has none of this device's lines yet")
+			default:
+				facts = append(facts, fmt.Sprintf("has this device's lines to %d of %d", got, mine))
 			}
 		}
-		var fields []view.Field
-		for _, j := range dr.Journals {
-			kd := byDev[j.Dev]
-			facts := []string{j.Dev[:8]}
-			switch {
-			case j.Dev == me.ID:
-				facts = append(facts, "this device")
-			case j.RetiredSeq > 0:
-				facts = append(facts, "retired by "+nameIn(byDev, kd.RetiredBy))
-			case kd.VouchedBy != "":
-				facts = append(facts, "trusted, vouched for by "+nameIn(byDev, kd.VouchedBy))
-			case kd.Trusted():
-				facts = append(facts, "trusted")
-			}
-			st, seen := dr.Status[j.Dev]
-			if seen {
-				facts = append(facts, "last seen "+shortTime(st.Seen))
-			}
-			facts = append(facts, report.Plural(j.Seq, "line", "lines"))
-			if j.Dev != me.ID && j.RetiredSeq == 0 && seen {
-				switch got := st.Applied[me.ID]; {
-				case got >= mine:
-					facts = append(facts, "has this device's latest")
-				case got == 0:
-					facts = append(facts, "has none of this device's lines yet")
-				default:
-					facts = append(facts, fmt.Sprintf("has this device's lines to %d of %d", got, mine))
-				}
-			}
-			fp := ""
-			if k, err := decodeKey(kd.Key); err == nil {
-				fp = k
-			}
-			fields = append(fields, view.Field{Label: kd.Name, Value: fp, Note: r.Join(facts...), Attention: j.Problem})
+		fp := ""
+		if k, err := decodeKey(kd.Key); err == nil {
+			fp = k
 		}
-		for _, d := range dr.Strange {
-			fp, _ := decodeKey(d.Key)
-			fields = append(fields, view.Field{Label: d.Name, Value: fp, Note: d.Dev[:8],
-				Attention: "not trusted: filo devices trust " + d.Name})
-		}
-		r.Fields(0, fields)
+		fields = append(fields, view.Field{Label: kd.Name, Value: fp, Note: r.Join(facts...), Attention: j.Problem})
 	}
-	return nil
+	for _, d := range dr.Strange {
+		fp, _ := decodeKey(d.Key)
+		fields = append(fields, view.Field{Label: d.Name, Value: fp, Note: r.Join(d.Dev[:8], "not trusted")})
+	}
+	r.Fields(2, fields)
 }
 
 func nameIn(devs map[string]store.KnownDevice, dev string) string {
@@ -617,7 +635,7 @@ func (e *env) devicesRetire(ctx context.Context, s *store.Store, arg string, yes
 }
 
 // syncedAfterScan notes the marks the scans found and reads the journals, then says in one line what needs the
-// person, if anything (filo synced has the rest). A problem here never fails the scan.
+// person, if anything (filo journal has the rest). A problem here never fails the scan.
 func (e *env) syncedAfterScan(ctx context.Context, s *store.Store, sums []scannedRoot) {
 	now := now()
 	for _, sr := range sums {
@@ -662,7 +680,7 @@ func (e *env) syncedAfterScan(ctx context.Context, s *store.Store, sums []scanne
 	r := e.view
 	r.Blank()
 	r.Outcome("Synced", facts...)
-	r.Next("Next: filo synced")
+	r.Next("Next: filo journal")
 }
 
 // scannedRoot is what syncedAfterScan needs of one scan: where it was, and the directories holding .filo.
@@ -791,7 +809,7 @@ func lastSign(dr share.DirReport, j store.JournalState) (time.Time, bool) {
 // is (docs/design.md, Identity cases): the register was restored from a snapshot or a backup (those lines are this
 // device's decisions made after it: taken in), or it was copied from another machine (this register needs a new
 // device ID, and to be trusted again). Later, or no terminal, leaves it: nothing is written there meanwhile, and
-// filo synced says so. It returns the report as it is after.
+// filo journal says so. It returns the report as it is after.
 func (e *env) askAhead(ctx context.Context, s *store.Store, rep share.Report) (share.Report, error) {
 	if !e.canPrompt() || e.cmd == "__complete" {
 		return rep, nil
@@ -842,7 +860,7 @@ func (e *env) askAhead(ctx context.Context, s *store.Store, rep share.Report) (s
 			return rep, err
 		}
 		r.Count(view.Done, "this register is now a new device, "+d.ID[:8]+"; on another device, once its journal "+
-			"is there: filo devices trust "+d.ID[:8])
+			"is there: filo journal trust "+d.ID[:8])
 	default:
 		return rep, nil
 	}

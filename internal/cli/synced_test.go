@@ -47,54 +47,60 @@ func TestSyncedMarkJoinTrustRetire(t *testing.T) {
 	a.filo(0, "", false, "roots", "add", a.root)
 	b.filo(0, "", false, "roots", "add", b.root)
 
-	out := a.filo(0, "", false, "synced", "add", a.in("Sync")).stdout
-	a.contains("mark", out, "Synced directory marked", "which scans skip")
-	a.filo(1, "", false, "synced", "add", a.in("Sync")) // joined already
+	out := a.filo(0, "", false, "journal", "add", a.in("Sync")).stdout
+	a.contains("mark", out, "Synced directory marked", "which scans skip", "with its hidden .filo directory",
+		"filo indexes add DIR browses its files by tag on every device")
+	a.filo(1, "", false, "journal", "add", a.in("Sync")) // joined already
+	a.contains("alone in the journal", a.filo(0, "", false, "journal").stdout, "laptop", "this device",
+		"Next: once the sync service has copied "+a.in("Sync")+" (with its hidden .filo directory), filo journal "+
+			"add "+a.in("Sync")+" on each other device joins it")
 
 	copyFilo(t, a, b, "Sync")
 	out = b.filo(0, "", false, "scan").stdout
-	b.contains("scan", out, "Synced   1 mark found", "Next: filo synced")
-	out = b.filo(0, "", false, "synced").stdout
-	b.contains("synced", out, "a synced directory this device has not joined", "filo synced add")
+	b.contains("scan", out, "Synced   1 mark found", "Next: filo journal")
+	out = b.filo(0, "", false, "journal").stdout
+	b.contains("synced", out, "a synced directory this device has not joined", "filo journal add",
+		"Next: filo journal add "+b.in("Sync")+" joins the journal found there")
 
 	// No terminal, no -y: the join is shown, nothing done.
-	out = b.filo(0, "", false, "synced", "add", b.in("Sync")).stdout
+	out = b.filo(0, "", false, "journal", "add", b.in("Sync")).stdout
 	b.contains("join shown", out, "Join", "marked by laptop", "Devices sharing decisions there", "laptop",
 		"Compare each fingerprint", "Nothing changed: there is no terminal")
-	out = b.filo(0, "y\n", true, "synced", "add", b.in("Sync")).stdout
+	out = b.filo(0, "y\n", true, "journal", "add", b.in("Sync")).stdout
 	b.contains("joined", out, "Trust these devices and share decisions in", "Joined", "1 device trusted")
-	out = b.filo(0, "", false, "devices").stdout
+	out = b.filo(0, "", false, "journal").stdout
 	b.contains("devices", out, "laptop", "trusted", "desktop", "this device")
 
 	// Back on a: desktop is seen, not trusted, until trusted.
 	copyFilo(t, b, a, "Sync")
 	out = a.filo(0, "", false, "scan").stdout
 	a.contains("a's scan", out, "1 device not trusted")
-	out = a.filo(0, "", false, "synced").stdout
-	a.contains("a's synced", out, "desktop", "is not trusted: filo devices trust desktop")
-	out = a.filo(0, "y\n", true, "devices", "trust", "desktop").stdout
+	out = a.filo(0, "", false, "journal").stdout
+	a.contains("a's synced", out, "desktop", "is not trusted: filo journal trust desktop",
+		"Next: filo journal trust desktop, once its fingerprint matches filo device on that device")
+	out = a.filo(0, "y\n", true, "journal", "trust", "desktop").stdout
 	a.contains("trust", out, "fingerprint", "Trust desktop?", "Trusted   desktop")
-	out = a.filo(0, "", false, "devices", a.in("Sync")).stdout
+	out = a.filo(0, "", false, "journal", a.in("Sync")).stdout
 	a.contains("devices after trusting", out, "desktop", "trusted")
 	a.contains("report", a.filo(0, "", false, "report").stdout, "Synced   1 joined", "no problems")
-	a.lacks("devices after trusting", out, "not trusted")
-	a.filo(1, "", false, "devices", "trust", "desktop") // trusted already
-	a.filo(1, "", false, "devices", "trust", "nobody")  // no such device
-	a.filo(1, "", false, "devices", "retire", "laptop") // itself
+	a.lacks("devices after trusting", out, "not trusted", "Next:")
+	a.filo(1, "", false, "journal", "trust", "desktop") // trusted already
+	a.filo(1, "", false, "journal", "trust", "nobody")  // no such device
+	a.filo(1, "", false, "journal", "retire", "laptop") // itself
 
-	out = a.filo(0, "", false, "devices", "retire", "desktop", "-y").stdout
+	out = a.filo(0, "", false, "journal", "retire", "desktop", "-y").stdout
 	a.contains("retire", out, "Retired   desktop")
-	out = a.filo(0, "", false, "devices").stdout
+	out = a.filo(0, "", false, "journal").stdout
 	a.contains("after retiring", out, "retired by laptop")
 
 	// b reads its retirement and stops writing there.
 	copyFilo(t, a, b, "Sync")
 	b.filo(0, "", false, "scan")
-	out = b.filo(0, "", false, "synced").stdout
+	out = b.filo(0, "", false, "journal").stdout
 	b.contains("b retired", out, "retired this device here")
 
 	// Leaving.
-	out = b.filo(0, "", false, "synced", "remove", b.in("Sync"), "-y").stdout
+	out = b.filo(0, "", false, "journal", "remove", b.in("Sync"), "-y").stdout
 	b.contains("leave", out, "Left")
 	if !b.exists("Sync/keep.txt") || !b.exists("Sync/.filo/mark") {
 		t.Fatal("leaving changed the directory")
@@ -107,26 +113,26 @@ func TestSyncedIgnoreAndRefusals(t *testing.T) {
 	b.write("Sync/y.txt", "y")
 	a.filo(0, "", false, "roots", "add", a.root)
 	b.filo(0, "", false, "roots", "add", b.root)
-	a.filo(0, "", false, "synced", "add", a.in("Sync"))
+	a.filo(0, "", false, "journal", "add", a.in("Sync"))
 	copyFilo(t, a, b, "Sync")
 	b.filo(0, "", false, "scan")
-	out := b.filo(0, "", false, "synced", "ignore", b.in("Sync")).stdout
+	out := b.filo(0, "", false, "journal", "ignore", b.in("Sync")).stdout
 	b.contains("ignore", out, "Ignored", "no longer reported")
 	out = b.filo(0, "", false, "scan").stdout
 	b.lacks("scan after ignoring", out, "mark found")
-	b.filo(1, "", false, "synced", "add", b.in("Sync")) // ignored: remove it first
-	b.filo(0, "", false, "synced", "remove", b.in("Sync"))
+	b.filo(1, "", false, "journal", "add", b.in("Sync")) // ignored: remove it first
+	b.filo(0, "", false, "journal", "remove", b.in("Sync"))
 	out = b.filo(0, "", false, "scan").stdout
 	b.contains("scan after forgetting the ignore", out, "1 mark found")
 
 	// Nesting, a directory outside every root, wrong arguments.
 	a.write("Sync/inner/z.txt", "z")
-	a.filo(1, "", false, "synced", "add", a.in("Sync/inner"))
-	a.filo(1, "", false, "synced", "add", t.TempDir())
-	a.filo(2, "", false, "synced", "add")
-	a.filo(2, "", false, "synced", "ignore", a.in("Sync"), "-y")
-	a.filo(2, "", false, "synced", "frobnicate", "x")
-	a.filo(2, "", false, "devices", "trust")
+	a.filo(1, "", false, "journal", "add", a.in("Sync/inner"))
+	a.filo(1, "", false, "journal", "add", t.TempDir())
+	a.filo(2, "", false, "journal", "add")
+	a.filo(2, "", false, "journal", "ignore", a.in("Sync"), "-y")
+	a.filo(2, "", false, "journal", "frobnicate", "x")
+	a.filo(2, "", false, "journal", "trust")
 }
 
 func TestSyncedFoundProblemSaysWhatToDo(t *testing.T) {
@@ -134,9 +140,9 @@ func TestSyncedFoundProblemSaysWhatToDo(t *testing.T) {
 	a.write("Old/.filo/notes.txt", "from an old tool")
 	a.write("Old/x.txt", "x")
 	a.filo(0, "", false, "roots", "add", a.root)
-	out := a.filo(0, "", false, "synced").stdout
+	out := a.filo(0, "", false, "journal").stdout
 	a.contains("found problem", out, "no mark Filo can read", "remove it if it is not a synced directory's")
-	a.filo(1, "", false, "synced", "ignore", a.in("Old"))
+	a.filo(1, "", false, "journal", "ignore", a.in("Old"))
 }
 
 // syncedPair is two registers sharing Sync, both trusting each other, each holding files (rel under Sync: content).
@@ -151,11 +157,11 @@ func syncedPair(t *testing.T, files map[string]string) (a, b *cliTest) {
 	b.filo(0, "", false, "device", "name", "desktop")
 	a.filo(0, "", false, "roots", "add", a.root)
 	b.filo(0, "", false, "roots", "add", b.root)
-	a.filo(0, "", false, "synced", "add", a.in("Sync"))
+	a.filo(0, "", false, "journal", "add", a.in("Sync"))
 	copyFilo(t, a, b, "Sync")
-	b.filo(0, "", false, "synced", "add", b.in("Sync"), "-y")
+	b.filo(0, "", false, "journal", "add", b.in("Sync"), "-y")
 	copyFilo(t, b, a, "Sync")
-	a.filo(0, "", false, "devices", "trust", "desktop", "-y")
+	a.filo(0, "", false, "journal", "trust", "desktop", "-y")
 	copyFilo(t, a, b, "Sync")
 	b.filo(0, "", false, "scan")
 	return a, b
@@ -287,7 +293,7 @@ func TestRulesAboveASyncedDirectory(t *testing.T) {
 	a.filo(0, "", false, "roots", "add", a.root)
 	a.filo(0, "", false, "retention", "add", "keep", "forever")
 	a.filo(0, "", false, rule("add", a.root, "*.pdf", "keep")...)
-	out := a.filo(0, "c\n", true, "synced", "add", a.in("Sync")).stdout
+	out := a.filo(0, "c\n", true, "journal", "add", a.in("Sync")).stdout
 	a.contains("mark", out, "Rules above", "*.pdf", "outside it, which a move takes it from",
 		"Copy it to the synced directory, move it there, or leave it?",
 		"copied to")
@@ -332,7 +338,7 @@ func TestNotSeenDeviceIsWarnedAboutOnce(t *testing.T) {
 	setNow(t, time.Now().Add(80*24*time.Hour))
 	r = a.filo(0, "y\n", true, "report")
 	a.contains("retired", r.stdout, "desktop retired.")
-	a.contains("devices", a.filo(0, "", false, "devices").stdout, "retired by laptop")
+	a.contains("devices", a.filo(0, "", false, "journal").stdout, "retired by laptop")
 }
 
 func TestUpdateSaysAMoveOutOfASyncedDirectoryIsADelete(t *testing.T) {
@@ -355,11 +361,11 @@ func TestUpdateSaysAMoveOutOfASyncedDirectoryIsADelete(t *testing.T) {
 
 func TestDevicesRestoreAndCompletion(t *testing.T) {
 	a, b := syncedPair(t, map[string]string{"x.pdf": "x"})
-	_, cands := completeIn(b, "filo devices retire ", "")
+	_, cands := completeIn(b, "filo journal retire ", "")
 	if len(cands) != 1 || strings.TrimSpace(cands[0]) != "laptop" {
 		t.Fatalf("device names completed: %q", cands)
 	}
-	out := b.filo(0, "", false, "devices", "restore", "laptop").stdout
+	out := b.filo(0, "", false, "journal", "restore", "laptop").stdout
 	b.contains("nothing to restore", out, "Nothing to restore")
 	id := deviceLine(t, a.filo(0, "", false, "device").stdout, "ID")
 	p := b.in("Sync/.filo/journal." + id)
@@ -367,7 +373,7 @@ func TestDevicesRestoreAndCompletion(t *testing.T) {
 	if err := os.Remove(p); err != nil {
 		t.Fatal(err)
 	}
-	out = b.filo(0, "", false, "devices", "restore", "laptop", "-y").stdout
+	out = b.filo(0, "", false, "journal", "restore", "laptop", "-y").stdout
 	b.contains("restore", out, "Restored   laptop . 1 journal")
 	if got := mustRead(t, p); !bytes.Equal(got, want) {
 		t.Fatal("the journal written back is not the one lost")

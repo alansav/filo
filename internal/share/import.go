@@ -104,7 +104,7 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 			return dr, err
 		} else if elsewhere != "" {
 			dr.Problems = append(dr.Problems, "its mark is gone from here and was found at "+elsewhere+": if it "+
-				"moved, filo synced add "+elsewhere+" says so; nothing is written here meanwhile")
+				"moved, filo journal add "+elsewhere+" says so; nothing is written here meanwhile")
 			return dr, nil
 		}
 	}

@@ -68,14 +68,13 @@ var overview = struct {
 		{Name: "device", Text: "this device's name, ID and key fingerprint, for sharing decisions between devices"},
 		{Name: "device name NAME", Text: "rename this device"},
 		{Name: "device new [-y]", Text: "give a register copied from another machine a new device ID and key"},
-		{Name: "synced", Text: "list the synced directories, and the marks of others found by the scans"},
-		{Name: "synced add DIR [-y]", Text: "mark DIR as a synced directory, or join one marked on another device"},
-		{Name: "synced remove DIR [-y]", Text: "stop sharing decisions in a synced directory"},
-		{Name: "synced ignore DIR", Text: "stop reporting a synced directory found at DIR"},
-		{Name: "devices [DIR]", Text: "list the devices sharing decisions in each synced directory"},
-		{Name: "devices trust DEVICE [-y]", Text: "trust a device met in a journal, and vouch for it"},
-		{Name: "devices retire DEVICE [-y]", Text: "retire a device that is gone: its later decisions are refused"},
-		{Name: "devices restore DEVICE [-y]", Text: "write back a lost journal of a device, from this register"},
+		{Name: "journal [DIR]", Text: "the synced directories with a journal, their devices, and the next step"},
+		{Name: "journal add DIR [-y]", Text: "start a journal in a synced directory, or join one started on another device"},
+		{Name: "journal remove DIR [-y]", Text: "stop sharing decisions in a synced directory"},
+		{Name: "journal ignore DIR", Text: "stop reporting a journal found at DIR"},
+		{Name: "journal trust DEVICE [-y]", Text: "trust a device met in a journal, and vouch for it"},
+		{Name: "journal retire DEVICE [-y]", Text: "retire a device that is gone: its later decisions are refused"},
+		{Name: "journal restore DEVICE [-y]", Text: "write back a lost journal of a device, from this register"},
 		{Name: "completion bash", Text: "print the script that makes Tab complete filo's commands, files and tags"},
 		{Name: "help [COMMAND]", Text: "this overview, or a command's flags and rules"},
 	},
@@ -175,7 +174,7 @@ var commandHelps = map[string]commandHelp{
 				"If FILE " +
 				"exists, filo asks before replacing it (only a regular file, and only at a terminal). FILE is not " +
 				"written inside a git repository (a directory holding .git, there or above it), where it could be " +
-				"committed by mistake, or inside a synced directory (one marked for Filo: filo help synced), where " +
+				"committed by mistake, or inside a synced directory (one with a journal: filo help journal), where " +
 				"it is copied to every device that shares it, unless --in-git or --in-synced allows that place. A " +
 				"directory a sync service shares but nobody marked for Filo is not known as one. Columns: id, export, directory, name, size, modified, file_date, retention, " +
 				"keep_until, tags, conflict. " +
@@ -427,49 +426,40 @@ var commandHelps = map[string]commandHelp{
 			{Name: "-y", Text: "new: without asking"},
 		},
 	},
-	"synced": {
-		usage: []string{"filo synced", "filo synced add DIR [-y]", "filo synced remove DIR [-y]",
-			"filo synced ignore DIR"},
+	"journal": {
+		usage: []string{"filo journal [DIR]", "filo journal add DIR [-y]", "filo journal remove DIR [-y]",
+			"filo journal ignore DIR", "filo journal trust DEVICE [-y]", "filo journal retire DEVICE [-y]",
+			"filo journal restore DEVICE [-y]"},
 		before: []string{
-			"A synced directory is one a sync service (any of them) shares between devices. Marking it lets the " +
-				"devices that run Filo share their decisions about its files: each keeps its own register, and " +
+			"A synced directory is one a sync service (any of them) copies between devices. A journal there lets " +
+				"the devices that run Filo share their decisions about its files: each keeps its own register, and " +
 				"writes the decisions it makes there to its own signed journal in DIR/.filo/, which the sync " +
-				"service copies and the other devices read. A journal only records decisions: it never deletes, " +
-				"renames or moves a file.",
-			"add marks DIR, a directory in a root, when it has no mark. When it has one (the sync service brought " +
-				"it from another device), add shows the devices whose journals are there, with their key " +
-				"fingerprints to compare with filo device on each, and asks before trusting them and joining. " +
-				"When it holds the mark of a synced directory this device joined elsewhere, which is gone from " +
-				"there, add asks whether it moved. One synced directory cannot hold another.",
-			"Every scan notes the marks it finds; a mark this device has not joined is reported until it is " +
+				"service copies and the other devices read. The sync service must copy that hidden directory. A " +
+				"journal only records decisions: it never deletes, renames or moves a file.",
+			"filo journal lists the synced directories with a journal (or DIR's), what is wrong in each, their " +
+				"devices (name, key fingerprint, whether it is trusted and who vouched for it, when it last ran " +
+				"there, whether it has this device's latest decisions), the journals found by the scans, and the " +
+				"next step to take.",
+			"add starts a journal in DIR, a directory in a root, when it has none. When it has one (the sync " +
+				"service brought it from another device), add shows the devices whose journals are there, with " +
+				"their key fingerprints to compare with filo device on each, and asks before trusting them and " +
+				"joining. When it holds the mark of a synced directory this device joined elsewhere, which is gone " +
+				"from there, add asks whether it moved. One synced directory cannot hold another.",
+			"Every scan notes the journals it finds; one this device has not joined is reported until it is " +
 				"joined, or ignored with ignore. remove stops this device sharing decisions in DIR (its files and " +
-				"the journals stay), or forgets that a mark was ignored. filo synced lists the synced " +
-				"directories, what is wrong in each, and the marks found.",
+				"the journals stay), or forgets that a journal was ignored.",
+			"DEVICE is a device's name, or the start of its ID. trust trusts a device met in a journal that this " +
+				"device does not trust yet, after showing its fingerprint and asking: its decisions are then taken " +
+				"in, and a line in this device's journal vouches for it, so the devices that trust this one trust " +
+				"it too. retire is for a device that is gone (reinstalled, lost, broken): Filo cannot tell by " +
+				"itself. Its decisions so far stay, and its journal is never deleted, but anything it writes from " +
+				"then on is refused, here and on every device that trusts this one. restore writes back a device's " +
+				"journal where it is lost or cut short, from the lines this register keeps of it (the same lines, " +
+				"so their signatures still check), after asking: for a device that is gone, whose journal nobody " +
+				"else would write back. A device's own journal is written back by every run.",
 		},
 		flags: []view.Term{
-			{Name: "-y", Text: "add and remove: without asking"},
-		},
-	},
-	"devices": {
-		usage: []string{"filo devices [DIR]", "filo devices trust DEVICE [-y]", "filo devices retire DEVICE [-y]",
-			"filo devices restore DEVICE [-y]"},
-		before: []string{
-			"Lists the devices sharing decisions in each synced directory, or in DIR: each one's name, key " +
-				"fingerprint, whether it is trusted (and who vouched for it), when it last ran there, and whether " +
-				"it has this device's latest decisions. DEVICE is a device's name, or the start of its ID.",
-			"trust trusts a device met in a journal that this device does not trust yet, after showing its " +
-				"fingerprint and asking: its decisions are then taken in, and a line in this device's journal " +
-				"vouches for it, so the devices that trust this one trust it too.",
-			"retire is for a device that is gone (reinstalled, lost, broken): Filo cannot tell by itself. Its " +
-				"decisions so far stay, and its journal is never deleted, but anything it writes from then on is " +
-				"refused, here and on every device that trusts this one.",
-			"restore writes back a device's journal where it is lost or cut short, from the lines this register " +
-				"keeps of it (the same lines, so their signatures still check), after asking: for a device that is " +
-				"gone, whose journal nobody else would write back. A device's own journal is written back by every " +
-				"run.",
-		},
-		flags: []view.Term{
-			{Name: "-y", Text: "trust, retire and restore: without asking"},
+			{Name: "-y", Text: "add, remove, trust, retire and restore: without asking"},
 		},
 	},
 	"file": {
