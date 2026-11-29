@@ -62,9 +62,9 @@ var overview = struct {
 		{Name: "tags", Text: "list the tags in use, with how many files have each"},
 		{Name: "tags rename OLD NEW", Text: "rename a tag, or a key, on every file that has it"},
 		{Name: "indexes", Text: "list the tag indexes: HTML pages of a directory's files by tag"},
-		{Name: "indexes add [DIR] [--name NAME]", Text: "write a directory's tag index, kept up to date from then on"},
-		{Name: "indexes remove [DIR] [--name NAME]", Text: "stop keeping an index, and remove its pages"},
-		{Name: "indexes refresh [DIR] [--name NAME]", Text: "write an index's pages again"},
+		{Name: "indexes add DIR [--page NAME]", Text: "write a directory's tag index, kept up to date from then on"},
+		{Name: "indexes remove DIR [--page NAME]", Text: "stop keeping an index, and remove its pages"},
+		{Name: "indexes refresh [DIR] [--page NAME]", Text: "write an index's pages again (no DIR: every index)"},
 		{Name: "device", Text: "this device's name, ID and key fingerprint, for sharing decisions between devices"},
 		{Name: "device name NAME", Text: "rename this device"},
 		{Name: "device new [-y]", Text: "give a register copied from another machine a new device ID and key"},
@@ -374,8 +374,8 @@ var commandHelps = map[string]commandHelp{
 		},
 	},
 	"indexes": {
-		usage: []string{"filo indexes", "filo indexes add [DIR] [--name NAME]",
-			"filo indexes remove [DIR] [--name NAME] [-y]", "filo indexes refresh [DIR] [--name NAME]"},
+		usage: []string{"filo indexes", "filo indexes add DIR [--page NAME]",
+			"filo indexes remove DIR [--page NAME] [-y]", "filo indexes refresh [DIR] [--page NAME]"},
 		before: []string{
 			"A tag index is a set of HTML pages that list the files under a directory, at any depth, by tag. " +
 				"NAME.html is the find page: pick several tags (two values of one key match either, different " +
@@ -383,7 +383,7 @@ var commandHelps = map[string]commandHelp{
 				"before opening it. Behind it, pages to browse one tag at a time: the keys, a page per key of its " +
 				"values, a page per tag of its files, and the files with no tags. The links are relative, so the " +
 				"pages work on any device that syncs the directory, and nothing is fetched from the network.",
-			"add declares an index on DIR (the current directory if not given) and writes its pages: NAME.html in " +
+			"add declares an index on DIR and writes its pages: NAME.html in " +
 				"DIR, and the other pages and a stylesheet in DIR/.NAME/ (NAME is index unless given). From then " +
 				"on every command that changes the register brings them up to date, and says nothing unless it " +
 				"cannot. Scans skip both paths.",
@@ -406,7 +406,7 @@ var commandHelps = map[string]commandHelp{
 				"an index is in, with the devices sharing it.",
 		},
 		flags: []view.Term{
-			{Name: "--name NAME", Text: "add: the pages' name (letters, digits, - and _); remove and refresh: " +
+			{Name: "--page NAME", Text: "add: the pages' name (letters, digits, - and _); remove and refresh: " +
 				"which index of DIR, when it has several"},
 			{Name: "-y", Text: "remove: without asking"},
 		},

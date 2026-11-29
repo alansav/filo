@@ -1,7 +1,7 @@
 $ filo indexes (none yet)
 Indexes   none yet
 
-Next: filo indexes add [DIR] [--name NAME] writes the pages of a directory's files by tag
+Next: filo indexes add DIR [--page NAME] writes the pages of a directory's files by tag
 
 $ filo indexes add received
 Index added   received/index.html . 2 files . 2 tags . 6 pages . <root>
@@ -9,7 +9,7 @@ Index added   received/index.html . 2 files . 2 tags . 6 pages . <root>
 
 Next: open <root>/received/index.html in a browser
 
-$ filo indexes add . --name tags (the root)
+$ filo indexes add . --page tags (the root)
 Index added   tags.html . 3 files . 2 tags . 9 pages . <root>
   - its pages are in .tags/; scans skip both
   - 1 file has no tags: it is listed on the page "no tags"
@@ -38,7 +38,7 @@ Refreshed   2 indexes . <root>
   - tags.html             up to date
   [ok] received/index.html   1 page written
 
-$ filo indexes remove . --name tags
+$ filo indexes remove . --page tags
 Remove index   tags.html . 11 files . <root>
 
     tags.html

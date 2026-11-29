@@ -431,7 +431,7 @@ const (
 	srcRegisteredPaths                // files and directories, on disk and in the register
 	srcRoots                          // the roots (roots set)
 	srcIndexDirs                      // directories with an index (indexes remove, refresh)
-	srcIndexNames                     // the names of a directory's indexes (indexes --name)
+	srcIndexNames                     // the names of a directory's indexes (indexes --page)
 	srcRuleDirs                       // directories with rules (rules set and remove --directory, move, copy)
 	srcRulePatterns                   // the patterns of a directory's rules (rules set and remove --name)
 	srcNotCounted                     // what filo duplicates lists (duplicates include)
@@ -502,9 +502,9 @@ func flagSource(cmd, sub string, f complete.Flag) srcKind {
 		return srcRootDirs
 	case cmd == "rules" && f.Name == "--name" && sub != "add":
 		return srcRulePatterns
-	case cmd == "indexes" && f.Name == "--name" && sub != "add":
+	case cmd == "indexes" && f.Name == "--page" && sub != "add":
 		return srcIndexNames
-	case cmd == "indexes" && f.Name == "--name", f.Name == "--name" && f.Value == "PATTERN", f.Name == "--ignore",
+	case cmd == "indexes" && f.Name == "--page", f.Name == "--name" && f.Value == "PATTERN", f.Name == "--ignore",
 		f.Value == "N", f.Value == "DATE":
 		return srcNothing
 	}
