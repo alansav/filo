@@ -2,9 +2,9 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 )
 
 // Removing a root (docs/design.md, Roots, "Removing a root"): the register forgets it as if it had never been added.
@@ -23,7 +23,7 @@ var ErrNoOtherScan = errors.New("files that moved out of it name its scans, and 
 type RootRemoval struct {
 	Root         Root
 	Files        int64 // the files whose last path is in it, present, missing or deleted by filo
-	Retentions   int64 // of them, those with a retention or a policy
+	Retentions   int64 // of them, those with a retention or a policy set by hand or in the CSV, not by a rule
 	FileDates    int64 // of them, those with a file_date
 	Tagged       int64 // of them, those with a tag
 	Rules        int64 // the directory rules under it
@@ -34,12 +34,15 @@ type RootRemoval struct {
 	OutsideFiles int64      // files now in other roots that were once in it: they keep everything but its paths
 }
 
-// Decisions are the person's decisions the removal forgets: retentions, file dates and tagged files.
+// Decisions are the person's decisions the removal forgets: retentions set by hand or in the CSV (not those a
+// directory rule set, which the rules count), file dates and tagged files, of the files not deleted by filo.
 func (r RootRemoval) Decisions() int64 { return r.Retentions + r.FileDates + r.Tagged }
 
-// forgetFiles selects the files of root ?1: those whose most recent path row is in it.
+// forgetFiles selects the files of root ?1: those whose most recent path row is in it and that have no current path
+// in another root (a file with one there is that root's, and keeps its record).
 const forgetFiles = `SELECT p.file_id FROM paths p
-	WHERE p.root_id = ?1 AND p.id = (SELECT max(q.id) FROM paths q WHERE q.file_id = p.file_id)`
+	WHERE p.root_id = ?1 AND p.id = (SELECT max(q.id) FROM paths q WHERE q.file_id = p.file_id)
+	AND NOT EXISTS (SELECT 1 FROM paths o WHERE o.file_id = p.file_id AND o.root_id <> ?1 AND o.valid_to_scan IS NULL)`
 
 // PreviewRootRemoval counts what removing root rootID would forget. It writes nothing.
 func (s *Store) PreviewRootRemoval(ctx context.Context, rootID int64) (RootRemoval, error) {
@@ -61,10 +64,12 @@ func (s *Store) PreviewRootRemoval(ctx context.Context, rootID int64) (RootRemov
 		q  string
 	}{
 		{&res.Files, `SELECT count(*) FROM (` + forgetFiles + `)`},
-		{&res.Retentions, `SELECT count(*) FROM files WHERE id IN (` + forgetFiles + `)
-			AND (retention IS NOT NULL OR policy_id IS NOT NULL)`},
-		{&res.FileDates, `SELECT count(*) FROM files WHERE id IN (` + forgetFiles + `) AND file_date IS NOT NULL`},
-		{&res.Tagged, `SELECT count(DISTINCT file_id) FROM tags WHERE file_id IN (` + forgetFiles + `)`},
+		{&res.Retentions, `SELECT count(*) FROM files WHERE id IN (` + forgetFiles + `) AND deleted_utc IS NULL
+			AND (retention IS NOT NULL OR policy_id IS NOT NULL) AND rule_id IS NULL`},
+		{&res.FileDates, `SELECT count(*) FROM files WHERE id IN (` + forgetFiles + `) AND deleted_utc IS NULL
+			AND file_date IS NOT NULL`},
+		{&res.Tagged, `SELECT count(DISTINCT t.file_id) FROM tags t JOIN files f ON f.id = t.file_id
+			WHERE t.file_id IN (` + forgetFiles + `) AND f.deleted_utc IS NULL`},
 		{&res.Rules, `SELECT count(*) FROM rules WHERE root_id = ?1`},
 		{&res.Excluded, `SELECT count(*) FROM excluded_dirs WHERE root_id = ?1`},
 		{&res.FoundMarks, `SELECT count(*) FROM found_marks WHERE root_id = ?1`},
@@ -152,39 +157,76 @@ func (s *Store) RemoveRoot(ctx context.Context, rootID int64) error {
 		`UPDATE export_rows SET path_id = NULL WHERE path_id IN rm_paths`,
 		`DELETE FROM paths WHERE id IN rm_paths`,
 		`DELETE FROM files WHERE id IN rm_files`,
-		`DELETE FROM events WHERE scan_id IN rm_scans`,
+		`DELETE FROM events WHERE scan_id IN rm_scans OR file_id IN rm_files`,
 	}
-	// What stays and names one of its scans names the nearest that stays: the first one at or after it, or else
-	// the last one before it.
-	nearest := func(col string) string {
+	// What stays and names one of its scans names the nearest that stays. A path's start, and when a file was first
+	// seen, move to the first one at or after it (never claiming the file was there before it was seen); when a file
+	// was reviewed, exported after or unreadable since move to the last one at or before it (a review never comes
+	// later than it did, an unreadable file stays flagged at least as long). Each falls back to the other side.
+	after := func(col string) string {
 		return `coalesce((SELECT min(id) FROM scans WHERE root_id <> ?1 AND id >= ` + col + `),
 			(SELECT max(id) FROM scans WHERE root_id <> ?1 AND id <= ` + col + `))`
 	}
-	for _, c := range []struct{ table, col string }{
-		{"paths", "valid_from_scan"}, {"paths", "valid_to_scan"}, {"files", "first_seen_scan"},
-		{"files", "unreadable_since_scan"}, {"files", "reviewed_after_scan"}, {"exports", "after_scan"},
+	before := func(col string) string {
+		return `coalesce((SELECT max(id) FROM scans WHERE root_id <> ?1 AND id <= ` + col + `),
+			(SELECT min(id) FROM scans WHERE root_id <> ?1 AND id >= ` + col + `))`
+	}
+	for _, c := range []struct {
+		table, col string
+		nearest    func(string) string
+	}{
+		{"paths", "valid_from_scan", after}, {"paths", "valid_to_scan", after}, {"files", "first_seen_scan", after},
+		{"files", "unreadable_since_scan", before}, {"files", "reviewed_after_scan", before},
+		{"exports", "after_scan", before},
 	} {
-		steps = append(steps, `UPDATE `+c.table+` SET `+c.col+` = `+nearest(c.col)+
+		steps = append(steps, `UPDATE `+c.table+` SET `+c.col+` = `+c.nearest(c.col)+
 			` WHERE `+c.col+` IN rm_scans`)
+	}
+	// SQLite gives a new row the highest id left plus one, so ids of the rows removed come back: the cursors of what
+	// has been written to the journals are lowered to the highest id left, so a new row is still written.
+	for _, c := range []struct{ meta, column, table string }{
+		{metaPublishReviews, "reviews", "reviews"}, {metaPublishTags, "tag_changes", "tag_changes"},
+		{metaPublishEvents, "events", "events"},
+	} {
+		top := `(SELECT coalesce(max(id), 0) FROM ` + c.table + `)`
+		steps = append(steps,
+			`UPDATE meta SET value = CAST(min(CAST(value AS INTEGER), `+top+`) AS TEXT) WHERE key = '`+c.meta+`'`,
+			`UPDATE dir_cursors SET `+c.column+` = min(`+c.column+`, `+top+`)`)
 	}
 	steps = append(steps,
 		`DELETE FROM scans WHERE id IN rm_scans`,
 		`DELETE FROM roots WHERE id = ?1`,
 		`DROP TABLE rm_files`, `DROP TABLE rm_scans`, `DROP TABLE rm_paths`, `DROP TABLE rm_synced`)
-	for _, q := range steps {
-		if _, err := tx.ExecContext(ctx, q, rootID); err != nil {
-			if isForeignKey(err) {
-				return ErrNoOtherScan
+	for i, q := range steps {
+		if i == 3 { // rm_files, rm_scans and rm_paths are made: is there a scan to name instead of its own?
+			if err := noOtherScan(ctx, tx, rootID); err != nil {
+				return err
 			}
+		}
+		if _, err := tx.ExecContext(ctx, q, rootID); err != nil {
 			return fmt.Errorf("remove root: %w", err)
 		}
 	}
 	return s.commit(tx)
 }
 
-// isForeignKey reports a foreign key or NOT NULL constraint failing: a row that stays still names one of the
-// removed root's scans, with no other scan to name instead.
-func isForeignKey(err error) bool {
-	return strings.Contains(err.Error(), "FOREIGN KEY constraint failed") ||
-		strings.Contains(err.Error(), "NOT NULL constraint failed")
+// noOtherScan returns ErrNoOtherScan when something that stays names one of root rootID's scans in a column that
+// needs one (a path's start, when a file was first seen) and no other root has a scan to name instead.
+func noOtherScan(ctx context.Context, tx *sql.Tx, rootID int64) error {
+	var others, naming int64
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM scans WHERE root_id <> ?`, rootID).Scan(&others); err != nil {
+		return err
+	}
+	if others > 0 {
+		return nil
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT
+		(SELECT count(*) FROM paths WHERE id NOT IN rm_paths AND valid_from_scan IN rm_scans) +
+		(SELECT count(*) FROM files WHERE id NOT IN rm_files AND first_seen_scan IN rm_scans)`).Scan(&naming); err != nil {
+		return err
+	}
+	if naming > 0 {
+		return ErrNoOtherScan
+	}
+	return nil
 }

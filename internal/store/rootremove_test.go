@@ -67,10 +67,16 @@ func TestRemoveRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Files != 2 || p.Retentions != 2 || p.FileDates != 1 || p.Tagged != 1 || p.Rules != 1 || p.Excluded != 1 ||
-		p.OutsideFiles != 1 || p.Decisions() != 4 {
-		t.Errorf("preview = %+v, want 2 files (2 with a retention: one set, one by the rule), 1 file date, 1 tagged, "+
-			"1 rule, 1 excluded, 1 outside", p)
+	if p.Files != 2 || p.Retentions != 1 || p.FileDates != 1 || p.Tagged != 1 || p.Rules != 1 || p.Excluded != 1 ||
+		p.OutsideFiles != 1 || p.Decisions() != 3 {
+		t.Errorf("preview = %+v, want 2 files (1 retention set by hand, not counting the rule's), 1 file date, "+
+			"1 tagged, 1 rule, 1 excluded, 1 outside", p)
+	}
+	// What has been written to the journals so far: every tag change and review.
+	for _, key := range []string{metaPublishTags, metaPublishReviews} {
+		if _, err := e.s.exec(e.ctx, `INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1000')`, key); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := e.s.RemoveRoot(e.ctx, e.root.ID); err != nil {
 		t.Fatal(err)
@@ -106,10 +112,68 @@ func TestRemoveRoot(t *testing.T) {
 		{"the moved file's path names a scan that stays",
 			`SELECT count(*) FROM paths WHERE file_id = ` + itoa(m) + ` AND valid_from_scan = ` + itoa(otherScan), 1},
 		{"the export names a scan that stays", `SELECT count(*) FROM exports WHERE after_scan = ` + itoa(otherScan), 1},
+		{"the tags cursor is at the highest id left", `SELECT count(*) FROM meta WHERE key = '` + metaPublishTags +
+			`' AND CAST(value AS INTEGER) = (SELECT coalesce(max(id), 0) FROM tag_changes)`, 1},
 	} {
 		if got := count(c.q); got != c.want {
 			t.Errorf("%s: %d, want %d", c.what, got, c.want)
 		}
+	}
+	// A tag added now has an id past the cursor, so it is written to the journals.
+	var kept int64
+	if err := e.s.db.QueryRow(`SELECT file_id FROM paths WHERE path = 'kept.pdf'`).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.TagFiles(e.ctx, []int64{kept}, []tags.Tag{{Key: "type", Value: "x"}}, now); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(`SELECT count(*) FROM tag_changes WHERE id > (SELECT CAST(value AS INTEGER) FROM meta WHERE key = '` +
+		metaPublishTags + `')`); got != 1 {
+		t.Errorf("tag changes past the cursor after the removal: %d, want 1", got)
+	}
+}
+
+// TestRemoveRootKeepsAFileCurrentElsewhere: a file with a current path in another root as well is that root's: it
+// keeps its record and its decisions, and loses only its path in the root removed.
+func TestRemoveRootKeepsAFileCurrentElsewhere(t *testing.T) {
+	e := newReviewEnv(t)
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	e.apply(Changes{New: []NewFile{f("both.pdf", "hb")}})
+	id := e.known()["both.pdf"].FileID
+	other, err := e.s.AddRoot(e.ctx, tree(t, "x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan, err := e.s.ApplyScan(e.ctx, ScanRecord{RootID: other.ID, Started: time.Now()}, Changes{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Its path in the other root is older (a lower id) and still open; the newest is in the root removed.
+	if _, err := e.s.exec(e.ctx, `INSERT INTO paths (id, file_id, root_id, path, valid_from_scan) VALUES (0, ?, ?, 'both.pdf', ?)`,
+		id, other.ID, scan); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.TagFiles(e.ctx, []int64{id}, []tags.Tag{{Key: "type", Value: "bill"}}, now); err != nil {
+		t.Fatal(err)
+	}
+	p, err := e.s.PreviewRootRemoval(e.ctx, e.root.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Files != 0 || p.Tagged != 0 || p.OutsideFiles != 1 {
+		t.Errorf("preview = %+v, want no file forgotten, 1 outside", p)
+	}
+	if err := e.s.RemoveRoot(e.ctx, e.root.ID); err != nil {
+		t.Fatal(err)
+	}
+	var tagsLeft, pathsLeft int
+	if err := e.s.db.QueryRow(`SELECT (SELECT count(*) FROM tags WHERE file_id = ?1),
+		(SELECT count(*) FROM paths WHERE file_id = ?1 AND valid_to_scan IS NULL)`, id).Scan(&tagsLeft, &pathsLeft); err != nil {
+		t.Fatal(err)
+	}
+	if tagsLeft != 1 || pathsLeft != 1 {
+		t.Errorf("tags %d, current paths %d: want the file kept, with its tag and its path in the other root",
+			tagsLeft, pathsLeft)
 	}
 }
 
