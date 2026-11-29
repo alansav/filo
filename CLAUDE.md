@@ -85,7 +85,8 @@ own pages, see the hard rules). Stay inside the current piece of work.
 - Command names stay plain and easy to remember, at most two words (`filo GROUP VERB`), the same verbs in every
   group: `roots`, `scan`, `report`, `export`, `update`, `dispose`, `duplicates`, `retention`, `rules`, `info`,
   `file`, `find`, `tag`, `tags`, `indexes`, `journal`, `device` (see `docs/design.md`, Commands and scheduling). No
-  themed names. Every command that asks takes `-y`/`--yes` and `--dry-run`.
+  themed names. Every command that asks takes `-y`/`--yes` and `--dry-run`. A new command follows the rules in
+  `docs/design.md`, Commands and scheduling, "A new command or subcommand follows these rules".
 
 ## Commands
 

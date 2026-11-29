@@ -2427,6 +2427,32 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   - `filo help` lists the commands by area, in the order they are used: Register, The spreadsheet, Retention,
     Duplicates, Files and tags, Finding (`find` and `indexes`), Synced directories, Shell; related verbs of a group
     share a line (`retention set|rename|remove|info NAME …`), and `filo help COMMAND` gives each in full.
+- **A new command or subcommand follows these rules** (2026-11-29, so the commands stay one experience as they
+  grow). Each is checked when the command is designed, and a rule that does not fit is changed here first, with why,
+  never broken quietly:
+  1. **Its name** is a plain word that says what it acts on, never a themed or clever one, and never a word that
+     could be read as acting on Filo itself (`delete`) or as something Filo does not do (`sync`).
+  2. **Its place**: used every day, one word at the top level; set up once or changed rarely, a verb in the group of
+     what it acts on (`roots`, `retention`, `rules`, `duplicates`, `file`, `tags`, `indexes`, `journal`, `device`),
+     or a new group of its own when nothing fits. Never more than two words before the arguments.
+  3. **Its verbs** are the ones in use: a bare group name lists; `add`, `set`, `remove`, `info` (one thing's
+     details), `rename`, `move`, `copy`; an undo is its pair (`tag`/`untag`, `trust`/`untrust`). A new verb is
+     added only for an act none of these names, and then used the same way everywhere.
+  4. **Its arguments**: one obvious thing is positional (`DIR`, `FILE`, `NAME`, `OLD NEW`); optional ones come last;
+     more than one optional, or one that could later be keyed on something else, is a flag (`rules add --directory
+     DIR --name PATTERN --retention POLICY`). An omitted `[DIR]` means every root, or DIR is required.
+  5. **Its flags** keep the meaning they have elsewhere (`--name` a glob on file names, `--retention` a retention,
+     `--page` an index's page, `-o`/`--output` the file written, `--workers`, `--no-scan`); a short flag has a long
+     form; a new flag's name is not one an existing flag uses for something else.
+  6. **If it changes or removes anything the person decided, or any file**, it shows what it will do and asks (only
+     in a terminal: no terminal and no `-y` changes nothing), and takes `-y`/`--yes` and `--dry-run`. If it only
+     adds or fills a blank, it does not ask, and says what it did.
+  7. **Its output and help**: it prints through `internal/view`, ends with a `Next:` line when there is an obvious
+     next step, and has its usage lines and flags in `internal/cli/help.go` (checked by `TestHelpListsTheRealFlags`),
+     a line in the `filo help` overview under its area, and completion for its arguments.
+  8. **Its code is named after it**: the CLI file, functions, tests and golden files carry the command's name
+     (`dispose.go`, `TestDispose…`, `dispose-list.txt`), so a renamed command renames them too; the register's own
+     words (a policy, a synced directory) stay what they are.
 - **Keep flags and options to a minimum** (2026-11-11). Prefer a safe default and clear output over a flag; prefer
   doing the obvious thing and saying what was done over asking.
 - **Output cannot act on the terminal** (2026-11-13). File names can hold any byte but `/` and NUL and come from
