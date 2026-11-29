@@ -7,7 +7,7 @@ Everything Filo does not do: the work planned, ideas, open questions, deferred i
 Filo does today is in `design.md`; how it was built is in `history.md`. An item stays here while it is discussed and
 designed. When work on it starts, its design moves into `design.md` (the first commit of its branch); when it is
 complete, nothing of it is left here. Items keep their numbers, so gaps in the numbering are work already done, or ideas
-rejected (see Rejected, at the end: 14 is deleting to the trash). Last updated: 2026-11-28.
+rejected (see Rejected, at the end: 14 is deleting to the trash). Last updated: 2026-11-29.
 
 ## Direction
 
@@ -50,8 +50,8 @@ nothing extra; meanwhile tags are used on one device.
 ## Priority
 
 Provisional, agreed 2026-11-17, with the first places reordered on 2026-11-20 for the goal above; the value and
-complexity scores (1 to 10, Claude's estimates) are still to be settled with the person. Items 22 to 33, 35 and
-46 are not placed yet.
+complexity scores (1 to 10, Claude's estimates) are still to be settled with the person. Items 22 to 33, 35, 46
+and 47 are not placed yet.
 
 Next, agreed 2026-11-27 (friction week, on the `improvements` branch, after the combined CSV, 39 renaming by the
 `name` cell, 41 no `bin`/`obj` special case, 42 moving by the `directory` cell and 40 removing the retention and tags
@@ -282,6 +282,11 @@ files: the snapshots are the safety net for a bad CSV, so going back should be o
 Raised on 2026-11-29 with per-journal trust (45). Show who made a decision, for example in `filo info`'s history
 ("retention set to bills by laptop"), and record it for local decisions too. Shared decisions already carry it:
 every journal line is signed by the device that wrote it.
+
+### 47. Retention until an event (V5, C5)
+Keep a file until an event has happened (until the car is sold), or for a time after it (one year after the car is
+sold), instead of until a date. Proposed by the person on 2026-11-29; not designed yet. Related: Later d (events on
+a calendar).
 
 ### Docs
 
