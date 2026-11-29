@@ -383,7 +383,7 @@ func flagCands(cmd string, apply []complete.Usage, h commandHelp) []cand {
 }
 
 // slots are the arguments the argument at index n of a usage line's arguments can be, allowing for optional ones
-// left out and repeated ones given again: rules add DIR [PATTERN] POLICY's second is a PATTERN or the POLICY.
+// left out and repeated ones given again: tag FILE... TAG...'s second is a FILE or a TAG.
 func slots(args []complete.Arg, n int) []complete.Arg {
 	var out []complete.Arg
 	seen := map[int]bool{}
