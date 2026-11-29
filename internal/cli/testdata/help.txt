@@ -1,19 +1,39 @@
 filo   keeps a register of your files, where they live, and how long to keep them
 
-Commands
+Register
   roots                    list roots and their settings
   roots add DIR [flags]    register a directory as a root, then scan it
   roots set DIR [flags]    replace a root's settings
   scan [DIR]               scan every root, or DIR inside a root
   report [--top N]         totals, files needing a retention, largest files,
                            duplicates, events
+
+The spreadsheet
   export [DIR] -o FILE     write every file under DIR (or every root) with its
                            retention and tags, as CSV
   update FILE [--dry-run] [-y]
                            apply the retentions, tags, names and directories
                            edited in a CSV from filo export
+
+Retention
+  retention                list the retention policies, and what needs attention
+  retention add NAME [VALUE]
+                           create a policy: a named retention such as bills 7y
+  retention set|rename|remove|info NAME …
+                           change a policy (and every file using it), rename or
+                           merge it, remove it, or list its files
+  rules [DIR]              list the directory rules, at DIR and below
+  rules add --directory DIR [--name PATTERN] --retention POLICY
+                           give POLICY to the files under DIR with no retention,
+                           now and as they arrive
+  rules set|remove --directory DIR …
+                           change the policy a rule gives new files, or remove
+                           it
+  rules move|copy OLD NEW  move or copy the rules at OLD and below it to NEW
   dispose [DIR] [-y]       dispose of the files whose retention has run out,
                            after asking
+
+Duplicates
   duplicates               list what is not counted as duplicates
   duplicates export [DIR] -o FILE
                            write the duplicate groups with a copy under DIR, as
@@ -21,28 +41,11 @@ Commands
   duplicates apply FILE [-y]
                            carry out a duplicates CSV: delete, keep or always,
                            after asking
-  duplicates exclude DIR   never count the files under DIR as duplicates
-  duplicates include PATH  undo an exclusion, a content marked always or files
-                           kept as separate files
-  retention                list the retention policies, and what needs attention
-  retention add NAME [VALUE]
-                           create a policy: a named retention such as bills 7y
-  retention set NAME VALUE
-                           change a policy, and so every file using it
-  retention rename OLD NEW
-                           rename a policy, or move its files into another
-  retention remove NAME    remove a policy no file uses
-  retention info NAME      a policy's value and its files
-  rules [DIR]              list the directory rules, at DIR and below
-  rules add --directory DIR [--name PATTERN] --retention POLICY
-                           give POLICY to the files under DIR with no retention,
-                           now and as they arrive
-  rules set --directory DIR [--name PATTERN] --retention POLICY
-                           change the policy a rule gives new files
-  rules remove --directory DIR [--name PATTERN]
-                           remove a rule; the files it set a policy on keep it
-  rules move OLD NEW       move the rules at OLD and below it to NEW (a rename)
-  rules copy OLD NEW       copy the rules at OLD and below it to NEW
+  duplicates exclude|include …
+                           never count the files under DIR as duplicates, or
+                           undo an exclusion or a decision
+
+Files and tags
   info PATH...             everything filo holds about a file or directory:
                            retention, history, copies
   file set FILE... [flags]
@@ -51,41 +54,36 @@ Commands
   file get FILE... --FIELD...
                            print fields of files, for scripts: --retention,
                            --keep-until …
-  find [DIR] [flags]       list the files under DIR (or every root), by name or
-                           tag: --name '*bill*', --tag type:bill
-  tag FILE... TAG...       give files tags, such as sender:British Gas or urgent
-  untag FILE... TAG...     remove tags from files (key: for every value of the
-                           key)
+  tag|untag FILE... TAG...
+                           give files tags, such as sender:British Gas or
+                           urgent, or remove them
   tags                     list the tags in use, with how many files have each
   tags rename OLD NEW      rename a tag, or a key, on every file that has it
-  indexes                  list the tag indexes: HTML pages of a directory's
-                           files by tag
-  indexes add DIR [--page NAME]
-                           write a directory's tag index, kept up to date from
-                           then on
-  indexes remove DIR [--page NAME]
-                           stop keeping an index, and remove its pages
-  indexes refresh [DIR] [--page NAME]
-                           write an index's pages again (no DIR: every index)
-  device                   this device's name, ID and key fingerprint, for
-                           sharing decisions between devices
-  device name NAME         rename this device
-  device new [-y]          give a register copied from another machine a new
-                           device ID and key
+
+Finding
+  find [DIR] [flags]       list the files under DIR (or every root), by name or
+                           tag: --name '*bill*', --tag type:bill
+  indexes                  list the tag indexes: HTML pages to browse a
+                           directory's files by tag
+  indexes add|remove DIR [--page NAME]
+                           write a directory's index, kept up to date from then
+                           on, or stop keeping it and remove its pages
+  indexes refresh [DIR]    write an index's pages again (no DIR: every index)
+
+Synced directories
   journal [DIR]            the synced directories with a journal, their devices,
                            and the next step
-  journal add DIR [-y]     start a journal in a synced directory, or join one
-                           started on another device
-  journal remove DIR [-y]  stop sharing decisions in a synced directory
-  journal ignore DIR       stop reporting a journal found at DIR
-  journal trust DEVICE [-y]
-                           trust a device met in a journal, and vouch for it
-  journal retire DEVICE [-y]
-                           retire a device that is gone: its later decisions are
-                           refused
-  journal restore DEVICE [-y]
-                           write back a lost journal of a device, from this
-                           register
+  journal add|remove|ignore DIR
+                           start a journal in a synced directory or join one,
+                           leave it, or stop reporting one found
+  journal trust|retire|restore DEVICE
+                           trust a device met in a journal, retire one that is
+                           gone, or write back its lost journal
+  device                   this device's name, ID and key fingerprint
+  device name|new …        rename this device, or give a register copied from
+                           another machine a new ID
+
+Shell
   completion bash          print the script that makes Tab complete filo's
                            commands, files and tags
   help [COMMAND]           this overview, or a command's flags and rules

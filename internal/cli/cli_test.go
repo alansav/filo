@@ -131,9 +131,9 @@ func TestUsageAndHelp(t *testing.T) {
 		inStdout string
 		inStderr string
 	}{
-		{"no arguments prints usage", nil, ExitOK, "\nCommands\n", ""},
+		{"no arguments prints usage", nil, ExitOK, "\nRegister\n", ""},
 		{"help", []string{"help"}, ExitOK, "  roots add DIR [flags]", ""},
-		{"-h", []string{"-h"}, ExitOK, "\nCommands\n", ""},
+		{"-h", []string{"-h"}, ExitOK, "\nRegister\n", ""},
 		{"help roots", []string{"help", "roots"}, ExitOK, "--include-hidden", ""},
 		{"help export", []string{"help", "export"}, ExitOK, "keep_until", ""},
 		{"scan no longer takes root settings", []string{"--db", db, "scan", "--include-hidden"}, ExitUsage, "",
@@ -482,7 +482,7 @@ func TestBinary(t *testing.T) {
 		code int
 		want string
 	}{
-		{[]string{"help"}, 0, "\nCommands\n"},
+		{[]string{"help"}, 0, "\nRegister\n"},
 		{[]string{"roots", "add", root}, 0, "- 1 new"},
 		{[]string{"scan", root}, 0, "[ok] no changes"},
 		{[]string{"bogus"}, 2, "unknown command"},

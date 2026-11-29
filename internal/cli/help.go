@@ -11,74 +11,84 @@ import (
 // helpCol is the column the descriptions of commands and flags start at.
 const helpCol = 27
 
-// overview is filo help: what filo is, and its commands.
+// overview is filo help: what filo is, and its commands by area, in the order they are used (docs/design.md, Commands
+// and scheduling); related verbs of a group share a line, and filo help COMMAND gives each in full.
 var overview = struct {
-	about    string
-	commands []view.Term
-	after    string
+	about string
+	areas []helpArea
+	after string
 }{
 	about: "keeps a register of your files, where they live, and how long to keep them",
-	commands: []view.Term{
-		{Name: "roots", Text: "list roots and their settings"},
-		{Name: "roots add DIR [flags]", Text: "register a directory as a root, then scan it"},
-		{Name: "roots set DIR [flags]", Text: "replace a root's settings"},
-		{Name: "scan [DIR]", Text: "scan every root, or DIR inside a root"},
-		{Name: "report [--top N]", Text: "totals, files needing a retention, largest files, duplicates, events"},
-		{Name: "export [DIR] -o FILE",
-			Text: "write every file under DIR (or every root) with its retention and tags, as CSV"},
-		{Name: "update FILE [--dry-run] [-y]",
-			Text: "apply the retentions, tags, names and directories edited in a CSV from filo export"},
-		{Name: "dispose [DIR] [-y]",
-			Text: "dispose of the files whose retention has run out, after asking"},
-		{Name: "duplicates", Text: "list what is not counted as duplicates"},
-		{Name: "duplicates export [DIR] -o FILE",
-			Text: "write the duplicate groups with a copy under DIR, as CSV"},
-		{Name: "duplicates apply FILE [-y]",
-			Text: "carry out a duplicates CSV: delete, keep or always, after asking"},
-		{Name: "duplicates exclude DIR", Text: "never count the files under DIR as duplicates"},
-		{Name: "duplicates include PATH", Text: "undo an exclusion, a content marked always or files kept as separate files"},
-		{Name: "retention", Text: "list the retention policies, and what needs attention"},
-		{Name: "retention add NAME [VALUE]", Text: "create a policy: a named retention such as bills 7y"},
-		{Name: "retention set NAME VALUE", Text: "change a policy, and so every file using it"},
-		{Name: "retention rename OLD NEW", Text: "rename a policy, or move its files into another"},
-		{Name: "retention remove NAME", Text: "remove a policy no file uses"},
-		{Name: "retention info NAME", Text: "a policy's value and its files"},
-		{Name: "rules [DIR]", Text: "list the directory rules, at DIR and below"},
-		{Name: "rules add --directory DIR [--name PATTERN] --retention POLICY",
-			Text: "give POLICY to the files under DIR with no retention, now and as they arrive"},
-		{Name: "rules set --directory DIR [--name PATTERN] --retention POLICY",
-			Text: "change the policy a rule gives new files"},
-		{Name: "rules remove --directory DIR [--name PATTERN]",
-			Text: "remove a rule; the files it set a policy on keep it"},
-		{Name: "rules move OLD NEW", Text: "move the rules at OLD and below it to NEW (a rename)"},
-		{Name: "rules copy OLD NEW", Text: "copy the rules at OLD and below it to NEW"},
-		{Name: "info PATH...", Text: "everything filo holds about a file or directory: retention, history, copies"},
-		{Name: "file set FILE... [flags]", Text: "set files' file_date, retention or duplicates decision"},
-		{Name: "file get FILE... --FIELD...", Text: "print fields of files, for scripts: --retention, --keep-until …"},
-		{Name: "find [DIR] [flags]", Text: "list the files under DIR (or every root), by name or tag: --name " +
-			"'*bill*', --tag type:bill"},
-		{Name: "tag FILE... TAG...", Text: "give files tags, such as sender:British Gas or urgent"},
-		{Name: "untag FILE... TAG...", Text: "remove tags from files (key: for every value of the key)"},
-		{Name: "tags", Text: "list the tags in use, with how many files have each"},
-		{Name: "tags rename OLD NEW", Text: "rename a tag, or a key, on every file that has it"},
-		{Name: "indexes", Text: "list the tag indexes: HTML pages of a directory's files by tag"},
-		{Name: "indexes add DIR [--page NAME]", Text: "write a directory's tag index, kept up to date from then on"},
-		{Name: "indexes remove DIR [--page NAME]", Text: "stop keeping an index, and remove its pages"},
-		{Name: "indexes refresh [DIR] [--page NAME]", Text: "write an index's pages again (no DIR: every index)"},
-		{Name: "device", Text: "this device's name, ID and key fingerprint, for sharing decisions between devices"},
-		{Name: "device name NAME", Text: "rename this device"},
-		{Name: "device new [-y]", Text: "give a register copied from another machine a new device ID and key"},
-		{Name: "journal [DIR]", Text: "the synced directories with a journal, their devices, and the next step"},
-		{Name: "journal add DIR [-y]", Text: "start a journal in a synced directory, or join one started on another device"},
-		{Name: "journal remove DIR [-y]", Text: "stop sharing decisions in a synced directory"},
-		{Name: "journal ignore DIR", Text: "stop reporting a journal found at DIR"},
-		{Name: "journal trust DEVICE [-y]", Text: "trust a device met in a journal, and vouch for it"},
-		{Name: "journal retire DEVICE [-y]", Text: "retire a device that is gone: its later decisions are refused"},
-		{Name: "journal restore DEVICE [-y]", Text: "write back a lost journal of a device, from this register"},
-		{Name: "completion bash", Text: "print the script that makes Tab complete filo's commands, files and tags"},
-		{Name: "help [COMMAND]", Text: "this overview, or a command's flags and rules"},
+	areas: []helpArea{
+		{"Register", []view.Term{
+			{Name: "roots", Text: "list roots and their settings"},
+			{Name: "roots add DIR [flags]", Text: "register a directory as a root, then scan it"},
+			{Name: "roots set DIR [flags]", Text: "replace a root's settings"},
+			{Name: "scan [DIR]", Text: "scan every root, or DIR inside a root"},
+			{Name: "report [--top N]", Text: "totals, files needing a retention, largest files, duplicates, events"},
+		}},
+		{"The spreadsheet", []view.Term{
+			{Name: "export [DIR] -o FILE",
+				Text: "write every file under DIR (or every root) with its retention and tags, as CSV"},
+			{Name: "update FILE [--dry-run] [-y]",
+				Text: "apply the retentions, tags, names and directories edited in a CSV from filo export"},
+		}},
+		{"Retention", []view.Term{
+			{Name: "retention", Text: "list the retention policies, and what needs attention"},
+			{Name: "retention add NAME [VALUE]", Text: "create a policy: a named retention such as bills 7y"},
+			{Name: "retention set|rename|remove|info NAME …",
+				Text: "change a policy (and every file using it), rename or merge it, remove it, or list its files"},
+			{Name: "rules [DIR]", Text: "list the directory rules, at DIR and below"},
+			{Name: "rules add --directory DIR [--name PATTERN] --retention POLICY",
+				Text: "give POLICY to the files under DIR with no retention, now and as they arrive"},
+			{Name: "rules set|remove --directory DIR …", Text: "change the policy a rule gives new files, or remove it"},
+			{Name: "rules move|copy OLD NEW", Text: "move or copy the rules at OLD and below it to NEW"},
+			{Name: "dispose [DIR] [-y]", Text: "dispose of the files whose retention has run out, after asking"},
+		}},
+		{"Duplicates", []view.Term{
+			{Name: "duplicates", Text: "list what is not counted as duplicates"},
+			{Name: "duplicates export [DIR] -o FILE", Text: "write the duplicate groups with a copy under DIR, as CSV"},
+			{Name: "duplicates apply FILE [-y]", Text: "carry out a duplicates CSV: delete, keep or always, after asking"},
+			{Name: "duplicates exclude|include …",
+				Text: "never count the files under DIR as duplicates, or undo an exclusion or a decision"},
+		}},
+		{"Files and tags", []view.Term{
+			{Name: "info PATH...", Text: "everything filo holds about a file or directory: retention, history, copies"},
+			{Name: "file set FILE... [flags]", Text: "set files' file_date, retention or duplicates decision"},
+			{Name: "file get FILE... --FIELD...", Text: "print fields of files, for scripts: --retention, --keep-until …"},
+			{Name: "tag|untag FILE... TAG...", Text: "give files tags, such as sender:British Gas or urgent, or remove them"},
+			{Name: "tags", Text: "list the tags in use, with how many files have each"},
+			{Name: "tags rename OLD NEW", Text: "rename a tag, or a key, on every file that has it"},
+		}},
+		{"Finding", []view.Term{
+			{Name: "find [DIR] [flags]", Text: "list the files under DIR (or every root), by name or tag: --name " +
+				"'*bill*', --tag type:bill"},
+			{Name: "indexes", Text: "list the tag indexes: HTML pages to browse a directory's files by tag"},
+			{Name: "indexes add|remove DIR [--page NAME]",
+				Text: "write a directory's index, kept up to date from then on, or stop keeping it and remove its pages"},
+			{Name: "indexes refresh [DIR]", Text: "write an index's pages again (no DIR: every index)"},
+		}},
+		{"Synced directories", []view.Term{
+			{Name: "journal [DIR]", Text: "the synced directories with a journal, their devices, and the next step"},
+			{Name: "journal add|remove|ignore DIR",
+				Text: "start a journal in a synced directory or join one, leave it, or stop reporting one found"},
+			{Name: "journal trust|retire|restore DEVICE",
+				Text: "trust a device met in a journal, retire one that is gone, or write back its lost journal"},
+			{Name: "device", Text: "this device's name, ID and key fingerprint"},
+			{Name: "device name|new …", Text: "rename this device, or give a register copied from another machine a new ID"},
+		}},
+		{"Shell", []view.Term{
+			{Name: "completion bash", Text: "print the script that makes Tab complete filo's commands, files and tags"},
+			{Name: "help [COMMAND]", Text: "this overview, or a command's flags and rules"},
+		}},
 	},
 	after: "Every command accepts --db PATH (default: $FILO_DB, then the user data directory).",
+}
+
+// helpArea is one heading of the overview and its commands.
+type helpArea struct {
+	title    string
+	commands []view.Term
 }
 
 // commandHelp is one command's help: its usage lines, what it does, its flags, and the rules after them. A group whose
@@ -591,9 +601,11 @@ var commandHelps = map[string]commandHelp{
 func showOverview(v *view.Renderer) {
 	v.Heading("filo", view.Where{}, overview.about)
 	v.Blank()
-	v.Section("Commands")
-	v.Terms(2, helpCol, overview.commands)
-	v.Blank()
+	for _, a := range overview.areas {
+		v.Section(a.title)
+		v.Terms(2, helpCol, a.commands)
+		v.Blank()
+	}
 	v.Paragraph(0, overview.after)
 	v.Next("Next: filo help COMMAND for a command's flags and rules")
 }
