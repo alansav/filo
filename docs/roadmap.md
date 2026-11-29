@@ -58,8 +58,7 @@ Next, agreed 2026-11-27 (friction week, on the `improvements` branch, after the 
 exports, all built that day, and 44 the tag index's find page, built the same evening; 36 bash completion built on
 2026-11-28): the list below.
 
-1. 45 the command review (designed 2026-11-29, being built on branch `improve-commands`), then 43 restoring a
-   register snapshot (the way back from `roots remove`)
+1. 43 restoring a register snapshot (the way back from `roots remove`, item 45, built 2026-11-29)
 2. 20 the Filo directory, 18b project notes and packages
 3. 5a progress line, 5b `--needing-retention`
 4. 13 removing empty directories

@@ -16,10 +16,8 @@ done, and `design.md` only what exists.
 
 ## Current state
 
-Everything `docs/design.md` describes is built (schema 21) except item 45, the command review, which is being built
-on branch `improve-commands` (its design is in `docs/design.md`; until it is merged the code still has the old names
-`delete`, `policies`, `show`, `set`, `get`, `synced`, `devices`, and trust for every synced directory at once):
-scan, register and report; retention through the CSV (`filo export`, `filo update`); `filo dispose [DIR] [-y]`,
+Everything `docs/design.md` describes is built (schema 22; item 45, the command review, on branch
+`improve-commands` until merged): scan, register and report; retention through the CSV (`filo export`, `filo update`); `filo dispose [DIR] [-y]`,
 which deletes a file only after it is re-read and found unchanged; register snapshots; duplicates (`filo duplicates
 export`, `filo duplicates apply FILE.csv`, `filo duplicates`); the terminal output (every command prints through
 `internal/view`); named retention policies (`filo retention`); directory rules (`filo rules`); showing and setting a

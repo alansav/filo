@@ -1161,6 +1161,52 @@ Built on branch `indexes-in-synced-dirs` in two slices, each reviewed once (medi
   would: each replaces the other's pages (failing without the other's list), `remove` lists and removes them, the
   listing, and a removal elsewhere with pages left. Not run with a real sync service.
 
+## The command review: how item 45 was built
+
+Agreed with the person on 2026-11-28 as the next item after item 9 ("C": review and simplify the commands, then a
+short README), and designed with them on 2026-11-29, one topic at a time: the conventions (POSIX, GNU, clig.dev),
+a grouping by area and then by workflow, at most two words a command, the commands used every day at the top
+level. The person added three things on the way: `roots remove` (a directory added by mistake had no way out but
+the database), trust per journal (a directory synced with another person's device must not let that device decide
+elsewhere, and a device untrusted later must stop deciding without having to join again), and the rules every new
+command follows (design.md, Commands and scheduling). Names weighed: `dispose` over `delete` (a bare delete could
+mean Filo or its register), `retention` over `policies` (other policies may come), `info` for a file or a directory,
+`file set|get`, `journal` over `share` and `synced` (Filo neither shares files nor syncs), `duplicates apply` (it
+records keep and always as well as deleting); `rules add` by flags (`--directory`, `--name`, `--retention`); `indexes
+add|remove DIR` required, its name `--page`; restoring a snapshot named `snapshots restore` when item 43 is built,
+not `filo restore`.
+
+Built on branch `improve-commands` in six slices, each reviewed once (medium):
+
+- **Slice 1, the design**, and the rules for a new command.
+- **Slice 2, the renames**: dispose, duplicates export and apply, retention (rename, info), rules by flags, info,
+  file set and get (a help page of parts, for two subcommands with different flags), journal (with the next step to
+  take), indexes, long forms of every short flag, the review stub gone, `filo help` by area. Its review found: `filo
+  file` lost its subcommand behind a flag and refused `-h`; a suggested `journal trust NAME` failed for two devices of
+  one name (the start of the ID then); a mistyped journal word read as a directory; completion could not keep the
+  synced directories first (bash sorts; design corrected).
+- **Slice 3, consistency**: the code named after the commands (internal/show became internal/info); `--dry-run` on
+  every command that asks; `tags rename` asks before a merge. Its review found two dry runs that still wrote (journal
+  remove of an ignored mark, the not-seen snooze) and three older dry runs asking side questions.
+- **Slice 4, `roots remove`**: the store's removal in one transaction, a warning component, the command. One commit
+  (8482cab) went in with a failing test and an unformatted file, fixed by the next; the checks are chained to the
+  commit since. Its review found that ids of the rows removed came back below the journal cursors, so new decisions
+  would never have been written (the cursors are lowered); that a file current in another root was forgotten; and
+  that a directory inside a root was not named as such.
+- **Slice 5, trust per journal**: schema 22 (each device's standing on its journal rows, copied from devices), the
+  store's view of the devices in one journal, joining, vouching, importing and index pages per journal, the untrust
+  line, `journal trust|untrust|retire DEVICE [DIR]`. Its review found that an untrust did not stop the untrusted
+  device's later retire and untrust lines, that its lines arriving after the untrust line were lost, that trusting
+  again never reached the other devices (now: a trust line from the device that untrusted it), that the upgrade lost
+  a vouched device not read yet, and that a failed untrust line could not be written again.
+- **Slice 6, the README**, from 898 lines to about 150. Its review found that it said a daily scan only reads, that
+  its synced directory example left out adding the root, and promises worded wider than the commands.
+- **Tests**: each rename's help and golden output; the flags each command defines against its help; `--dry-run`
+  changing nothing for every asking command; `roots remove` (rows gone, files and journals untouched, cursors, a
+  file in two roots, refusals); the schema 22 upgrade; the person's trust scenarios with three registers (their two
+  devices; another person's trusted in one directory only; untrusted, then trusted again). Not tested: an untrust and
+  a retire read in one run, and lines arriving after their untrust. Not run with a real sync service.
+
 ## Notes on decisions
 
 Short notes taken out of `design.md` on 2026-11-17, by the section they were in.
