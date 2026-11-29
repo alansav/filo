@@ -17,7 +17,7 @@ func newSetTest(t *testing.T) *cliTest {
 	}
 	ct.write("old/2015 phone.pdf", "phone")
 	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
-	ct.filo(ExitOK, "", false, "policies", "add", "bills", "7y")
+	ct.filo(ExitOK, "", false, "retention", "add", "bills", "7y")
 	ct.filo(ExitOK, "", false, "rules", "add", ct.in("receipts"), "*lunch*", "bills")
 	return ct
 }
@@ -76,12 +76,12 @@ func TestSet(t *testing.T) {
 	filo(ExitOK, "", false, "scan")
 	out = filo(ExitOK, "", false, "set", in("tax/2024.pdf"), "--retention", "tax", "--dry-run").stdout
 	contains("new policy, dry run", out, "policy tax would be created with no value")
-	lacks("new policy, dry run", filo(ExitOK, "", false, "policies").stdout, "tax")
+	lacks("new policy, dry run", filo(ExitOK, "", false, "retention").stdout, "tax")
 	out = filo(ExitOK, "", false, "set", in("tax/2024.pdf"), "--retention", "tax").stdout
 	contains("new policy", out, "none   tax (no value yet)",
 		"policy tax was created with no value: its files need a retention until it has one",
-		"Next: filo policies set tax VALUE")
-	contains("policies", filo(ExitOK, "", false, "policies").stdout, "tax", "no value")
+		"Next: filo retention set tax VALUE")
+	contains("policies", filo(ExitOK, "", false, "retention").stdout, "tax", "no value")
 
 	// A file's old path does not set it; a path given twice counts once.
 	if err := os.Rename(in("receipts/coffee.pdf"), in("receipts/coffee-2024.pdf")); err != nil {

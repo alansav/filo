@@ -11,27 +11,27 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// policies is filo policies: named retention policies (docs/design.md, Lifespan, Named retention policies). With no
-// subcommand it lists them; add, set, move, remove and show act on one.
+// policies is filo retention: named retention policies (docs/design.md, Lifespan, Named retention policies). With no
+// subcommand it lists them; add, set, rename, remove and info act on one.
 func (e *env) policies(ctx context.Context, dbBefore string, args []string) error {
 	sub, rest := rootsSub(args)
-	fl := e.flags("policies")
+	fl := e.flags("retention")
 	db := dbFlag(fl, dbBefore)
 	yes := fl.Bool("y", false, "")
-	pos, err := e.parse(fl, "policies", rest)
+	pos, err := e.parse(fl, "retention", rest)
 	if err != nil {
 		return err
 	}
-	want := map[string][2]int{"": {0, 0}, "add": {1, 2}, "set": {2, 2}, "move": {2, 2}, "remove": {1, 1},
-		"show": {1, 1}}
+	want := map[string][2]int{"": {0, 0}, "add": {1, 2}, "set": {2, 2}, "rename": {2, 2}, "remove": {1, 1},
+		"info": {1, 1}}
 	n, known := want[sub]
 	switch {
 	case !known:
-		return usageError{fmt.Sprintf("unknown policies command %q", sub)}
+		return usageError{fmt.Sprintf("unknown retention command %q", sub)}
 	case len(pos) < n[0] || len(pos) > n[1]:
-		return usageError{"wrong number of arguments for filo policies " + sub + "; see filo help policies"}
-	case *yes && sub != "set" && sub != "move":
-		return usageError{"-y is for policies set and move"}
+		return usageError{"wrong number of arguments for filo retention " + sub + "; see filo help retention"}
+	case *yes && sub != "set" && sub != "rename":
+		return usageError{"-y is for retention set and rename"}
 	}
 	s, err := e.open(ctx, *db)
 	if err != nil {
@@ -53,11 +53,11 @@ func (e *env) policies(ctx context.Context, dbBefore string, args []string) erro
 			return err
 		}
 		return e.policySet(ctx, s, pos[0], value, *yes)
-	case "move":
+	case "rename":
 		return e.policyMove(ctx, s, pos[0], pos[1], *yes)
 	case "remove":
 		return e.policyRemove(ctx, s, pos[0])
-	case "show":
+	case "info":
 		return e.policyShow(ctx, s, pos[0])
 	}
 	return e.policyList(ctx, s)
@@ -97,7 +97,7 @@ func (e *env) policyList(ctx context.Context, s *store.Store) error {
 	if len(ps) == 0 {
 		r.Heading("Policies", view.Where{}, "none yet")
 		r.Blank()
-		r.Next("Next: filo policies add NAME VALUE, or type a policy name in the retention column of a CSV from filo export")
+		r.Next("Next: filo retention add NAME VALUE, or type a policy name in the retention column of a CSV from filo export")
 		return nil
 	}
 	day := today() // one date for the whole list
@@ -127,10 +127,10 @@ func (e *env) policyList(ctx context.Context, s *store.Store) error {
 	r.Table(rows, false, false, true)
 	r.Blank()
 	if first != "" {
-		r.Next("Next: filo policies show " + first + ", then filo policies set " + first + " VALUE or filo policies " +
-			"move " + first + " NAME")
+		r.Next("Next: filo retention info " + first + ", then filo retention set " + first + " VALUE or filo retention " +
+			"rename " + first + " NAME")
 	} else {
-		r.Next("Next: filo policies show NAME for a policy's files")
+		r.Next("Next: filo retention info NAME for a policy's files")
 	}
 	return nil
 }
@@ -139,7 +139,7 @@ func (e *env) policyAdd(ctx context.Context, s *store.Store, name, value string)
 	err := s.AddPolicy(ctx, name, value, now())
 	if errors.Is(err, store.ErrPolicyExists) {
 		n, _ := store.PolicyName(name)
-		return fmt.Errorf("%s: a policy of that name exists already (filo policies set %s VALUE changes it)", n, n)
+		return fmt.Errorf("%s: a policy of that name exists already (filo retention set %s VALUE changes it)", n, n)
 	}
 	if err != nil {
 		return err
@@ -302,7 +302,7 @@ func (e *env) policyMove(ctx context.Context, s *store.Store, from, to string, y
 	}
 	r.Outcome("Done", "moved "+report.Plural(n, "file", "files")+" to "+p.To.Name)
 	r.Blank()
-	r.Next("Next: filo policies remove " + p.From.Name + ", now it has no files")
+	r.Next("Next: filo retention remove " + p.From.Name + ", now it has no files")
 	return nil
 }
 
@@ -313,8 +313,8 @@ func (e *env) policyRemove(ctx context.Context, s *store.Store, name string) err
 		if perr != nil {
 			return perr
 		}
-		return fmt.Errorf("%s is used by %s: move %s first (filo policies move %s NAME)", p.Name,
-			report.Plural(p.Files, "file", "files"), pluralWord(int(p.Files), "it", "them"), p.Name)
+		return fmt.Errorf("%s is used by %s: rename it into another policy first (filo retention rename %s NAME)",
+			p.Name, report.Plural(p.Files, "file", "files"), p.Name)
 	}
 	if err != nil {
 		return err
@@ -359,9 +359,9 @@ func (e *env) policyShow(ctx context.Context, s *store.Store, name string) error
 	case len(needs) > 0:
 		r.Next("Next: filo export DIR -o FILE, fill in file_date, then filo update FILE")
 	case p.Value == "":
-		r.Next("Next: filo policies set " + p.Name + " VALUE to give it one")
+		r.Next("Next: filo retention set " + p.Name + " VALUE to give it one")
 	default:
-		r.Next("Next: filo policies set " + p.Name + " VALUE to change it for all of them")
+		r.Next("Next: filo retention set " + p.Name + " VALUE to change it for all of them")
 	}
 	return nil
 }

@@ -179,7 +179,7 @@ func (e *env) ruleAdd(ctx context.Context, s *store.Store, arg, pattern, policy 
 	}
 	next := ""
 	if created && !dry {
-		next = "Next: filo policies set " + rule.Policy + " VALUE"
+		next = "Next: filo retention set " + rule.Policy + " VALUE"
 	}
 	e.ruleRunEnd(run, dry, needs, next, store.AbsPath(root.Path, dir))
 	if dry {
@@ -314,7 +314,7 @@ func (e *env) ruleMove(ctx context.Context, s *store.Store, oldArg, newArg strin
 			noValue[p] = true
 			r.Count(view.Neutral, "policy "+p+" has no value: its files need a retention until it has one")
 			if next == "" && !dry {
-				next = "Next: filo policies set " + p + " VALUE"
+				next = "Next: filo retention set " + p + " VALUE"
 			}
 		}
 	}
@@ -409,7 +409,7 @@ func (e *env) ruleSet(ctx context.Context, s *store.Store, arg, pattern, policy 
 	if created {
 		r.Count(view.Neutral, "policy "+name+" was created with no value: its files need a retention until it has one")
 		r.Blank()
-		r.Next("Next: filo policies set " + name + " VALUE")
+		r.Next("Next: filo retention set " + name + " VALUE")
 	}
 	return nil
 }

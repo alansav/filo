@@ -24,7 +24,7 @@ func newRuleTest(t *testing.T) ruleTest {
 		ct.write(rel, rel)
 	}
 	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
-	ct.filo(ExitOK, "", false, "policies", "add", "statements", "7y")
+	ct.filo(ExitOK, "", false, "retention", "add", "statements", "7y")
 	return ruleTest{ct}
 }
 
@@ -77,11 +77,11 @@ func TestRulesAdd(t *testing.T) {
 		"Done   personal . * -> bills . policy set on 1 file")
 
 	// A2: a policy that does not exist is created with no value, and said so.
-	rt.contains("new policy", rt.filo(ExitOK, "", false, "policies").stdout, "bills", "no value")
+	rt.contains("new policy", rt.filo(ExitOK, "", false, "retention").stdout, "bills", "no value")
 	// A3: a pattern the directory has, in another case.
 	rt.contains("exists", rt.filo(ExitError, "", false, "rules", "add", bank, "*statement*", "x").stderr,
 		"filo: bank: already has the rule *statement* (filo rules set changes its policy)")
-	rt.lacks("no policy x", rt.filo(ExitOK, "", false, "policies").stdout, "\n  x ")
+	rt.lacks("no policy x", rt.filo(ExitOK, "", false, "retention").stdout, "\n  x ")
 	// A4: the wrong number of arguments, a directory outside every root, a file, a bad pattern, a bad policy.
 	for _, args := range [][]string{{"add", bank}, {"add", bank, "a", "b", "c"}, {"remove"}, {"set", bank}} {
 		rt.contains("usage "+strings.Join(args, " "), rt.filo(ExitUsage, "", false,
@@ -114,7 +114,7 @@ func TestRulesSetRemove(t *testing.T) {
 	rt.contains("set", rt.filo(ExitOK, "", false, "rules", "set", bank, "*", "Financial").stdout,
 		"Done   bank . * -> financial (was statements)",
 		"- 5 files keep the policy it set: the change is for new files",
-		"- policy financial was created with no value", "Next: filo policies set financial VALUE")
+		"- policy financial was created with no value", "Next: filo retention set financial VALUE")
 	// D2: set and remove name the pattern exactly.
 	for _, sub := range []string{"set", "remove"} {
 		args := []string{"rules", sub, bank, "*.pdf"}

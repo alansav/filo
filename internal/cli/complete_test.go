@@ -68,7 +68,7 @@ func completionTree(t *testing.T) *cliTest {
 	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
 	ct.filo(ExitOK, "", false, "tag", ct.in("docs/bills 2026/gas.pdf"), "sender:British Gas", "type:bill", "urgent")
 	ct.filo(ExitOK, "", false, "tag", ct.in("notes/ideas.txt"), "sender:Bob's Garage")
-	ct.filo(ExitOK, "", false, "policies", "add", "bills", "7y")
+	ct.filo(ExitOK, "", false, "retention", "add", "bills", "7y")
 	ct.filo(ExitOK, "", false, "rules", "add", ct.in("docs"), "*.pdf", "bills")
 	ct.filo(ExitOK, "", false, "indexes", "add", ct.in("notes"), "--name", "ideas")
 	if err := os.Remove(ct.in("docs/gone.txt")); err != nil {
@@ -169,8 +169,8 @@ func TestCompleteRegistered(t *testing.T) {
 	wantCompletion(t, ct, "filo rules remove "+ct.work, "files", ct.in("docs"))
 	wantCompletion(t, ct, "filo rules remove "+ct.in("docs")+" ", "words", `\*.pdf `)
 	wantCompletion(t, ct, "filo rules add "+ct.in("docs")+" ", "words", "bills ")
-	wantCompletion(t, ct, "filo policies show b", "words", "bills ")
-	wantCompletion(t, ct, "filo policies add ", "words")
+	wantCompletion(t, ct, "filo retention info b", "words", "bills ")
+	wantCompletion(t, ct, "filo retention add ", "words")
 	wantCompletion(t, ct, "filo set x --retention b", "words", "bills ")
 	ct.env["HOME"] = ct.work
 	wantCompletion(t, ct, "filo roots set ~/", "files", "~/home")

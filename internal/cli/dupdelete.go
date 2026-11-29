@@ -569,7 +569,7 @@ func decide(j *dupJob, p duplicates.GroupPlan, group []store.ExportedCopy, rootW
 			return
 		case c.Policy != "" && c.PolicyValue == "":
 			j.state, j.reason, j.root, j.rel = jobRefused, "its policy "+c.Policy+" has no value yet: give it one "+
-				"first (filo policies set "+c.Policy+" VALUE)", c.RootPath, c.Path
+				"first (filo retention set "+c.Policy+" VALUE)", c.RootPath, c.Path
 			return
 		}
 	}

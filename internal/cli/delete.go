@@ -354,7 +354,7 @@ func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c 
 		switch {
 		case keep == "" && store.IsPolicyRef(rt):
 			r.Result(view.Attention, "on policy "+rt+", which has no value yet: the file needs a retention until it "+
-				"gets one (filo policies set "+rt+" VALUE)")
+				"gets one (filo retention set "+rt+" VALUE)")
 		case keep != store.Forever && keep <= today():
 			r.Result(view.Attention, "kept until "+keep+"; that is still past, so it will be listed again")
 		default:

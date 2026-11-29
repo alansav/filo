@@ -434,7 +434,7 @@ func (r Report) renderPolicies(v *view.Renderer) {
 	if r.PolicyAttn > 0 {
 		line, mark = line+", "+Plural(r.PolicyAttn, "needs attention", "need attention"), view.Attention
 	}
-	v.Count(mark, line+" (filo policies)")
+	v.Count(mark, line+" (filo retention)")
 }
 
 // renderSnapshots shows the register's copies, and warns when they are missing or behind, which is how a failing

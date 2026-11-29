@@ -176,7 +176,7 @@ func (e *env) run(ctx context.Context, args []string) error {
 		return e.dispose(ctx, *db, rest)
 	case "duplicates":
 		return e.duplicates(ctx, *db, rest)
-	case "policies":
+	case "retention":
 		return e.policies(ctx, *db, rest)
 	case "rules":
 		return e.rules(ctx, *db, rest)

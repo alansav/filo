@@ -157,5 +157,5 @@ func TestRulesMoveReviewFindings(t *testing.T) {
 
 	// A rule whose policy has no value says so, and how to give it one.
 	rt.contains("no value", rt.filo(ExitOK, "", false, "rules", "copy", rt.in("bank/2024"), rt.in("personal")).stdout,
-		"- policy tax has no value: its files need a retention until it has one", "Next: filo policies set tax VALUE")
+		"- policy tax has no value: its files need a retention until it has one", "Next: filo retention set tax VALUE")
 }

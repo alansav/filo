@@ -22,13 +22,13 @@ $ filo rules add <root>/bank *bank* banking
 Done   bank . *bank* -> banking . policy set on 1 file . <root>
   - policy banking was created with no value: its files need a retention until it has one
 
-Next: filo policies set banking VALUE
+Next: filo retention set banking VALUE
 
 $ filo rules add <root>/bank/2024 tax
 Done   bank/2024 . * -> tax . policy set on 0 files . <root>
   - policy tax was created with no value: its files need a retention until it has one
 
-Next: filo policies set tax VALUE
+Next: filo retention set tax VALUE
 
 $ filo rules add <root>/bank *2024* tax
 Done   bank . *2024* -> tax . policy set on 0 files . <root>
@@ -58,7 +58,7 @@ Done   bank . *Statement* -> financial (was statements)
   - 3 files keep the policy it set: the change is for new files
   - policy financial was created with no value: its files need a retention until it has one
 
-Next: filo policies set financial VALUE
+Next: filo retention set financial VALUE
 
 $ filo rules remove <root>/bank *bank*
 Removed   bank . *bank* -> banking

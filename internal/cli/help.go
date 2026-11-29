@@ -34,12 +34,12 @@ var overview = struct {
 			Text: "carry out a duplicates CSV: delete, keep or always, after asking"},
 		{Name: "duplicates exclude DIR", Text: "never count the files under DIR as duplicates"},
 		{Name: "duplicates include PATH", Text: "undo an exclusion, a content marked always or files kept as separate files"},
-		{Name: "policies", Text: "list the retention policies, and what needs attention"},
-		{Name: "policies add NAME [VALUE]", Text: "create a policy: a named retention such as bills = 7y"},
-		{Name: "policies set NAME VALUE", Text: "change a policy, and so every file using it"},
-		{Name: "policies move OLD NEW", Text: "move a policy's files to another, or rename it"},
-		{Name: "policies remove NAME", Text: "delete a policy no file uses"},
-		{Name: "policies show NAME", Text: "a policy's value and its files"},
+		{Name: "retention", Text: "list the retention policies, and what needs attention"},
+		{Name: "retention add NAME [VALUE]", Text: "create a policy: a named retention such as bills 7y"},
+		{Name: "retention set NAME VALUE", Text: "change a policy, and so every file using it"},
+		{Name: "retention rename OLD NEW", Text: "rename a policy, or move its files into another"},
+		{Name: "retention remove NAME", Text: "remove a policy no file uses"},
+		{Name: "retention info NAME", Text: "a policy's value and its files"},
 		{Name: "rules [DIR]", Text: "list the directory rules, at DIR and below"},
 		{Name: "rules add DIR [PATTERN] POLICY",
 			Text: "give POLICY to the files under DIR with no retention, now and as they arrive"},
@@ -155,7 +155,7 @@ var commandHelps = map[string]commandHelp{
 				"directory a sync service shares but nobody marked for Filo is not known as one. Columns: id, export, directory, name, size, modified, file_date, retention, " +
 				"keep_until, tags, conflict. " +
 				"Fill in retention in a spreadsheet (a period such as 7y counted from file_date, a date, forever, or " +
-				"a policy name: filo help policies) and tags (separated by ;, see filo help tag), correct a " +
+				"a policy name: filo help retention) and tags (separated by ;, see filo help tag), correct a " +
 				"name to rename the file, or change its directory to move it within its root, then run filo update " +
 				"FILE. A blank file_date is filled in from " +
 				"the file name when the name holds one clear date (2023-03-14, 20230314, or 2023-03 for the month's " +
@@ -263,27 +263,27 @@ var commandHelps = map[string]commandHelp{
 			{Name: "-y", Text: "apply: do all of the CSV without asking"},
 		},
 	},
-	"policies": {
+	"retention": {
 		usage: []string{
-			"filo policies",
-			"filo policies add NAME [VALUE]",
-			"filo policies set NAME VALUE [-y]",
-			"filo policies move OLD NEW [-y]",
-			"filo policies remove NAME",
-			"filo policies show NAME",
+			"filo retention",
+			"filo retention add NAME [VALUE]",
+			"filo retention set NAME VALUE [-y]",
+			"filo retention rename OLD NEW [-y]",
+			"filo retention remove NAME",
+			"filo retention info NAME",
 		},
 		before: []string{
 			"A policy is a named retention, written once and typed in the retention column of the CSV from filo export in " +
 				"place of a period: bills = 7y. Changing it changes every file using it. Its value is a period " +
 				"(counted from each file's own file_date), a date, or forever; a name typed in a CSV that is not a " +
 				"policy yet creates one with no value, after filo update asks.",
-			"filo policies lists them, with what needs attention: no value, a date passed, files without a " +
+			"filo retention lists them, with what needs attention: no value, a date passed, files without a " +
 				"file_date. add creates one; set gives it a value or changes it (it asks first if files would be " +
-				"put past their retention, or left without a file_date to count from); move moves every file to " +
-				"another policy (into a new name it is a rename); remove deletes a policy no file uses; show lists " +
-				"its files.",
+				"put past their retention, or left without a file_date to count from); rename moves every file to " +
+				"NEW: into a new name it is a rename, into an existing policy a merge (it asks first); remove deletes " +
+				"a policy no file uses; info lists its value and its files.",
 		},
-		flags: []view.Term{{Name: "-y", Text: "set and move: go ahead without asking"}},
+		flags: []view.Term{{Name: "-y", Text: "set and rename: go ahead without asking"}},
 		after: []string{
 			"A file kept until 2026-12-31 is past its retention on 2026-12-31: it is listed by the next filo " +
 				"dispose, which asks before deleting anything.",
@@ -482,7 +482,7 @@ var commandHelps = map[string]commandHelp{
 				"only before replacing a value already stored, showing what each was and will be; a file given " +
 				"its first values is not asked about. A retention set here replaces a policy a directory rule set.",
 			"A policy name that is not a policy yet creates one with no value, and says so: its files need a " +
-				"retention until filo policies set NAME VALUE gives it one.",
+				"retention until filo retention set NAME VALUE gives it one.",
 			"--duplicates is about a content, not one file: always means it belongs everywhere, so none of its " +
 				"copies is ever a duplicate; records means the files named, two or more copies of it, are each a " +
 				"record with its own retention; counted undoes either (as filo duplicates include FILE does). " +

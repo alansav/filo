@@ -20,7 +20,7 @@ func newShowTest(t *testing.T) *cliTest {
 	ct.write("inbox/water.pdf", "water bill")
 	ct.write("notes.txt", "notes")
 	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
-	ct.filo(ExitOK, "", false, "policies", "add", "bills", "7y")
+	ct.filo(ExitOK, "", false, "retention", "add", "bills", "7y")
 	csv := filepath.Join(ct.work, "r.csv")
 	ct.filo(ExitOK, "", false, "export", "-o", csv)
 	editCSV(t, csv, accepting(setRetention(map[string]string{"2022-01 British Gas.pdf": "bills"})))

@@ -243,7 +243,7 @@ func (e *env) filesCounts(res store.FilesUpdateResult, dry bool, refused int, re
 	}
 	if res.NoValue > 0 {
 		r.Count(view.Attention, report.Plural(int64(res.NoValue), "file", "files")+would(" put on", " would be put on")+
-			" a policy with no value yet: they need a retention until it has one (filo policies set NAME VALUE)")
+			" a policy with no value yet: they need a retention until it has one (filo retention set NAME VALUE)")
 	}
 	if res.Cleared > 0 {
 		r.Count(view.Done, report.Plural(int64(res.Cleared), "retention", "retentions")+would(" cleared",

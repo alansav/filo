@@ -30,7 +30,7 @@ func TestUpdatePolicies(t *testing.T) {
 		ct, csv := setup(t)
 		out := ct.filo(ExitOK, "y\n", true, "update", csv).stdout
 		ct.contains("update", out, "New policies", "2 . bils, payslip", "bils      2 rows", "payslip   1 row",
-			"they have no value yet: their files need a retention until filo policies set NAME VALUE",
+			"they have no value yet: their files need a retention until filo retention set NAME VALUE",
 			"Apply the update? Nothing is recorded otherwise. [y/N/l]", "[ok] 2 policies created: bils, payslip", "[ok] 1 file given a retention",
 			"[!] 3 files put on a policy with no value yet: they need a retention until it has one")
 		golden(t, "update-policies.txt", ct.root, out)
@@ -99,7 +99,7 @@ func TestUpdatePolicies(t *testing.T) {
 	})
 }
 
-// addPolicy adds a policy through the store (filo policies is the next slice).
+// addPolicy adds a policy through the store (filo retention is the next slice).
 func addPolicy(t *testing.T, ct *cliTest, name, value string) {
 	t.Helper()
 	s, err := store.Open(ct.ctx, store.Options{DBPath: ct.db})

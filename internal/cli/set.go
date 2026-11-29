@@ -179,9 +179,9 @@ func (e *env) set(ctx context.Context, dbBefore string, args []string) error {
 		r.Next("Dry run: nothing was changed.")
 	case len(res.NewPolicies) > 0:
 		r.Blank()
-		next := "Next: filo policies set " + res.NewPolicies[0] + " VALUE"
+		next := "Next: filo retention set " + res.NewPolicies[0] + " VALUE"
 		if len(res.NewPolicies) > 1 {
-			next = "Next: filo policies set NAME VALUE for each"
+			next = "Next: filo retention set NAME VALUE for each"
 		}
 		if len(res.NowPast) > 0 {
 			next = "Nothing has been deleted. " + next

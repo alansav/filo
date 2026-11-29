@@ -44,7 +44,7 @@ var (
 	// ErrPolicyName means a name that cannot be a policy's.
 	ErrPolicyName = errors.New("a policy name is letters, digits, - and _, starting with a letter, and not forever")
 	// ErrNoPolicy means there is no policy of that name.
-	ErrNoPolicy = errors.New("no such policy (filo policies lists them)")
+	ErrNoPolicy = errors.New("no such policy (filo retention lists them)")
 	// ErrPolicyExists means a policy of that name exists already.
 	ErrPolicyExists = errors.New("a policy of that name exists already")
 	// ErrPolicyInUse means a policy that present files use, which is not removed.

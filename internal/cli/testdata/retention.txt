@@ -1,4 +1,4 @@
-$ filo policies
+$ filo retention
 
 Policies   3 . 2 need attention
 
@@ -6,9 +6,9 @@ Policies   3 . 2 need attention
   bils        no value                                   1 file   [!] needs a retention
   last-year   2025-12-31                                0 files   [!] passed: set a new date, or remove it
 
-Next: filo policies show bils, then filo policies set bils VALUE or filo policies move bils NAME
+Next: filo retention info bils, then filo retention set bils VALUE or filo retention rename bils NAME
 
-$ filo policies show bills
+$ filo retention info bills
 
 Policy bills   7y from each file's file_date . 2 files . <root>
 
@@ -16,9 +16,9 @@ Policy bills   7y from each file's file_date . 2 files . <root>
     2015-06-30   2022-06-30   bills/2015-06.pdf
     2022-01-31   2029-01-31   bills/2022-01.pdf
 
-Next: filo policies set bills VALUE to change it for all of them
+Next: filo retention set bills VALUE to change it for all of them
 
-$ filo policies set bills 3y
+$ filo retention set bills 3y
 
 Shorten bills   7y -> 3y . 2 files . <root>
 
@@ -31,7 +31,7 @@ Done   bills is 3y . 2 files updated . 1 past its retention
 
 Nothing has been deleted. Next: filo dispose
 
-$ filo policies move bils bills
+$ filo retention rename bils bills
 
 Move bils   to bills (3y) . 1 file . <root>
 
@@ -42,18 +42,18 @@ Move bils   to bills (3y) . 1 file . <root>
 Move 1 file from bils to bills (3y)? [y/N] 
 Done   moved 1 file to bills
 
-Next: filo policies remove bils, now it has no files
+Next: filo retention remove bils, now it has no files
 
-$ filo policies remove bils
+$ filo retention remove bils
 
 Removed   bils
 
-$ filo policies
+$ filo retention
 
 Policies   2 . 2 need attention
 
   bills       3y           from each file's file_date   3 files   [!] 1 without a file_date
   last-year   2025-12-31                                0 files   [!] passed: set a new date, or remove it
 
-Next: filo policies show bills, then filo policies set bills VALUE or filo policies move bills NAME
+Next: filo retention info bills, then filo retention set bills VALUE or filo retention rename bills NAME
 

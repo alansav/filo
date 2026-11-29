@@ -439,9 +439,10 @@ func argSource(cmd, sub, name string) srcKind {
 		return srcNotCounted
 	case "devices trust DEVICE", "devices retire DEVICE", "devices restore DEVICE":
 		return srcDevices
-	case "policies add NAME", "policies add VALUE", "policies set VALUE", "device name NAME":
+	case "retention add NAME", "retention add VALUE", "retention set VALUE", "device name NAME":
 		return srcNothing
-	case "policies set NAME", "policies move OLD", "policies move NEW", "policies remove NAME", "policies show NAME":
+	case "retention set NAME", "retention rename OLD", "retention rename NEW", "retention remove NAME",
+		"retention info NAME":
 		return srcPolicies
 	case "tags rename OLD":
 		return srcTagsAndKeys

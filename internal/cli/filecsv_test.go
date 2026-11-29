@@ -75,7 +75,7 @@ func TestFilesCSVGolden(t *testing.T) {
 		"as of the last scan, <time>")
 	golden(t, "files-csv.txt", ct.root, got)
 	ct.contains("declined: tags kept", filo(ExitOK, "", false, "find", "--tag", "paid", "--no-scan").stdout, oct)
-	ct.contains("declined: no policy", filo(ExitOK, "", false, "policies").stdout, "Policies   none yet")
+	ct.contains("declined: no policy", filo(ExitOK, "", false, "retention").stdout, "Policies   none yet")
 
 	// No terminal: nothing recorded, and the run says why and how to go on.
 	r := filo(ExitError, "", false, "update", third)

@@ -382,7 +382,7 @@ func showNewPolicies(r *view.Renderer, ps []store.NewPolicy) {
 		r.Count(view.Neutral, p.Name+strings.Repeat(" ", width-len(p.Name)+3)+report.Plural(int64(p.Rows), "row",
 			"rows"))
 	}
-	r.Count(view.Neutral, "they have no value yet: their files need a retention until filo policies set NAME VALUE")
+	r.Count(view.Neutral, "they have no value yet: their files need a retention until filo retention set NAME VALUE")
 }
 
 // interruptedUpdate words a cancelled update: the transaction was not committed.
