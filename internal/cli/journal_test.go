@@ -79,7 +79,7 @@ func TestJournalMarkJoinTrustRetire(t *testing.T) {
 	a.contains("a's scan", out, "1 device not trusted")
 	out = a.filo(0, "", false, "journal").stdout
 	a.contains("a's synced", out, "desktop", "is not trusted: filo journal trust desktop",
-		"Next: filo journal trust desktop, once its fingerprint matches filo device on that device")
+		"Next: filo journal trust desktop "+a.in("Sync")+", once its fingerprint matches filo device on that device")
 	out = a.filo(0, "y\n", true, "journal", "trust", "desktop").stdout
 	a.contains("trust", out, "fingerprint", "Trust desktop in "+a.in("Sync")+"?", "Trusted   desktop . in "+a.in("Sync"))
 	out = a.filo(0, "", false, "journal", a.in("Sync")).stdout
@@ -595,4 +595,10 @@ func TestTrustPerJournalScenarios(t *testing.T) {
 		c.contains("b2: an earlier one stays", c.filo(0, "", false, "info", c.in("Family/photo.txt")).stdout, "who:gran")
 		c.lacks("b2: not reported", c.filo(0, "", false, "journal").stdout, "is not trusted", "Next: filo journal trust")
 	}
+	// Trusted again on the laptop: the desktop follows, as the trust line comes from the device that untrusted it.
+	lap.contains("trust again", lap.filo(0, "", false, "journal", "trust", "their-pc", "-y").stdout, "Trusted   their-pc")
+	copyFilo(t, lap, desk, "Family")
+	desk.filo(0, "", false, "scan")
+	desk.contains("trusted again on the desktop", desk.filo(0, "", false, "journal").stdout, "their-pc",
+		"trusted, vouched for by laptop")
 }

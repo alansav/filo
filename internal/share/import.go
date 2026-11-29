@@ -209,10 +209,12 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 		}
 		present[e.Dev] = true
 		kd, isKnown := devs[e.Dev]
-		if isKnown && kd.Untrusted() {
-			continue // untrusted here on purpose: not read, and not reported as waiting for a decision
+		untrustedHere := isKnown && kd.Untrusted()
+		if untrustedHere && state[e.Dev].Seq >= kd.UntrustedSeq {
+			continue // untrusted here on purpose: read up to its untrust, and not reported as waiting for a decision
 		}
-		if !isKnown || !kd.Trusted() {
+		// An untrusted device's lines up to its untrust still count: read on to there (settle cuts it).
+		if !untrustedHere && (!isKnown || !kd.Trusted()) {
 			if nd, ok := firstLine(d, e); ok {
 				if !isKnown || kd.Key != nd.Key || kd.Name != nd.Name {
 					devs[e.Dev] = nd

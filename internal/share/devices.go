@@ -77,7 +77,7 @@ func Where(ctx context.Context, s *store.Store, dev string) ([]store.SyncedDir, 
 func hasJournal(ctx context.Context, s *store.Store, sd store.SyncedDir, dev string) bool {
 	if js, err := s.Journals(ctx, sd.ID); err == nil {
 		for _, j := range js {
-			if j.Dev == dev {
+			if j.Dev == dev && j.Seq > 0 { // a row with no line read is only its standing (vouched for here)
 				return true
 			}
 		}
@@ -135,6 +135,15 @@ func Untrust(ctx context.Context, s *store.Store, kd store.KnownDevice, sd store
 	switch {
 	case kd.Dev == me.ID:
 		return nil, errors.New("this device cannot untrust itself")
+	case kd.Retired():
+		return nil, fmt.Errorf("%s is retired in %s: its later lines are refused already", kd.Name, sd.Abs())
+	case kd.Untrusted() && kd.UntrustedBy == me.ID:
+		// Untrusted here already: write the line again, for a run that recorded it but could not write it (an extra
+		// untrust line is read as the first one).
+		if err := AppendOwn(ctx, s, me, sd, KindUntrust, UntrustBody{Device: kd.Dev, Last: kd.UntrustedSeq}, now); err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrLineNotWritten, err)
+		}
+		return nil, nil
 	case kd.Untrusted():
 		return nil, fmt.Errorf("%s is untrusted in %s already", kd.Name, sd.Abs())
 	}
@@ -159,8 +168,15 @@ func Untrust(ctx context.Context, s *store.Store, kd store.KnownDevice, sd store
 	if _, err := s.ApplySynced(ctx, ch); err != nil {
 		return nil, err
 	}
-	return lost, AppendOwn(ctx, s, me, sd, KindUntrust, UntrustBody{Device: kd.Dev, Last: last}, now)
+	if err := AppendOwn(ctx, s, me, sd, KindUntrust, UntrustBody{Device: kd.Dev, Last: last}, now); err != nil {
+		return lost, fmt.Errorf("%w: %w", ErrLineNotWritten, err)
+	}
+	return lost, nil
 }
+
+// ErrLineNotWritten is a change recorded in the register whose line could not be written to this device's journal:
+// the other devices do not follow it until it is; doing it again writes the line.
+var ErrLineNotWritten = errors.New("recorded here, but its line was not written to this device's journal")
 
 // unvouch takes the trust away, in devs, from every device trusted only through dev's vouch, and from those trusted
 // only through theirs, and returns them.

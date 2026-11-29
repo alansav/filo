@@ -203,14 +203,14 @@ func journalNext(rep share.Report, found []share.Found, me string, devs []store.
 	}
 	for _, dr := range rep.Dirs {
 		if len(dr.Strange) > 0 {
-			return "Next: filo journal trust " + deviceArg(dr.Strange[0], devs) + ", once its fingerprint matches filo device " +
+			return "Next: filo journal trust " + deviceArg(dr.Strange[0], devs) + " " + shellQuote(dr.Dir.Abs()) + ", once its fingerprint matches filo device " +
 				"on that device"
 		}
 	}
 	for _, dr := range rep.Dirs {
 		alone := true
 		for _, j := range dr.Journals {
-			if j.Dev != me {
+			if j.Dev != me && j.Seq > 0 {
 				alone = false
 			}
 		}
@@ -231,7 +231,13 @@ func (e *env) renderSyncedDir(dr share.DirReport, devs []store.KnownDevice) {
 		names[d.Dev] = d.Name
 	}
 	var facts []string
-	facts = append(facts, report.Plural(int64(len(dr.Journals)), "device", "devices"))
+	n := 0
+	for _, j := range dr.Journals {
+		if j.Seq > 0 {
+			n++
+		}
+	}
+	facts = append(facts, report.Plural(int64(n), "device", "devices"))
 	if len(dr.Strange) > 0 {
 		facts = append(facts, report.Count(int64(len(dr.Strange)))+" not trusted")
 	}
@@ -255,7 +261,7 @@ func (e *env) renderSyncedDir(dr share.DirReport, devs []store.KnownDevice) {
 	}
 	for _, d := range dr.Strange {
 		r.Count(view.Attention, fmt.Sprintf("%s (%s) shares decisions there but is not trusted: filo journal "+
-			"trust %s", d.Name, d.Dev[:8], deviceArg(d, devs)))
+			"trust %s %s", d.Name, d.Dev[:8], deviceArg(d, devs), shellQuote(dr.Dir.Abs())))
 	}
 	for _, o := range dr.Others {
 		what := "not Filo's: left alone"
@@ -600,6 +606,9 @@ func (e *env) renderDevices(dr share.DirReport, me string, devs []store.KnownDev
 	}
 	var fields []view.Field
 	for _, j := range dr.Journals {
+		if j.Seq == 0 && j.Dev != me {
+			continue // only its standing here (vouched for): no journal of its read yet
+		}
 		kd := byDev[j.Dev]
 		facts := []string{j.Dev[:8]}
 		switch {
@@ -705,8 +714,11 @@ func (e *env) journalUntrust(ctx context.Context, s *store.Store, kd store.Known
 		return err
 	}
 	lost, uerr := share.Untrust(ctx, s, kd, sd, now())
-	if uerr != nil && lost == nil && !errors.Is(uerr, share.ErrRetiredHere) {
-		return uerr
+	if uerr != nil && !errors.Is(uerr, share.ErrLineNotWritten) {
+		return uerr // refused: nothing recorded
+	}
+	if uerr != nil {
+		uerr = fmt.Errorf("%w (run filo journal untrust again to write it)", uerr)
 	}
 	if !yes {
 		r.Blank()
@@ -714,7 +726,7 @@ func (e *env) journalUntrust(ctx context.Context, s *store.Store, kd store.Known
 	r.Outcome("Untrusted", kd.Name, "in "+r.Tilde(sd.Abs()))
 	for _, d := range lost {
 		r.Count(view.Attention, d.Name+" was trusted only because "+kd.Name+" vouched for it: no longer trusted here "+
-			"(filo journal trust "+d.Dev[:8]+" trusts it again)")
+			"(filo journal trust "+d.Dev[:8]+" "+shellQuote(sd.Abs())+" trusts it again)")
 	}
 	return uerr
 }
@@ -879,7 +891,7 @@ func (e *env) warnNotSeen(ctx context.Context, s *store.Store, rep share.Report)
 			continue
 		}
 		e.errorLine(fmt.Sprintf("%s has not been seen in its synced directories for %s: if it is gone, filo "+
-			"journal retire %s", kd.Name, howLong(now.Sub(seen)), kd.Name))
+			"journal retire %s DIR, in each synced directory where it is", kd.Name, howLong(now.Sub(seen)), kd.Name))
 		retire := false
 		if e.canPrompt() && !e.dryRun { // a dry run asks nothing it would act on
 			r := e.view
