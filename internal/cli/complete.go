@@ -203,6 +203,26 @@ func (c *completer) answer() (string, []cand) {
 	if !ok {
 		return wordsMode, nil
 	}
+	if len(h.parts) > 0 {
+		// A page of parts (file set, file get): the part of the subcommand typed, or all their usage lines to
+		// offer the subcommands.
+		sub := ""
+		for _, w := range rest {
+			if !strings.HasPrefix(w, "-") {
+				sub = w
+				break
+			}
+		}
+		if p := h.part(sub); len(p.parts) == 0 {
+			h = p
+		} else {
+			var all commandHelp
+			for _, p := range h.parts {
+				all.usage = append(all.usage, p.usage...)
+			}
+			h = all
+		}
+	}
 	return c.command(cmd, h, rest)
 }
 

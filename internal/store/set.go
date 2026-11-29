@@ -182,7 +182,7 @@ func (s *Store) SetFiles(ctx context.Context, ids []int64, v SetValues, now time
 	}
 	var batch int64
 	if res.Changed() > 0 { // a batch holds reviews: --duplicates alone records none
-		command, detail := "set", "filo set"
+		command, detail := "set", "filo file set"
 		if opt.Command != "" {
 			command, detail = opt.Command, opt.Command
 		}

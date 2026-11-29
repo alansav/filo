@@ -1,19 +1,19 @@
-$ filo set <root>/receipts/taxi.pdf --file-date 2024-03-31 --retention 7y
+$ filo file set <root>/receipts/taxi.pdf --file-date 2024-03-31 --retention 7y
 
 Done   file_date 2024-03-31 . retention 7y . 1 file changed . <root>
     file_date           retention    until
     was    now          was    now   was    now
     none   2024-03-31   none   7y    none   2031-03-31   receipts/taxi.pdf
 
-$ filo set <root>/receipts/coffee.pdf <root>/receipts/lunch.pdf <root>/receipts/taxi.pdf --retention 7y
+$ filo file set <root>/receipts/coffee.pdf <root>/receipts/lunch.pdf <root>/receipts/taxi.pdf --retention 7y
 
 [refused] Nothing was changed: 2 of 3 files were refused
   [refused] <root>/receipts/coffee.pdf   retention 7y needs a file_date to count from: add --file-date DATE
   [refused] <root>/receipts/lunch.pdf   retention 7y needs a file_date to count from: add --file-date DATE
 
-Next: fix the files above, or leave them out, and run filo set again
+Next: fix the files above, or leave them out, and run filo file set again
 
-$ filo set <root>/receipts/coffee.pdf <root>/receipts/lunch.pdf <root>/receipts/taxi.pdf --file-date 2024-03-31 --retention 7y
+$ filo file set <root>/receipts/coffee.pdf <root>/receipts/lunch.pdf <root>/receipts/taxi.pdf --file-date 2024-03-31 --retention 7y
 
 Set   file_date 2024-03-31 . retention 7y . 3 files . <root>
 
@@ -30,7 +30,7 @@ Replace the values of 1 file and set 2? [y/N/l]
 
 Done   file_date 2024-03-31 . retention 7y . 2 files changed . 1 unchanged
 
-$ filo set <root>/old/2015 phone.pdf --file-date 2015-02-01 --retention 7d
+$ filo file set <root>/old/2015 phone.pdf --file-date 2015-02-01 --retention 7d
 
 Done   file_date 2015-02-01 . retention 7d . 1 file changed . <root>
     file_date           retention    until
@@ -43,7 +43,7 @@ Done   file_date 2015-02-01 . retention 7d . 1 file changed . <root>
 
 Nothing has been deleted. Next: filo dispose
 
-$ filo set <root>/receipts/taxi.pdf --retention forever --dry-run
+$ filo file set <root>/receipts/taxi.pdf --retention forever --dry-run
 
 Dry run   retention forever . 1 file would change . <root>
     retention       until
@@ -52,7 +52,7 @@ Dry run   retention forever . 1 file would change . <root>
 
 Dry run: nothing was changed.
 
-$ filo set <root>/receipts/coffee.pdf <root>/receipts/taxi.pdf --no-retention
+$ filo file set <root>/receipts/coffee.pdf <root>/receipts/taxi.pdf --no-retention
 
 Set   retention cleared . 2 files . <root>
 

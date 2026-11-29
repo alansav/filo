@@ -43,4 +43,4 @@
     retention   none
   Tags   none
 
-Next: filo set FILE --retention R, --file-date DATE or --duplicates always|records (filo help set for more)
+Next: filo file set FILE --retention R, --file-date DATE or --duplicates always|records (filo help file for more)

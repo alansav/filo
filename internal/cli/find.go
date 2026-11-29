@@ -164,10 +164,10 @@ func findPlace(ctx context.Context, s *store.Store, pos []string) (findWhere, er
 		return place, nil
 	}
 	if _, err := os.Lstat(p); err == nil {
-		return findWhere{}, usageError{p + " is a file: use filo show"}
+		return findWhere{}, usageError{p + " is a file: use filo info"}
 	}
 	if _, err := s.ShowFile(ctx, root.ID, rel, today()); err == nil {
-		return findWhere{}, usageError{p + " is a file: use filo show"}
+		return findWhere{}, usageError{p + " is a file: use filo info"}
 	} else if !errors.Is(err, store.ErrNotInRegister) {
 		return findWhere{}, err
 	}

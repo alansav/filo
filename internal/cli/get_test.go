@@ -15,7 +15,7 @@ func newGetTest(t *testing.T) *cliTest {
 	ct.write("r/coffee.pdf", "coffee")
 	ct.write("r/tab\tname.pdf", "tab")
 	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
-	ct.filo(ExitOK, "", false, "set", ct.in("r/coffee.pdf"), "--file-date", "2024-03-31", "--retention", "7y")
+	ct.filo(ExitOK, "", false, "file", "set", ct.in("r/coffee.pdf"), "--file-date", "2024-03-31", "--retention", "7y")
 	return ct
 }
 
@@ -31,20 +31,20 @@ func TestGet(t *testing.T) {
 		}
 	}
 
-	check("one field", filo(ExitOK, "", false, "get", coffee, "--retention").stdout, "7y\n")
-	check("one field, none", filo(ExitOK, "", false, "get", tab, "--retention").stdout, "\n")
-	check("one file, fields in the order given", filo(ExitOK, "", false, "get", coffee, "--keep-until",
+	check("one field", filo(ExitOK, "", false, "file", "get", coffee, "--retention").stdout, "7y\n")
+	check("one field, none", filo(ExitOK, "", false, "file", "get", tab, "--retention").stdout, "\n")
+	check("one file, fields in the order given", filo(ExitOK, "", false, "file", "get", coffee, "--keep-until",
 		"--retention", "--file-date").stdout, "keep_until\t2031-03-31\nretention\t7y\nfile_date\t2024-03-31\n")
-	check("one file at a terminal", filo(ExitOK, "", true, "get", coffee, "--retention", "--keep-until").stdout,
+	check("one file at a terminal", filo(ExitOK, "", true, "file", "get", coffee, "--retention", "--keep-until").stdout,
 		"retention    7y\nkeep_until   2031-03-31\n")
-	check("several files, piped", filo(ExitOK, "", false, "get", coffee, tab, "--retention", "--status").stdout,
+	check("several files, piped", filo(ExitOK, "", false, "file", "get", coffee, tab, "--retention", "--status").stdout,
 		"7y\tkept\t"+coffee+"\n\tundated\t"+strings.ReplaceAll(tab, "\t", `\t`)+"\n")
-	out := filo(ExitOK, "", true, "get", coffee, tab, "--size", "--retention").stdout
+	out := filo(ExitOK, "", true, "file", "get", coffee, tab, "--size", "--retention").stdout
 	contains("several files at a terminal", out, "size   retention", "   6   7y          "+coffee,
 		"   3               "+strings.ReplaceAll(tab, "\t", `\t`))
 
 	// The other fields have values.
-	out = filo(ExitOK, "", false, "get", coffee, "--duplicates", "--size", "--sha256", "--root", "--first-seen",
+	out = filo(ExitOK, "", false, "file", "get", coffee, "--duplicates", "--size", "--sha256", "--root", "--first-seen",
 		"--modified").stdout
 	contains("other fields", out, "duplicates\tcounted\n", "size\t6\n", "sha256\t", "root\t"+ct.root+"\n")
 	if !regexp.MustCompile(`first_seen\t\d{4}-\d\d-\d\d\n`).MatchString(out) ||
@@ -53,15 +53,15 @@ func TestGet(t *testing.T) {
 	}
 
 	// A path that cannot be read: an error line, the others still printed, exit 1, the layout kept.
-	r := filo(ExitError, "", false, "get", in("r/nope.pdf"), coffee, "--retention")
+	r := filo(ExitError, "", false, "file", "get", in("r/nope.pdf"), coffee, "--retention")
 	contains("error", r.stderr, in("r/nope.pdf")+" is not in the register yet")
 	check("the others", r.stdout, "7y\t"+coffee+"\n")
-	contains("a directory", filo(ExitError, "", false, "get", in("r"), "--size").stderr, "is a directory")
+	contains("a directory", filo(ExitError, "", false, "file", "get", in("r"), "--size").stderr, "is a directory")
 
 	// Usage.
-	for _, args := range [][]string{{"get", coffee}, {"get", "--retention"}, {"get", coffee, "--nope"}} {
+	for _, args := range [][]string{{"file", "get", coffee}, {"file", "get", "--retention"}, {"file", "get", coffee, "--nope"}} {
 		filo(ExitUsage, "", false, args...)
 	}
-	filo(ExitUsage, "", false, "get", coffee, "--size", "-0") // no -0: names are always escaped
-	contains("-h", filo(ExitOK, "", false, "get", "-h").stdout, "filo get FILE... --FIELD...")
+	filo(ExitUsage, "", false, "file", "get", coffee, "--size", "-0") // no -0: names are always escaped
+	contains("-h", filo(ExitOK, "", false, "file", "get", "-h").stdout, "filo file get FILE... --FIELD...")
 }

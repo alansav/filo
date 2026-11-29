@@ -17,14 +17,14 @@ import (
 // about each file or directory, one after another. Read-only. A path that cannot be shown is an error line on
 // stderr; the others are still shown, and the exit status is 1.
 func (e *env) show(ctx context.Context, dbBefore string, args []string) error {
-	fs := e.flags("show")
+	fs := e.flags("info")
 	db := dbFlag(fs, dbBefore)
 	history := fs.Bool("history", false, "")
 	verify := fs.Bool("verify", false, "")
 	var recursive bool
 	fs.BoolVar(&recursive, "r", false, "")
 	fs.BoolVar(&recursive, "recursive", false, "")
-	pos, err := e.parse(fs, "show", args)
+	pos, err := e.parse(fs, "info", args)
 	if err != nil {
 		return err
 	}
@@ -67,11 +67,11 @@ func (e *env) show(ctx context.Context, dbBefore string, args []string) error {
 	switch {
 	case files > 0:
 		e.view.Blank()
-		e.view.Next("Next: filo set FILE --retention R, --file-date DATE or --duplicates always|records " +
-			"(filo help set for more)")
+		e.view.Next("Next: filo file set FILE --retention R, --file-date DATE or --duplicates always|records " +
+			"(filo help file for more)")
 	case dirs > 0:
 		e.view.Blank()
-		e.view.Next("Next: filo show FILE for one file, filo set FILE... to change files (filo help set for more)")
+		e.view.Next("Next: filo info FILE for one file, filo file set FILE... to change files (filo help file for more)")
 	}
 	if failed {
 		return errReported

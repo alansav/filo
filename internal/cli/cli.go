@@ -180,12 +180,19 @@ func (e *env) run(ctx context.Context, args []string) error {
 		return e.policies(ctx, *db, rest)
 	case "rules":
 		return e.rules(ctx, *db, rest)
-	case "show":
+	case "info":
 		return e.show(ctx, *db, rest)
-	case "set":
-		return e.set(ctx, *db, rest)
-	case "get":
-		return e.get(ctx, *db, rest)
+	case "file":
+		switch sub, rest := rootsSub(rest); sub {
+		case "set":
+			return e.set(ctx, *db, rest)
+		case "get":
+			return e.get(ctx, *db, rest)
+		case "":
+			return usageError{"file needs set or get"}
+		default:
+			return usageError{fmt.Sprintf("unknown file command %q", sub)}
+		}
 	case "find":
 		return e.find(ctx, *db, rest)
 	case "tag":

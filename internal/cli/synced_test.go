@@ -163,23 +163,23 @@ func syncedPair(t *testing.T, files map[string]string) (a, b *cliTest) {
 
 func TestDecisionsAreSharedThroughTheCommands(t *testing.T) {
 	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas", "x.pdf": "x"})
-	a.filo(0, "", false, "set", a.in("Sync/bills/gas.pdf"), "--file-date", "2026-01-01", "--retention", "7y")
+	a.filo(0, "", false, "file", "set", a.in("Sync/bills/gas.pdf"), "--file-date", "2026-01-01", "--retention", "7y")
 	a.filo(0, "", false, "tag", a.in("Sync/bills/gas.pdf"), "sender:British Gas")
 	copyFilo(t, a, b, "Sync")
-	out := b.filo(0, "", false, "show", b.in("Sync/bills/gas.pdf")).stdout
+	out := b.filo(0, "", false, "info", b.in("Sync/bills/gas.pdf")).stdout
 	b.contains("b's show", out, "7y", "2026-01-01", "sender:British Gas", "Shared", "from laptop")
 	if strings.Count(out, "sender:British Gas") != 2 { // once under Tags, once under Shared
 		t.Errorf("the shared tag is not shown once under Shared:\n%s", out)
 	}
 
 	// A conflict: each sets x.pdf otherwise before seeing the other.
-	a.filo(0, "", false, "set", a.in("Sync/x.pdf"), "--file-date", "2026-01-01", "--retention", "2020-02-02")
-	b.filo(0, "", false, "set", b.in("Sync/x.pdf"), "--file-date", "2026-01-01", "--retention", "forever")
+	a.filo(0, "", false, "file", "set", a.in("Sync/x.pdf"), "--file-date", "2026-01-01", "--retention", "2020-02-02")
+	b.filo(0, "", false, "file", "set", b.in("Sync/x.pdf"), "--file-date", "2026-01-01", "--retention", "forever")
 	copyFilo(t, a, b, "Sync")
 	copyFilo(t, b, a, "Sync")
 	out = a.filo(0, "", false, "scan").stdout
 	a.contains("a's scan", out, "1 decision in conflict")
-	out = a.filo(0, "", false, "show", a.in("Sync/x.pdf")).stdout
+	out = a.filo(0, "", false, "info", a.in("Sync/x.pdf")).stdout
 	a.contains("a's show of the conflict", out, "forever", "in conflict", "devices disagree")
 	csv := filepath.Join(a.work, "all.csv")
 	a.filo(0, "", false, "export", "-o", csv)
@@ -187,9 +187,9 @@ func TestDecisionsAreSharedThroughTheCommands(t *testing.T) {
 	out = a.filo(0, "", false, "report").stdout
 	a.contains("a's report", out, "1 decision in conflict")
 	// A new decision resolves it.
-	a.filo(0, "", false, "set", a.in("Sync/x.pdf"), "--retention", "3y", "-y")
+	a.filo(0, "", false, "file", "set", a.in("Sync/x.pdf"), "--retention", "3y", "-y")
 	copyFilo(t, a, b, "Sync")
-	out = b.filo(0, "", false, "show", b.in("Sync/x.pdf")).stdout
+	out = b.filo(0, "", false, "info", b.in("Sync/x.pdf")).stdout
 	b.contains("b after resolving", out, "3y")
 	b.lacks("b after resolving", out, "in conflict")
 }
@@ -301,7 +301,7 @@ func TestRulesAboveASyncedDirectory(t *testing.T) {
 
 func TestDeleteSaysWhereARetentionCameFromAndClosesTheFileElsewhere(t *testing.T) {
 	a, b := syncedPair(t, map[string]string{"old.pdf": "old"})
-	a.filo(0, "", false, "set", a.in("Sync/old.pdf"), "--retention", "2020-01-01")
+	a.filo(0, "", false, "file", "set", a.in("Sync/old.pdf"), "--retention", "2020-01-01")
 	copyFilo(t, a, b, "Sync")
 	b.filo(0, "", false, "scan")
 	out := b.filo(0, "", false, "dispose", "-y").stdout
@@ -315,7 +315,7 @@ func TestDeleteSaysWhereARetentionCameFromAndClosesTheFileElsewhere(t *testing.T
 		t.Fatal(err)
 	}
 	a.filo(0, "", false, "scan")
-	out = a.filo(0, "", false, "show", a.in("Sync/old.pdf")).stdout
+	out = a.filo(0, "", false, "info", a.in("Sync/old.pdf")).stdout
 	a.contains("a's show", out, "deleted")
 	a.lacks("a's show", out, "missing since")
 }
@@ -377,7 +377,7 @@ func TestDevicesRestoreAndCompletion(t *testing.T) {
 func TestRestoredRegisterIsAskedAbout(t *testing.T) {
 	a, _ := syncedPair(t, map[string]string{"x.pdf": "x"})
 	saved := mustRead(t, a.db)
-	a.filo(0, "", false, "set", a.in("Sync/x.pdf"), "--retention", "forever")
+	a.filo(0, "", false, "file", "set", a.in("Sync/x.pdf"), "--retention", "forever")
 	// The register is restored from the copy taken before the set: its journal is ahead of it.
 	for _, p := range []string{a.db + "-wal", a.db + "-shm"} {
 		os.Remove(p)
@@ -385,13 +385,13 @@ func TestRestoredRegisterIsAskedAbout(t *testing.T) {
 	if err := os.WriteFile(a.db, saved, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.TrimSpace(a.filo(0, "", false, "get", a.in("Sync/x.pdf"), "--retention").stdout); got != "" {
+	if got := strings.TrimSpace(a.filo(0, "", false, "file", "get", a.in("Sync/x.pdf"), "--retention").stdout); got != "" {
 		t.Fatalf("the restored register already has the retention: %q", got)
 	}
 	out := a.filo(0, "r\n", true, "report").stdout
 	a.contains("question", out, "holds lines this register does not", "Was this register restored, or copied?",
 		"taken in")
-	if got := strings.TrimSpace(a.filo(0, "", false, "get", a.in("Sync/x.pdf"), "--retention").stdout); got != "forever" {
+	if got := strings.TrimSpace(a.filo(0, "", false, "file", "get", a.in("Sync/x.pdf"), "--retention").stdout); got != "forever" {
 		t.Fatalf("after taking its lines in: retention %q", got)
 	}
 }

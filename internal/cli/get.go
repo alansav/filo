@@ -19,13 +19,13 @@ import (
 // and the path last (piped: tab-separated, the path absolute). Everything is escaped, as everywhere. A
 // path that cannot be read is an error line; the others are still printed, and the exit status is 1.
 func (e *env) get(ctx context.Context, dbBefore string, args []string) error {
-	fs := e.flags("get")
+	fs := e.flags("file get")
 	db := dbFlag(fs, dbBefore)
 	var order []string
 	for _, f := range show.Fields {
 		fs.Var(&fieldFlag{flag: f.Flag, order: &order}, f.Flag, "")
 	}
-	pos, err := e.parse(fs, "get", args)
+	pos, err := e.parse(fs, "file", args)
 	if err != nil {
 		return err
 	}
@@ -118,14 +118,14 @@ func getFile(ctx context.Context, s *store.Store, arg, day string) (show.File, e
 		return show.File{}, err
 	}
 	if isDir {
-		return show.File{}, fmt.Errorf("%s is a directory: filo get takes files", p)
+		return show.File{}, fmt.Errorf("%s is a directory: filo file get takes files", p)
 	}
 	sh, err := s.ShowFile(ctx, root.ID, rel, day)
 	if errors.Is(err, store.ErrNotInRegister) {
 		if has, err := s.HasFilesUnder(ctx, root.ID, rel); err != nil {
 			return show.File{}, err
 		} else if has {
-			return show.File{}, fmt.Errorf("%s is a directory: filo get takes files", p)
+			return show.File{}, fmt.Errorf("%s is a directory: filo file get takes files", p)
 		}
 		if skippedBy(rel, root.Settings) {
 			return show.File{}, fmt.Errorf("%s is not in the register: its root's settings skip it", p)

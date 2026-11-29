@@ -135,7 +135,7 @@ func TestScanCopyTags(t *testing.T) {
 	ct.write("inbox/copy.pdf", "bill")
 	ct.write("inbox/copy.txt", "note")
 	out := ct.filo(ExitOK, "", false, "scan").stdout
-	ct.contains("scan", out, "1 new file took the tags of copies that differed: check with filo show",
+	ct.contains("scan", out, "1 new file took the tags of copies that differed: check with filo info",
 		"inbox/copy.pdf   took the tags of copies that differed: type:bill")
 	ct.lacks("scan", out, "inbox/copy.txt   took")
 }

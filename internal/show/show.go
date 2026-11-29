@@ -410,7 +410,7 @@ func (f File) retentionFields(today string) []view.Field {
 	if f.ReviewedUTC != "" {
 		by := date(f.ReviewedUTC)
 		if f.ReviewedBy != "" {
-			by += ", by filo " + f.ReviewedBy
+			by += ", by filo " + commandName(f.ReviewedBy)
 		}
 		if f.Kind == "file" && f.ReviewedHash != "" && f.Hash != "" {
 			if f.ReviewedHash == f.Hash {
@@ -497,4 +497,16 @@ func shortTime(s string) string {
 		return s
 	}
 	return t.Local().Format("2006-01-02 15:04")
+}
+
+// recordedAs are the commands the register records by the names they had when the run was recorded, with the names
+// they have now (docs/design.md, Commands and scheduling: renamed 2026-11-29).
+var recordedAs = map[string]string{"set": "file set", "delete": "dispose", "policies": "retention"}
+
+// commandName is how a recorded command (review_batches.command) is named now.
+func commandName(recorded string) string {
+	if now, ok := recordedAs[recorded]; ok {
+		return now
+	}
+	return recorded
 }

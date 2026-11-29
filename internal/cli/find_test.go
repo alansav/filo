@@ -145,7 +145,7 @@ func TestFindRefusals(t *testing.T) {
 	}{
 		{[]string{"find", "-0"}, true, "-0 writes raw names for a pipe, such as xargs -0"},
 		{[]string{"find", ct.work}, false, "is not inside a root"},
-		{[]string{"find", in("notes/ideas.txt")}, false, "is a file: use filo show"},
+		{[]string{"find", in("notes/ideas.txt")}, false, "is a file: use filo info"},
 		{[]string{"find", in("notes"), in("house")}, false, "find takes at most one DIR"},
 		{[]string{"find", "--no-scan", "--workers", "2"}, false, "give one or the other"},
 		{[]string{"find", "--workers", "0"}, false, "--workers must be between 1 and 64"},

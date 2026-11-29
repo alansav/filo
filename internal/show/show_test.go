@@ -280,3 +280,13 @@ func TestRenderShared(t *testing.T) {
 		t.Errorf("a file with no shared decisions has a Shared part:\n%s", b.String())
 	}
 }
+
+// TestCommandName: a run recorded under a command's old name reads by its name now.
+func TestCommandName(t *testing.T) {
+	for recorded, want := range map[string]string{"set": "file set", "delete": "dispose", "policies": "retention",
+		"update": "update", "rules add": "rules add"} {
+		if got := commandName(recorded); got != want {
+			t.Errorf("commandName(%q) = %q, want %q", recorded, got, want)
+		}
+	}
+}

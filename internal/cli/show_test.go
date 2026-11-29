@@ -35,14 +35,14 @@ func newShowTest(t *testing.T) *cliTest {
 	return ct
 }
 
-// TestShowGolden: filo show of three files (kept on a policy with a copy; moved and undated; missing), plain.
+// TestShowGolden: filo info of three files (kept on a policy with a copy; moved and undated; missing), plain.
 func TestShowGolden(t *testing.T) {
 	ct := newShowTest(t)
-	out := ct.filo(ExitOK, "", false, "show", ct.in("bills/2022-01 British Gas.pdf"),
+	out := ct.filo(ExitOK, "", false, "info", ct.in("bills/2022-01 British Gas.pdf"),
 		ct.in("bills/2025-03 Water.pdf"), ct.in("notes.txt")).stdout
 	out = regexp.MustCompile(`\d{4}-\d\d-\d\d \d\d:\d\d`).ReplaceAllString(out, "<time>")
 	out = strings.ReplaceAll(out, time.Now().Format(time.DateOnly), "<today>")
-	golden(t, "show.txt", ct.root, out)
+	golden(t, "info.txt", ct.root, out)
 }
 
 // TestShow: the lookups, the flags and the errors.
@@ -51,24 +51,24 @@ func TestShow(t *testing.T) {
 	in, filo, contains, lacks := ct.in, ct.filo, ct.contains, ct.lacks
 
 	// The old path of a moved file finds it; --history lists both paths.
-	out := filo(ExitOK, "", false, "show", "--history", in("inbox/water.pdf")).stdout
+	out := filo(ExitOK, "", false, "info", "--history", in("inbox/water.pdf")).stdout
 	contains("history", out, "2025-03 Water.pdf   [!] needs a retention", "  Paths   2 paths, newest first",
 		in("bills/2025-03 Water.pdf")+"   ", in("inbox/water.pdf")+"   ")
 	lacks("history", out, "moved from", "[1/")
 
 	// --verify reads the file; changed on disk, the modified line says so without reading it.
-	contains("verify", filo(ExitOK, "", false, "show", "--verify", in("bills/2022-01 British Gas.pdf")).stdout,
+	contains("verify", filo(ExitOK, "", false, "info", "--verify", in("bills/2022-01 British Gas.pdf")).stdout,
 		"content matches the register (read now)")
 	ct.write("bills/2022-01 British Gas.pdf", "gas bill, edited")
-	out = filo(ExitOK, "", false, "show", in("bills/2022-01 British Gas.pdf")).stdout
+	out = filo(ExitOK, "", false, "info", in("bills/2022-01 British Gas.pdf")).stdout
 	contains("changed", out, "[!] changed on disk since the last scan: run filo scan")
 	lacks("changed", out, "read now")
-	contains("changed, verified", filo(ExitOK, "", false, "show", "--verify",
+	contains("changed, verified", filo(ExitOK, "", false, "info", "--verify",
 		in("bills/2022-01 British Gas.pdf")).stdout, "[!] differs from the register (read now)")
 	if err := os.Remove(in("bills/2022-01 British Gas.pdf")); err != nil {
 		t.Fatal(err)
 	}
-	contains("gone", filo(ExitOK, "", false, "show", in("bills/2022-01 British Gas.pdf")).stdout,
+	contains("gone", filo(ExitOK, "", false, "info", in("bills/2022-01 British Gas.pdf")).stdout,
 		"[!] not on disk")
 
 	// Errors: each path that cannot be shown is a line on stderr, the others are still shown, and the exit is 1.
@@ -78,7 +78,7 @@ func TestShow(t *testing.T) {
 	if err := os.WriteFile(outside, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r := filo(ExitError, "", false, "show", in("new.txt"), in("bills/2025-03 Water.pdf"), outside,
+	r := filo(ExitError, "", false, "info", in("new.txt"), in("bills/2025-03 Water.pdf"), outside,
 		in(".hidden/a.txt"), in("gone/never.txt"))
 	contains("errors", r.stderr, in("new.txt")+" is not in the register yet: run filo scan",
 		outside+" is not in the register (outside every root)",
@@ -99,7 +99,7 @@ func TestShow(t *testing.T) {
 	if _, err := os.Lstat(in("locked/a.txt")); err == nil {
 		t.Log("running as root: the locked directory can be read anyway")
 	} else {
-		contains("locked", filo(ExitOK, "", false, "show", in("locked/a.txt")).stdout, "a.txt   [!] needs a retention",
+		contains("locked", filo(ExitOK, "", false, "info", in("locked/a.txt")).stdout, "a.txt   [!] needs a retention",
 			"[!] cannot be checked: ")
 	}
 	if err := os.Chmod(in("locked"), 0o755); err != nil {
@@ -112,20 +112,20 @@ func TestShow(t *testing.T) {
 		t.Fatal(err)
 	}
 	via := filepath.Join(alias, "bills", "2025-03 Water.pdf")
-	contains("alias, on disk", filo(ExitOK, "", false, "show", via).stdout, "2025-03 Water.pdf   [!] needs a retention")
+	contains("alias, on disk", filo(ExitOK, "", false, "info", via).stdout, "2025-03 Water.pdf   [!] needs a retention")
 	if err := os.Remove(in("bills/2025-03 Water.pdf")); err != nil {
 		t.Fatal(err)
 	}
 	filo(ExitOK, "", false, "scan")
-	contains("alias, missing", filo(ExitOK, "", false, "show", via).stdout, "2025-03 Water.pdf   [!] missing since")
+	contains("alias, missing", filo(ExitOK, "", false, "info", via).stdout, "2025-03 Water.pdf   [!] missing since")
 
 	// Usage.
-	filo(ExitUsage, "", false, "show")
-	contains("tilde", filo(ExitError, "", false, "show", "~/x").stderr, "starts with ~")
-	contains("-h", filo(ExitOK, "", false, "show", "-h").stdout, "filo show PATH... [-r] [--history] [--verify]")
+	filo(ExitUsage, "", false, "info")
+	contains("tilde", filo(ExitError, "", false, "info", "~/x").stderr, "starts with ~")
+	contains("-h", filo(ExitOK, "", false, "info", "-h").stdout, "filo info PATH... [-r] [--history] [--verify]")
 }
 
-// TestShowWritesNothing: filo show leaves the register as it was: no snapshot, no change.
+// TestShowWritesNothing: filo info leaves the register as it was: no snapshot, no change.
 func TestShowWritesNothing(t *testing.T) {
 	ct := newShowTest(t)
 	snaps := func() int {
@@ -140,7 +140,7 @@ func TestShowWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ct.filo(ExitOK, "", false, "show", "--verify", "--history", ct.in("bills/2022-01 British Gas.pdf"))
+	ct.filo(ExitOK, "", false, "info", "--verify", "--history", ct.in("bills/2022-01 British Gas.pdf"))
 	after, err := os.Stat(ct.db)
 	if err != nil {
 		t.Fatal(err)
@@ -151,20 +151,20 @@ func TestShowWritesNothing(t *testing.T) {
 	}
 }
 
-// TestShowDirGolden: filo show of a directory, then of the root with -r, plain.
+// TestShowDirGolden: filo info of a directory, then of the root with -r, plain.
 func TestShowDirGolden(t *testing.T) {
 	ct := newShowTest(t)
 	ct.write("bills/2023/2023-01 Gas.pdf", "gas 2023")
 	ct.filo(ExitOK, "", false, rule("add", ct.in("bills/2023"), "", "bills")...)
 	ct.filo(ExitOK, "", false, "scan")
 	var out string
-	for _, args := range [][]string{{"show", ct.in("bills")}, {"show", "-r", ct.root}} {
+	for _, args := range [][]string{{"info", ct.in("bills")}, {"info", "-r", ct.root}} {
 		out += "$ filo " + strings.Join(args, " ") + "\n\n" + ct.filo(ExitOK, "", false, args...).stdout + "\n"
 	}
 	out = strings.ReplaceAll(out, time.Now().Format(time.DateOnly), "<today>")
 	out = strings.ReplaceAll(out, ct.root, "<root>") // the root first: it is inside the work directory
 	out = strings.ReplaceAll(out, ct.work, "<work>")
-	golden(t, "show-dir.txt", ct.root, out)
+	golden(t, "info-dir.txt", ct.root, out)
 }
 
 // TestShowDir: a directory gone from the disk is shown from the register; --recursive is -r.
@@ -174,18 +174,18 @@ func TestShowDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	ct.filo(ExitOK, "", false, "scan")
-	ct.contains("gone", ct.filo(ExitOK, "", false, "show", ct.in("backup")).stdout, "backup   directory . 1 file",
+	ct.contains("gone", ct.filo(ExitOK, "", false, "info", ct.in("backup")).stdout, "backup   directory . 1 file",
 		"2022-01.pdf   8 B   [!] missing since")
-	ct.contains("--recursive", ct.filo(ExitOK, "", false, "show", "--recursive", ct.root).stdout,
+	ct.contains("--recursive", ct.filo(ExitOK, "", false, "info", "--recursive", ct.root).stdout,
 		"home and below   directory", "  home/bills/  ")
-	ct.filo(ExitError, "", false, "show", ct.in("never"))
+	ct.filo(ExitError, "", false, "info", ct.in("never"))
 
 	// A directory on disk the register holds nothing under: an error, as for a file.
 	if err := os.MkdirAll(ct.in("new/empty"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	ct.write(".git/config", "x")
-	r := ct.filo(ExitError, "", false, "show", ct.in("new"), ct.in(".git"))
+	r := ct.filo(ExitError, "", false, "info", ct.in("new"), ct.in(".git"))
 	ct.contains("unknown directories", r.stderr, ct.in("new")+" is not in the register yet: run filo scan",
 		ct.in(".git")+" is not in the register: its root's settings skip it")
 	if r.stdout != "" {

@@ -17,11 +17,11 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// set is filo set FILE... (docs/design.md, Showing and setting a file's details): a file_date and a retention set by
+// set is filo file set FILE... (docs/design.md, Showing and setting a file's details): a file_date and a retention set by
 // command, by the combined CSV's retention rules, all or nothing. It asks only when a stored value would be replaced (-y
 // answers yes; with no terminal nothing changes); --dry-run shows what it would do.
 func (e *env) set(ctx context.Context, dbBefore string, args []string) error {
-	fs := e.flags("set")
+	fs := e.flags("file set")
 	db := dbFlag(fs, dbBefore)
 	fileDate := fs.String("file-date", "", "")
 	noFileDate := fs.Bool("no-file-date", false, "")
@@ -30,7 +30,7 @@ func (e *env) set(ctx context.Context, dbBefore string, args []string) error {
 	dups := fs.String("duplicates", "", "")
 	dry := fs.Bool("dry-run", false, "")
 	yes := fs.Bool("y", false, "")
-	pos, err := e.parse(fs, "set", args)
+	pos, err := e.parse(fs, "file", args)
 	if err != nil {
 		return err
 	}
@@ -103,7 +103,7 @@ func (e *env) set(ctx context.Context, dbBefore string, args []string) error {
 			r.CountName(view.Refused, "", rf.path, "   "+rf.reason)
 		}
 		r.Blank()
-		r.Next("Next: fix the files above, or leave them out, and run filo set again")
+		r.Next("Next: fix the files above, or leave them out, and run filo file set again")
 		return errReported
 	}
 
@@ -261,14 +261,14 @@ func (e *env) fileID(ctx context.Context, s *store.Store, arg string) (int64, *s
 		return 0, nil, err
 	}
 	if isDir {
-		return refuse("a directory: filo set takes files (filo rules gives a directory's files a policy)")
+		return refuse("a directory: filo file set takes files (filo rules gives a directory's files a policy)")
 	}
 	sh, err := s.ShowFile(ctx, root.ID, rel, today())
 	if errors.Is(err, store.ErrNotInRegister) {
 		if has, err := s.HasFilesUnder(ctx, root.ID, rel); err != nil {
 			return 0, nil, err
 		} else if has {
-			return refuse("a directory: filo set takes files (filo rules gives a directory's files a policy)")
+			return refuse("a directory: filo file set takes files (filo rules gives a directory's files a policy)")
 		}
 		if skippedBy(rel, root.Settings) {
 			return refuse("not in the register: its root's settings skip it")
@@ -355,12 +355,12 @@ func (e *env) dupLists(dups []store.DupChange, roots []string, replaced, dry boo
 		var what string
 		switch d.Now {
 		case store.DupAlways:
-			what = "these copies no longer count as duplicates; filo set FILE --duplicates counted undoes it"
+			what = "these copies no longer count as duplicates; filo file set FILE --duplicates counted undoes it"
 			if dry {
 				what = "these copies would no longer count as duplicates"
 			}
 		case store.DupRecords:
-			what = "the copies named are kept as separate records, each with its own retention; filo set FILE " +
+			what = "the copies named are kept as separate records, each with its own retention; filo file set FILE " +
 				"--duplicates counted undoes it"
 			if dry {
 				what = "the copies named would be kept as separate records, each with its own retention"
