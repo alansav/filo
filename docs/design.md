@@ -2571,9 +2571,9 @@ Agreed 2026-11-20, designed 2026-11-28 (roadmap 36). Tab completes Filo's comman
   `NAME` of `retention set`, `rename`, `remove` and `info` policy names; `DEVICE` the devices met in journals;
   `-o FILE` and `--db PATH` plain file names; nothing for `N`, `VALUE`, `DATE`, `--name PATTERN`, `--ignore NAME`,
   `retention add NAME` and `device name NAME` (a new value). Overrides: `roots add DIR` any directory; `roots set`
-  and `remove DIR` the roots; `update FILE` and `duplicates apply FILE` `.csv` files; `indexes add DIR` the synced
-  directories first, then directories inside the roots (an index in a synced directory is the one seen on every
-  device); `indexes remove` and `refresh` directories with an index, and their `--page` that directory's index
+  and `remove DIR` the roots; `update FILE` and `duplicates apply FILE` `.csv` files (offering synced directories
+  first for `indexes add DIR` was dropped on 2026-11-29: bash sorts the candidates itself; `journal add` points to
+  `filo indexes add DIR` instead); `indexes remove` and `refresh` directories with an index, and their `--page` that directory's index
   names; `rules set` and `remove` `--directory` directories with rules, then `--name` their patterns; `rules move`
   and `copy` OLD directories with rules, NEW directories inside the roots; `duplicates include PATH` what `filo
   duplicates` lists; `journal remove`, `trust`, `untrust`, `retire` and `restore` DIR the synced directories, `journal
