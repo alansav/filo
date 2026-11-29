@@ -332,7 +332,7 @@ func TestNotSeenDeviceIsWarnedAboutOnce(t *testing.T) {
 	a, _ := syncedPair(t, map[string]string{"x.pdf": "x"})
 	setNow(t, time.Now().Add(40*24*time.Hour))
 	r := a.filo(0, "n\n", true, "report")
-	a.contains("warning", r.stderr, "desktop has not been seen in its synced directories for", "filo devices retire desktop")
+	a.contains("warning", r.stderr, "desktop has not been seen in its synced directories for", "filo journal retire desktop")
 	a.contains("question", r.stdout, "Retire desktop?")
 	r = a.filo(0, "", false, "report")
 	a.lacks("after no", r.stderr, "has not been seen")

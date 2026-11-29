@@ -774,7 +774,7 @@ func (e *env) warnNotSeen(ctx context.Context, s *store.Store, rep share.Report)
 			continue
 		}
 		e.errorLine(fmt.Sprintf("%s has not been seen in its synced directories for %s: if it is gone, filo "+
-			"devices retire %s", kd.Name, howLong(now.Sub(seen)), kd.Name))
+			"journal retire %s", kd.Name, howLong(now.Sub(seen)), kd.Name))
 		retire := false
 		if e.canPrompt() {
 			r := e.view
