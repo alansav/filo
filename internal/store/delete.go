@@ -64,7 +64,7 @@ func (s *Store) Candidates(ctx context.Context, today string, f Filter) ([]Candi
 	return out, nil
 }
 
-// DeleteRun records what one run of filo delete did. Each outcome is written in its own transaction as soon as it
+// DeleteRun records what one run of filo dispose did. Each outcome is written in its own transaction as soon as it
 // happens, so an interrupted run leaves an accurate record. In each root it touches, the run is recorded as a scan of
 // kind 'delete', which the deleted files' paths are closed at and the run's events belong to. Finish closes those.
 type DeleteRun struct {
@@ -169,7 +169,7 @@ func (r *DeleteRun) Changed(ctx context.Context, c Candidate, u FileUpdate) erro
 			nullIno(u.Ino), c.FileID); err != nil {
 			return err
 		}
-		return insertEvent(ctx, tx, scanID, "changed", c.FileID, c.Path, "content, found by filo delete")
+		return insertEvent(ctx, tx, scanID, "changed", c.FileID, c.Path, "content, found by filo dispose")
 	})
 	if err != nil {
 		return fmt.Errorf("record the change of %s: %w", c.AbsPath(), err)
@@ -209,7 +209,7 @@ func (r *DeleteRun) Finish(ctx context.Context, finished time.Time) error {
 	return errors.Join(errs...)
 }
 
-// SetRetention sets one present file's retention, from filo delete's prompt. It keeps the file's file_date and
+// SetRetention sets one present file's retention, from filo dispose's prompt. It keeps the file's file_date and
 // works keep_until out again; the retention covers the file's current content, which for a candidate is the content
 // its last retention was set on. It returns the new keep_until.
 func (s *Store) SetRetention(ctx context.Context, fileID int64, retention string, now time.Time) (string, error) {
@@ -250,7 +250,7 @@ func (s *Store) SetRetention(ctx context.Context, fileID int64, retention string
 	if err != nil {
 		return "", err
 	}
-	batch, err := newBatch(ctx, tx, now, "delete", "filo delete")
+	batch, err := newBatch(ctx, tx, now, "delete", "filo dispose")
 	if err != nil {
 		return "", err
 	}

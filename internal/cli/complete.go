@@ -400,7 +400,7 @@ const (
 	srcPlainPaths                     // any file name: a file to write (-o FILE, --db PATH)
 	srcAnyDirs                        // any directory (roots add)
 	srcRootDirs                       // directories inside the roots
-	srcCSVPaths                       // .csv files (update, delete FILE)
+	srcCSVPaths                       // .csv files (update, duplicates apply)
 	srcRegisteredPaths                // files and directories, on disk and in the register
 	srcRoots                          // the roots (roots set)
 	srcIndexDirs                      // directories with an index (indexes remove, refresh)
@@ -423,7 +423,7 @@ func argSource(cmd, sub, name string) srcKind {
 		return srcAnyDirs
 	case "roots set DIR":
 		return srcRoots
-	case "update  FILE", "delete  FILE":
+	case "update  FILE", "duplicates apply FILE":
 		return srcCSVPaths
 	case "indexes remove DIR", "indexes refresh DIR":
 		return srcIndexDirs

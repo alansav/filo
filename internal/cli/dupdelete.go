@@ -21,7 +21,7 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// jobState is what filo delete FILE.csv does with a group of the CSV.
+// jobState is what filo duplicates apply FILE does with a group of the CSV.
 type jobState int
 
 const (
@@ -33,7 +33,7 @@ const (
 	jobBlank                   // not decided
 )
 
-// dupJob is one group of the CSV, checked against the disk (docs/design.md, Duplicates, filo delete FILE.csv, step 2).
+// dupJob is one group of the CSV, checked against the disk (docs/design.md, Duplicates, filo duplicates apply FILE.csv, step 2).
 type dupJob struct {
 	key       duplicates.GroupKey
 	line      int    // its first CSV line
@@ -55,7 +55,7 @@ type goneCopy struct {
 	why string // "deleted by filo" or "removed outside filo"
 }
 
-// deleteDuplicates carries out a duplicates CSV (docs/design.md, Duplicates, filo delete FILE.csv): it reads it,
+// deleteDuplicates carries out a duplicates CSV (docs/design.md, Duplicates, filo duplicates apply FILE.csv): it reads it,
 // checks each decided group against the disk, lists what it will and will not do, asks, and carries it out a group at
 // a time, each with the check at the moment of deleting.
 func (e *env) deleteDuplicates(ctx context.Context, s *store.Store, csvPath string, yes bool) error {
@@ -131,7 +131,7 @@ func (e *env) deleteDuplicates(ctx context.Context, s *store.Store, csvPath stri
 	if !yes {
 		if !asking {
 			return nothing("Nothing deleted: there is no terminal to ask in (filo asks only when both the question " +
-				"and your answer are in a terminal). Run filo delete in a terminal, or pass -y to do all of it.")
+				"and your answer are in a terminal). Run filo duplicates apply in a terminal, or pass -y to do all of it.")
 		}
 		pr = newPrompter(e.stdin)
 		pr.end, pr.check = r.Blank, e.outputErr
@@ -665,7 +665,7 @@ func symlinksTo(ctx context.Context, s *store.Store, jobs []*dupJob) (map[string
 	return s.SymlinksTo(ctx, targets)
 }
 
-// dupList is what filo delete FILE.csv will and will not do, drawn as an overview, and again in full for l.
+// dupList is what filo duplicates apply FILE will and will not do, drawn as an overview, and again in full for l.
 type dupList struct {
 	csv      string
 	exports  []int64

@@ -189,7 +189,7 @@ func (e *env) set(ctx context.Context, dbBefore string, args []string) error {
 		r.Next(next)
 	case len(res.NowPast) > 0:
 		r.Blank()
-		r.Next("Nothing has been deleted. Next: filo delete")
+		r.Next("Nothing has been deleted. Next: filo dispose")
 	}
 	return nil
 }

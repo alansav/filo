@@ -86,7 +86,7 @@ func TestRenderRetention(t *testing.T) {
 			"    files      size",
 			"    1,202   2.0 KiB   docs",
 			"    Next: filo export [DIR] -o FILE, then filo update FILE, or filo rules add DIR POLICY",
-			"  [!] 1 past its retention: see filo delete",
+			"  [!] 1 past its retention: see filo dispose",
 		}},
 	}
 	for _, tc := range tests {

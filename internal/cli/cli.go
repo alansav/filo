@@ -169,11 +169,11 @@ func (e *env) run(ctx context.Context, args []string) error {
 	case "report":
 		return e.report(ctx, *db, rest)
 	case "export":
-		return e.export(ctx, *db, rest)
+		return e.export(ctx, *db, "", rest)
 	case "update":
 		return e.update(ctx, *db, rest)
-	case "delete":
-		return e.delete(ctx, *db, rest)
+	case "dispose":
+		return e.dispose(ctx, *db, rest)
 	case "duplicates":
 		return e.duplicates(ctx, *db, rest)
 	case "policies":

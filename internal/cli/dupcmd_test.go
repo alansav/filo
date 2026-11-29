@@ -62,7 +62,7 @@ func TestDuplicatesExclude(t *testing.T) {
 			" counts all of it again")
 	out = filo(ExitOK, "", false, "duplicates", "include", d.in("Backup")).stdout
 	contains("include", out, "Included again   "+d.in("Backup"), "3 files under it count as duplicates again",
-		"2 duplicate groups more: 3", "Next: filo export duplicates -o FILE to decide them")
+		"2 duplicate groups more: 3", "Next: filo duplicates export -o FILE to decide them")
 	if n := d.groups(); n != 3 {
 		t.Errorf("groups after including = %d, want 3", n)
 	}

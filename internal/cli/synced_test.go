@@ -304,7 +304,7 @@ func TestDeleteSaysWhereARetentionCameFromAndClosesTheFileElsewhere(t *testing.T
 	a.filo(0, "", false, "set", a.in("Sync/old.pdf"), "--retention", "2020-01-01")
 	copyFilo(t, a, b, "Sync")
 	b.filo(0, "", false, "scan")
-	out := b.filo(0, "", false, "delete", "-y").stdout
+	out := b.filo(0, "", false, "dispose", "-y").stdout
 	b.contains("b's delete", out, "retention from laptop", "laptop last seen there", "in ")
 	if b.exists("Sync/old.pdf") {
 		t.Fatal("b did not delete it")

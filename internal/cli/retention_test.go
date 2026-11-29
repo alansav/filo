@@ -157,7 +157,7 @@ func TestRetentionRoundTrip(t *testing.T) {
 		"[!] 1 file is now past its retention. Check for a typo, such as 7d for 7y:",
 		"    retention   until", "    3y          2026-03-31   docs/2023-03 invoice.pdf", "[refused] 1 row refused",
 		"Refused: fix these rows in the CSV and run filo update again",
-		`[refused] line 4    retention "2027-02-29" is not a retention`, "Nothing has been deleted. Next: filo delete")
+		`[refused] line 4    retention "2027-02-29" is not a retention`, "Nothing has been deleted. Next: filo dispose")
 	if r.stderr != "" {
 		t.Errorf("update wrote to stderr: %q", r.stderr)
 	}
@@ -196,10 +196,10 @@ func TestRetentionRoundTrip(t *testing.T) {
 	// A file past its retention is listed by delete and the report.
 	editCSV(t, r2, setRetention(map[string]string{"2023-03 invoice.pdf": "2026-11-10", "a.txt": "2027-02-01"}))
 	filo(ExitOK, "", false, "update", r2)
-	r = filo(ExitOK, "", false, "delete")
+	r = filo(ExitOK, "", false, "dispose")
 	contains("delete", r.stdout, "Past their retention   1 file", "2026-11-10", "   docs/2023-03 invoice.pdf",
 		"Nothing deleted: there is no terminal to ask in")
-	contains("report", filo(ExitOK, "", false, "report").stdout, "[!] 1 past its retention: see filo delete",
+	contains("report", filo(ExitOK, "", false, "report").stdout, "[!] 1 past its retention: see filo dispose",
 		"- 2 kept until a later date", "- 1 kept forever")
 
 	// An older export cannot overwrite a retention changed from a later one.
@@ -217,7 +217,7 @@ func TestRetentionRoundTrip(t *testing.T) {
 	contains("changed", filo(ExitError, "", false, "update", r3).stdout,
 		"docs/c.txt: changed since export #3; export again to set its retention")
 	wantDates("changed", map[string]string{"docs/2023-03 invoice.pdf": "2026-11-10 changed"})
-	contains("delete after a change", filo(ExitOK, "", false, "delete").stdout, "No files are past their retention.")
+	contains("delete after a change", filo(ExitOK, "", false, "dispose").stdout, "No files are past their retention.")
 
 	// A row added in the spreadsheet is refused.
 	ex := strings.Split(strings.Split(string(mustRead(t, r3)), "\n")[1], ",")[1] // the export ID its rows name
@@ -289,11 +289,11 @@ func TestUpdateGolden(t *testing.T) {
 	golden(t, "update-clear.txt", root, filo(ExitOK, "l\ny\n", true, "update", r2).stdout)
 }
 
-// TestCSVTooLarge: filo update and filo delete FILE.csv refuse a CSV over sheet.MaxSize in one line, without
+// TestCSVTooLarge: filo update and filo duplicates apply refuse a CSV over sheet.MaxSize in one line, without
 // reading it (the file is sparse: it takes no disk space).
 func TestCSVTooLarge(t *testing.T) {
-	for _, cmd := range []string{"update", "delete"} {
-		t.Run(cmd, func(t *testing.T) {
+	for _, cmd := range [][]string{{"update"}, {"duplicates", "apply"}} {
+		t.Run(strings.Join(cmd, " "), func(t *testing.T) {
 			dir := t.TempDir()
 			env := map[string]string{"FILO_DB": filepath.Join(dir, "filo.db")}
 			big := filepath.Join(dir, "big.csv")
@@ -303,7 +303,7 @@ func TestCSVTooLarge(t *testing.T) {
 			if err := os.Truncate(big, sheet.MaxSize+1); err != nil {
 				t.Fatal(err)
 			}
-			r := run(t, context.Background(), env, cmd, big)
+			r := run(t, context.Background(), env, append(cmd, big)...)
 			if r.code != ExitError || !strings.Contains(r.stderr, sheet.ErrTooLarge.Error()) {
 				t.Errorf("code %d\n%s", r.code, r.stderr)
 			}

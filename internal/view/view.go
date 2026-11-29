@@ -35,7 +35,7 @@ type Renderer struct {
 }
 
 // Err returns the first error writing the output met (a hung-up terminal, a full disk, a closed pipe), or nil. A
-// command checks it before doing anything on the strength of what it showed: filo delete before each question and
+// command checks it before doing anything on the strength of what it showed: filo dispose before each question and
 // each deletion, so nothing is done that the person could not see. (Every command's exit code also reflects it, from
 // the CLI's own record of stdout's first error.)
 func (r *Renderer) Err() error { return r.err }

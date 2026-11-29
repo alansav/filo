@@ -41,7 +41,7 @@ Done   file_date 2015-02-01 . retention 7d . 1 file changed . <root>
     retention   until
     7d          2015-02-08   old/2015 phone.pdf
 
-Nothing has been deleted. Next: filo delete
+Nothing has been deleted. Next: filo dispose
 
 $ filo set <root>/receipts/taxi.pdf --retention forever --dry-run
 

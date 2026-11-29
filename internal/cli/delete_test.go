@@ -16,7 +16,7 @@ import (
 	"github.com/alansav/filo/internal/store"
 )
 
-// TestDeleteRoundTrip runs filo delete the ways a person would: without a terminal, declined, file by file (delete,
+// TestDeleteRoundTrip runs filo dispose the ways a person would: without a terminal, declined, file by file (delete,
 // a new retention, skip, quit), all, and -y; with a file changed since its retention was set, directories emptied by
 // the run, a rescan afterwards, and a deleted file restored.
 func TestDeleteRoundTrip(t *testing.T) {
@@ -53,21 +53,21 @@ func TestDeleteRoundTrip(t *testing.T) {
 	filo(ExitOK, "", false, "update", csvPath)
 
 	// Without a terminal it only lists; declined, nothing happens.
-	r := filo(ExitOK, "", false, "delete")
+	r := filo(ExitOK, "", false, "dispose")
 	contains("no terminal", r.stdout, "Ready to delete   7 files . 6 B . "+root, "Past their retention   7 files . 6 B",
 		"    until        size", "    2026-11-01    1 B   old/sub/b.txt", "    2026-11-01    5 B   link",
 		"Nothing deleted: there is no terminal to ask in")
-	contains("declined", filo(ExitOK, "n\n", true, "delete").stdout,
+	contains("declined", filo(ExitOK, "n\n", true, "dispose").stdout,
 		"Delete all 7, select one by one, list them all, or none? [a/s/l/N] ", "Nothing deleted.")
-	contains("enter", filo(ExitOK, "\n", true, "delete").stdout, "Nothing deleted.")
-	contains("unknown answer", filo(ExitOK, "maybe\n", true, "delete").stdout,
+	contains("enter", filo(ExitOK, "\n", true, "dispose").stdout, "Nothing deleted.")
+	contains("unknown answer", filo(ExitOK, "maybe\n", true, "dispose").stdout,
 		"answer a (all), s (select), l (list) or n (none)", "Nothing deleted.")
 	gone("declined", map[string]bool{"old/a.txt": false, "e.txt": false})
 
 	// File by file under keep/: c gets a new retention (a period is refused without a file_date), d changed since its
 	// retention was set and is skipped, not deleted.
 	write("keep/d.txt", "d, edited")
-	r = filo(ExitOK, "s\nr\n7y\nsoon\n2030-01-01\nd\n", true, "delete", in("keep"))
+	r = filo(ExitOK, "s\nr\n7y\nsoon\n2030-01-01\nd\n", true, "dispose", in("keep"))
 	contains("select", r.stdout, "Ready to delete   2 files . 2 B . "+root+", under keep/",
 		"[1/2]  past its retention . until 2026-11-01 . 1 B", "          "+in("keep/c.txt"),
 		"d delete . r new retention . s skip . q quit  > ", "[refused] retention 7y needs a file_date",
@@ -77,18 +77,18 @@ func TestDeleteRoundTrip(t *testing.T) {
 	gone("select", map[string]bool{"keep/c.txt": false, "keep/d.txt": false})
 
 	// Skip one, quit at the next: both are left.
-	r = filo(ExitOK, "s\ns\nq\n", true, "delete", in("old"))
+	r = filo(ExitOK, "s\ns\nq\n", true, "dispose", in("old"))
 	contains("skip and quit", r.stdout, "Done   deleted 0 files", "  - 2 files left for later")
 
 	// -y deletes without asking, and removes the directories it emptied, up to the root.
-	r = filo(ExitOK, "", false, "delete", "-y", in("old"))
+	r = filo(ExitOK, "", false, "dispose", "-y", in("old"))
 	contains("-y", r.stdout, "Done   deleted 2 files . freed 2 B . removed 2 empty directories")
 	gone("-y", map[string]bool{"old/a.txt": true, "old/sub": true, "old": true})
 
 	// All, half an hour later (a run is told apart from the last by when it started): e, the symlink and x/f.txt go; d is still a candidate in the register (no scan since its edit), so it is
 	// checked again and skipped again; keep/ still holds c, so it stays.
 	setNow(t, time.Date(2026, 11, 13, 12, 30, 0, 0, time.Local))
-	r = filo(ExitOK, "a\n", true, "delete")
+	r = filo(ExitOK, "a\n", true, "dispose")
 	contains("all", r.stdout, "Past their retention ", " 4 files . 3 B", "Done   deleted 3 files . freed 2 B . removed 1 "+
 		"empty directory", "Skipped 1:")
 	gone("all", map[string]bool{"e.txt": true, "link": true, "x": true, "keep/c.txt": false, "keep/d.txt": false})
@@ -125,7 +125,7 @@ func TestDeleteRoundTrip(t *testing.T) {
 	contains("report", r.stdout, "deleted by filo: 5 files, 4 B freed (last run 2026-11-13 12:30: 3 files, 2 B)",
 		"new 1, changed 0, moved 0, missing 0", "deleted   e.txt", "new       old/a.txt")
 
-	filo(ExitUsage, "", false, "delete", in("old"), in("keep"))
+	filo(ExitUsage, "", false, "dispose", in("old"), in("keep"))
 }
 
 // pipeTerminal is a terminal on which nobody ever types.
@@ -153,7 +153,7 @@ func TestDeleteInterruptedAtPrompt(t *testing.T) {
 	time.AfterFunc(200*time.Millisecond, cancel)
 	var out termOut // the question can be seen, so filo asks
 	var errb bytes.Buffer
-	code := Run(cctx, []string{"delete"}, pipeTerminal{pr}, &out, &errb, func(k string) string { return env[k] })
+	code := Run(cctx, []string{"dispose"}, pipeTerminal{pr}, &out, &errb, func(k string) string { return env[k] })
 	if code != ExitError || !strings.Contains(errb.String(), "interrupted") {
 		t.Errorf("code %d, stderr %q; want 1 and interrupted", code, errb.String())
 	}
@@ -188,7 +188,7 @@ func golden(t *testing.T, name, root, out string) {
 	}
 }
 
-// TestDeleteGolden: filo delete's whole plain output for the designed scenarios (docs/design.md, Terminal output):
+// TestDeleteGolden: filo dispose's whole plain output for the designed scenarios (docs/design.md, Terminal output):
 // the list without a terminal, select mode, and -y with a skip.
 func TestDeleteGolden(t *testing.T) {
 	ct := newCLITest(t)
@@ -204,12 +204,12 @@ func TestDeleteGolden(t *testing.T) {
 		"summer holiday in the south of France with the whole family, day 3.mp4": "2025-09-01"}))
 	filo(ExitOK, "", false, "update", rcsv)
 
-	golden(t, "delete-list.txt", root, filo(ExitOK, "", false, "delete").stdout)
+	golden(t, "dispose-list.txt", root, filo(ExitOK, "", false, "dispose").stdout)
 	// Select (files come in path order): delete the notes, give the tax return a new retention, quit at the video.
-	golden(t, "delete-select.txt", root, filo(ExitOK, "s\nd\nr\n2030-01-01\nq\n", true, "delete").stdout)
+	golden(t, "dispose-select.txt", root, filo(ExitOK, "s\nd\nr\n2030-01-01\nq\n", true, "dispose").stdout)
 	// -y, with the video changed since its retention was set.
 	write("video/2015/summer holiday in the south of France with the whole family, day 3.mp4", "edited")
-	golden(t, "delete-yes.txt", root, filo(ExitOK, "", false, "delete", "-y").stdout)
+	golden(t, "dispose-yes.txt", root, filo(ExitOK, "", false, "dispose", "-y").stdout)
 }
 
 // termOut is a stdout that says it is a terminal, so the output is cut to an overview as in a real one.
@@ -250,7 +250,7 @@ func TestDeleteCutList(t *testing.T) {
 	ct.filo(ExitOK, "", false, "update", csvPath)
 	plain := map[string]string{"FILO_DB": ct.db, "NO_COLOR": "1"}
 
-	code, out := runTerm(t, ct, plain, "a\nn\n", true, "delete")
+	code, out := runTerm(t, ct, plain, "a\nn\n", true, "dispose")
 	if code != ExitOK || !strings.Contains(out, "... 2 more files") || !strings.Contains(out, "f11.txt") ||
 		!strings.Contains(out, "Delete these 12 files? [y/N]") || !strings.Contains(out, "Nothing deleted.") {
 		t.Errorf("all, then no (code %d):\n%s", code, out)
@@ -261,26 +261,26 @@ func TestDeleteCutList(t *testing.T) {
 	if !ct.exists("f00.txt") {
 		t.Fatal("a file was deleted after no")
 	}
-	code, out = runTerm(t, ct, plain, "", false, "delete")
+	code, out = runTerm(t, ct, plain, "", false, "dispose")
 	if code != ExitOK || strings.Contains(out, "more files") || !strings.Contains(out, "f11.txt") {
 		t.Errorf("no terminal to ask in: want the whole list (code %d):\n%s", code, out)
 	}
 	for _, env := range []map[string]string{plain, {"FILO_DB": ct.db, "TERM": "dumb"}} {
-		if _, out := runTerm(t, ct, env, "n\n", true, "delete"); strings.Contains(out, "\x1b[") {
+		if _, out := runTerm(t, ct, env, "n\n", true, "dispose"); strings.Contains(out, "\x1b[") {
 			t.Errorf("colour codes with %v:\n%q", env, out)
 		}
 	}
-	if _, out := runTerm(t, ct, map[string]string{"FILO_DB": ct.db}, "n\n", true, "delete"); !strings.Contains(out,
+	if _, out := runTerm(t, ct, map[string]string{"FILO_DB": ct.db}, "n\n", true, "dispose"); !strings.Contains(out,
 		"\x1b[") {
 		t.Errorf("no colour in a terminal:\n%q", out)
 	}
-	code, out = runTerm(t, ct, plain, "a\ny\n", true, "delete")
+	code, out = runTerm(t, ct, plain, "a\ny\n", true, "dispose")
 	if code != ExitOK || !strings.Contains(out, "Done   deleted 12 files") {
 		t.Errorf("all, then yes (code %d):\n%s", code, out)
 	}
 }
 
-// TestDeleteNoQuestionWhenOutputRedirected: with stdout in a file (filo delete > log), the question could not be
+// TestDeleteNoQuestionWhenOutputRedirected: with stdout in a file (filo dispose > log), the question could not be
 // seen, so filo does not ask even though the keyboard could answer: it lists everything and deletes nothing.
 func TestDeleteNoQuestionWhenOutputRedirected(t *testing.T) {
 	ct := newCLITest(t)
@@ -291,7 +291,7 @@ func TestDeleteNoQuestionWhenOutputRedirected(t *testing.T) {
 	ct.filo(ExitOK, "", false, "export", "-o", csvPath)
 	editCSV(t, csvPath, setRetention(map[string]string{"a.txt": "2026-11-01"}))
 	ct.filo(ExitOK, "", false, "update", csvPath)
-	r := runIn(t, ct.ctx, ct.env, terminalInput{strings.NewReader("a\n")}, "delete") // stdout is a plain buffer
+	r := runIn(t, ct.ctx, ct.env, terminalInput{strings.NewReader("a\n")}, "dispose") // stdout is a plain buffer
 	if r.code != ExitOK || strings.Contains(r.stdout, "[a/s/l/N]") ||
 		!strings.Contains(r.stdout, "Nothing deleted: there is no terminal to ask in") {
 		t.Errorf("code %d:\n%s", r.code, r.stdout)
@@ -322,8 +322,8 @@ func TestDeleteStopsWhenOutputFails(t *testing.T) {
 		args  []string
 		stdin io.Reader
 	}{
-		{"answered a", []string{"delete"}, terminalInput{strings.NewReader("a\n")}},
-		{"-y", []string{"delete", "-y"}, strings.NewReader("")},
+		{"answered a", []string{"dispose"}, terminalInput{strings.NewReader("a\n")}},
+		{"-y", []string{"dispose", "-y"}, strings.NewReader("")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ct := newCLITest(t)

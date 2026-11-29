@@ -9,16 +9,18 @@ Commands
                            duplicates, events
   export [DIR] -o FILE     write every file under DIR (or every root) with its
                            retention and tags, as CSV
-  export duplicates [DIR] -o FILE
-                           write the duplicate groups with a copy under DIR, as
-                           CSV
   update FILE [--dry-run] [-y]
                            apply the retentions, tags, names and directories
                            edited in a CSV from filo export
-  delete [DIR] [-y]        delete the files past their retention, after asking
-  delete FILE [-y]         carry out a duplicates CSV: delete the copies marked
-                           delete, after asking
+  dispose [DIR] [-y]       dispose of the files whose retention has run out,
+                           after asking
   duplicates               list what is not counted as duplicates
+  duplicates export [DIR] -o FILE
+                           write the duplicate groups with a copy under DIR, as
+                           CSV
+  duplicates apply FILE [-y]
+                           carry out a duplicates CSV: delete, keep or always,
+                           after asking
   duplicates exclude DIR   never count the files under DIR as duplicates
   duplicates include PATH  undo an exclusion, a content marked always or files
                            kept as separate files

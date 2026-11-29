@@ -32,4 +32,4 @@ Flags
   -y                       replace values without asking
 
   A file left past its retention is listed, to check for a typo such as 7d for
-  7y; nothing is deleted until filo delete is run.
+  7y; nothing is deleted until filo dispose is run.

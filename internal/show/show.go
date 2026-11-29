@@ -363,7 +363,7 @@ func (f File) retentionFields(today string) []view.Field {
 		case store.StatusForever:
 			status.Value = "forever"
 		case store.StatusExpired:
-			status.Attention = "expired: a deletion candidate (filo delete)"
+			status.Attention = "expired: a deletion candidate (filo dispose)"
 		case store.StatusChanged:
 			status.Attention = "changed: past its retention, with other content than it was set on"
 		case store.StatusUndated:

@@ -295,7 +295,7 @@ func TestMigrateFromV7(t *testing.T) {
 		t.Errorf("review batches after upgrade = %q (%v), want only 1, the retention update's", batches, err)
 	}
 	want := []string{"the upgrade dropped 1 duplicate decision not carried out (kept in the pre-upgrade snapshot); " +
-		"export duplicates again to decide it; 2 contents marked separate are now always"}
+		"run filo duplicates export again to decide it; 2 contents marked separate are now always"}
 	if got := s.UpgradeNotes(); !slices.Equal(got, want) {
 		t.Errorf("UpgradeNotes = %q, want %q", got, want)
 	}

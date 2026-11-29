@@ -144,7 +144,7 @@ func PolicyAttention(p store.Policy, today string) string {
 	case dated && p.Value <= today && p.Files == 0:
 		return "passed: set a new date, or remove it"
 	case dated && p.Value <= today:
-		return "passed: its files are past their retention (filo delete)"
+		return "passed: its files are past their retention (filo dispose)"
 	case p.NoFileDate > 0:
 		return Count(p.NoFileDate) + " without a file_date"
 	}
@@ -398,7 +398,7 @@ func (r Report) renderRetention(v *view.Renderer) {
 		v.Count(view.Neutral, Count(n)+" kept forever")
 	}
 	if n := r.Status[store.StatusExpired]; n > 0 {
-		v.Count(view.Attention, Plural(n, "past its", "past their")+" retention: see filo delete")
+		v.Count(view.Attention, Plural(n, "past its", "past their")+" retention: see filo dispose")
 	}
 	if d := r.Deleted; d.Files > 0 {
 		last := ""

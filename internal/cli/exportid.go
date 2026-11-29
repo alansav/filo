@@ -39,9 +39,9 @@ func csvDevice(ctx context.Context, s *store.Store, path string, data []byte) (r
 		}
 		verb := "update"
 		if duplicates.IsDuplicatesCSV(data) {
-			verb = "delete"
+			verb = "duplicates apply"
 		}
-		return fmt.Errorf("%s was exported on %s, not on this device: %s it there", path, where, verb), false, nil
+		return fmt.Errorf("%s was exported on %s, not on this device: filo %s it there", path, where, verb), false, nil
 	case errors.Is(check, sheet.ErrMixedDevices):
 		return fmt.Errorf("%s mixes rows exported on different devices: export again", path), false, nil
 	}

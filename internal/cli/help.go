@@ -23,15 +23,15 @@ var overview = struct {
 		{Name: "report [--top N]", Text: "totals, files needing a retention, largest files, duplicates, events"},
 		{Name: "export [DIR] -o FILE",
 			Text: "write every file under DIR (or every root) with its retention and tags, as CSV"},
-		{Name: "export duplicates [DIR] -o FILE",
-			Text: "write the duplicate groups with a copy under DIR, as CSV"},
 		{Name: "update FILE [--dry-run] [-y]",
 			Text: "apply the retentions, tags, names and directories edited in a CSV from filo export"},
-		{Name: "delete [DIR] [-y]",
-			Text: "delete the files past their retention, after asking"},
-		{Name: "delete FILE [-y]",
-			Text: "carry out a duplicates CSV: delete the copies marked delete, after asking"},
+		{Name: "dispose [DIR] [-y]",
+			Text: "dispose of the files whose retention has run out, after asking"},
 		{Name: "duplicates", Text: "list what is not counted as duplicates"},
+		{Name: "duplicates export [DIR] -o FILE",
+			Text: "write the duplicate groups with a copy under DIR, as CSV"},
+		{Name: "duplicates apply FILE [-y]",
+			Text: "carry out a duplicates CSV: delete, keep or always, after asking"},
 		{Name: "duplicates exclude DIR", Text: "never count the files under DIR as duplicates"},
 		{Name: "duplicates include PATH", Text: "undo an exclusion, a content marked always or files kept as separate files"},
 		{Name: "policies", Text: "list the retention policies, and what needs attention"},
@@ -143,12 +143,9 @@ var commandHelps = map[string]commandHelp{
 		flags: []view.Term{{Name: "--top N", Text: "how many entries each list shows (default 10)"}},
 	},
 	"export": {
-		usage: []string{
-			"filo export [DIR] -o FILE [flags]",
-			"filo export duplicates [DIR] -o FILE [flags]",
-		},
+		usage: []string{"filo export [DIR] -o FILE [flags]"},
 		before: []string{
-			"Scans first (DIR only; every root for export duplicates), then writes every file under DIR (inside a " +
+			"Scans first (DIR only), then writes every file under DIR (inside a " +
 				"root), or under every root, as CSV (UTF-8) to FILE. A root that cannot be scanned stops the export. " +
 				"If FILE " +
 				"exists, filo asks before replacing it (only a regular file, and only at a terminal). FILE is not " +
@@ -160,17 +157,10 @@ var commandHelps = map[string]commandHelp{
 				"Fill in retention in a spreadsheet (a period such as 7y counted from file_date, a date, forever, or " +
 				"a policy name: filo help policies) and tags (separated by ;, see filo help tag), correct a " +
 				"name to rename the file, or change its directory to move it within its root, then run filo update " +
-				"FILE. A directory named duplicates is given with ./ before it (./duplicates). A " +
-				"blank file_date is filled in from " +
+				"FILE. A blank file_date is filled in from " +
 				"the file name when the name holds one clear date (2023-03-14, 20230314, or 2023-03 for the month's " +
 				"last day), marked with ! (!2023-03-14): check it and remove the ! to accept it; a period on a " +
 				"row whose date is still marked is refused. On a large system, export one directory at a time.",
-			"export duplicates writes each duplicate group (two or more copies of the same content; hard links to " +
-				"one file are one copy) with a copy under DIR, with all its copies. Columns: id, export, group, " +
-				"copies, directory, name, size, modified, file_date, retention, keep_until, action. In each group " +
-				"you decide on, write keep for the copy to keep and delete for the rest (or k and d); keep on two or " +
-				"more copies keeps them as separate files, each with its own retention; always on every row means the " +
-				"content belongs everywhere. A group left blank is left alone. filo delete FILE carries the CSV out.",
 		},
 		flags: []view.Term{
 			{Name: "-o FILE", Text: "the CSV to write; an existing file is replaced only after asking"},
@@ -186,7 +176,7 @@ var commandHelps = map[string]commandHelp{
 			"Reads an exported CSV and applies the file_date, retention and tags you changed. retention is a " +
 				"period counted from file_date (7y, 18m, 6w, 30d), forever, or a date (YYYY-MM-DD); file_date is " +
 				"a date. keep_until is worked out by filo: leave it alone. Dates in the past are fine: the file is " +
-				"then past its retention (see filo delete). Rows can be sorted, filtered or deleted, but not added. " +
+				"then past its retention (see filo dispose). Rows can be sorted, filtered or deleted, but not added. " +
 				"Each tags cell replaces its file's tags, so an untouched cell changes nothing and an emptied one " +
 				"removes them all. A row is refused, with one line saying why, if a value does not parse, a period " +
 				"has no file_date, the file changed since the export, its retention or tags were changed after " +
@@ -202,8 +192,8 @@ var commandHelps = map[string]commandHelp{
 				"file or moves one, filo lists " +
 				"them first and asks once (-y answers yes); no, or no terminal without -y, records nothing at all " +
 				"(exit 1 when there was no terminal to ask in).",
-			"A duplicates CSV (from export duplicates) is refused: its decisions are not recorded, but carried " +
-				"out by filo delete FILE. So is a CSV exported on another device (its export cells name the " +
+			"A duplicates CSV (from filo duplicates export) is refused: its decisions are not recorded, but " +
+				"carried out by filo duplicates apply FILE. So is a CSV exported on another device (its export cells name the " +
 				"device): update it there.",
 		},
 		flags: []view.Term{
@@ -211,48 +201,66 @@ var commandHelps = map[string]commandHelp{
 			{Name: "-y", Text: "apply without asking"},
 		},
 	},
-	"delete": {
-		usage: []string{"filo delete [DIR] [-y]", "filo delete FILE [-y]"},
+	"dispose": {
+		usage: []string{"filo dispose [DIR] [-y]"},
 		before: []string{
 			"Lists the files past their retention under DIR (inside a root), or under every root, whose content " +
 				"has not changed since the retention was set, then asks: all, select one by one, list them all, or " +
 				"none [a/s/l/N]. In a terminal the list shows 10 entries; l lists every one. Select goes file by " +
 				"file: d delete, r new retention, s skip or q quit. Enter, or an answer filo does not know, never deletes anything. Without a terminal it only " +
-				"lists. Deletion is permanent: there is no recycle bin, so keep backups.",
+				"lists. Disposing of a file deletes it, permanently: there is no recycle bin, so keep backups.",
 		},
-		flags: []view.Term{{Name: "-y", Text: "delete them all (or do all of the CSV) without asking"}},
+		flags: []view.Term{{Name: "-y", Text: "delete them all without asking"}},
 		after: []string{
 			"Just before deleting, each file is read again. It is deleted only if it is still at its path as the " +
 				"same file and its content is still the content its retention was set on; otherwise it is skipped " +
 				"with one line saying why. A file that cannot be read is never deleted. Directories the run emptied " +
 				"are removed, up to the root. Exit code 1 if a file could not be read or deleted.",
 			"A file kept until a date is past its retention on that date: kept until 2026-12-31, it is listed from " +
-				"2026-12-31 on. Nothing is deleted then; it is listed the next time filo delete runs.",
-			"filo delete FILE carries out a duplicates CSV (filo export duplicates). Each group is checked against " +
-				"the disk: a group any of whose files changed or moved since the export is skipped, and a copy gone " +
-				"since is ignored. It lists what it will delete, what it will record (contents marked always, " +
-				"files kept as separate files) and what it won't touch, then asks: yes, select group by group, list, or no [y/s/l/N]. A " +
-				"copy is deleted only while a copy kept is still there with the same content, and only if a copy " +
-				"kept lasts at least as long (its keep_until). A CSV can be edited further and run again: groups " +
-				"done are reported, and only what is still as exported is acted on. Exit code 1 if the CSV refuses " +
-				"a group. A CSV exported on another device is refused: carry it out there.",
+				"2026-12-31 on. Nothing is deleted then; it is listed the next time filo dispose runs.",
 		},
 	},
 	"duplicates": {
 		usage: []string{
 			"filo duplicates",
+			"filo duplicates export [DIR] -o FILE [--no-scan] [--in-git] [--in-synced]",
+			"filo duplicates apply FILE [-y]",
 			"filo duplicates exclude DIR",
 			"filo duplicates include PATH",
 		},
 		before: []string{
 			"Lists what is not counted as duplicates: excluded directories, contents marked always and identical " +
 				"files kept as separate files. Both of the last two are made in a duplicates CSV (always on every row of a group, " +
-				"or keep on two or more copies) and carried out by filo delete FILE.",
+				"or keep on two or more copies) and carried out by filo duplicates apply FILE.",
+			"export scans every root first, then writes each duplicate group (two or more copies of the same " +
+				"content; hard links to one file are one copy) with a copy under DIR (or under every root), with all " +
+				"its copies, as CSV to FILE, as filo export does (filo help export: replacing FILE, git repositories " +
+				"and synced directories). Columns: id, export, group, copies, directory, name, size, modified, " +
+				"file_date, retention, keep_until, action. In each group you decide on, write keep for the copy to " +
+				"keep and delete for the rest (or k and d); keep on two or more copies keeps them as separate files, " +
+				"each with its own retention; always on every row means the content belongs everywhere. A group left " +
+				"blank is left alone.",
+			"apply carries out a duplicates CSV. Each group is checked against " +
+				"the disk: a group any of whose files changed or moved since the export is skipped, and a copy gone " +
+				"since is ignored. It lists what it will delete, what it will record (contents marked always, " +
+				"files kept as separate files) and what it won't touch, then asks: yes, select group by group, list, or no [y/s/l/N]. A " +
+				"copy is deleted only while a copy kept is still there with the same content, and only if a copy " +
+				"kept lasts at least as long (its keep_until). A CSV can be edited further and applied again: groups " +
+				"done are reported, and only what is still as exported is acted on. Exit code 1 if the CSV refuses " +
+				"a group. A CSV exported on another device is refused: carry it out there.",
 			"exclude makes the files under DIR, a directory inside a root, never count as duplicates, of each " +
 				"other or of files elsewhere. They are still scanned and their retentions are unchanged. It " +
 				"replaces the exclusions under DIR.",
 			"include undoes one of them: for a directory, its exclusion; for a file, its content marked always, or " +
 				"the whole set of identical files kept as separate files. PATH may be gone from the disk.",
+		},
+		flags: []view.Term{
+			{Name: "-o FILE", Text: "export: the CSV to write; an existing file is replaced only after asking"},
+			{Name: "--no-scan", Text: "export: the register as it is, without scanning first"},
+			{Name: "--workers N", Text: "export: files hashed in parallel by the scan, 1-64 (default 4)"},
+			{Name: "--in-git", Text: "export: allow FILE inside a git repository"},
+			{Name: "--in-synced", Text: "export: allow FILE inside a synced directory"},
+			{Name: "-y", Text: "apply: do all of the CSV without asking"},
 		},
 	},
 	"policies": {
@@ -278,7 +286,7 @@ var commandHelps = map[string]commandHelp{
 		flags: []view.Term{{Name: "-y", Text: "set and move: go ahead without asking"}},
 		after: []string{
 			"A file kept until 2026-12-31 is past its retention on 2026-12-31: it is listed by the next filo " +
-				"delete, which asks before deleting anything.",
+				"dispose, which asks before deleting anything.",
 		},
 	},
 	"find": {
@@ -491,7 +499,7 @@ var commandHelps = map[string]commandHelp{
 		},
 		after: []string{
 			"A file left past its retention is listed, to check for a typo such as 7d for 7y; nothing is deleted " +
-				"until filo delete is run.",
+				"until filo dispose is run.",
 		},
 	},
 	"show": {
@@ -549,7 +557,7 @@ var commandHelps = map[string]commandHelp{
 		after: []string{
 			"Every scan applies the rules to the files it sees with no retention, and says what they did; filo " +
 				"report counts the files with a policy set by rules.",
-			"Nothing is asked: a rule only sets a retention. Nothing is deleted except by filo delete, which asks.",
+			"Nothing is asked: a rule only sets a retention. Nothing is deleted except by filo dispose, which asks.",
 		},
 	},
 }

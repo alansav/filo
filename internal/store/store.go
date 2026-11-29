@@ -447,7 +447,7 @@ func upgradeNote7(ctx context.Context, tx *sql.Tx) (string, error) {
 	var parts []string
 	if marks > 0 {
 		parts = append(parts, fmt.Sprintf("the upgrade dropped %d duplicate %s not carried out (kept in the "+
-			"pre-upgrade snapshot); export duplicates again to decide %s", marks, plural(marks, "decision", "decisions"),
+			"pre-upgrade snapshot); run filo duplicates export again to decide %s", marks, plural(marks, "decision", "decisions"),
 			plural(marks, "it", "them")))
 	}
 	if separate > 0 {

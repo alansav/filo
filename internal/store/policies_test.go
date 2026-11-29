@@ -330,7 +330,7 @@ func TestMoveAndRemovePolicy(t *testing.T) {
 	}
 }
 
-// TestSetRetentionLeavesThePolicy: B4 in the store: a retention of its own (filo delete's prompt) takes the file off
+// TestSetRetentionLeavesThePolicy: B4 in the store: a retention of its own (filo dispose's prompt) takes the file off
 // its policy.
 func TestSetRetentionLeavesThePolicy(t *testing.T) {
 	e := newReviewEnv(t)
@@ -587,7 +587,7 @@ func TestUpdatePolicies(t *testing.T) {
 	})
 }
 
-// TestSetRetentionPolicy: filo delete's prompt takes a policy name too: an existing policy puts the file on it; an
+// TestSetRetentionPolicy: filo dispose's prompt takes a policy name too: an existing policy puts the file on it; an
 // unknown one is refused (that prompt cannot ask to create it); a period policy needs a file_date.
 func TestSetRetentionPolicy(t *testing.T) {
 	e := newReviewEnv(t)

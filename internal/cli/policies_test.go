@@ -102,7 +102,7 @@ func TestPoliciesSet(t *testing.T) {
 		"Shorten bills for 2 files, putting 1 past its retention? [y/N]", "Nothing changed.")
 	p.contains("still 5y", p.filo(ExitOK, "", false, "policies").stdout, "bills   5y")
 	out = p.filo(ExitOK, "y\n", true, "policies", "set", "bills", "3y").stdout
-	p.contains("confirmed", out, "Done   bills is 3y . 2 files updated . 1 past its retention", "Next: filo delete")
+	p.contains("confirmed", out, "Done   bills is 3y . 2 files updated . 1 past its retention", "Next: filo dispose")
 	p.contains("-y", p.filo(ExitOK, "", false, "policies", "set", "bills", "2y", "-y").stdout,
 		"Done   bills is 2y")
 

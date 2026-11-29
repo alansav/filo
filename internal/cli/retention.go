@@ -25,9 +25,6 @@ var now = time.Now
 
 func today() string { return retention.Today(now().Local()) }
 
-// exportKinds are the CSVs filo can export besides the combined one. Each names what the CSV is for.
-var exportKinds = []string{"duplicates"}
-
 // filterFor turns the DIR argument, if any, into a filter on the register and the place a heading names: the root
 // DIR is in and the directory under it, or every root when there is no DIR.
 func filterFor(ctx context.Context, s *store.Store, pos []string) (store.Filter, view.Where, error) {
@@ -49,32 +46,32 @@ func filterFor(ctx context.Context, s *store.Store, pos []string) (store.Filter,
 	return store.Filter{RootID: root.ID, Scope: scope}, view.Where{Roots: []string{root.Path}, Under: scope}, nil
 }
 
-func (e *env) export(ctx context.Context, dbBefore string, args []string) error {
-	fl := e.flags("export")
+// export is filo export [DIR] -o FILE, the combined CSV (kind ""), and filo duplicates export [DIR] -o FILE (kind
+// "duplicates"): the CSVs a person edits and gives back.
+func (e *env) export(ctx context.Context, dbBefore, kind string, args []string) error {
+	name, help := "export", "export"
+	if kind != "" {
+		name, help = kind+" export", kind
+	}
+	fl := e.flags(name)
 	db := dbFlag(fl, dbBefore)
 	out := fl.String("o", "", "")
 	noScan := fl.Bool("no-scan", false, "")
 	workers := fl.Int("workers", reconcile.DefaultWorkers, "")
 	inGit := fl.Bool("in-git", false, "")
 	inSynced := fl.Bool("in-synced", false, "")
-	pos, err := e.parse(fl, "export", args)
+	pos, err := e.parse(fl, help, args)
 	if err != nil {
 		return err
 	}
-	// No word is the combined CSV (docs/design.md, Tags, "The combined CSV"); a directory named like an export is
-	// given as ./duplicates.
-	kind := ""
-	if len(pos) > 0 && slices.Contains(exportKinds, pos[0]) {
-		kind, pos = pos[0], pos[1:]
-	}
 	if len(pos) > 1 {
-		return usageError{strings.TrimSpace("export "+kind) + " takes at most one DIR"}
+		return usageError{name + " takes at most one DIR"}
 	}
 	if err := checkWorkers(fl, *workers, *noScan); err != nil {
 		return err
 	}
 	if *out == "" {
-		return usageError{"export needs -o FILE: the CSV is written to a file, never to the terminal"}
+		return usageError{name + " needs -o FILE: the CSV is written to a file, never to the terminal"}
 	}
 	if err := checkTildes("DIR", pos...); err != nil {
 		return err
@@ -263,10 +260,10 @@ func (e *env) update(ctx context.Context, dbBefore string, args []string) error 
 		return foreign
 	}
 	// No decisions to delete are stored any more (docs/design.md, Duplicates): a duplicates CSV is carried out by
-	// filo delete, which checks it against the disk at the time.
+	// filo duplicates apply, which checks it against the disk at the time.
 	if duplicates.IsDuplicatesCSV(data) {
 		return fmt.Errorf("%s is a duplicates CSV: filo update records retentions and tags only; carry it out with "+
-			"filo delete %s", path, shellQuote(path))
+			"filo duplicates apply %s", path, shellQuote(path))
 	}
 	// A combined CSV that lost its retention or tags column is told by the exports its rows name (docs/design.md,
 	// Tags, "The combined CSV").

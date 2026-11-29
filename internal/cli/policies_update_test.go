@@ -115,7 +115,7 @@ func addPolicy(t *testing.T, ct *cliTest, name, value string) {
 	}
 }
 
-// TestDeletePromptPolicies: filo delete's new-retention prompt with a policy: one with no value yet says so (it is
+// TestDeletePromptPolicies: filo dispose's new-retention prompt with a policy: one with no value yet says so (it is
 // not "still past"); an answer that is neither a retention nor a name mentions policy names.
 func TestDeletePromptPolicies(t *testing.T) {
 	ct := newCLITest(t)
@@ -127,7 +127,7 @@ func TestDeletePromptPolicies(t *testing.T) {
 	editCSV(t, csv, setRetention(map[string]string{"a.txt": "2026-11-01"}))
 	ct.filo(ExitOK, "", false, "update", csv)
 	addPolicy(t, ct, "payslip", "")
-	out := ct.filo(ExitOK, "s\nr\nbills 2\npayslip\n", true, "delete").stdout
+	out := ct.filo(ExitOK, "s\nr\nbills 2\npayslip\n", true, "dispose").stdout
 	ct.contains("prompt", out, `"bills 2" is not a retention`, "or a policy name",
 		"on policy payslip, which has no value yet: the file needs a retention until it gets one")
 	ct.lacks("prompt", out, "still past")

@@ -12,7 +12,7 @@ import (
 	"github.com/alansav/filo/internal/fsid"
 )
 
-// The scenarios of filo delete FILE.csv (docs/design.md, Duplicates, "The scenarios"): A a CSV run twice, B several
+// The scenarios of filo duplicates apply (docs/design.md, Duplicates, "The scenarios"): A a CSV run twice, B several
 // CSVs, C editing the CSV, D files changing before the run, E inside one run; and a copy that is, on disk, the same
 // file as the one kept. Each starts from its own tree.
 
@@ -35,7 +35,7 @@ func newDupTest(t *testing.T, files map[string]string) dupTest {
 func (d dupTest) export(name string, dir ...string) string {
 	d.t.Helper()
 	p := filepath.Join(d.work, name)
-	args := []string{"export", "duplicates"}
+	args := []string{"duplicates", "export"}
 	for _, rel := range dir {
 		args = append(args, d.in(rel))
 	}
@@ -62,10 +62,10 @@ func (d dupTest) decide(csvPath string, actions map[string]string) {
 	})
 }
 
-// run runs filo delete -y on the CSV, wanting exit code code, and returns its output.
+// run runs filo duplicates apply -y on the CSV, wanting exit code code, and returns its output.
 func (d dupTest) run(code int, csvPath string) string {
 	d.t.Helper()
-	return d.filo(code, "", false, "delete", "-y", csvPath).stdout
+	return d.filo(code, "", false, "duplicates", "apply", "-y", csvPath).stdout
 }
 
 // there checks which paths exist.
@@ -82,7 +82,7 @@ func (d dupTest) there(when string, want map[string]bool) {
 func (d dupTest) groups() int {
 	d.t.Helper()
 	p := filepath.Join(d.work, "count-"+strconv.FormatInt(time.Now().UnixNano(), 36)+".csv")
-	d.filo(ExitOK, "", false, "export", "duplicates", "-o", p)
+	d.filo(ExitOK, "", false, "duplicates", "export", "-o", p)
 	if _, err := os.Stat(p); err != nil {
 		return 0
 	}
@@ -327,7 +327,7 @@ func TestDuplicatesDeleteInsideARun(t *testing.T) {
 		p := d.export("d.csv")
 		d.decide(p, map[string]string{"a/contract.pdf": "keep", "b/contract.pdf": "delete",
 			"a/report.pdf": "keep", "b/report.pdf": "delete"})
-		out := d.filo(ExitOK, "s\nd\nq\n", true, "delete", p).stdout
+		out := d.filo(ExitOK, "s\nd\nq\n", true, "duplicates", "apply", p).stdout
 		d.contains("select, then quit", out, "[1/2]", "d do it . s skip . q quit", "[ok] deleted 1 copy",
 			"1 group left for later")
 		d.there("quit", map[string]bool{"b/contract.pdf": false, "b/report.pdf": true})
@@ -375,19 +375,19 @@ func TestDuplicatesDeleteAsking(t *testing.T) {
 	p := d.export("d.csv")
 	d.decide(p, map[string]string{"a/contract.pdf": "keep", "b/contract.pdf": "delete", "c/contract.pdf": "delete"})
 	all := map[string]bool{"a/contract.pdf": true, "b/contract.pdf": true, "c/contract.pdf": true}
-	d.contains("no terminal", d.filo(ExitOK, "", false, "delete", p).stdout, "Will delete", "Nothing deleted")
+	d.contains("no terminal", d.filo(ExitOK, "", false, "duplicates", "apply", p).stdout, "Will delete", "Nothing deleted")
 	d.there("no terminal", all)
-	d.contains("declined", d.filo(ExitOK, "n\n", true, "delete", p).stdout,
+	d.contains("declined", d.filo(ExitOK, "n\n", true, "duplicates", "apply", p).stdout,
 		"Delete 2 copies? [y/s/l/N]", "Nothing deleted")
 	d.there("declined", all)
 
 	r := filepath.Join(d.work, "r.csv")
 	d.filo(ExitOK, "", false, "export", "-o", r)
-	d.contains("a CSV from filo export", d.filo(ExitError, "", false, "delete", r).stderr,
+	d.contains("a CSV from filo export", d.filo(ExitError, "", false, "duplicates", "apply", r).stderr,
 		"this is a CSV from filo export")
 }
 
-// TestDuplicatesDeleteGolden: filo delete FILE.csv's whole plain output (docs/design.md, Terminal output): a run
+// TestDuplicatesDeleteGolden: filo duplicates apply's whole plain output (docs/design.md, Terminal output): a run
 // with -y (a group to delete with a symlink that would break, a set of records, a content always, a refused group,
 // one not decided), the same CSV run again, and select mode.
 func TestDuplicatesDeleteGolden(t *testing.T) {
@@ -406,11 +406,11 @@ func TestDuplicatesDeleteGolden(t *testing.T) {
 	d.decide(p, map[string]string{"2020/terms.pdf": "keep", "2021/terms.pdf": "k", "a/LICENSE": "always",
 		"b/LICENSE": "a", "c/LICENSE": "always", "a/contract.pdf": "keep", "b/contract.pdf": "delete",
 		"c/contract.pdf": "d", "a/report.pdf": "delete", "c/report.pdf": "delete"})
-	golden(t, "delete-duplicates-yes.txt", d.root, d.run(ExitError, p))
-	golden(t, "delete-duplicates-again.txt", d.root, d.run(ExitError, p))
+	golden(t, "duplicates-apply-yes.txt", d.root, d.run(ExitError, p))
+	golden(t, "duplicates-apply-again.txt", d.root, d.run(ExitError, p))
 
 	d.decide(p, map[string]string{"a/notes.txt": "keep", "b/notes.txt": "delete", "a/report.pdf": "keep"})
-	golden(t, "delete-duplicates-select.txt", d.root, d.filo(ExitOK, "s\ns\nd\n", true, "delete", p).stdout)
+	golden(t, "duplicates-apply-select.txt", d.root, d.filo(ExitOK, "s\ns\nd\n", true, "duplicates", "apply", p).stdout)
 }
 
 // TestDuplicatesDeleteReviewFindings: the cases found in the code review of slice 3 (2026-11-16).
@@ -441,9 +441,9 @@ func TestDuplicatesDeleteReviewFindings(t *testing.T) {
 		p := d.export("d.csv")
 		d.decide(p, map[string]string{"a/contract.pdf": "keep", "b/contract.pdf": "delete",
 			"a/report.pdf": "delete", "b/report.pdf": "delete"})
-		d.contains("no terminal", d.filo(ExitError, "", false, "delete", p).stdout, "no copy would be left",
+		d.contains("no terminal", d.filo(ExitError, "", false, "duplicates", "apply", p).stdout, "no copy would be left",
 			"Nothing deleted: there is no terminal")
-		d.contains("declined", d.filo(ExitError, "n\n", true, "delete", p).stdout, "Nothing deleted.")
+		d.contains("declined", d.filo(ExitError, "n\n", true, "duplicates", "apply", p).stdout, "Nothing deleted.")
 	})
 
 	t.Run("records asked for with one copy to keep left: nothing to record, and said so", func(t *testing.T) {
@@ -459,7 +459,7 @@ func TestDuplicatesDeleteReviewFindings(t *testing.T) {
 
 	t.Run("a mistyped CSV name fails as a file that cannot be opened", func(t *testing.T) {
 		d := newDupTest(t, contracts)
-		r := d.filo(ExitError, "", false, "delete", filepath.Join(d.work, "dupes.csv"))
+		r := d.filo(ExitError, "", false, "duplicates", "apply", filepath.Join(d.work, "dupes.csv"))
 		d.contains("stderr", r.stderr, "open "+filepath.Join(d.work, "dupes.csv")+": no such file or directory")
 	})
 

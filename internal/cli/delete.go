@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -18,49 +17,27 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// delete lists the deletion candidates, asks, and deletes the ones chosen, each after the check at the moment of
-// deleting (docs/design.md, Disposal).
-func (e *env) delete(ctx context.Context, dbBefore string, args []string) error {
-	fl := e.flags("delete")
+// dispose is filo dispose [DIR]: it lists the deletion candidates, asks, and deletes the ones chosen, each after the
+// check at the moment of deleting (docs/design.md, Disposal).
+func (e *env) dispose(ctx context.Context, dbBefore string, args []string) error {
+	fl := e.flags("dispose")
 	db := dbFlag(fl, dbBefore)
 	yes := fl.Bool("y", false, "")
-	pos, err := e.parse(fl, "delete", args)
+	pos, err := e.parse(fl, "dispose", args)
 	if err != nil {
 		return err
 	}
 	if len(pos) > 1 {
-		return usageError{"delete takes at most one DIR or FILE"}
+		return usageError{"dispose takes at most one DIR"}
 	}
-	// A directory limits the retention list; anything else is a duplicates CSV to carry out (docs/design.md,
-	// Duplicates), so a mistyped file name fails as a file that cannot be opened, not as a directory.
-	csvPath := ""
-	if len(pos) == 1 {
-		if fi, err := os.Stat(pos[0]); err != nil || !fi.IsDir() {
-			if csvPath, err = filepath.Abs(pos[0]); err != nil {
-				return err
-			}
-		}
-	}
-	what := "DIR"
-	if csvPath != "" {
-		what = "FILE"
-	}
-	if err := checkTildes(what, pos...); err != nil {
+	if err := checkTildes("DIR", pos...); err != nil {
 		return err
-	}
-	if csvPath != "" {
-		if _, err := os.Stat(csvPath); err != nil {
-			return fmt.Errorf("open %s: %w", csvPath, errors.Unwrap(err))
-		}
 	}
 	s, err := e.open(ctx, *db)
 	if err != nil {
 		return err
 	}
 	defer e.closeStore(s)
-	if csvPath != "" {
-		return e.deleteDuplicates(ctx, s, csvPath, *yes)
-	}
 	f, where, err := filterFor(ctx, s, pos)
 	if err != nil {
 		return err
@@ -97,7 +74,7 @@ func (e *env) delete(ctx context.Context, dbBefore string, args []string) error 
 	if !*yes {
 		if !asking {
 			r.Next("Nothing deleted: there is no terminal to ask in (filo asks only when both the question and your " +
-				"answer are in a terminal). Run filo delete in a terminal, or pass -y to delete them all.")
+				"answer are in a terminal). Run filo dispose in a terminal, or pass -y to delete them all.")
 			return nil
 		}
 		pr = newPrompter(e.stdin)
@@ -387,7 +364,7 @@ func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c 
 	}
 }
 
-// deleteList is what filo delete is about to delete, worked out once and drawn as often as needed: first as an
+// deleteList is what filo dispose is about to delete, worked out once and drawn as often as needed: first as an
 // overview, again in full for l or before a cut list's a.
 type deleteList struct {
 	f       store.Filter

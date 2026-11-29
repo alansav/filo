@@ -29,7 +29,7 @@ Shorten bills   7y -> 3y . 2 files . <root>
 Shorten bills for 2 files, putting 1 past its retention? [y/N] 
 Done   bills is 3y . 2 files updated . 1 past its retention
 
-Nothing has been deleted. Next: filo delete
+Nothing has been deleted. Next: filo dispose
 
 $ filo policies move bils bills
 

@@ -11,4 +11,4 @@ Refused: fix these rows in the CSV and run filo update again
     retention   until
     7d          2023-01-08   receipts/2023-01-01 coffee.pdf
 
-Nothing has been deleted. Next: filo delete
+Nothing has been deleted. Next: filo dispose

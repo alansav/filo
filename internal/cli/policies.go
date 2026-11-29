@@ -252,7 +252,7 @@ func (e *env) policySet(ctx context.Context, s *store.Store, name, value string,
 	r.Outcome("Done", facts...)
 	if len(p.Past) > 0 {
 		r.Blank()
-		r.Next("Nothing has been deleted. Next: filo delete")
+		r.Next("Nothing has been deleted. Next: filo dispose")
 	}
 	return nil
 }

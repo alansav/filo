@@ -74,13 +74,13 @@ type Result struct {
 	skipped map[string]bool // entries not walked or not recorded: rules, other filesystem, revisits, lstat errors
 }
 
-// DeletingPrefix starts the name of the private directory filo delete moves a file into to delete it (package
+// DeletingPrefix starts the name of the private directory filo dispose and filo duplicates apply move a file into to delete it (package
 // dispose). One left behind (filo was interrupted, or the file was not the one checked and could not be put back) is
 // never walked, whatever the options: it is reported, and the person decides what happens to what is in it.
 const DeletingPrefix = ".filo-delete-"
 
 // errDeleting is the problem reported for a directory named with DeletingPrefix.
-var errDeleting = errors.New("left behind by filo delete: it holds a file filo was deleting; look inside, then " +
+var errDeleting = errors.New("left behind by a filo deletion: it holds a file filo was deleting; look inside, then " +
 	"move the file back or delete it yourself")
 
 // filoDir is the directory at the top of a synced directory that holds Filo's own files (package journal): skipped

@@ -52,7 +52,7 @@ Included again   <root>/Backup
   - 3 files under it count as duplicates again
   - 2 duplicate groups more: 3
 
-Next: filo export duplicates -o FILE to decide them
+Next: filo duplicates export -o FILE to decide them
 
 $ filo duplicates include <root>/projects/a/LICENSE
 

@@ -1,7 +1,7 @@
 // Package duplicates reads and writes the duplicates CSV: every copy of each duplicate group, with an action cell in
 // which the person writes delete, keep or always (docs/design.md, Duplicates). Reading it ends in a plan per group:
 // what the person decided, or why the group is refused or not decided. Nothing here looks at the disk or changes the
-// register: filo delete checks each decided group against the disk and carries it out. The register side (finding
+// register: filo duplicates apply checks each decided group against the disk and carries it out. The register side (finding
 // groups, recording exports) is in package store; what spreadsheets do to a CSV is handled in package sheet.
 package duplicates
 
@@ -198,7 +198,7 @@ type GroupPlan struct {
 	Keep    []int64 // decided: the copies to keep (two or more: a set of records)
 	Delete  []int64 // decided: the copies to delete
 	Always  bool    // decided: the content is always
-	Missing []int64 // the copies exported in the group with no row in the CSV: filo delete checks whether they are gone
+	Missing []int64 // the copies exported in the group with no row in the CSV: filo duplicates apply checks whether they are gone
 }
 
 // Plan applies the group rules (docs/design.md, Duplicates) to each group in the CSV, against exported: for each

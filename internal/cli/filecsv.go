@@ -209,7 +209,7 @@ func (e *env) updateFiles(ctx context.Context, s *store.Store, path string, pars
 		r.Next("Dry run: nothing was written.")
 	case !res.Declined && len(res.NowPast) > 0:
 		r.Blank()
-		r.Next("Nothing has been deleted. Next: filo delete")
+		r.Next("Nothing has been deleted. Next: filo dispose")
 	}
 	if len(refused)+len(renames.skipped)+len(renames.failed) > 0 || (res.Declined && !asked) { // or no one was asked
 		return errReported

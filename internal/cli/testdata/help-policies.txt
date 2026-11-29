@@ -22,4 +22,4 @@ Flags
   -y                       set and move: go ahead without asking
 
   A file kept until 2026-12-31 is past its retention on 2026-12-31: it is listed
-  by the next filo delete, which asks before deleting anything.
+  by the next filo dispose, which asks before deleting anything.

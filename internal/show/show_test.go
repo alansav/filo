@@ -226,7 +226,7 @@ func TestRender(t *testing.T) {
 	b.Reset()
 	expired.Render(v, 1, 1, "2026-11-20", false)
 	for _, w := range []string{"[!] expired 2025-08-01", "keep_until  2025-08-01   [!] 1 year 3 months ago",
-		"status      [!] expired: a deletion candidate (filo delete)"} {
+		"status      [!] expired: a deletion candidate (filo dispose)"} {
 		if !strings.Contains(b.String(), w) {
 			t.Errorf("expired lacks %q:\n%s", w, b.String())
 		}
