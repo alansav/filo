@@ -16,21 +16,23 @@ done, and `design.md` only what exists.
 
 ## Current state
 
-Everything `docs/design.md` describes is built (schema 21): scan,
-register and report; retention through the CSV (`filo export`, `filo update`); `filo delete [DIR]
-[-y]`, which deletes a file only after it is re-read and found unchanged; register snapshots; duplicates (`filo delete
-FILE.csv`, `filo duplicates`); the terminal output (every command prints through `internal/view`); named retention
-policies (`filo policies`); directory rules (`filo rules`); showing and setting a file's details (`filo show`, `filo
-set`, `filo get`); finding files (`filo find`); tags (`filo tag`, `untag`, `tags`, `find --tag`); tag index pages
-(`filo indexes`), whose `NAME.html` is a find page with a script (tested with Node from `go test`); the combined CSV (`filo export [DIR] -o FILE`, the one CSV for retentions and tags since the
-retention and tags exports were removed), renaming by its `name` cell and moving by its `directory` cell (never a
-hidden file; a move leaves the directories it empties); bash completion (`filo completion bash`, tested with bash
-from `go test`); sharing decisions between devices through synced directories (`filo device`, `filo synced`,
-`filo devices`; item 9), each synced tag index written by every device that shares it (on branch
-`indexes-in-synced-dirs` until merged). What is next is in `docs/roadmap.md`,
+Everything `docs/design.md` describes is built (schema 21) except item 45, the command review, which is being built
+on branch `improve-commands` (its design is in `docs/design.md`; until it is merged the code still has the old names
+`delete`, `policies`, `show`, `set`, `get`, `synced`, `devices`, and trust for every synced directory at once):
+scan, register and report; retention through the CSV (`filo export`, `filo update`); `filo dispose [DIR] [-y]`,
+which deletes a file only after it is re-read and found unchanged; register snapshots; duplicates (`filo duplicates
+export`, `filo duplicates apply FILE.csv`, `filo duplicates`); the terminal output (every command prints through
+`internal/view`); named retention policies (`filo retention`); directory rules (`filo rules`); showing and setting a
+file's details (`filo info`, `filo file set`, `filo file get`); finding files (`filo find`); tags (`filo tag`,
+`untag`, `tags`, `find --tag`); tag index pages (`filo indexes`), whose `NAME.html` is a find page with a script
+(tested with Node from `go test`); the combined CSV (`filo export [DIR] -o FILE`, the one CSV for retentions and tags
+since the retention and tags exports were removed), renaming by its `name` cell and moving by its `directory` cell
+(never a hidden file; a move leaves the directories it empties); bash completion (`filo completion bash`, tested with
+bash from `go test`); sharing decisions between devices through synced directories (`filo device`, `filo journal`;
+item 9), each synced tag index written by every device that shares it. What is next is in `docs/roadmap.md`,
 Priority.
-**`internal/dispose` is the only code allowed to change the user's files**: deleting them only from `filo delete`,
-renaming or moving them within their root only from `filo update` (a changed `name` or `directory` cell in the
+**`internal/dispose` is the only code allowed to change the user's files**: deleting them only from `filo dispose` and
+`filo duplicates apply`, renaming or moving them within their root only from `filo update` (a changed `name` or `directory` cell in the
 combined CSV, making the directories a move needs; `TestOnlyDisposeChangesUserFiles` guards it); everything else stays
 read-only on them, and nothing overwrites an existing file without asking (only an `-o` output file, and a tag index's
 own pages, see the hard rules). Stay inside the current piece of work.
@@ -38,20 +40,20 @@ own pages, see the hard rules). Stay inside the current piece of work.
 ## Hard rules
 
 - Filo must not modify, move, rename, delete or overwrite any file outside its own data directory (or the `--db` path
-  given, its companion files and its `<db>.snapshots/` directory) except through `filo delete`; renaming a file, or
+  given, its companion files and its `<db>.snapshots/` directory) except through `filo dispose` and `filo duplicates apply`; renaming a file, or
   moving it within its root (making the directories it needs), through `filo update`, only after the update has listed
   it and been confirmed (or `-y`), never over an existing file, and never a file that is no longer the one exported
   (see `docs/design.md`, Tags, "Renaming a file by its `name` cell"); and the output file named with `-o`: if that
   file exists, Filo asks before replacing it (no terminal: refused; `-y` does not answer it; see `docs/design.md`,
   Lifespan), and the files of a tag index (`NAME.html` and `.NAME/` in a directory given to `filo indexes add`), which
   Filo creates only where nothing exists, replaces or removes only while still exactly what it wrote, or, in a
-  synced directory, what a trusted device that has not been retired lists in its signed written file (its hash
+  synced directory, what a device trusted in that directory's journal (not untrusted or retired) lists in its signed written file (its hash
   matches; anything else is left alone and reported), and removes as a whole only through `filo indexes remove`, which
   shows what it will remove and asks (or `-y`). `internal/tagindex` is the only code that writes or removes them
   (`TestOnlyWriteTouchesTheDisk` guards it); they are Filo's files, not the user's (see `docs/design.md`, Tag index
   pages); and the files of a synced directory's `.filo/` (`mark`, `journal.<device-id>`, `status.<device-id>`,
   `written.<device-id>`), also Filo's own: a device writes only its own journal, status and written files, the mark only when marking or when it is lost,
-  and another device's journal only through `filo devices restore` (shows and asks, or `-y`), and never deletes one;
+  and another device's journal only through `filo journal restore` (shows and asks, or `-y`), and never deletes one;
   `internal/journal` is the only code that writes them (`TestOnlyJournalWritesSyncedFiles` guards it; see
   `docs/design.md`, Sharing decisions between devices). A journal line never deletes, renames or moves a file.
   Anything destructive shows what it will do and asks first (or needs `-y`).
@@ -80,8 +82,10 @@ own pages, see the hard rules). Stay inside the current piece of work.
   and do not set a git identity. The user reviews the commits and pushes from the host.
 - Before changing any file in the repo, check the branch with `git branch --show-current`. If it is `main`, stop and
   ask the user to check out a branch; do not create or switch branches yourself.
-- Command names stay plain and easy to remember: `roots`, `scan`, `report`, `export`, `update`, `delete`,
-  `duplicates`, `policies`, `rules`, `revert`. No themed names.
+- Command names stay plain and easy to remember, at most two words (`filo GROUP VERB`), the same verbs in every
+  group: `roots`, `scan`, `report`, `export`, `update`, `dispose`, `duplicates`, `retention`, `rules`, `info`,
+  `file`, `find`, `tag`, `tags`, `indexes`, `journal`, `device` (see `docs/design.md`, Commands and scheduling). No
+  themed names. Every command that asks takes `-y`/`--yes` and `--dry-run`.
 
 ## Commands
 
@@ -101,9 +105,9 @@ prefix.) The image is built with Claude Code by default (`scripts/dev.sh build`;
 - Example dev run, always with a throwaway database and tree, in a private directory (Filo refuses a database in a
   directory others can write to, such as `/tmp`): `T=$(mktemp -d)`, then `bin/filo --db $T/f.db roots add DIR` (adds
   and scans), `bin/filo --db $T/f.db scan`, `bin/filo --db $T/f.db report`, then
-  `bin/filo --db $T/f.db export DIR/notes -o $T/l.csv`, fill in `retention`, `update $T/l.csv` and `delete`
+  `bin/filo --db $T/f.db export DIR/notes -o $T/l.csv`, fill in `retention`, `update $T/l.csv` and `dispose`
   (export refuses an existing file, so remove `$T/l.csv` between runs).
-  `delete` really deletes: run it only with a throwaway `--db` whose roots are a throwaway tree
+  `dispose` really deletes: run it only with a throwaway `--db` whose roots are a throwaway tree
 
 Run `go vet` and the tests before saying a change is done.
 

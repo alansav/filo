@@ -3,7 +3,7 @@
 **The present.** Of three documents, this is the present: `design.md` (what Filo is), `roadmap.md` (the future:
 what it is not yet) and `history.md` (the past: how it got here).
 
-Filo as built: schema version 21. Last updated: 2026-11-28.
+Filo as built: schema version 22. Last updated: 2026-11-29.
 
 This file records what Filo does and why, as built. Work not done yet, ideas, open questions and ideas rejected are
 in `roadmap.md`, where designs are worked out; a design moves here, in its own commit, when work on it starts (see
@@ -22,7 +22,7 @@ step.
 Principles. These are not negotiable:
 
 1. **A keep-until date is not a trigger.** Reaching it makes a file a deletion candidate; nothing is ever deleted
-   because a date passed. Deleting is a command the person runs (`filo delete`), after seeing the list and confirming
+   because a date passed. Deleting is a command the person runs (`filo dispose`), after seeing the list and confirming
    it, or by passing `-y`. Filo never schedules deletion itself. (Until 2026-11-12 there were two dates, a review date
    and a retain-until floor; since every deletion goes through a person anyway, they became one.)
 2. **Deletion is permanent; backups make it recoverable** (decided 2026-11-12, replacing "disposal is staged and
@@ -149,7 +149,7 @@ the database, on the same disk. Copying the register's snapshots to a separate p
 
 ### Roots
 - Roots are registered explicitly and deliberately (`filo roots add DIR`), and stored in the `roots` table as absolute
-  paths with symlinks resolved. `filo roots` lists them; there is no command to remove one. Considered on 2026-11-12:
+  paths with symlinks resolved. `filo roots` lists them; `filo roots remove DIR` forgets one (below). Considered on 2026-11-12:
   letting `filo scan DIR` add DIR as a root when it is in none. Rejected, because a root carries settings that every
   later scan relies on, so setting one up should be a deliberate act; a scan of a directory under no root is refused
   with a hint to add it.
@@ -177,6 +177,28 @@ the database, on the same disk. Copying the register's snapshots to a separate p
   root that cannot be checked now (not reachable or its disk not mounted), since Filo cannot tell whether it is on the
   same filesystem; and the reverse, a directory inside an existing root on the same filesystem, which is already
   covered (the message suggests `filo scan` on it). Roots inside the new one on other filesystems stay roots.
+- **Removing a root** (2026-11-29, roadmap 45): `filo roots remove DIR [-y] [--dry-run]` makes Filo forget the root
+  as if it had never been added, for a directory added by mistake or no longer wanted. **No file on disk is
+  touched**: it is a register change only, so it works on a root that is not mounted. DIR must be a root (a directory
+  inside one is refused, naming the root it is in).
+  - **What goes**: the root's row and its scans, its files' rows and paths, their events, retentions, file dates,
+    tags, export rows and review history, and the directory rules under it. **What stays**: the retention policies
+    and tag names (shared by every root; a policy left unused shows in `filo retention`, ready to remove), and the
+    duplicates decisions about contents (a content is not a root's).
+  - **Synced directories inside it**: this device leaves each one, as `filo journal remove` does, and **writes no
+    journal line**: forgetting a root here never removes a tag or a retention on another device. The journals and
+    marks on disk are left alone.
+  - **Refused while a tag index has pages inside it**: `filo indexes remove DIR` first, since only that command
+    removes an index's pages (hard rules), and pages left behind would no longer be kept up to date.
+  - **How it asks**: it shows what it will forget, in counts (files, rules, synced directories), and asks. When any
+    decision would be lost (a retention, a file date, a tag), a warning block comes first: what will be forgotten, in
+    counts, that it cannot be got back from Filo, and that the register as it was is kept as a snapshot, restoring
+    which is the only way back (roadmap 43). The question names the number of decisions (`Forget ~/Old and its 687
+    decisions? [y/N]`), and the warning is printed with `-y` too, so a log shows what was lost. A root with no decision
+    gets the counts and the question only, so the warning keeps its weight. `--dry-run` shows it all and stops. The
+    run leaves a snapshot, as every run that writes. Decided against: keeping the decisions by content to put back
+    when the root is added again (a guess about which file is which), and advising an export first (a CSV's rows
+    name file IDs that a root added again does not have, so it would be a record, not a way back).
 - Each root records the **mount point it lives under** (`mount_path`): the deepest directory, the root itself or an
   ancestor, on a different device from its parent; NULL when the root is on the filesystem of `/`. A scan is refused
   as **unmounted** if that directory is now on its parent's device, or the root is no longer on it.
@@ -200,9 +222,9 @@ the database, on the same disk. Copying the register's snapshots to a separate p
   directory of those names in the root; `filo roots set` replaces all of a root's settings, so its other settings are
   given again.
 - **A `.filo-delete-*` directory is reported, never walked** (issue #21), whatever the root's settings: it is the
-  private directory `filo delete` moves a file into to delete it (see Disposal), left behind only if the run was
+  private directory a deletion moves a file into (`filo dispose`, `filo duplicates apply`) (see Disposal), left behind only if the run was
   interrupted or the file could not be put back. It is an error in the scan summary and the report ("left behind by
-  filo delete …"); the file in it is not recorded (it is not the user's file at its path any more, and it would come
+  filo dispose …"); the file in it is not recorded (it is not the user's file at its path any more, and it would come
   back as a new file), and nothing under it is covered. Filo never moves it back or deletes it: the person does.
 - **Never by a path that can be redirected** (security review, issue #14). A walk opens the root, then each
   directory through the one above it (`os.Root`, `openat` with `O_NOFOLLOW`), and lists, `lstat`s and reads symlinks
@@ -304,7 +326,7 @@ never touch the files, except for the renames and moves an edited `name` or `dir
   changes; `filo report` counts them so the pile stays visible, and typing a date over it later is how it ends. One
   word only, in any case (`Forever`): no aliases such as `indefinitely` or `never`.
 - **One date per file: `keep_until`**, worked out from the file's retention (see Retention CSV columns). Keep the file until
-  then. On that date it becomes a deletion candidate, never deleted automatically: `filo delete` lists the candidates,
+  then. On that date it becomes a deletion candidate, never deleted automatically: `filo dispose` lists the candidates,
   and deleting each is the person's call (see Disposal). Filo tracks lifespan only. Hard legal retention is a later
   retention or `forever`; there are no holds.
 - **Status of a present file** (regular files and symlinks), the first that applies:
@@ -338,7 +360,7 @@ never touch the files, except for the renames and moves an edited `name` or `dir
   |---|---|
   | `export DIR` | DIR only (a scan of part of a root is safe, see Scan) |
   | `export`, no DIR | every root |
-  | `export duplicates [DIR]` | every root: a group's copies can be anywhere |
+  | `duplicates export [DIR]` | every root: a group's copies can be anywhere |
 
   It is the ordinary scan, with its block on stdout before the export's (see Terminal output, Scan and roots), so the
   export's `after_scan` is that scan. An export therefore writes the register: it takes the lock and leaves a
@@ -372,7 +394,7 @@ never touch the files, except for the renames and moves an edited `name` or `dir
   ever shows this device's exports. The cell starts with a letter or a digit of the ID, never a formula character, and
   is written as it is.
   - **A CSV from another device is refused as a whole**, before a row is read (`--dry-run` the same), exit 1,
-    nothing recorded, by `filo update` and `filo delete FILE.csv` alike: never guess, and a CSV that is partly
+    nothing recorded, by `filo update` and `filo duplicates apply FILE.csv` alike: never guess, and a CSV that is partly
     another export is not one export. Every row whose `export` cell has the form `<device-id>.<n>` counts:
     - one device, another one: `filo: notes.csv was exported on desktop (k2xq…7m), not on this device: update it
       there` (`delete it there` for a duplicates CSV), the name from `devices` when this register met the device in
@@ -394,7 +416,7 @@ never touch the files, except for the renames and moves an edited `name` or `dir
   package `sheet`: at most 256 MB (no more than that is ever read), 1,048,576 rows (header and empty rows included)
   and 16,384 fields in a row, the most a spreadsheet keeps, and 1 MB in one row. A CSV over any of them is refused
   whole, before a row is read, saying which limit and on which line; the limits follow the quotes, so a separator or
-  line end inside a quoted cell does not count. `filo update` and `filo delete FILE.csv` read the file once (issue
+  line end inside a quoted cell does not count. `filo update` and `filo duplicates apply FILE.csv` read the file once (issue
   #16): a file whose size is over the limit is refused before it is read.
 - **Dates**: `YYYY-MM-DD` only, and a real date (`2027-02-29` is refused). Anything else, such as `06/07/2027`, is
   refused, never guessed; the message suggests formatting the column as text, since spreadsheets may rewrite dates in
@@ -435,7 +457,7 @@ never touch the files, except for the renames and moves an edited `name` or `dir
     is the person's call, and a clean slate is a fair reason. Warning about unapplied rows steers people to a second
     file and then to merging two CSVs by hand, which causes the problems the warning meant to prevent; and `filo
     update` already refuses a row edited after a later export of its file. For a duplicates CSV it could not even be
-    counted: nothing records which rows `filo delete` carried out.
+    counted: nothing records which rows `filo duplicates apply` carried out.
 - **What the update does with each row**:
   - `file_date` and `retention` as exported: nothing, whatever happened since. Without a `file_date` column, the
     `file_date` exported is kept;
@@ -454,12 +476,12 @@ never touch the files, except for the renames and moves an edited `name` or `dir
   more than once (every copy is refused). A deleted row changes nothing. The applied rows go in one transaction;
   `--dry-run` checks everything and writes nothing. The exit code is 1 if any row was refused.
 - **The update refuses a CSV as a whole** when it is not a combined CSV, before a row is applied, or was exported
-  on another device (see "An export ID names its device" above): a duplicates CSV points to `filo delete FILE`, a combined CSV that lost a column is named so (see Tags, "The combined CSV"), and
+  on another device (see "An export ID names its device" above): a duplicates CSV points to `filo duplicates apply FILE`, a combined CSV that lost a column is named so (see Tags, "The combined CSV"), and
   anything else is not a filo CSV. The retention and tags exports were removed on 2026-11-27 (roadmap 40); their
   CSVs get no pointer of their own, since only the person had used them: one without a `tags` or `retention` column
   is not a filo CSV, and a row of one under both headers is from another kind of export.
 - **Bulk dates**: set in the spreadsheet (filter on `directory`, fill down). There is no command for them.
-- The hash at export is stored; it is **re-checked at action time** (`filo delete`) against `files.reviewed_hash`.
+- The hash at export is stored; it is **re-checked at action time** (`filo dispose`) against `files.reviewed_hash`.
 
 ### Retention CSV columns
 Retention is usually counted from a document's own date ("keep tax records for seven years"), not from today or from
@@ -493,7 +515,7 @@ CSV".)
   or worked out from a period: a 2015 invoice with `7y` ends in 2022, which means it is already past its retention.
   The file simply becomes a deletion candidate. Since that also lets a typo through (`7d` for `7y`, 2016 for 2026),
   the update's summary **lists** the files it left past their retention (the first ten, then a count), with their
-  retention and end date, and suggests checking for a typo; nothing is deleted until `filo delete` is run.
+  retention and end date, and suggests checking for a typo; nothing is deleted until `filo dispose` is run.
 - **A period without a `file_date`** cannot be worked out: that row is refused with one line ("retention 7y needs a
   file_date") and nothing is set for that file. The other rows still apply.
 - **Changing `file_date`** on a file whose retention is a period works its `keep_until` out again; a fixed date or
@@ -529,13 +551,13 @@ CSV".)
   Found in a code review on 2026-11-12: `scan 20190101 id.pdf` would otherwise keep 2019-01-01 as its file_date.)
 - **Register (schema version 5)**: `files.file_date` (YYYY-MM-DD, NULL = none), `files.retention` (the value as
   given: a period, `forever` or a date; NULL = none), and `files.keep_until`, now always worked out from those two
-  (YYYY-MM-DD or `forever`). Statuses and `filo delete` keep using `keep_until` only. Migration: an existing
+  (YYYY-MM-DD or `forever`). Statuses and `filo dispose` keep using `keep_until` only. Migration: an existing
   `keep_until` becomes `retention` (its date, or `forever`) with the same `keep_until`. `export_rows` and `reviews`
   gain the same two columns, so an untouched cell is still recognised and the history shows what was typed.
 
 ### Named retention policies
 A retention schedule written once and named, so the same rule is typed as a word in the CSV and changed in one
-place: if the law moves financial records from 7 to 10 years, `filo policies set bills 10y` changes every file using
+place: if the law moves financial records from 7 to 10 years, `filo retention set bills 10y` changes every file using
 `bills`.
 
 - **What a policy is**: a name for a retention: a period (`bills = 7y`, counted from each file's own `file_date`), a
@@ -546,33 +568,34 @@ place: if the law moves financial records from 7 to 10 years, `filo policies set
   never both.
 - **Dates** (said plainly in the README and help): a file kept until 2026-12-31 is a deletion
   candidate on 2026-12-31, since *kept* means the date is still to come; the same for a policy as for a date typed
-  per file. Nothing is deleted on that day: the file is listed by the next `filo delete`, which asks.
+  per file. Nothing is deleted on that day: the file is listed by the next `filo dispose`, which asks.
 - **Creating a policy** (the person's choice over creating them by command only: a policy created ahead may never be
   used): a name in the CSV that is not a policy yet creates one **with no value**. `filo update` lists the policies it
   is about to create, with how many rows name each, in the update's one question (`Apply the update? Nothing is
   recorded otherwise. [y/N/l]`, see Tags, "The combined CSV"). Declined, or no terminal and no `-y`, nothing is
   recorded; `--dry-run` lists them. Its files
-  need a retention until the policy gets a value. A policy made in error (`bils`) is fixed with `filo policies move
+  need a retention until the policy gets a value. A policy made in error (`bils`) is fixed with `filo retention rename
   bils bills`, then `remove bils`.
-- **`filo policies`**:
-  - `filo policies` lists each policy with its value and how many files use it, and flags what needs attention: no
+- **`filo retention`**:
+  - `filo retention` lists each policy with its value and how many files use it, and flags what needs attention: no
     value (`! needs a retention`), a date that has passed (`! passed: set a new date, or remove it`), files
     without a `file_date` under a period (`! 3 without a file_date`). Nothing is ever cleared up automatically: a
     passed policy may be reused (set to next year's date).
   - `add NAME [VALUE]` creates one (refused if it exists, or the name is `forever` or not a valid name).
   - `set NAME VALUE` gives it a value or changes it (see Changing a policy).
-  - `move OLD NEW` moves every file from OLD to NEW: into a new name it is a rename (the value goes with it), into an
-    existing policy a merge (the files take NEW's value). It asks first, as `set` does.
-  - `remove NAME` deletes the policy, refused while files use it ("12 files use bils: move them first"). It is
-    `remove`, not `delete`: `filo delete` deletes files.
-  - `show NAME` shows its value and every file using it (file_date, until, path), the files that need a `file_date`
+  - `rename OLD NEW` moves every file from OLD to NEW: into a new name it is a rename (the value goes with it), into
+    an existing policy a merge (the files take NEW's value), the same word as `filo tags rename`. It asks first, as
+    `set` does. (Named `move` until 2026-11-29.)
+  - `remove NAME` deletes the policy, refused while files use it ("12 files use bils: rename it into another
+    first"). It is `remove`, not `delete`: removing a policy never touches a file.
+  - `info NAME` shows its value and every file using it (file_date, until, path), the files that need a `file_date`
     first; cut at 10 in a terminal with "… N more", all when piped.
-- **Changing a policy** (`set`, and `move` into an existing one): each file's `keep_until` is worked out again.
+- **Changing a policy** (`set`, and `rename` into an existing one): each file's `keep_until` is worked out again.
   Longer or later: done, with a count line. Shorter or earlier: if any file ends up past its date, those are listed
   (the first ten, then a count) and it asks once (`Shorten bills for 212 files, putting 6 past their retention?
   [y/N]`); if none does, a count line and no question. To a period, files without a `file_date` are listed and it
   asks; on yes they get the status *needs a file_date*. `-y` answers yes; no terminal, or no answer, changes nothing.
-  A change never touches what `filo delete` checks: a file is deleted only if its content is the content its
+  A change never touches what `filo dispose` checks: a file is deleted only if its content is the content its
   retention was set on, whatever the date.
 - **Needs a file_date**: a file whose policy is a period and which has no `file_date` has nothing to count from. It
   can only arise from a policy change (the CSV refuses such a row, and refuses clearing the `file_date` of a file
@@ -580,16 +603,16 @@ place: if the law moves financial records from 7 to 10 years, `filo policies set
   first"): its retention's end is not known, so no copy kept can be shown to outlast it. The same for a copy on a
   policy with no value yet ("its policy payslip has no value yet"). It is a status of its own (below *possible move*, before *undated*), so the fix is
   named: never a deletion candidate; counted in the report's decisions with the directories holding most of them (`! 3
-  files need a file_date: their policy counts from it (bills, 7y)`); flagged by `filo policies`; listed first by
-  `show`, with `Next: filo export DIR -o FILE, fill in file_date, then filo update FILE`.
+  files need a file_date: their policy counts from it (bills, 7y)`); flagged by `filo retention`; listed first by
+  `info`, with `Next: filo export DIR -o FILE, fill in file_date, then filo update FILE`.
 - **The combined CSV**: the `retention` cell holds the policy name; `keep_until` shows the date worked out, as
   today. A policy whose value is a period, on a row with no `file_date`, refuses the row ("retention bills (7y) needs
   a file_date"); a policy with no value is accepted. An untouched cell is recognised by what was exported (`bils`),
-  so an old CSV does nothing after a `move` or `set`.
+  so an old CSV does nothing after a `rename` or `set`.
 - **Output** (under the Terminal output rules; from `internal/cli/testdata/policies.txt`, plain form):
 
 ```
-$ filo policies
+$ filo retention
 
 Policies   3 . 2 need attention
 
@@ -597,9 +620,9 @@ Policies   3 . 2 need attention
   bils        no value                                   1 file   [!] needs a retention
   last-year   2025-12-31                                0 files   [!] passed: set a new date, or remove it
 
-Next: filo policies show bils, then filo policies set bils VALUE or filo policies move bils NAME
+Next: filo retention info bils, then filo retention set bils VALUE or filo retention rename bils NAME
 
-$ filo policies show bills
+$ filo retention info bills
 
 Policy bills   7y from each file's file_date . 2 files . <root>
 
@@ -607,9 +630,9 @@ Policy bills   7y from each file's file_date . 2 files . <root>
     2015-06-30   2022-06-30   bills/2015-06.pdf
     2022-01-31   2029-01-31   bills/2022-01.pdf
 
-Next: filo policies set bills VALUE to change it for all of them
+Next: filo retention set bills VALUE to change it for all of them
 
-$ filo policies set bills 3y
+$ filo retention set bills 3y
 
 Shorten bills   7y -> 3y . 2 files . <root>
 
@@ -620,18 +643,18 @@ Shorten bills   7y -> 3y . 2 files . <root>
 Shorten bills for 2 files, putting 1 past its retention? [y/N]
 Done   bills is 3y . 2 files updated . 1 past its retention
 
-Nothing has been deleted. Next: filo delete
+Nothing has been deleted. Next: filo dispose
 ```
 
   Lengthening: `Done   bills is 10y · 2 files updated`. `filo update` naming new policies: a `New policies   2 ·
   bils, payslip` block with a line per policy and its rows, "they have no value yet: their files need a retention
-  until filo policies set NAME VALUE", then the update's one question (`testdata/update-policies.txt`). `move` asks
-  `Move 1 file from bils to bills (3y)? [y/N]` and ends `Next: filo policies remove bils, now it has no files`; `add`
+  until filo retention set NAME VALUE", then the update's one question (`testdata/update-policies.txt`). `rename` into an
+  existing policy asks `Move 1 file from bils to bills (3y)? [y/N]` and ends `Next: filo retention remove bils, now it has no files`; `add`
   is `Added   bills · 7y`; the report's Retention section ends with `! 4 policies, 1 needs
-  attention (filo policies)` when there are policies (`·` when none needs attention), even with no files.
+  attention (filo retention)` when there are policies (`·` when none needs attention), even with no files.
 - **Register (schema version 9)**: `policies` (id, name lowercase unique, value: a period, a date, `forever` or NULL,
   added and changed times); `files.policy_id` (NULL for none; `files.retention` is NULL when it is set, and
-  `keep_until` stays stored and worked out, so the statuses and `filo delete` read it as before); `policy_changes`
+  `keep_until` stays stored and worked out, so the statuses and `filo dispose` read it as before); `policy_changes`
   (policy, old value, new value, when, how many files changed), since a file's `keep_until` can now change without
   the file or its row in a CSV being touched. `export_rows.retention` and `reviews.retention` keep what was typed
   (`bills`). The upgrade only creates the tables and the column.
@@ -642,22 +665,22 @@ Nothing has been deleted. Next: filo delete
   | A1 a CSV names a new policy, confirmed | created with no value; its files need a retention |
   | A2 declined, or no terminal | nothing recorded, not even the other rows |
   | A3 `Bills`, `7y`, `forever`, `2030-12-31`, `bills!` in the cell | the policy bills; a period; forever; a date; the row refused |
-  | A4 `policies add` an existing name, or `forever` | refused |
+  | A4 `retention add` an existing name, or `forever` | refused |
   | B1 `bills` (7y) on a row with a file_date | keep_until is file_date plus 7 years |
   | B2 `bills` (7y) on a row without a file_date | the row refused (needs a file_date) |
   | B3 a date policy; a forever policy | the policy's date; never a candidate |
   | B4 a file moved from a policy to its own retention, and back | policy and retention swap |
-  | B5 an old CSV with `bils` untouched after `move bils bills` | nothing happens |
+  | B5 an old CSV with `bils` untouched after `rename bils bills` | nothing happens |
   | C1 lengthen | no question; files updated; a policy_changes row |
   | C2 shorten, no file past its date | no question |
   | C3 shorten, some past: yes, no, no terminal, -y | listed and asked; changed only on yes or -y |
   | C4 set to a period, files without a file_date | listed and asked; they need a file_date |
-  | D1 `move bils bills`, bills new or existing | a rename, or a merge with keep_until worked out again |
+  | D1 `rename bils bills`, bills new or existing | a rename, or a merge with keep_until worked out again |
   | D2 `remove` a policy in use, or unused | refused, or removed |
-  | E1 a policy with no value; a passed date with 0 files | flagged by `filo policies` |
-  | E2 files that need a file_date | the report, `filo policies` and `show` say so; a file_date in the CSV fixes it |
+  | E1 a policy with no value; a passed date with 0 files | flagged by `filo retention` |
+  | E2 files that need a file_date | the report, `filo retention` and `info` say so; a file_date in the CSV fixes it |
   | E3 clearing the file_date of a file on a period policy | the row refused |
-  | F1 a file on a date policy reaching its date | a candidate that day; `filo delete` checks its content as before |
+  | F1 a file on a date policy reaching its date | a candidate that day; `filo dispose` checks its content as before |
   | G1 the upgrade from schema 8 | tables created, nothing else changes; the pre-upgrade snapshot kept |
 
 ### Directory rules
@@ -665,20 +688,20 @@ Setting retention in the CSV is a one-off: a file added later arrives undated an
 policy for the files under a directory, or only those whose name matches a pattern: "files under
 `personal/home/electric` get `bills`", "under `bank`, `*DailyStatement*` gets `daily-statements`". A rule is the person's own
 decision, written down ahead of time, so a file dated by it records what is known (principle 4). A rule only sets a
-retention: the file becomes a candidate at its date and is deleted only through `filo delete`, as before (principle
+retention: the file becomes a candidate at its date and is deleted only through `filo dispose`, as before (principle
 1).
 
 - **Applied automatically** (the person's choice over confirming each time): every scan, also a scheduled one and the
   scan before an export, applies the rules in its own transaction, so the run's snapshot covers it, and says what it set
   (see Output). No `filo rules` command asks either (decided 2026-11-16, replacing a question on `add`): whether 0 or
   1000 files dated is what the person meant, Filo cannot know, so it says how many and does it; `--dry-run` shows what
-  it would do first. Dating sets a retention only: nothing is deleted without `filo delete`, which asks, and the run's
+  it would do first. Dating sets a retention only: nothing is deleted without `filo dispose`, which asks, and the run's
   snapshot holds the register as it was.
 - **Which files a rule dates**: a file with no retention at all (no date, no `forever`, no policy, not even a policy
   with no value), and each file only once. The file records the rule that dated it; after that no rule touches it
   again, even if its retention is later cleared in the CSV (the rule never undoes what the person did) or the rule is
   removed (the file keeps its policy). Dating records the content it was set on, stamped with the scan, as `filo
-  update` does, so `filo delete` checks it the same way.
+  update` does, so `filo dispose` checks it the same way.
 
   | the file, under a rule | what the rule does |
   |---|---|
@@ -720,29 +743,32 @@ retention: the file becomes a candidate at its date and is deleted only through 
   | `bank/2024/DailyStatement-01.pdf` | `tax-2024`: the nearest directory with a matching rule wins |
 
 - **Changing a rule affects new files only**: files it already set a policy on keep it, and `set` says so ("38 files
-  keep the policy it set: the change is for new files"). Moving them is a step of its own: `filo policies move` for
+  keep the policy it set: the change is for new files"). Moving them is a step of its own: `filo retention rename` for
   every file of a policy, the CSV filtered on the directory for some.
-- **Policies and rules**: `filo policies remove` is refused while a rule names the policy ("2 rules use bills:
-  filo rules lists them"), as it is while files use it. `filo policies move` takes the rules with the files: a rename
+- **Policies and rules**: `filo retention remove` is refused while a rule names the policy ("2 rules use bills:
+  filo rules lists them"), as it is while files use it. `filo retention rename` takes the rules with the files: a rename
   keeps them, and a merge points them at the policy moved to.
 - **`filo rules`**. DIR is read as in every command (relative to the current directory, `~`
-  expanded) and must be a root or inside one. PATTERN may be left out, meaning `*`. A pattern with wildcards or spaces
-  is quoted (`'*Statement*'` or `"*Statement*"`), since the shell expands an unquoted one; the wrong number of arguments
-  is refused, and every result line shows the pattern as received, so a file name the shell put in its place shows (it
-  would usually date no files). `add`, `move` and `copy` take `--dry-run`: they show what they would date (the files,
+  expanded) and must be a root or inside one. `add`, `set` and `remove` name a rule by flags, `--directory DIR`
+  (required), `--name PATTERN` (may be left out, meaning `*`; the same flag and glob as `filo find --name`) and, for
+  `add` and `set`, `--retention POLICY` (decided 2026-11-29, replacing `DIR [PATTERN] POLICY`, whose optional middle
+  argument made two and three words read alike; a rule keyed on something other than a directory would be a flag of
+  its own). A pattern with wildcards or spaces is quoted (`'*Statement*'` or `"*Statement*"`), since the shell
+  expands an unquoted one; an argument left over is refused, and every result line shows the pattern as received,
+  so a file name the shell put in its place shows (it would usually date no files). `add`, `move` and `copy` take `--dry-run`: they show what they would date (the files,
   cut at ten in a terminal) and change nothing. No command asks, so there is no `-y`.
   - `filo rules [DIR]` lists the rules at DIR and below it, or every rule: by root, by directory (a parent before the
     directories inside it), and within a directory **in the order they are tried**, each with its policy and how many
     files it has dated. It flags a rule whose directory is not on disk (`! bank: no such directory`; the register
     stores no directories, so an empty directory is still one) or cannot be checked (its root not reachable), and the
     files that two rules match equally.
-  - `add DIR [PATTERN] POLICY` adds the rule and dates the files it decides now, and says how many (and how many need
+  - `add --directory DIR [--name PATTERN] --retention POLICY` adds the rule and dates the files it decides now, and says how many (and how many need
     a `file_date`, and any file it ties on). A POLICY that does not exist is created with no value, as the CSV does,
     and the result says so. Refused if the directory already has that pattern.
-  - `set DIR [PATTERN] POLICY` changes the policy of the rule with exactly that pattern (compared as text, in any
+  - `set --directory DIR [--name PATTERN] --retention POLICY` changes the policy of the rule with exactly that pattern (compared as text, in any
     case, never matched as a glob, so `*Statement*` never picks `*DailyStatement*`); a new POLICY is created as for
     `add`. A pattern is never changed: remove the rule and add a new one.
-  - `remove DIR [PATTERN]` removes the rule with exactly that pattern.
+  - `remove --directory DIR [--name PATTERN]` removes the rule with exactly that pattern.
   - `move OLD NEW` and `copy OLD NEW` put the rules at OLD and at the directories below it in the same places under NEW
     (`bank/2024` goes to `banking/2024`); `move` removes them from OLD, `copy` keeps them (`copy bank/2024 bank/2025`
     for a new year). They date the undated files under NEW they now decide, as `add` does. Refused, with nothing merged,
@@ -750,7 +776,7 @@ retention: the file becomes a candidate at its date and is deleted only through 
     move up, `bank/2024` to `bank`, does not count the rules it moves, a copy does); if NEW is OLD or inside it; if OLD
     has no rules at or below it. NEW may be in another root, whose rules they then are. Files dated by a moved rule keep
     their policy and still count as dated by it.
-  - No `show`: `--dry-run` and the list cover it.
+  - No `info`: `--dry-run` and the list cover it.
 - **Directories that change**: a rule stores its root and its directory relative to the root, as files do.
   - A directory renamed or removed on disk: its files are moves or missing, as before; the rule stays and is flagged,
     never followed (pairing a directory that went with one that came is a guess, principle 6). `filo rules move`
@@ -764,7 +790,7 @@ retention: the file becomes a candidate at its date and is deleted only through 
   flags on the right.
 
 ```
-$ filo rules add <root>/bank *Statement* statements --dry-run
+$ filo rules add --directory <root>/bank --name '*Statement*' --retention statements --dry-run
 Dry run   bank . *Statement* -> statements (7y) . policy would be set on 3 files . 3 need a file_date . <root>
 
     file_date   until
@@ -774,16 +800,16 @@ Dry run   bank . *Statement* -> statements (7y) . policy would be set on 3 files
 
 Dry run: nothing was changed.
 
-$ filo rules add <root>/bank *Statement* statements
+$ filo rules add --directory <root>/bank --name '*Statement*' --retention statements
 Done   bank . *Statement* -> statements (7y) . policy set on 3 files . 3 need a file_date . <root>
 
 Next: filo export <root>/bank -o FILE, fill in file_date, then filo update FILE
 
-$ filo rules add <root>/bank *bank* banking
+$ filo rules add --directory <root>/bank --name '*bank*' --retention banking
 Done   bank . *bank* -> banking . policy set on 1 file . <root>
   - policy banking was created with no value: its files need a retention until it has one
 
-Next: filo policies set banking VALUE
+Next: filo retention set banking VALUE
 
 $ filo rules
 Rules   5 . 3 directories . 4 need attention . <root>
@@ -800,16 +826,16 @@ Rules   5 . 3 directories . 4 need attention . <root>
 [!] Not applied   1 file matches 2 rules of bank equally (*2024*, *bank*)
     bank/new-2024-bank.pdf
 
-Next: filo rules add DIR [PATTERN] POLICY, filo rules remove DIR [PATTERN]
+Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove --directory DIR [--name PATTERN]
 
-$ filo rules set <root>/bank *statement* financial
+$ filo rules set --directory <root>/bank --name '*statement*' --retention financial
 Done   bank . *Statement* -> financial (was statements)
   - 3 files keep the policy it set: the change is for new files
   - policy financial was created with no value: its files need a retention until it has one
 
-Next: filo policies set financial VALUE
+Next: filo retention set financial VALUE
 
-$ filo rules remove <root>/bank *bank*
+$ filo rules remove --directory <root>/bank --name '*bank*'
 Removed   bank . *bank* -> banking
   - 1 file keeps the policy it set
 ```
@@ -850,7 +876,7 @@ Next: filo report
 ```
 
   **`filo report`**, in its Retention section: how many present files have a policy set by rules, the files no rule
-  could give one (each with the rules that tie on it, after "Where most need one"), and `filo rules add DIR POLICY`
+  could give one (each with the rules that tie on it, after "Where most need one"), and `filo rules add --directory DIR --retention POLICY`
   in the next step (the lines `TestReportRules` checks):
 
 ```
@@ -859,7 +885,7 @@ Retention   …
   …
   [!] 1 not given a policy: two rules match it equally
     bank/new-2024-bank.pdf   rules of bank: *2024*, *bank*
-    Next: filo export [DIR] -o FILE, then filo update FILE, or filo rules add DIR POLICY
+    Next: filo export [DIR] -o FILE, then filo update FILE, or filo rules add --directory DIR --retention POLICY
 ```
 - **Register (schema version 10)**: `rules` (id, root, directory relative to the root, empty for the root itself,
   pattern as typed, its length (column `letters`: every character but `*`; a `?` counted from 2026-11-17), policy, when
@@ -885,7 +911,7 @@ Retention   …
   | C4 two hard links in directories with different rules | each dated by its own directory's rule |
   | D1 `set`: files already dated | keep their policy; a line says so |
   | D2 `set` or `remove` with a pattern that is not stored (`*Statement` for `*Statement*`) | refused |
-  | D3 `filo policies remove` of a policy a rule names; `filo policies move` (a rename, a merge) | refused; the rules follow |
+  | D3 `filo retention remove` of a policy a rule names; `filo retention rename` (a rename, a merge) | refused; the rules follow |
   | E1 `move` after a rename, with a rule in a subdirectory | both moved; the flag gone |
   | E2 `copy` to a new directory with undated files | dated, the count said; OLD keeps its rules |
   | E3 NEW or a directory below it has rules; NEW inside OLD; OLD without rules | refused, nothing changed |
@@ -895,7 +921,7 @@ Retention   …
   | G1 the upgrade from schema 9 | table and columns created, nothing else changes |
 
 ### Disposal
-Package `internal/dispose`, the only code that changes the user's files: deleting them from `filo delete`, and
+Package `internal/dispose`, the only code that changes the user's files: deleting them from `filo dispose`, and
 renaming or moving them within their root from `filo update`, making the directories a move needs (see Tags,
 "Renaming a file by its `name` cell" and "Moving a file by its `directory` cell"). A test
 (`TestOnlyDisposeChangesUserFiles`) fails on any call that removes or renames on the disk anywhere else, but in the
@@ -905,8 +931,8 @@ three files that handle only Filo's own files: the register's snapshots, an `-o`
   missing on network disks; backups are what make a deletion recoverable. (The private directory a file passes
   through as it is deleted, below, exists only for that instant.) So the list the person confirms, and the
   check below, are what keep it safe.
-- **`filo delete [DIR] [-y]`** lists the candidates (expired files) under DIR, or under every root, with their end date,
-  size and path, and their total size; `filo delete DIR` narrows it. In a terminal the list is cut at 10 (see Terminal
+- **`filo dispose [DIR] [-y] [--dry-run]`** (`--dry-run`: the list, then nothing deleted) lists the candidates (expired files) under DIR, or under every root, with their end date,
+  size and path, and their total size; `filo dispose DIR` narrows it. In a terminal the list is cut at 10 (see Terminal
   output, Long lists), and it asks `Delete all N, select one by one, list them all, or none? [a/s/l/N]`:
   - *a* deletes them all, each through the check below. If the list was cut, it first shows every file and asks once
     more (`Delete these N files? [y/N]`), so nothing is deleted that was not on screen;
@@ -951,7 +977,7 @@ three files that handle only Filo's own files: the register's snapshots, an `-o`
 - **`filo report`** adds "deleted by filo: N files, SIZE freed (last run DATE: n files, SIZE)" to its Retention
   section, from the deleted rows.
 - **Syncthing propagates deletes**: a delete on one device removes the file on every device that shares the Syncthing
-  folder. Filo treats synced roots like any other, except that in a synced directory `filo delete` shows where each
+  folder. Filo treats synced roots like any other, except that in a synced directory `filo dispose` shows where each
   retention came from and when the other devices were last seen (see Sharing decisions between devices). Accepted
   risks: a delete made on a decision another device has changed but not yet synced, and a delete on one device
   racing an edit of the same file on another (what happens is the sync service's choice).
@@ -1024,7 +1050,7 @@ three files that handle only Filo's own files: the register's snapshots, an `-o`
 
 ### Duplicates
 The report finds duplicate groups. The duplicates CSV lets the
-person act on them: export the groups, decide per copy in a spreadsheet, then run `filo delete` on the CSV, which
+person act on them: export the groups, decide per copy in a spreadsheet, then run `filo duplicates apply` on the CSV, which
 checks every group against the disk, lists what it will and will not do, asks, and does it. It brushes against the
 rule that a delete column in a spreadsheet is unsafe (a sort or a fill-down puts it on the wrong rows), hence the group
 rules, the listing before the question and the check at the moment of deleting below.
@@ -1032,7 +1058,7 @@ rules, the listing before the question and the check at the moment of deleting b
 - **The principle** (2026-11-16). The duplicates process decides which copy to keep, never whether the content goes.
   A duplicates decision never removes a content or shortens its life; only a retention does.
 - **No stored decisions to delete** (2026-11-16). There is no `filo update` for duplicates. The CSV is the person's
-  saved work: they keep editing it and run `filo delete FILE.csv` when ready. Nothing waits in the register between
+  saved work: they keep editing it and run `filo duplicates apply FILE.csv` when ready. Nothing waits in the register between
   deciding and deleting, so a second export never disagrees with a first, and an old CSV is safe to run: a group is
   acted on only if its files are still exactly as exported. The only duplicates state stored is what is meant to
   exist: excluded directories, contents *always*, and sets of *records* (below). Setting a retention stays a separate
@@ -1058,10 +1084,10 @@ rules, the listing before the question and the check at the moment of deleting b
   ~/Backup is"). `exclude` replaces the exclusions under DIR and says which ("excluded ~/Backup (replaces
   ~/Backup/Documents)"). DIR must be inside a root; exclusions are stored in the register. Retention is unaffected. A
   file with two copies in `~/Documents` and one in an excluded `~/Backup` is still a group, of the two. Filo does not
-  try to spot such directories (any threshold would miss odd cases); `filo export duplicates` counts what is not
+  try to spot such directories (any threshold would miss odd cases); `filo duplicates export` counts what is not
   counted, and while there is no excluded directory ends with "directories that are copies on purpose (backups) can be
   left out entirely: filo duplicates exclude DIR" (see Output, below). Expected to be used rarely, mainly for backups.
-- **`filo export duplicates [DIR] -o FILE [--no-scan] [--workers N]`** writes every group with at least one copy under DIR, and all of that
+- **`filo duplicates export [DIR] -o FILE [--no-scan] [--workers N]`** writes every group with at least one copy under DIR, and all of that
   group's copies, also those outside DIR (the copy to keep may live elsewhere), so exports of different directories
   can overlap. One row per copy, groups numbered in order of their first path. Same CSV rules as the combined CSV
   (byte order mark, formula guard, `-o` required, mode 0600, an existing file replaced only after asking). Columns: `id, export, group, copies,
@@ -1073,7 +1099,7 @@ rules, the listing before the question and the check at the moment of deleting b
 - **Why the export reads the register, not the disk alone** (considered 2026-11-16: an export that only walks DIR
   and hashes it, with no root or scan, so the CSV is never stale and no setup is needed; rejected, and the scan first
   above fixes staleness instead):
-  - The check in `filo delete FILE.csv` compares each copy with what the export recorded (`export_rows`' hash, and
+  - The check in `filo duplicates apply FILE.csv` compares each copy with what the export recorded (`export_rows`' hash, and
     the register's inode, size and modification time). That is how it knows a file is still exactly the content
     decided on without reading every file again. An export with no register would have to keep that state
     somewhere else: a second register.
@@ -1098,7 +1124,7 @@ rules, the listing before the question and the check at the moment of deleting b
   | `always` with anything else | refused: `always` is about the content, so it goes on every row |
   | every row `delete` | refused: "no copy would be left; to remove this content entirely, give it a past retention" |
 
-  To remove every copy of a content: `keep` one and `delete` the rest, run `filo delete`, then remove the last one by
+  To remove every copy of a content: `keep` one and `delete` the rest, run `filo duplicates apply`, then remove the last one by
   hand or with a retention. There is no `DELETE` word for every row: it adds risk, and a fill-down of it is as easy as
   of `delete`.
 - **Retention across copies** (2026-11-14, kept on 2026-11-16): a copy can be deleted only if a kept copy lasts at
@@ -1110,7 +1136,7 @@ rules, the listing before the question and the check at the moment of deleting b
   make a group pass. (Considered on 2026-11-16: allowing it with a warning; rejected, since it would let a decision
   cut a retention short.) It also means a kept copy that reaches its own date needs no rule: it outlasts every copy
   deleted, so by then every copy's retention has passed.
-- **`filo delete FILE.csv [-y]`**, in order:
+- **`filo duplicates apply FILE.csv [-y] [--dry-run]`** (`--dry-run`: the checks and the overview, then nothing deleted or recorded), in order:
   1. Read the CSV: a CSV from the first design (a `delete` column) is refused ("this CSV is from an older export:
      export again"); a combined CSV is refused; one exported on another device is refused (see Lifespan, "An export
      ID names its device"); each group's values and structure are checked. A row not in its
@@ -1180,9 +1206,9 @@ rules, the listing before the question and the check at the moment of deleting b
     excluded, so one command never undoes two things. A set of records goes as a whole, and the heading names it.
     The change in groups is shown. Nothing to undo (`Not excluded itself`, with the parent that is; `Nothing to
     include`) is exit 0, nothing written. `Next:` (export to decide them) only after including a directory.
-  - `filo export duplicates`: the rules as `·` lines in the action words; a line when `keep` is filled in for a new copy
+  - `filo duplicates export`: the rules as `·` lines in the action words; a line when `keep` is filled in for a new copy
     of a set of records (F3), since the group otherwise looks half decided; the "not counted" count, as the report's
-    line; the backups line only while nothing is excluded; `Next: edit the action column, then filo delete FILE`.
+    line; the backups line only while nothing is excluded; `Next: edit the action column, then filo duplicates apply FILE`.
 
 ```
 $ filo duplicates
@@ -1235,7 +1261,7 @@ Included again   <root>/Backup
   - 3 files under it count as duplicates again
   - 2 duplicate groups more: 3
 
-Next: filo export duplicates -o FILE to decide them
+Next: filo duplicates export -o FILE to decide them
 
 $ filo duplicates include <root>/projects/a/LICENSE
 
@@ -1254,7 +1280,7 @@ Nothing to include   <root>/Documents/notes.txt
 ```
 
 ```
-$ filo export duplicates
+$ filo duplicates export
 Scan #4   4 files seen . under 0.1 s . <root>
   [ok] no changes
 
@@ -1264,7 +1290,7 @@ Export #2 (duplicates)   1 group . 2 copies . <root>
   - keep on two or more copies: they are kept as separate files, each with its own retention
   - directories that are copies on purpose (backups) can be left out entirely: filo duplicates exclude DIR
 
-Next: edit the action column, then filo delete '<work>/my d.csv'
+Next: edit the action column, then filo duplicates apply '<work>/my d.csv'
 ```
 
 - **The report** leaves out excluded directories, contents always and sets of records from its duplicate groups and
@@ -1314,11 +1340,12 @@ Next: edit the action column, then filo delete '<work>/my d.csv'
   build to carry the marks out.
 
 ### Showing and setting a file's details
-`filo show`, `filo set` and `filo get` (roadmap item 37). The notes first say how each command was built where it
+`filo info`, `filo file set` and `filo file get` (roadmap item 37; named `show`, `set` and `get` until 2026-11-29, when
+`info` became the one word for a file or a directory, and setting and getting one detail moved under `file`). The notes first say how each command was built where it
 differs from, or adds to, the design agreed on 2026-11-20 that follows them. The README's "One file at a time" and
-`filo help show`, `set` and `get` describe it for the person.
+`filo help info` and `filo help file` describe it for the person.
 
-**`filo show`, as built** (`internal/cli/show.go`, `internal/show`, `store.ShowFile` and `ShowDir`; the output is in
+**`filo info`, as built** (`internal/cli/show.go`, `internal/show`, `store.ShowFile` and `ShowDir`; the output is in
 `internal/cli/testdata/show.txt` and `show-dir.txt`). A directory gone from the disk is shown from
 the files the register still holds under it. Under `-r`, a directory holding no file of its own but one below it
 gets a block of its own ("no files"), as `ls -R` lists it; a rule set below the shown directory is a line under its
@@ -1326,16 +1353,16 @@ block ("rule * -> bills (7y)"). Sizes are in binary units (`184 KiB`), as everyw
 an error line naming it and why (not in the register yet: run filo scan; outside every root; its root's settings
 skip it); the other paths are still shown, and the exit status is 1, as for `get`. Read-only: no snapshot.
 
-**`filo set`, as built** (`store.SetFiles`, `internal/cli/set.go`; `internal/cli/testdata/set.txt`): a policy name that is not a policy yet creates it with no
+**`filo file set`, as built** (`store.SetFiles`, `internal/cli/set.go`; `internal/cli/testdata/set.txt`): a policy name that is not a policy yet creates it with no
 value, without asking (the person's decision, 2026-11-21; the CSV asks first), and says so: "policy tax was created
-with no value: its files need a retention until it has one", then `Next: filo policies set tax VALUE`; a dry run says
-it would be. The usage line is `filo set FILE... [flags]`, the flags listed under it. A directory or a path
+with no value: its files need a retention until it has one", then `Next: filo retention set tax VALUE`; a dry run says
+it would be. The usage line is `filo file set FILE... [flags]`, the flags listed under it. A directory or a path
 not in the register is refused with the other files, all or nothing. Each change is a review of a batch of command
-`set` on the file's current content, so `filo show` says "by filo set". `filo show` ends with
-`Next: filo set FILE --retention R or --file-date DATE (filo help set for more)` (for a run of directories only,
-`Next: filo show FILE for one file, filo set FILE... to change files (filo help set for more)`).
+`set` on the file's current content, so `filo info` says "by filo file set". `filo info` ends with
+`Next: filo file set FILE --retention R or --file-date DATE (filo help file for more)` (for a run of directories only,
+`Next: filo info FILE for one file, filo file set FILE... to change files (filo help file for more)`).
 
-**`filo set --duplicates`, as built** (`SetValues.Duplicates`; `internal/cli/testdata/set-duplicates.txt`), in the same
+**`filo file set --duplicates`, as built** (`SetValues.Duplicates`; `internal/cli/testdata/set-duplicates.txt`), in the same
 transaction as the other flags. A decision is the content's as a
 whole, read as the duplicate groups read it (hard links one copy; a copy is a record if any of its paths is), whichever
 copies are named: it was `always`, or records if any copy is one, or counted. `always` replaces the content's sets of
@@ -1344,9 +1371,9 @@ set of it goes, so no set of one is left behind), and the content no longer alwa
 counted as a duplicate again. Refused, all
 or nothing: a symlink, an empty file, a file never read or unreadable, and for `records` a lone copy or a file under
 an excluded directory (not counted as a copy). The heading's fact is the decision ("always", "records", "counted as
-duplicates"), with how many contents and copies. `filo show`'s Next line names `--duplicates always|records`.
+duplicates"), with how many contents and copies. `filo info`'s Next line names `--duplicates always|records`.
 
-**`filo get`, as built** (`internal/cli/get.go`, `show.Fields` and `File.Value`; `view.Line`, `Pairs`, `Record`). The values are for scripts: as stored ("" for none), `status` by its register name (`kept`,
+**`filo file get`, as built** (`internal/cli/get.go`, `show.Fields` and `File.Value`; `view.Line`, `Pairs`, `Record`). The values are for scripts: as stored ("" for none), `status` by its register name (`kept`,
 `needs_file_date` …, or `missing`, `deleted`), `duplicates` the content's decision, `size` in bytes, `modified` in RFC
 3339 local time, `first_seen` a local date. Nothing is read from the disk. The layout follows what was asked (how
 many files and fields), not what was found, so a script sees one format when a path fails. Piped, a value or name is
@@ -1360,7 +1387,7 @@ to `filo find -0` (see Finding files), whose output is the list of files.
 Agreed with the person on 2026-11-20. Everything Filo holds about a file, from the command line, and every decision
 it shows can be changed by a command: quicker than an export, edit and update round for a few files (the CSV stays
 the tool for many). Replaces "Later b, setting dates in place".
-- **`filo show PATH...`**, not a bare `filo FILE`: a file named like a command (`scan`, `delete`) would be guessed
+- **`filo info PATH...`**, not a bare `filo FILE`: a file named like a command (`scan`, `delete`) would be guessed
   at. Paths are looked up in the register, not on the disk: a missing file works, and a file deleted by Filo is
   found by its last path. This lookup (a typed path to a root and a register path) is shared later by 36 and 18a.
 - **Observed and decided.** What Filo observed is shown and never edited, since a scan corrects it: paths now and
@@ -1375,7 +1402,7 @@ the tool for many). Replaces "Later b, setting dates in place".
   `--recursive` is given, with one line per subdirectory and its count. A directory's decisions are its rules and
   its exclusion, which have their commands already; `set` does not take a directory (a rule also covers files that
   arrive later; two ways of doing it would blur which one set a file's retention).
-- **`filo set FILE... [--file-date DATE | --no-file-date] [--retention R | --no-retention] [--duplicates
+- **`filo file set FILE... [--file-date DATE | --no-file-date] [--retention R | --no-retention] [--duplicates
   always|records|counted]`.** Several flags at once, in any order. A contradiction (`--file-date` with
   `--no-file-date`) or no flag at all is refused before anything is checked. All or nothing: if any file is
   refused, nothing is written and every refusal is listed. The combined CSV's retention rules apply unchanged: a
@@ -1386,13 +1413,13 @@ the tool for many). Replaces "Later b, setting dates in place".
   file, and the output says so: `always` covers every copy ("applies to 3 copies"), `records` needs two or more
   files with the same content, all named, and `counted` undoes either, as `filo duplicates include FILE` does. There
   are no separate `filo duplicates always` or `records` commands (one way to do each thing).
-- **`filo get FILE... --retention --file-date --keep-until ...`**: the read-only pair of `set`, for scripts and
+- **`filo file get FILE... --retention --file-date --keep-until ...`**: the read-only pair of `set`, for scripts and
   quick checks, with the same flag names plus read-only fields (`--keep-until`, `--hash`, `--size`). One flag on one
   file prints the bare value. The layout for several files and fields (file names are untrusted when piped) is
   settled with the mockups.
-- **`filo show FILE`, the agreed output** (2026-11-20). Each file starts with a title line: the name,
+- **`filo info FILE`, the agreed output** (2026-11-20). Each file starts with a title line: the name,
   then a summary (status, size, directory); several files are shown in full one after another, each title with a
-  bold `[n/total]` in front (as `filo delete` numbers its files; no counter for one file), and the sections indented
+  bold `[n/total]` in front (as `filo dispose` numbers its files; no counter for one file), and the sections indented
   under it, so only titles start at the left edge. Order: File, Retention, Copies. One `Next:` line at the end.
 
   ```
@@ -1421,7 +1448,7 @@ the tool for many). Replaces "Later b, setting dates in place".
   [3/3] 2015-06 Council Tax.pdf   deleted by filo on 2026-11-16 . 90 KB . ~/Documents/bills
     ...
 
-  Next: filo set FILE --retention R, --file-date DATE or --duplicates always|records (filo help set for more)
+  Next: filo file set FILE --retention R, --file-date DATE or --duplicates always|records (filo help file for more)
   ```
   - **The disk check** is on the `modified` line: an `lstat` compared with the register's size, modified time and
     inode, reading no content ("unchanged since the last scan (DATE)", or "[!] changed on disk since the last scan:
@@ -1434,7 +1461,7 @@ the tool for many). Replaces "Later b, setting dates in place".
     lists every path newest first, each with its from and to dates.
   - A missing file and a file deleted by Filo are shown from the register, with their status in the title. A path
     the register does not know is an error: "not in the register yet: run filo scan", or "outside every root".
-- **`filo show DIR`, the agreed output** (2026-11-20). The same shape: a title line with a summary,
+- **`filo info DIR`, the agreed output** (2026-11-20). The same shape: a title line with a summary,
   sections indented under it, one `Next:` line. No retention or copies counts: the contents are listed instead.
 
   ```
@@ -1460,7 +1487,7 @@ the tool for many). Replaces "Later b, setting dates in place".
       terms.pdf                     5 KB   forever . a separate record
       ...
 
-  Next: filo show FILE for one file, filo set FILE... to change files (filo help set for more)
+  Next: filo info FILE for one file, filo file set FILE... to change files (filo help file for more)
   ```
   - **Rules:** every rule that decides files here, in the order tried, with the directory it is set on (a parent's
     rules included).
@@ -1489,7 +1516,7 @@ the tool for many). Replaces "Later b, setting dates in place".
         0001.pdf                     15 MB   [!] undated
         0002.pdf                     15 MB   [!] undated
     ```
-- **`filo set`, the agreed output** (2026-11-20). It asks **only when it would replace a value
+- **`filo file set`, the agreed output** (2026-11-20). It asks **only when it would replace a value
   already stored** (a different `file_date` or retention, a clear, or a content's existing duplicates decision),
   showing was and now for each field given, with `until` to show the effect on `keep_until`; giving a value to a
   file that has none is not asked. `-y` answers yes; no terminal and no `-y` changes nothing. All or nothing: no
@@ -1527,12 +1554,12 @@ the tool for many). Replaces "Later b, setting dates in place".
   [refused] Nothing was changed: 1 of 3 files was refused
     [refused] coffee.pdf   retention 7y needs a file_date to count from: add --file-date DATE
 
-  Next: filo set FILE --file-date DATE --retention 7y for that file, or leave it out
+  Next: filo file set FILE --file-date DATE --retention 7y for that file, or leave it out
   ```
 
   A file left past its retention is listed after `Done` with the update's typo hint ("Check for a typo, such as 7d
-  for 7y"), every one of them (the update, from a CSV, shows the first ten in a terminal; `filo set` is a command
-  naming its files, so it shows every file it affected), then "Nothing has been deleted. Next: filo delete".
+  for 7y"), every one of them (the update, from a CSV, shows the first ten in a terminal; `filo file set` is a command
+  naming its files, so it shows every file it affected), then "Nothing has been deleted. Next: filo dispose".
   Clearing (`--no-retention`) asks in the same shape, adding "they will need a retention again". `--duplicates`
   names the content and every copy it covers:
 
@@ -1541,17 +1568,17 @@ the tool for many). Replaces "Later b, setting dates in place".
       ~/Projects/a/LICENSE   (named)
       ~/Projects/b/LICENSE
       ~/Projects/c/LICENSE
-    - these copies no longer count as duplicates; filo set FILE --duplicates counted undoes it
+    - these copies no longer count as duplicates; filo file set FILE --duplicates counted undoes it
   ```
-- **`filo get`, the agreed output** (2026-11-20). Read-only, for scripts and quick checks. Fields are
+- **`filo file get`, the agreed output** (2026-11-20). Read-only, for scripts and quick checks. Fields are
   `set`'s plus the read-only ones (`--file-date`, `--retention`, `--keep-until`, `--status`, `--duplicates`, `--size`,
   `--modified`, `--sha256`, `--root`, `--first-seen`), printed in the order given; no `--all` (that is `show`). A
   field with no value prints as empty, never "none" (a policy may be named `none`; a script tests for empty).
-  - One file, one field: the bare value, terminal or piped (`filo get tax.pdf --retention` prints `7y`).
+  - One file, one field: the bare value, terminal or piped (`filo file get tax.pdf --retention` prints `7y`).
   - One file, several fields: name and value lines (`retention    7y`); piped, a tab between them.
   - Several files: one row per file, values in the order given and the path last; in a terminal with a header
     and `~`, piped with no header, tab-separated, the path absolute, last. (A `-0` was planned here and dropped when
-    built: see `filo get`, as built, above.)
+    built: see `filo file get`, as built, above.)
 
     ```
     retention    keep_until
@@ -1579,13 +1606,13 @@ file contents (see `roadmap.md`, Rejected, "Building search"); tags add `--tag` 
   | `*.PDF` | `bill.pdf`, `Bill.Pdf` | `bill.pdf.bak` |
   | `Q1 [draft]*` | `Q1 [draft] budget.xlsx` | |
   | `report?.pdf` | only `report?.pdf` | `report1.pdf` |
-- **DIR** is one directory, looked up in the register as `filo show` looks a path up (so a directory gone from the
+- **DIR** is one directory, looked up in the register as `filo info` looks a path up (so a directory gone from the
   disk is no error; it just holds no file present now), and searched with everything below it: finding is
   recursive by nature, so there is no `-r`. With no DIR, every root: the point is finding the file wherever it is,
   from wherever the person is, not the current directory as `find(1)` does. One DIR only: a search of two places is
-  two runs, as an OR is. A DIR outside every root, a file given as DIR ("is a file: use filo show"), or a symlink
+  two runs, as an OR is. A DIR outside every root, a file given as DIR ("is a file: use filo info"), or a symlink
   ("give the directory it points to") is a usage error. A path not on the disk that the register never held a file
-  under is an error, as for `filo show` (a review finding, 2026-11-21): a mistyped DIR must not read as a search that
+  under is an error, as for `filo info` (a review finding, 2026-11-21): a mistyped DIR must not read as a search that
   found nothing.
 - **A scan first**, as every export does (see Lifespan, "A scan first"), for the same reason: a file saved since the
   last scan is found, and the incremental scan is the "is a scan needed?" check. It scans DIR when one is given
@@ -1630,7 +1657,7 @@ file contents (see `roadmap.md`, Rejected, "Building search"); tags add `--tag` 
 - **Exit status**: 0 when it searched, matches or none (a script tests for empty output; exit 1 means something
   went wrong, as everywhere in Filo); 1 on an error, a root that failed to scan, or a piped name changed by
   escaping; 2 on a usage error.
-- **Read-only on the files**, like every command but `filo delete` and `filo update`'s renames and moves; it writes
+- **Read-only on the files**, like every command but `filo dispose`, `filo duplicates apply` and `filo update`'s renames and moves; it writes
   the register only through its scan.
 
 ### Tags
@@ -1672,8 +1699,8 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   on the disk are FILEs, and the first that is not starts the TAGs, so a tag that is also the name of something in
   the current directory is read as a FILE (run from another directory, or give the tag after one that is not a
   path). A path after a tag is a usage error ("give the files first, then the tags"). Each FILE is a regular file in
-  a root, looked up as `filo set` looks one up (a directory, a symlink or a file at a path it has moved from is
-  refused, with why). **All or nothing**, as `filo set`: if any file is refused, nothing changes, and the refusals are
+  a root, looked up as `filo file set` looks one up (a directory, a symlink or a file at a path it has moved from is
+  refused, with why). **All or nothing**, as `filo file set`: if any file is refused, nothing changes, and the refusals are
   listed. Neither asks: they change no file, and a tag removed is put back with `filo tag`. `untag` takes `key:` for
   every value of the key, and refuses `*`. A file that has the tags already (or, for `untag`, lacks them) is counted
   and left alone.
@@ -1704,7 +1731,7 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   rows in the register but drops out of every listing, count and search. **A copy keeps the tags:** a new file
   with the same content as files present (any root, not empty, not deleted by Filo) takes the union of their tags,
   once, when first seen; after that each copy's tags are its own. The scan says so only when those copies had
-  different tags (`· 1 new file took the tags of copies that differed: check with filo show`, and the file
+  different tags (`· 1 new file took the tags of copies that differed: check with filo info`, and the file
   among the events, `took tags`, with the tags it took), since a copy
   that matches its original needs no look. Deleted files pass on nothing (a restored file is new, as for retention).
   A file saved by writing a new file and renaming it into place (new inode, new content) stays a reported possible
@@ -1722,7 +1749,7 @@ so files can be found by tag; a project is a tag (`project:house sale`).
     type:bill            3 files
   ```
 
-  Laid out as `filo policies` is. No tag at all: `Tags   none · 12 untagged`, and `Next: filo tag FILE... TAG...
+  Laid out as `filo retention` is. No tag at all: `Tags   none · 12 untagged`, and `Next: filo tag FILE... TAG...
   tags files`.
 - **`filo tags rename OLD NEW`**, across every file that has OLD, which fixes a typo in the key or the value, or
   changes only the case (`british gas` to `British Gas`). OLD matches ignoring case, never with `*`. `OLD` and `NEW`
@@ -1730,7 +1757,11 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   NEW already keeps one: the two merge, and the output counts them (`2 files had sender:British Gas already`; for a
   key, `had the same value under sender: already`). NEW is spelled as typed on every file that has it, so a file
   that had it in another spelling is respelled, and counted apart (`2 other files respelled`). OLD that no file has is an error ("no file
-  has the tag X (filo tags lists them)"). It does not ask, as `filo policies rename` does not.
+  has the tag X (filo tags lists them)"). **A merge asks first** (decided 2026-11-29): when NEW is a tag some file
+  has already, other than OLD in another spelling, the two become one and cannot be told apart again, so it lists
+  the counts and asks (`Merge sender:british gas into sender:British Gas on 3 files, 2 of which have it already?
+  [y/N]`); `-y` answers, `--dry-run` shows it and stops, no terminal and no `-y` changes nothing. A rename to a tag no
+  file has goes ahead and says what it did.
 
   ```
   Done   renamed sender:british gas to sender:British Gas · 3 files
@@ -1745,7 +1776,7 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   notes come after them in brackets, so no tag reads as one (`could not be read`); piped and with `-0`, the list is
   paths only, as before. A file with hard links is one file to `find` (see Finding files), and the register keeps
   each link as a file of its own, each with its own tags: `find` takes the tags of all its links together, so a file
-  tagged through one link is tagged. `filo show FILE` has a Tags part: how many, then one tag a line (or `none`), so
+  tagged through one link is tagged. `filo info FILE` has a Tags part: how many, then one tag a line (or `none`), so
   a tag named `none` cannot be mistaken; a file deleted by Filo shows the tags it had, `as when it was deleted`.
 - **The combined CSV** (decided 2026-11-27): `filo export [DIR] -o FILE [--no-scan] [--workers N]`, with no word
   after `export`, writes every column a person edits in one CSV, so a tag seen while dating files, or a date seen
@@ -1793,7 +1824,7 @@ so files can be found by tag; a project is a tag (`project:house sale`).
 - **Renaming a file by its `name` cell** (decided 2026-11-27, roadmap 39; schema version 13). In the combined CSV, a
   `name` cell changed from what was exported asks for the file to be renamed in its own directory; no second column.
   This is part of the export and bulk update, not a clone of `mv`: Filo has no command that moves or copies files. It
-  is one of the two ways Filo changes the person's files, beside `filo delete` (a move by the `directory` cell is the
+  is one of the two ways Filo changes the person's files, beside `filo dispose` and `filo duplicates apply` (a move by the `directory` cell is the
   same way), and is done by
   `internal/dispose` with the same machinery (inside its root, through the opened directories, never by path).
   - **A change is the cell compared with the cell as exported** (`export_rows.name`; the row also keeps the path
@@ -1868,7 +1899,7 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   same no-replace `renameat2`, now between two opened directories, the same summary, question and recording), and is
   done by `internal/dispose`.
   - **Within the file's own root only.** Another root, and another filesystem (a copy then a delete, which would need
-    `filo delete`'s care), are not moves.
+    `filo dispose`'s care), are not moves.
   - **The cell** is an absolute path, as the export writes it: compared with the cell as exported (worked out again
     from the path the export showed; for an export that recorded none, with the file's directory now, so a cell left
     alone is still no change), as the name cell is; tidied of a doubled or trailing `/`; then it must be the file's root or a directory inside it. The root itself
@@ -1899,7 +1930,7 @@ so files can be found by tag; a project is a tag (`project:house sale`).
     for the directory: a file with its own retention keeps it (no directory rule overrides it); one whose policy a
     rule set keeps it, and does not switch to the new directory's rule; one with neither gets the new directory's
     rule on the next scan, as any file arriving there. A tag index lists it wherever it is on its next refresh.
-  - **What it leaves behind**: nothing is removed. A directory the moves empty stays, unlike one `filo delete`
+  - **What it leaves behind**: nothing is removed. A directory the moves empty stays, unlike one `filo dispose`
     empties: a move is sorting, and the directory it empties is usually one files are dropped into again, such as an
     `inbox/` cleared through the CSV (the person's decision). Only a directory the update made for a move that then failed is removed again (see above).
   - **Collisions**, as for renames, by the new path: two rows moving files to one name in one directory, and a name
@@ -1931,7 +1962,8 @@ a UI. An index is declared once on a directory (one per role, say) and kept up t
 relative: on any device that syncs the directory, the pages and the files are side by side (a relative link tested
 on the person's phone opens the file).
 
-- **`filo indexes add [DIR] [--name NAME]`** declares an index on DIR (the current directory when not given) and
+- **`filo indexes add DIR [--page NAME]`** declares an index on DIR (required since 2026-11-29: the current
+  directory, its default before, let a run from the wrong place put pages there) and
   writes its pages: `DIR/NAME.html`, and the other pages and `style.css` in `DIR/.NAME/`. NAME is `index` unless
   given; it holds letters, digits, `-` and `_`, and starts with a letter or digit. Refused, with why, and nothing
   created: DIR not a directory in a root, or skipped by the root's settings (hidden, ignored), or `NAME.html` or
@@ -1946,7 +1978,7 @@ on the person's phone opens the file).
   ```
 
   ```
-  filo: bills/index.html exists already: give another name with --name
+  filo: bills/index.html exists already: give another name with --page
   ```
 - **`filo indexes`** lists them, by root and then path, with their files, tags and when their pages were last
   written; one whose last writing failed is flagged with why.
@@ -1960,8 +1992,9 @@ on the person's phone opens the file).
 
   Next: move records/.tags/sender.html aside, then filo indexes refresh ~/Documents/records
   ```
-- **`filo indexes remove [DIR] [--name NAME] [-y]`** stops keeping an index and removes its files, after listing
-  them and asking (`-y` answers; no terminal and no `-y`: refused, as `filo delete` is). A file that is not Filo's
+- **`filo indexes remove DIR [--page NAME] [-y] [--dry-run]`** stops keeping an index and removes its files, after
+  listing them and asking (`-y` answers; `--dry-run` lists and stops; no terminal and no `-y`: refused, as `filo
+  dispose` is). A file that is not Filo's
   (below) is left, and so is the directory holding it: the output says so and the exit code is 1, since the person
   needs to look at it. The index is removed from the register either way. When the index's root cannot be reached
   (a drive not mounted, lost or formatted; the person's decision, 2026-11-22), its files cannot be removed: `remove`
@@ -1979,9 +2012,9 @@ on the person's phone opens the file).
   Remove the index and its 12 files? [y/N] y
   Done   removed 12 files · records/.tags/ kept, with the 1 file that is not Filo's
   ```
-- **`filo indexes refresh [DIR] [--name NAME]`** (no DIR: every index) renders the pages again even when the data
+- **`filo indexes refresh [DIR] [--page NAME]`** (no DIR: every index) renders the pages again even when the data
   is unchanged, and writes those that differ, for example after a page Filo refused to replace was moved aside.
-  `remove` and `refresh` given a DIR with more than one index and no `--name` are refused, listing the names.
+  `remove` and `refresh` given a DIR with more than one index and no `--page` are refused, listing the names.
 
   ```
   Refreshed   2 indexes · ~/Documents
@@ -1997,7 +2030,7 @@ on the person's phone opens the file).
   (its written file, see "A tag index in a synced directory"); a file at a path no such device wrote is never
   replaced. Anything else
   (a page edited by hand, a file dropped into `.NAME/`, a symlink) is left alone and reported. This is the one place
-  outside its data directory, `--db` and `-o` files where Filo writes, besides `filo delete`: the files of a tag
+  outside its data directory, `--db` and `-o` files where Filo writes, besides `filo dispose` and `filo duplicates apply`: the files of a tag
   index, created only where nothing exists, replaced or removed only while still what Filo (here or on a trusted
   device) wrote, and a whole index removed only by `filo indexes remove`. `internal/tagindex` is the only code that writes or removes them. They are
   Filo's files, not the person's: `internal/dispose` stays the only code that deletes the person's files.
@@ -2125,7 +2158,7 @@ on the person's phone opens the file).
     by `prev`, so no line passes 64 KiB). It is written by `internal/journal` whole, through a temporary file, when
     what it would hold differs from what is there (so also on the first run after an upgrade, from
     `tag_index_files`). A device replaces or removes an index file while it is exactly what it wrote, or what a
-    trusted device that has not been retired lists in its written file (its signature checked with that device's
+    device trusted (not untrusted or retired) in the journal of that synced directory lists in its written file (its signature checked with that device's
     key, as its journal); a file of a retired or untrusted device, or of none, is left alone and reported. Each
     device writes only its own written file and never deletes one, like the journals, so the written files never
     conflict; the index's pages directory holds only pages.
@@ -2196,16 +2229,36 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   once elsewhere (moved) is reported, and nothing is imported or written for it until the person confirms the new
   place. A lost mark is written back from the register. Root settings (hidden files, ignores) stay each device's
   own; decisions about files a device does not scan stay pending, counted, not listed each run.
-- **Trust.** Every line is signed with its device's key. A mark found by a scan is reported automatically, but
-  sharing starts only with a one-time confirmed join, which makes clear where the sync comes from: the synced
-  directory, its ID, which device marked it and when, and for each device its name, key fingerprint (compared with
-  `filo device` on that device), first and last seen, number of decisions, and who vouched for it. A trusted device
-  can vouch for a new one (a signed `trust` line), so a new device is approved on one device, not on each. Filo
-  cannot know that a device has left (reinstalled, broken): the device list shows when each was last seen, and a
-  device is **retired** by a signed line naming its last line; its lines up to there stay valid, anything after is
-  refused, and its journal is never deleted, so a device joining later still gets its decisions. A retired device
-  that is still alive sees the line, stops writing, and must join again as a new device. Accepted risk: a
-  compromised trusted device.
+- **Trust, per journal** (decided 2026-11-29, roadmap 45, replacing trust for every synced directory at once). Every
+  line is signed with its device's key. A device is trusted, untrusted or retired **in one synced directory's
+  journal**, never everywhere: a directory may be synced to another person's device as well as to the person's own,
+  and trusting that device for one directory must not let its decisions, or the devices it vouches for, into
+  another. A mark found by a scan is reported automatically, but sharing starts only with a one-time confirmed join,
+  which makes clear where the sync comes from: the synced directory, its ID, which device marked it and when, and
+  for each device its name, key fingerprint (compared with `filo device` on that device), first and last seen,
+  number of decisions, and who vouched for it; joining trusts the devices shown **for that journal only**. A device
+  trusted in a journal can vouch for a new one there (a signed `trust` line), so a new device is approved on one of
+  the person's devices, not on each; a vouch reaches no other journal.
+  - **Untrust.** `filo journal untrust DEVICE DIR` records that the device is not trusted in that journal, on
+    purpose: its later lines are refused, its lines accepted before stay (undoing them would be a mass change nobody
+    asked for), and it is no longer reported as waiting for a decision. It is a signed line in this device's
+    journal, so the person's other devices follow it, as they follow a vouch. A device trusted there only through the
+    untrusted device's vouch becomes untrusted too, and is reported, to be trusted again by hand if wanted. `filo
+    journal trust` undoes it. The untrusted device is not told to stop: it is still in use, and still writes its
+    journal for whoever trusts it.
+  - **Retire** is for a device that has gone. Filo cannot know that a device has left (reinstalled, broken): the
+    device list shows when each was last seen, and a device is **retired** in a journal by a signed line naming its
+    last line; its lines up to there stay valid, anything after is refused, and its journal is never deleted, so a
+    device joining later still gets its decisions. A retired device that is still alive sees the line, stops writing
+    in that journal, and must join again as a new device.
+  - The same trust decides whose tag index pages are this device's own to replace (see Tag index pages): a device
+    trusted in the journal of the synced directory the index is in. Accepted risk: a compromised trusted device.
+  - The person's scenarios, as the test list: (a) two devices of one person: `journal add DIR` on the first, the
+    sync copies `.filo/`, `journal add DIR` on the second (joins, trusting the first there), `journal trust DEVICE
+    DIR` on the first; (b1) another person's device joins and is trusted on one of the person's devices: the vouch
+    carries it to the person's others, in that journal only; (b2) it is never trusted, or untrusted later: its
+    decisions are refused, it is not reported again, and it still receives the person's decisions if it trusts
+    them.
 - **What is shared.** Every decision about a file, directory or content in the synced directory, whatever made it
   (a command, the CSV, a rule, a duplicates CSV); what a device only observes is not (roots and their settings,
   path history, inodes, scans, events, exports, snapshots, review history). Only decisions about files inside the
@@ -2254,7 +2307,7 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   conflict: a file's date, a file's retention, one tag on one file, a policy, a rule (directory and pattern), a
   content, a set member, an excluded directory, a tag index. **An open conflict never makes anything deletable
   sooner**: the longer retention or policy value applies, a tag stays, a directory stays excluded. A conflict is
-  counted by `filo report`, shown with both sides (device, time) by `filo show`, and marked in the combined CSV's
+  counted by `filo report`, shown with both sides (device, time) by `filo info`, and marked in the combined CSV's
   `conflict` column (blank, or the field in conflict); any new decision about that thing, from any command on any
   device, resolves it. Times are shown, never used to decide.
 - **Timing.** Every run imports and applies the journals before it changes anything, so a new decision always
@@ -2269,7 +2322,7 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   waiting, usually a sync problem (a rule excluding the file, a stopped service). A trusted device not seen for 30
   days is warned about by every command that imports; in a terminal Filo asks whether to retire it, saying what
   that means; no, or no terminal, snoozes the question for 30 days on this device; `-y` does not answer it.
-  `filo delete` in a synced directory notes, against each file whose retention another device decided, which device
+  `filo dispose` in a synced directory notes, against each file whose retention another device decided, which device
   and when, and says when each other device was last seen in the synced directories the files are in (what it
   decided since is not known here). The warning about a device not seen is on stderr, so a timer's log keeps it.
   Accepted risks: a delete made on a decision another device has changed but not yet synced; a delete on one
@@ -2287,7 +2340,7 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   byte for byte, so the register and the journals back each other up. Its own journal missing, cut short or
   altered (a line it did not write) is rewritten from the register, the same bytes and numbers. Another device's
   with a bad signature or a broken chain stops at the last good line, reported, nothing after it applied; a lost
-  journal of a device that is gone is written back from the register's copy by `filo devices restore`, its
+  journal of a device that is gone is written back from the register's copy by `filo journal restore`, its
   signatures still valid. A lost status file is written again on the next run.
 - **Files and format.** `.filo/` holds exactly `mark` (the synced directory's ID, the format version, who marked
   it, signed), `journal.<device-id>`, `status.<device-id>` (last seen, and the highest line applied from each
@@ -2310,30 +2363,70 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   not a regular file, so a write there can never reach a file of the person's; Filo's own temporary files
   (`.filo-*.tmp`, a file being replaced) are not listed, and a file over 1 GiB is not read. About 200 bytes a line, so 100,000 decisions is about 20 MB. No new dependency: ed25519, SHA-256
   and base64 are in Go's standard library.
-- **Silent failure.** `filo report` gains a Synced part: marks found but not joined, devices not trusted, journals
+- **Silent failure.** `filo report` gains a Synced part: marks found but not joined, devices waiting for a trust
+  decision (not those untrusted on purpose), journals
   missing (a sync rule that skips hidden directories shows up whatever the service), conflicts, pending decisions,
   waiting files, devices not seen for 30 days.
-- **Commands.** `filo device` (this device's ID, name and fingerprint), `filo device name NAME`, `filo device new`.
-  `filo synced` (the synced directories and marks found), `filo synced add DIR` (marks DIR, or joins it with the
-  trust prompt, or confirms a moved one), `filo synced remove DIR` (this device leaves; files and journals
-  untouched), `filo synced ignore DIR`. `filo devices [DIR]` (each device: name, short ID, fingerprint, trusted,
-  vouched for, retired or not trusted, last seen, lines, whether it has applied this device's latest), `filo
-  devices trust|retire|restore DEVICE` (a name or the start of an ID, refused if ambiguous; each shows what it will
-  do and asks, or `-y`). Not `filo sync`: Filo never copies files. Bash completion covers them and device names.
+- **Commands** (renamed 2026-11-29, roadmap 45: `synced` and `devices` became `journal`, since a journal is what
+  Filo sets up in a synced directory; neither `sync`, as Filo never copies files, nor `share`, which reads as a file
+  share). `filo device` (this device's ID, name and fingerprint), `filo device name NAME`, `filo device new`: this
+  device, not a journal's, since its ID also names every export. `filo journal [DIR]`: the synced directories with a
+  journal, the marks found, and each journal's devices (name, short ID, fingerprint, trusted, vouched for, untrusted,
+  retired, last seen, lines, whether it has applied this device's latest), ending with **the next step to take**
+  (a mark found and not joined, a device waiting for a decision, a journal not seen from another device), so the
+  person sets up sharing by running `filo journal` and doing what it says. `filo journal add DIR` starts a journal
+  (marks DIR), or joins one marked on another device with the trust prompt, or confirms a moved one; starting one
+  says that the sync service must copy the hidden `.filo/` directory, and either ends with `Next: filo indexes add
+  DIR` to browse its files on every device. `filo journal remove DIR` (this device leaves; files and journals
+  untouched), `filo journal ignore DIR`. `filo journal trust|untrust|retire|restore DEVICE DIR` (DEVICE a name or
+  the start of an ID, refused if ambiguous; DIR a synced directory, and may be left out when the device is in only
+  one journal; each shows what it will do and asks, or `-y`, or `--dry-run`). Bash completion covers them and device
+  names.
 - **Where Filo writes.** One more exception to the hard rule: `.filo/` at the top of a synced directory, Filo's own
   files only, a device writing only its own journal and status file (and the mark when it is lost), another
-  device's journal only through `filo devices restore`, all through one package with a guard test.
+  device's journal only through `filo journal restore`, all through one package with a guard test.
 - **A move out of a synced directory.** A move by the `directory` cell out of a synced directory into an unsynced
   part of its root is a delete on the other devices, so the update's summary notes it (see Tags, moving).
 
 
 ### Commands and scheduling
-- Plain names, easy to remember: `roots`, `scan`, `report`, `export`, `update`, `delete`, `duplicates` (added
-  2026-11-16, see Duplicates), `policies` and `rules` (both 2026-11-16, see Lifespan), `show`, `set` and `get` (2026-11-21, see Showing and
-  setting a file's details), `find` (2026-11-21, see Finding files), `tag`, `untag` and `tags` (2026-11-22, see
-  Tags), `indexes` (2026-11-22, see Tag index pages), `completion` (2026-11-28, see Bash completion). No themed
-  subcommands. There is no `restore`: a file restored from a backup comes back as a new file. "Update" says
-  that only existing files change; `filo review` only says it was replaced by `export` and `update`.
+- **Plain names, easy to remember**, reviewed as a whole on 2026-11-29 (roadmap 45) so that one command's shape can
+  be guessed from another's. No themed names.
+  - **At most two words**: `filo COMMAND` or `filo GROUP VERB`, then the arguments. The commands used every day are
+    one word and at the top level (`scan`, `export`, `update`, `find`, `dispose`, `info`, `tag`); what is set up once
+    or changed rarely sits in a group (`roots`, `retention`, `rules`, `duplicates`, `file`, `tags`, `indexes`,
+    `journal`, `device`).
+  - **A group's bare name lists** what it holds (`filo roots`, `filo retention`, `filo journal`); its verbs are the
+    same everywhere: `add`, `set`, `remove`, `info` (the details of one), `rename`, `move`, `copy`; a verb that is
+    undone has its pair (`tag` and `untag`, `trust` and `untrust`). `OLD NEW` names what is renamed, moved or copied.
+  - **The names say what they act on.** `dispose` (not `delete`, which could mean Filo or its register) disposes of
+    the files whose retention has run out: the records-management word for the end of a retention, and the name of
+    `internal/dispose`; a later way of disposing of files joins it. `retention` (not `policies`, a word other kinds of
+    policy could later want) holds the retention policies. `info` tells about any path, a file or a directory;
+    `file set` and `file get` work on one detail of a file. `journal` (not `synced`, which suggested Filo syncs, nor
+    `share`, which suggested a file share) is what Filo sets up in a synced directory. `duplicates export` and
+    `duplicates apply` keep the duplicates CSV inside its group; `apply`, since it records `keep` and `always` as
+    well as deleting.
+  - There is no `restore` command: a file restored from a backup comes back as a new file (restoring a register
+    snapshot is roadmap 43). "Update" says that only existing files change.
+- **Consistent flags** (2026-11-29):
+  - **Every command that asks takes `-y`/`--yes` and `--dry-run`**: `--dry-run` shows what the question would show,
+    then changes nothing, and needs no terminal, so a script can look first. They are `update`, `dispose`,
+    `duplicates apply`, `roots remove`, `retention set` and `rename`, `file set`, `tags rename` (when it merges),
+    `indexes remove`, `journal add`, `remove`, `trust`, `untrust`, `retire` and `restore`, and `device new`. A
+    command that only adds, filling a blank rather than replacing anything, does not ask; of those, `rules add`,
+    `move` and `copy` take `--dry-run`, since one rule can date many files. The one question `-y` does not answer
+    is replacing an existing `-o` file (see Lifespan).
+  - **Every short flag has a long form**: `-y`/`--yes`, `-o`/`--output`, `-0`/`--null` (as `xargs --null`),
+    `-r`/`--recursive`.
+  - **One meaning per flag**: `--name PATTERN` is always a glob on file names (`find`, `rules`); a tag index's own
+    name is `--page NAME`; `--retention` always takes a retention (`file set`, `rules`).
+  - **An omitted `[DIR]` means every root** (`scan`, `export`, `find`, `dispose`, `rules`, `journal`,
+    `duplicates export`, `indexes refresh`); where every root makes no sense, DIR is required (`indexes add` and
+    `remove`, decided 2026-11-29: they used the current directory, so a run from the wrong place put pages there).
+  - `filo help` lists the commands by area, in the order they are used: Register, The spreadsheet, Retention,
+    Duplicates, Files and tags, Finding (`find` and `indexes`), Synced directories, Shell; related verbs of a group
+    share a line (`retention set|rename|remove|info NAME …`), and `filo help COMMAND` gives each in full.
 - **Keep flags and options to a minimum** (2026-11-11). Prefer a safe default and clear output over a flag; prefer
   doing the obvious thing and saying what was done over asking.
 - **Output cannot act on the terminal** (2026-11-13). File names can hold any byte but `/` and NUL and come from
@@ -2355,37 +2448,44 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   root) is shown as `./~/…`, so it never reads as a path in the home directory. The CSV export guards against
   spreadsheet formulas separately.
 - **Prompts only in a terminal** (2026-11-12, replacing "no interactive prompts"). A command asks only where a person
-  should look first: `filo delete` and `filo indexes remove` before removing anything; `filo update` before clearing
-  retentions, removing tags, creating policies, or renaming or moving files; `filo set` before replacing a stored
-  value; `filo policies set` and `move` before putting files past their retention or leaving them without a
-  `file_date` to count from; and any command before replacing an existing `-o` file. Declining, or having no terminal
+  should look first: `filo dispose`, `filo duplicates apply` and `filo indexes remove` before removing anything;
+  `filo roots remove` before forgetting a root; `filo update` before clearing retentions, removing tags, creating
+  policies, or renaming or moving files; `filo file set` before replacing a stored value; `filo retention set` and
+  `rename` before putting files past their retention or leaving them without a `file_date` to count from; `filo tags
+  rename` before merging two tags; the `journal` commands and `device new` before changing whom this register
+  trusts; and any command before replacing an existing `-o` file. Declining, or having no terminal
   on standard input, is always the safe choice, so Filo still works the same from a script or a timer.
 - `filo roots` lists roots (settings, mount point, files, size, last scan); `filo roots add DIR [--include-hidden]
   [--ignore NAME]... [--no-scan]` registers one and scans it (absorbing any roots inside it on the same filesystem,
-  see Roots); `filo roots set DIR [--include-hidden | --skip-hidden] [--ignore NAME]...` replaces its settings.
+  see Roots); `filo roots set DIR [--include-hidden | --skip-hidden] [--ignore NAME]...` replaces its settings;
+  `filo roots remove DIR [-y] [--dry-run]` forgets one (see Roots, "Removing a root").
 - `filo scan [DIR] [--workers N] [--allow-empty]` scans DIR, which must be inside a registered root (see Roots), with
   the root's settings; with no DIR, every root in turn, each in its own transaction. A root that fails (for example
   unmounted) is reported in its place on stdout (see Terminal output, Scan and roots) and the others are still
   scanned. `--workers` is 1–64, default 4.
 - `filo report [--top N]`: see section 4.
 - `filo export [DIR] -o FILE [--no-scan] [--workers N]` and `filo update FILE [--dry-run] [-y]`: the combined CSV,
-  see Tags and Lifespan. Every export
-  scans first unless `--no-scan` is given (see Lifespan, "A scan first"), with `--workers` as for `filo scan`
-  (refused with `--no-scan`). A word after `export` names another CSV (`duplicates`, see Duplicates), so a later CSV
-  is a new word, not a new command, and no word is the combined CSV (2026-11-27); a directory named `duplicates` is
-  given as `./duplicates`. `update` tells the kind from the CSV's header.
+  see Tags and Lifespan. Every export scans first unless `--no-scan` is given (see Lifespan, "A scan first"), with
+  `--workers` as for `filo scan` (refused with `--no-scan`). `update` tells the kind from the CSV's header, and
+  refuses a duplicates CSV, which `filo duplicates apply` carries out.
+- `filo retention [NAME]`, `add`, `set`, `rename`, `remove`, `info`: see Named retention policies. `filo rules [DIR]`,
+  `add`, `set`, `remove`, `move`, `copy`: see Directory rules.
+- `filo dispose [DIR] [-y] [--dry-run]`: lists the files past their keep-until date and deletes the ones chosen (see
+  Disposal).
+- `filo duplicates`, `filo duplicates exclude DIR`, `filo duplicates include PATH`: what is not counted as
+  duplicates (excluded directories, contents always, sets of records), and undoing it. `filo duplicates export [DIR]
+  -o FILE` and `filo duplicates apply FILE.csv [-y] [--dry-run]`: the duplicates CSV (see Duplicates).
+- `filo info PATH... [-r] [--history] [--verify]`, `filo file set FILE... [flags]` and `filo file get
+  FILE... --FIELD...`: see Showing and setting a file's details.
 - `filo find [DIR] [--name PATTERN] [--tag TAG]... [--no-tag TAG]... [-0] [--no-scan] [--workers N]`: see Finding
   files and Tags.
-- `filo tag FILE... TAG...`, `filo untag FILE... TAG...`, `filo tags` and `filo tags rename OLD NEW`: see Tags.
-- `filo indexes`, `filo indexes add [DIR] [--name NAME]`, `filo indexes remove [DIR] [--name NAME] [-y]` and `filo
-  indexes refresh [DIR] [--name NAME]`: see Tag index pages. (`filo indexes take`, from item 9, was removed with
-  the single writer of a synced index, 2026-11-28.)
-- `filo delete [DIR] [-y]`: lists the files past their keep-until date and deletes the ones chosen (see Disposal).
-- `filo delete FILE.csv [-y]`: carries out a duplicates CSV (see Duplicates). An argument that is a directory is
-  DIR; anything else is a CSV.
-- `filo export duplicates [DIR] -o FILE`: see Duplicates.
-- `filo duplicates`, `filo duplicates exclude DIR`, `filo duplicates include PATH`: what is
-  not counted as duplicates (excluded directories, contents always, sets of records), and undoing it.
+- `filo tag FILE... TAG...`, `filo untag FILE... TAG...`, `filo tags` and `filo tags rename OLD NEW [-y]
+  [--dry-run]`: see Tags.
+- `filo indexes`, `filo indexes add DIR [--page NAME]`, `filo indexes remove DIR [--page NAME] [-y] [--dry-run]` and
+  `filo indexes refresh [DIR] [--page NAME]` (no DIR: every index): see Tag index pages.
+- `filo journal [DIR]`, `filo journal add|remove|ignore DIR`, `filo journal trust|untrust|retire|restore DEVICE DIR`,
+  `filo device`, `filo device name NAME` and `filo device new`: see Sharing decisions between devices.
+- `filo completion bash` and `filo help [COMMAND]`.
 - `--db PATH` is accepted before or after any command; `FILO_DB` is the fallback, then the default location. Flags may
   come before or after PATH. Built on the standard library's `flag` package (no CLI framework).
 - **A path that starts with `~` is refused** (2026-11-11): every DIR and FILE, `-o`, `--db` and `FILO_DB`.
@@ -2431,24 +2531,27 @@ Agreed 2026-11-20, designed 2026-11-28 (roadmap 36). Tab completes Filo's comman
   and `-o=PATH` are taken as the shell passes them, with no `~` expanded (none is offered there); `~` offers nothing
   when there is no home directory.
 - **The help is the list of flags.** Completion reads `internal/cli/help.go`: each usage line says which subcommand
-  takes which flags and arguments (`set FILE... [flags]` and `get FILE... --FIELD...` take their command's whole flag
-  list), and the placeholder words say what to complete. `TestHelpListsTheRealFlags` captures the flags each command
+  takes which flags and arguments (`file set FILE... [flags]` and `file get FILE... --FIELD...` take their command's
+  whole flag list), and the placeholder words say what to complete. `TestHelpListsTheRealFlags` captures the flags each command
   really defines (a hook where commands parse their flag set) and fails if a usage line names a flag its command does
   not define, or if a command's flag list is not exactly the flags it defines, so neither completion nor the help can
-  drift from the code. (A usage line may name fewer flags than its set holds: `policies`, `rules` and `indexes` share
+  drift from the code. (A usage line may name fewer flags than its set holds: `retention`, `rules`, `indexes`, `journal` and `file` share
   one set between subcommands and refuse a flag given to the wrong one with their own message, `-y is for indexes
   remove`.) It found `roots add --workers` missing from the help, now listed.
 - **What each argument completes.** Each placeholder word has a default source, with overrides for the subcommands
   that act on something registered; a test checks every placeholder of every usage line has one. Defaults: `DIR`
-  directories inside the roots, from disk (and the directories on the way to a root); `FILE` of `set` and `get`, and
-  `PATH` of `show`, files from the register merged with the disk; `TAG` tags; `POLICY`, `--retention` and the `NAME`
-  of `policies set`, `move`, `remove` and `show` policy names; `-o FILE` and `--db PATH` plain file names; nothing for
-  `N`, `VALUE`, `DATE`, `rules add`'s `PATTERN`, `find --name`, `--ignore NAME` and `policies add NAME` (a new value).
-  Overrides: `roots add DIR` any directory; `roots set DIR` the roots; `update FILE` `.csv` files; `delete`
-  directories and `.csv` files; `indexes remove` and `refresh` directories with an index, and their `--name` that
-  directory's index names; `rules set` and `remove` directories with rules, then their patterns; `rules move` and
-  `copy` OLD directories with rules, NEW directories inside the roots; `duplicates include PATH` what `filo
-  duplicates` lists; `policies move` policy names for both; `tags rename` OLD tags and `key:` in use, NEW tags in use
+  directories inside the roots, from disk (and the directories on the way to a root); `FILE` of `file set` and `file get`,
+  and `PATH` of `info`, files from the register merged with the disk; `TAG` tags; `POLICY`, `--retention` and the
+  `NAME` of `retention set`, `rename`, `remove` and `info` policy names; `DEVICE` the devices met in journals;
+  `-o FILE` and `--db PATH` plain file names; nothing for `N`, `VALUE`, `DATE`, `--name PATTERN`, `--ignore NAME`,
+  `retention add NAME` and `device name NAME` (a new value). Overrides: `roots add DIR` any directory; `roots set`
+  and `remove DIR` the roots; `update FILE` and `duplicates apply FILE` `.csv` files; `indexes add DIR` the synced
+  directories first, then directories inside the roots (an index in a synced directory is the one seen on every
+  device); `indexes remove` and `refresh` directories with an index, and their `--page` that directory's index
+  names; `rules set` and `remove` `--directory` directories with rules, then `--name` their patterns; `rules move`
+  and `copy` OLD directories with rules, NEW directories inside the roots; `duplicates include PATH` what `filo
+  duplicates` lists; `journal remove`, `trust`, `untrust`, `retire` and `restore` DIR the synced directories, `journal
+  add` and `ignore` DIR also the journals found by the scans; `retention rename` policy names for both; `tags rename` OLD tags and `key:` in use, NEW tags in use
   (to merge); `--duplicates` always, records or counted; `help` the commands. Hidden entries are offered only once
   the typed name starts with `.`, as bash does.
 - **Tags.** Matching ignores case, and offers the spelling in use. In two steps: a key completes to `key:`, then that
@@ -2485,7 +2588,7 @@ command's output with them. The examples here are excerpts of them.
 - **"Directory", never "folder"** (decided 2026-11-16): in output, help, docs and comments, matching `DIR` and the
   `directory` CSV column. The one exception is Syncthing's own term, written "a Syncthing folder".
 - **One shape for every command**: a heading line (what, how many, where), sections, a result line, then the next
-  step ("Nothing has been deleted. Next: filo delete").
+  step ("Nothing has been deleted. Next: filo dispose").
 - **Paths.** With one root, the root is shown once in the heading and paths are relative to it. A DIR filter is named
   after it (`~/Documents, under video/`), but paths stay relative to the root, so a file reads the same in every
   listing. With several roots, a sub-heading per root. A duplicate group whose copies span roots shows full paths on
@@ -2500,12 +2603,12 @@ command's output with them. The examples here are excerpts of them.
   name. In a duplicate group, a hard link is shown under its copy as the same file, never as another copy.
 - **Streams and exit codes.** Refusals and skips are part of the report: stdout, in their section, so a log holds the
   whole story in order. stderr carries only errors that stop the command, one line `filo: <message>`. Exit codes are
-  unchanged: 0 nothing went wrong (rows unchanged, groups left alone, declining a prompt, and a file `filo delete`
-  skipped because it changed, all included), 1 an error, a CSV row or group refused, or a file `filo delete` could
+  unchanged: 0 nothing went wrong (rows unchanged, groups left alone, declining a prompt, and a file `filo dispose` or `duplicates apply`
+  skipped because it changed, all included), 1 an error, a CSV row or group refused, or a file either could
   not read, delete, or tidy up after, 2 a usage error. Output that could not be written (a full disk, a closed pipe)
   makes a command exit 1 with the reason, so a scheduled `filo report > log` that fails is not taken for success.
 - **Long lists**, three kinds:
-  - *About to be deleted* (the `filo delete` overview): in a terminal 10 per section, then `… N more`, and the
+  - *About to be deleted* (the `filo dispose` overview): in a terminal 10 per section, then `… N more`, and the
     question gains `l` to list everything and ask again (`[a/s/l/N]`). If the list was cut, `a` first shows every
     file and asks once more ("Delete these 300 files? [y/N]"), so nothing is deleted that was not on screen just
     before the last question (2026-11-16, from the code review: CLAUDE.md's "anything destructive shows what it will
@@ -2532,9 +2635,9 @@ command's output with them. The examples here are excerpts of them.
   unrecognised answer asks again with the choices. End of input means the safe default; Ctrl-C
   stops as before. Select mode shows `[3/14]`, what the item is and its full path, the choices on one line, and one
   result line after each answer; `q` goes to the summary. Filo asks only when both the question and the answer are in
-  a terminal (stdin and stdout): with stdout in a file (`filo delete > log`) the question could not be seen, so it is
+  a terminal (stdin and stdout): with stdout in a file (`filo dispose > log`) the question could not be seen, so it is
   not asked (2026-11-16, from the code review). Otherwise nothing is recorded or deleted, and one line says so and how
-  to go on. Standard input counts as a terminal when it is a character device, so `filo delete </dev/null` asks, reads
+  to go on. Standard input counts as a terminal when it is a character device, so `filo dispose </dev/null` asks, reads
   end of input and deletes nothing (a real terminal check needs a dependency).
 - **Components** (package `internal/view`). One `Renderer` holds what every component needs: the escaping writer
   (see "Output cannot act on the terminal"), whether this is a terminal, colour, the width, the home directory and
@@ -2567,7 +2670,7 @@ Refused: fix these rows in the CSV and run filo update again
     retention   until
     7d          2023-01-08   receipts/2023-01-01 coffee.pdf
 
-Nothing has been deleted. Next: filo delete
+Nothing has been deleted. Next: filo dispose
 ```
 
 ```
@@ -2780,8 +2883,8 @@ Next: filo scan <root>
   message that names an export or a scan writes its number the same way (`changed since export #3`, `first seen
   2026-11-12 (scan #3)`, `last scan #4`), so one number never shows in two forms; only the CSV's `export` column
   holds it otherwise, after the device's ID (see Lifespan, "An export ID names its device").
-- **`filo export duplicates`** has the same shape: `Export #2 (duplicates)`, groups, copies and the
-  place; the rules of the `action` column as `·` lines (too long for the `Next:` line); `Next:` with the `filo delete`
+- **`filo duplicates export`** has the same shape: `Export #2 (duplicates)`, groups, copies and the
+  place; the rules of the `action` column as `·` lines (too long for the `Next:` line); `Next:` with the `filo duplicates apply`
   command (see Duplicates, Output). Copies in the heading count every copy in the CSV, also those outside DIR (a group
   comes with all its copies).
 
@@ -2809,7 +2912,7 @@ Nothing exported.
 
 
 ```
-$ filo export duplicates photos
+$ filo duplicates export photos
 Export (duplicates)   no groups . <root>, under photos/
 Nothing exported.
 ```
@@ -2821,7 +2924,9 @@ Nothing exported.
   boundaries by a `Paragraph` component, to the terminal's width, or 80 columns when piped (so `filo help > file` reads
   well). Commands and flags keep two columns, a description that does not fit wrapping under its own column. The words
   stay as they are, regrouped under `Commands` and `Flags` with a usage line per command (the long report paragraph
-  split into sentences). The overview ends with `Next: filo help COMMAND for a command's flags and rules`.
+  split into sentences). The overview lists the commands under the areas of Commands and scheduling (Register, The
+  spreadsheet, Retention, Duplicates, Files and tags, Finding, Synced directories, Shell), each area a bold heading,
+  related verbs of a group on one line. The overview ends with `Next: filo help COMMAND for a command's flags and rules`.
   The help (`internal/cli/help.go`) is the one written list of every command's usage lines and flags: a flag added,
   changed or removed in a command is changed in its help, in the same commit (its usage lines and its flag list, with
   the placeholder word for a flag's value), as are the overview's lines when a command or subcommand changes.
@@ -2880,7 +2985,7 @@ $ filo roots add
 filo: roots add takes exactly one DIR (see filo help roots)
 ```
 
-## 3. Data model (schema version 21)
+## 3. Data model (schema version 22)
 
 The register as `internal/store/schema.go` creates it (`schemaSQL`), with the meaning of each column. Keep the
 interval history and the partial unique index.
@@ -2930,7 +3035,7 @@ CREATE TABLE files (
     reviewed_utc TEXT,                  -- when the retention was last set; NULL = never
     reviewed_after_scan INTEGER REFERENCES scans(id), -- the latest scan the setting saw (an update: its export's)
     reviewed_hash TEXT,                 -- the content the retention was set on
-    deleted_utc TEXT,                   -- when filo deleted it; its path is closed. NULL = not deleted by filo
+    deleted_utc TEXT,                   -- when filo disposed it; its path is closed. NULL = not deleted by filo
     policy_id INTEGER,                  -- its policy (policies.id; retention is then NULL); NULL = none.
                                         -- Not a declared foreign key: the store keeps it pointing at a policy
     rule_id INTEGER,                    -- the rule that set its policy (rules.id); NULL = none, the rule removed,
@@ -2973,9 +3078,9 @@ CREATE TABLE export_rows (
     PRIMARY KEY (export_id, file_id));
 CREATE TABLE review_batches (
     id INTEGER PRIMARY KEY, created_utc TEXT NOT NULL,
-    command TEXT NOT NULL,              -- 'update'; 'delete' for a retention typed at filo delete's prompt;
+    command TEXT NOT NULL,              -- 'update'; 'delete' for a retention typed at filo dispose's prompt;
                                         -- 'policies' (a move or rename); 'rules add', 'rules move', 'rules copy'
-                                        -- 'scan' (policies set by rules) and 'set' (filo set)
+                                        -- 'scan' (policies set by rules) and 'set' (filo file set)
     detail TEXT);                       -- the CSV read, or what the command did
 CREATE TABLE reviews (                  -- append-only: every retention ever set or cleared
     id INTEGER PRIMARY KEY, batch_id INTEGER NOT NULL REFERENCES review_batches(id),
@@ -3030,7 +3135,7 @@ CREATE TABLE rules (
 CREATE INDEX ix_files_rule ON files(rule_id);
 
 -- tags (see Tags)
-CREATE TABLE tags (                     -- a file has a tag while it has the row; rows of a file filo deleted stay
+CREATE TABLE tags (                     -- a file has a tag while it has the row; rows of a file filo disposed stay
     file_id INTEGER NOT NULL REFERENCES files(id),
     key TEXT NOT NULL,                  -- lower case; '' for a bare tag
     value TEXT NOT NULL,                -- as spelled: the tag's spelling, the same on every file
@@ -3083,18 +3188,23 @@ CREATE TABLE found_marks (              -- marks the scans saw, neither joined n
 
 CREATE TABLE devices (                  -- every device met in a journal: key and name from its line 1
     dev TEXT PRIMARY KEY, key TEXT NOT NULL, name TEXT NOT NULL, created_utc TEXT,
-    trusted_utc TEXT,                   -- NULL = not trusted: its lines are not accepted
-    vouched_by TEXT,                    -- the device whose trust line made it trusted; NULL = at a join
-    retired_utc TEXT, retired_by TEXT,  -- retired by a trusted device (journals.retired_seq says where)
     snoozed_until TEXT);                -- the question whether to retire it waits until then
 
-CREATE TABLE journals (                 -- what this device has read of each journal (its own too)
+CREATE TABLE journals (                 -- each device's standing in each journal, and what this device has read of it
     synced_id INTEGER NOT NULL REFERENCES synced_dirs(id), dev TEXT NOT NULL,
-    seq INTEGER NOT NULL DEFAULT 0,     -- the last line accepted
+    seq INTEGER NOT NULL DEFAULT 0,     -- the last line accepted (0: none yet, as for a device vouched for here)
     byte_offset INTEGER NOT NULL DEFAULT 0,  -- just after it in the file
     problem TEXT,                       -- why reading stopped, if it did (status files are read from .filo/ each run)
+    trusted_utc TEXT,                   -- schema 22: trusted in this journal; NULL = its lines are not accepted
+    vouched_by TEXT,                    -- the device whose trust line made it trusted here; NULL = at a join or by hand
+    untrusted_utc TEXT, untrusted_by TEXT,  -- schema 22: not trusted on purpose (not reported); lines after are refused
+    untrusted_seq INTEGER,              -- its last line accepted before the untrust
+    retired_utc TEXT, retired_by TEXT,  -- retired in this journal by a device trusted there
     retired_seq INTEGER,                -- its device retired: its lines after this one are refused here
     PRIMARY KEY (synced_id, dev));
+-- The upgrade to schema 22 moves devices.trusted_utc, vouched_by, retired_utc and retired_by to every journals row
+-- of the device, so a device trusted before is trusted in each journal it was met in, and nothing changes until the
+-- person untrusts it somewhere.
 
 CREATE TABLE journal_lines (            -- every line accepted, byte for byte, so a lost journal can be written back
     synced_id INTEGER NOT NULL REFERENCES synced_dirs(id), dev TEXT NOT NULL, seq INTEGER NOT NULL,
@@ -3184,7 +3294,7 @@ Limits of Filo as built, accepted on purpose (security review of 2026-11-13). An
 runs as the user and could delete files directly, so an altered register matters through indirect routes (a restored
 snapshot, a database in a synced directory, a `--db` from elsewhere). Accepted: a register whose *root* path was altered
 to another directory is not detected (the paths below it are checked, and the confirmation list shows absolute paths);
-`filo delete -y` deletes without a person reading the list, which is the point of `-y`; on platforms other than Linux,
+`filo dispose -y` deletes without a person reading the list, which is the point of `-y`; on platforms other than Linux,
 and on Linux where no private directory can be had (see Disposal), a file swapped in the microseconds between the last
 check and the unlink is deleted (anyone able to do that can delete
 it directly); SQLite
