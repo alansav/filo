@@ -14,7 +14,7 @@ import (
 	"github.com/alansav/filo/internal/journal"
 )
 
-// askReplace decides whether an export may write csvPath (docs/design.md, Lifespan, "An existing FILE is replaced
+// askReplace decides whether an export may write csvPath (docs/design/lifespan.md, "An existing FILE is replaced
 // only after asking"). A path that does not exist: go ahead, with asked nil. A regular file: go ahead only if the
 // person says yes at a terminal, with asked the file as it was when they said it; no, or Enter, prints "Nothing
 // exported." and does not go ahead. Without a terminal, for anything that is not a regular file (a directory, a
@@ -135,7 +135,7 @@ func stillAsked(csvPath string, asked fs.FileInfo) error {
 	return nil
 }
 
-// The places an export refuses its CSV unless asked (docs/design.md, Lifespan, "Never inside a git repository or a
+// The places an export refuses its CSV unless asked (docs/design/lifespan.md, "Never inside a git repository or a
 // synced directory, unless asked for"), each found by what its top directory holds.
 var (
 	gitMarker    = ".git"                                           // a directory, or a worktree's or a submodule's file

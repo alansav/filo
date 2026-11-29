@@ -11,7 +11,7 @@ import (
 // TestRemoveRoot: removing a root forgets its files and what was decided about them, its rules and its excluded
 // directories, and keeps the policies and every other root's files. A file that moved out of it to another root
 // keeps its record and loses its paths there, and what named one of the root's scans names one that stays, so no
-// foreign key is left dangling (docs/design.md, Roots, "Removing a root").
+// foreign key is left dangling (docs/design/roots.md, "Removing a root").
 func TestRemoveRoot(t *testing.T) {
 	e := newReviewEnv(t)
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)

@@ -9,7 +9,7 @@ import (
 	"github.com/alansav/filo/internal/tags"
 )
 
-// Renaming by the name cell (docs/design.md, Tags, "Renaming a file by its name cell"): the register side.
+// Renaming by the name cell (docs/design/tags.md, "Renaming a file by its name cell"): the register side.
 
 func TestRenameRun(t *testing.T) {
 	e := newReviewEnv(t)

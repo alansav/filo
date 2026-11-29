@@ -12,7 +12,7 @@ const (
 	metaHashAlgorithm = "hash_algorithm"
 )
 
-// schemaSQL creates an empty register. See docs/design.md section 3.
+// schemaSQL creates an empty register. See docs/design/data-model.md.
 const schemaSQL = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 
@@ -208,7 +208,7 @@ ALTER TABLE exports ADD COLUMN kind TEXT NOT NULL DEFAULT 'retention';
 ALTER TABLE export_rows ADD COLUMN dup_group INTEGER;
 ALTER TABLE export_rows ADD COLUMN path_id INTEGER REFERENCES paths(id);
 ` + duplicatesSQLv7,
-	// 7 -> 8: the duplicates redesign (docs/design.md, Duplicates). No decisions to delete are stored: the marks and
+	// 7 -> 8: the duplicates redesign (docs/design/duplicates.md). No decisions to delete are stored: the marks and
 	// the decision history go, with the review batches only they used. Separate contents become always. Sets of
 	// records and excluded directories get tables. The marks not carried out are counted first, for the run's
 	// warning (upgradeNote7).
@@ -220,55 +220,54 @@ DROP TABLE duplicate_marks;
 DROP TABLE duplicate_reviews;
 DELETE FROM review_batches WHERE id NOT IN (SELECT batch_id FROM reviews);
 ` + recordsSQL,
-	// 8 -> 9: named retention policies (docs/design.md, Lifespan, Named retention policies). Only new tables and a
-	// column: every file keeps its own retention, and no file is on a policy yet.
+	// 8 -> 9: named retention policies (docs/design/lifespan.md, docs/design/named-retention-policies.md). Only new tables
+	// and a column: every file keeps its own retention, and no file is on a policy yet.
 	8: `
 ALTER TABLE files ADD COLUMN policy_id INTEGER;
 ` + policiesSQL,
-	// 9 -> 10: directory rules (docs/design.md, Lifespan, Directory rules). Only a new table and columns: no file has
-	// been dated by a rule yet.
+	// 9 -> 10: directory rules (docs/design/lifespan.md, docs/design/directory-rules.md). Only a new table and columns: no
+	// file has been dated by a rule yet.
 	9: `
 ALTER TABLE files ADD COLUMN rule_id INTEGER;
 ALTER TABLE files ADD COLUMN rule_dated_utc TEXT;
 ` + rulesSQL,
-	// 10 -> 11: tags (docs/design.md, Tags). Only new tables and a column: no file has a tag yet.
+	// 10 -> 11: tags (docs/design/tags.md). Only new tables and a column: no file has a tag yet.
 	10: `
 ALTER TABLE export_rows ADD COLUMN tags TEXT;
 ` + tagsSQL,
-	// 11 -> 12: tag index pages (docs/design.md, Tag index pages). Only new tables: no index exists yet.
+	// 11 -> 12: tag index pages (docs/design/tag-index-pages.md). Only new tables: no index exists yet.
 	11: tagIndexSQL,
-	// 12 -> 13: renaming by the name cell (docs/design.md, Tags, "Renaming a file by its name cell"). The name cell
+	// 12 -> 13: renaming by the name cell (docs/design/tags.md, "Renaming a file by its name cell"). The name cell
 	// as exported; a combined export made before has none, so its rows cannot ask for a rename.
 	12: `
 ALTER TABLE export_rows ADD COLUMN name TEXT;
 `,
-	// 13 -> 14: the device's identity in meta (docs/design.md, Sharing decisions between devices). No SQL: migrate
+	// 13 -> 14: the device's identity in meta (docs/design/sharing.md). No SQL: migrate
 	// makes the random ID and key (insertDevice).
 	13: ``,
-	// 14 -> 15: synced directories, the devices sharing them, and their journals (docs/design.md, Sharing decisions
-	// between devices). Only new tables: no directory is synced yet.
+	// 14 -> 15: synced directories, the devices sharing them, and their journals (docs/design/sharing.md). Only new
+	// tables: no directory is synced yet.
 	14: syncedSQL,
-	// 15 -> 16: shared file decisions (docs/design.md, Sharing decisions between devices). New tables, and the
+	// 15 -> 16: shared file decisions (docs/design/sharing.md). New tables, and the
 	// publish cursors, set past every decision made so far (migrate): only decisions made from now on are written to
 	// the journals as they are made; the ones before are seeded when a directory is marked or joined.
 	15: decisionsSQL,
-	// 16 -> 17: sharing policies and tag indexes (docs/design.md, Sharing decisions between devices): which device
+	// 16 -> 17: sharing policies and tag indexes (docs/design/sharing.md): which device
 	// writes an index's pages (NULL: this one), the command a policy change came from (NULL: a command here; 'journal':
 	// another device's, applied), and the publish cursor for policy changes, set past every one made so far.
 	16: writersSQL,
-	// 17 -> 18: the settings values this device last wrote or applied (docs/design.md, Sharing decisions between
-	// devices). A new table only.
+	// 17 -> 18: the settings values this device last wrote or applied (docs/design/sharing.md). A new table only.
 	17: seenSQL,
-	// 18 -> 19: the publish cursor for scan and delete events (docs/design.md, Sharing decisions between devices,
+	// 18 -> 19: the publish cursor for scan and delete events (docs/design/sharing.md,
 	// identity facts), set past every event so far by migrate. No SQL.
 	18: ``,
 	// 19 -> 20: the publish cursors of each synced directory. A new table only: a directory with none starts from the
 	// register's cursors.
 	19: dirCursorsSQL,
-	// 20 -> 21: a tag index in a synced directory is written by every device (docs/design.md, Tag index pages, "A tag
+	// 20 -> 21: a tag index in a synced directory is written by every device (docs/design/tag-index-pages.md, "A tag
 	// index in a synced directory"): the writer goes, and removed_by, a new state, takes its place.
 	20: removedBySQL,
-	// 21 -> 22: trust per journal (docs/design.md, Sharing decisions between devices, "Trust, per journal"): each
+	// 21 -> 22: trust per journal (docs/design/sharing.md, "Trust, per journal"): each
 	// device's standing moves onto its journal rows, copied from devices, so nothing changes until the person
 	// untrusts a device somewhere.
 	21: journalTrustSQL,

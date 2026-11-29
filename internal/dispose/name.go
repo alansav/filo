@@ -13,7 +13,7 @@ import (
 const maxName = 255
 
 // CheckName says why a file named old cannot be renamed to name in its own directory, in a root with these scan
-// settings (docs/design.md, Tags, "Renaming a file by its name cell"); "" if it can. The new name must be one plain
+// settings (docs/design/tags.md, "Renaming a file by its name cell"); "" if it can. The new name must be one plain
 // name that the next scan sees as the same file in the same place: no "/", not "." or "..", no control character, not
 // longer than the filesystem takes, not Filo's own, and not one the root's scan skips. old must be valid UTF-8: one
 // that is not was exported with U+FFFD, so its real name cannot be written back. Hidden names are CheckPath's: a
@@ -44,7 +44,7 @@ func CheckName(old, name string, includeHidden bool, ignore []string) string {
 func hidden(name string) bool { return strings.HasPrefix(name, ".") }
 
 // CheckPath says why a file at oldRel cannot be renamed or moved to newRel within its root, with these scan
-// settings (both '/'-separated, relative to the root); "" if it can (docs/design.md, Tags, "Moving a file by its
+// settings (both '/'-separated, relative to the root); "" if it can (docs/design/tags.md, "Moving a file by its
 // directory cell"). A hidden file, or one under a hidden directory, is never renamed or moved ("A hidden file is
 // never renamed or moved by the CSV"), and the new path has no hidden part, so no file is hidden. Then a new name
 // follows CheckName's rules; each directory of the new path that is not on the old one must be a plain name as a new

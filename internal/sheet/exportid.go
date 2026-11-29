@@ -10,7 +10,7 @@ import (
 )
 
 // An export ID names the device that exported it, then the register's own export number: export numbers are local to
-// one register, so a CSV is read back only on the device it came from (docs/design.md, Lifespan, "An export ID names
+// one register, so a CSV is read back only on the device it came from (docs/design/lifespan.md, "An export ID names
 // its device").
 
 // ExportCell is the export cell of a CSV exported by device as its export number export.

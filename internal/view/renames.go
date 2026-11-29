@@ -13,7 +13,7 @@ type RenameRow struct {
 	Symlinks []string // registered symlinks that point at it (absolute), which the rename breaks
 }
 
-// RenameList is the renames part of an update's summary (docs/design.md, Tags, "Renaming a file by its name cell").
+// RenameList is the renames part of an update's summary (docs/design/tags.md, "Renaming a file by its name cell").
 type RenameList struct {
 	Rows []RenameRow // in order of root and directory, so each directory is one group
 	Max  int         // show at most this many, then "… N more files"; 0 = all

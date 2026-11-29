@@ -13,7 +13,7 @@ import (
 	"github.com/alansav/filo/internal/store"
 )
 
-// info is filo info PATH... (docs/design.md, Showing and setting a file's details): everything the register holds
+// info is filo info PATH... (docs/design/showing-and-setting.md): everything the register holds
 // about each file or directory, one after another. Read-only. A path that cannot be shown is an error line on
 // stderr; the others are still shown, and the exit status is 1.
 func (e *env) info(ctx context.Context, dbBefore string, args []string) error {

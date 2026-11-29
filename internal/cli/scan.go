@@ -94,9 +94,9 @@ func (e *env) scanWhere(ctx context.Context, s *store.Store, opt reconcile.Optio
 // runScan is reconcile.Scan; tests replace it to interrupt a scan at a chosen point.
 var runScan = reconcile.Scan
 
-// scanAll scans every root in turn, each in its own transaction and its own block of output (docs/design.md,
-// Terminal output, Scan and roots). A root that fails is a block of its own on stdout, and the others are still
-// scanned; the run then exits 1. Only cancellation stops it early.
+// scanAll scans every root in turn, each in its own transaction and its own block of output
+// (docs/design/terminal-output.md, Scan and roots). A root that fails is a block of its own on stdout, and the others
+// are still scanned; the run then exits 1. Only cancellation stops it early.
 func (e *env) scanAll(ctx context.Context, s *store.Store, opt reconcile.Options, roots []store.Root) error {
 	v := e.view
 	pr := e.startProgress(&opt)

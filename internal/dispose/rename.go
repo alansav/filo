@@ -30,7 +30,7 @@ var errNoReplace = errors.New("renaming needs a rename that never replaces a fil
 // beforeRename, if set by a test, runs after the checks and before the rename.
 var beforeRename func(path string)
 
-// Mover renames and moves files within their roots for filo update (docs/design.md, Tags, "Renaming a file by its
+// Mover renames and moves files within their roots for filo update (docs/design/tags.md, "Renaming a file by its
 // name cell" and "Moving a file by its directory cell"). It leaves the directories its moves empty: a move is
 // sorting, and the directory it empties (an inbox) is usually filled again.
 type Mover struct {

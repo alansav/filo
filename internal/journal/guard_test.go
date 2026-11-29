@@ -11,11 +11,10 @@ import (
 	"testing"
 )
 
-// TestOnlyJournalWritesSyncedFiles guards CLAUDE.md's hard rule on a synced directory's .filo/ (docs/design.md,
-// Sharing decisions between devices): in package journal, nothing changes the disk by path (no os call that
-// creates, writes, renames or removes), only dir.go opens directories (os.OpenRoot), and so every change goes
-// through the .filo/ it opened and checked; and outside this package no code names .filo at all, except the walk,
-// which skips it.
+// TestOnlyJournalWritesSyncedFiles guards CLAUDE.md's hard rule on a synced directory's .filo/
+// (docs/design/sharing.md): in package journal, nothing changes the disk by path (no os call that creates, writes,
+// renames or removes), only dir.go opens directories (os.OpenRoot), and so every change goes through the .filo/ it
+// opened and checked; and outside this package no code names .filo at all, except the walk, which skips it.
 func TestOnlyJournalWritesSyncedFiles(t *testing.T) {
 	changing := map[string]bool{"Create": true, "CreateTemp": true, "WriteFile": true, "OpenFile": true,
 		"Rename": true, "Remove": true, "RemoveAll": true, "Mkdir": true, "MkdirAll": true, "MkdirTemp": true,

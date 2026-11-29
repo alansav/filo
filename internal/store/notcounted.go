@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// What is not counted as duplicates on purpose (docs/design.md, Duplicates, "filo duplicates"): excluded
+// What is not counted as duplicates on purpose (docs/design/duplicates.md, "filo duplicates"): excluded
 // directories, contents always and sets of records; listing them, and undoing each.
 
 // AbsPath is the absolute path of rel ('/'-separated, "" for the root itself) in root.

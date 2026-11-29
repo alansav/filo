@@ -1,4 +1,4 @@
-// Package journal is the files of a synced directory's .filo/ (docs/design.md, Sharing decisions between devices):
+// Package journal is the files of a synced directory's .filo/ (docs/design/sharing.md):
 // each device's signed, append-only journal of decisions, its status file, and the synced directory's mark. It
 // writes and reads lines, signs and checks them, and keeps them inside the synced directory; what a line decides is
 // for its callers. It is the only code that writes .filo/ (TestOnlyJournalWritesSyncedFiles).

@@ -55,7 +55,7 @@ func (e *env) roots(ctx context.Context, dbBefore string, args []string) error {
 	return usageError{fmt.Sprintf("unknown roots command %q", sub)}
 }
 
-// rootsList shows every root as the report's Roots section does (docs/design.md, Terminal output, Scan and roots).
+// rootsList shows every root as the report's Roots section does (docs/design/terminal-output.md, Scan and roots).
 func (e *env) rootsList(ctx context.Context, dbBefore string, args []string) error {
 	fs := e.flags("roots")
 	db := dbFlag(fs, dbBefore)
@@ -345,7 +345,7 @@ func shellQuote(s string) string {
 }
 
 // rootsRemove is filo roots remove DIR: the register forgets the root as if it had never been added, and no file on
-// disk is touched (docs/design.md, Roots, "Removing a root"). It shows what it will forget and asks; when decisions
+// disk is touched (docs/design/roots.md, "Removing a root"). It shows what it will forget and asks; when decisions
 // would be lost, a warning comes first, and with -y too.
 func (e *env) rootsRemove(ctx context.Context, dbBefore string, args []string) error {
 	fs := e.flags("roots remove")
@@ -441,7 +441,7 @@ func (e *env) rootsRemove(ctx context.Context, dbBefore string, args []string) e
 func rootNamed(ctx context.Context, s *store.Store, arg string) (store.Root, error) {
 	root, err := s.RootAt(ctx, arg)
 	if errors.Is(err, store.ErrNoRoot) {
-		// A directory inside a root names the root it is in (docs/design.md, Roots, "Removing a root").
+		// A directory inside a root names the root it is in (docs/design/roots.md, "Removing a root").
 		if in, rel, rerr := s.Resolve(ctx, arg); rerr == nil && rel != "" {
 			return store.Root{}, fmt.Errorf("%s is inside the root %s, not a root itself: filo roots remove takes a "+
 				"root (filo roots lists them)", store.AbsPath(in.Path, rel), in.Path)

@@ -19,7 +19,7 @@ type Outcome struct {
 // Failed reports whether the index's pages were not brought up to date.
 func (o Outcome) Failed() bool { return len(o.Result.Problems) > 0 }
 
-// Update brings an index's pages up to date (docs/design.md, Tag index pages, "When the pages are written"): it
+// Update brings an index's pages up to date (docs/design/tag-index-pages.md, "When the pages are written"): it
 // builds its data from the register and, unless force is set, does nothing when the data's hash is the one last
 // written in full; otherwise it renders and writes the pages and records what was written, with the data's hash
 // when every page was written, or why not (its paths relative to the root). others are the files other trusted
@@ -69,7 +69,7 @@ func UpdateAll(ctx context.Context, s *store.Store, force bool, now time.Time,
 	var out []Outcome
 	for _, ix := range all {
 		if ix.RemovedBy != "" {
-			continue // removed on another device; only its pages left here (docs/design.md, Tag index pages)
+			continue // removed on another device; only its pages left here (docs/design/tag-index-pages.md)
 		}
 		var oth Others
 		if others != nil {

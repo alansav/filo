@@ -1,5 +1,5 @@
 // Package dispose deletes deletion candidates, one at a time, each only after the check at the moment of deleting
-// (docs/design.md, Disposal): the file is still at its recorded path as the same file, it can be read, and its
+// (docs/design/disposal.md): the file is still at its recorded path as the same file, it can be read, and its
 // content is the content its retention was set on. It then removes the directories the run emptied. It also renames
 // a file in its own directory for filo update (Rename). This is the only package that changes the user's files.
 package dispose
@@ -471,7 +471,7 @@ func pruneDir(root, dir string) error {
 
 func depth(dir string) int { return strings.Count(filepath.Clean(dir), string(filepath.Separator)) }
 
-// Kept is a copy checked on disk to stay while copies of the same content are deleted (docs/design.md, Duplicates:
+// Kept is a copy checked on disk to stay while copies of the same content are deleted (docs/design/duplicates.md:
 // never the last copy).
 type Kept struct {
 	c     store.Candidate
@@ -592,7 +592,7 @@ func (d *Disposer) DeleteDuplicate(ctx context.Context, c store.Candidate, kept 
 }
 
 // OnlyLink checks, live, that the file at p has no other hard link: deleting one of two links frees nothing, so a
-// copy with hard links can be kept but not deleted (docs/design.md, Duplicates). Where the link count is not known
+// copy with hard links can be kept but not deleted (docs/design/duplicates.md). Where the link count is not known
 // (an OS filo cannot read it on), it is not taken to be one.
 func OnlyLink(p string) (string, bool) {
 	fi, err := os.Lstat(p)

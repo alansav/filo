@@ -9,7 +9,7 @@ import (
 )
 
 // ExportedCopy is one copy of a duplicates export as it was exported (its group, path and content), with its state
-// in the register now: what filo duplicates apply checks against the disk (docs/design.md, Duplicates).
+// in the register now: what filo duplicates apply checks against the disk (docs/design/duplicates.md).
 type ExportedCopy struct {
 	// Candidate is the copy at its exported path: RootID, RootPath, PathID and Path as exported; size, modification
 	// time, inode, hash and retention as the register has them now. ReviewedHash is the content exported, which the
@@ -89,7 +89,7 @@ type RecordCopy struct {
 	Hash   string
 }
 
-// RecordSet stores copies as one new set of records (docs/design.md, Duplicates): copies kept on purpose, each with
+// RecordSet stores copies as one new set of records (docs/design/duplicates.md): copies kept on purpose, each with
 // its own retention, so the content is no duplicate group while they are its only copies. A copy already in a set
 // moves to the new one. A record holds while the file's content is the hash stored, so an edited record leaves its
 // set by itself.

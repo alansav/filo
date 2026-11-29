@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// TestTagsGolden: filo tags and filo tags rename in a terminal (docs/design.md, Tags): no tag yet, the list, a typo
+// TestTagsGolden: filo tags and filo tags rename in a terminal (docs/design/tags.md): no tag yet, the list, a typo
 // fixed, a case changed, a key renamed, merging (asked, and answered yes), and a rename that changes nothing.
 func TestTagsGolden(t *testing.T) {
 	ct := newTagTest(t)

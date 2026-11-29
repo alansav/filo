@@ -16,8 +16,8 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// filo rules (docs/design.md, Lifespan, Directory rules): a policy for the files under a directory. With no
-// subcommand it lists the rules, at DIR and below if a directory is given; add, set and remove act on one; move and
+// filo rules (docs/design/lifespan.md, docs/design/directory-rules.md): a policy for the files under a directory. With
+// no subcommand it lists the rules, at DIR and below if a directory is given; add, set and remove act on one; move and
 // copy put a directory's rules under another. No command asks: add, move and copy say how many files they set a
 // policy on, and --dry-run shows them first.
 
@@ -41,7 +41,7 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 	e.dryRun = *dry
 	given := map[string]bool{}
 	fl.Visit(func(f *flag.Flag) { given[f.Name] = true })
-	// add, set and remove name a rule by flags (docs/design.md, Directory rules, "filo rules"); the others take
+	// add, set and remove name a rule by flags (docs/design/directory-rules.md, "filo rules"); the others take
 	// their directories as arguments.
 	want := map[string][2]int{"": {0, 1}, "add": {0, 0}, "set": {0, 0}, "remove": {0, 0}, "move": {2, 2},
 		"copy": {2, 2}}

@@ -4,10 +4,11 @@
 present: what it is) and `history.md` (the past: how it got here).
 
 Everything Filo does not do: the work planned, ideas, open questions, deferred improvements, and ideas rejected. What
-Filo does today is in `design.md`; how it was built is in `history.md`. An item stays here while it is discussed and
-designed. When work on it starts, its design moves into `design.md` (the first commit of its branch); when it is
-complete, nothing of it is left here. Items keep their numbers, so gaps in the numbering are work already done, or ideas
-rejected (see Rejected, at the end: 14 is deleting to the trash). Last updated: 2026-11-28.
+Filo does today is in `design.md` and the subject files under `design/`; how it was built is in `history.md`. An item
+stays here while it is discussed and designed. When work on it starts, its design moves into its subject's file under
+`design/` (the first commit of its branch); when it is complete, nothing of it is left here. Items keep their numbers,
+so gaps in the numbering are work already done, or ideas rejected (see Rejected, at the end: 14 is deleting to the
+trash). Last updated: 2026-11-29.
 
 ## Direction
 
@@ -33,10 +34,10 @@ than by a directory tree, from the command line or through a list piped to stand
 Filo can write a markdown note linking to its files. Tagging happens on any device: after a first pass that tags
 everything, the routine is to drop a file in the inbox, tag it, and move it to `received/YYYY/MM/`. **Everything
 about a file that is not in the file itself is shared between devices** (tags, retentions, file dates, rules,
-policies, deletes by Filo) **for files in synced directories** (built: `design.md`, Sharing decisions between devices), the only files that are on several devices;
+policies, deletes by Filo) **for files in synced directories** (built: `design/sharing.md`), the only files that are on several devices;
 what each device observes (roots, inodes, scan history) stays its own. Tags and retentions are matched differently
 on the other device: a retention by content hash (an edited file needs a new decision), a tag by hash and then path
-(an edit keeps it; see 9, and `design.md`, Tags).
+(an edit keeps it; see 9, and `design/tags.md`).
 
 The pieces, in the order agreed: finding files (`filo find`, item 19, built 2026-11-21), 18a tags (built
 2026-11-22), 38 the tag index
@@ -50,8 +51,8 @@ nothing extra; meanwhile tags are used on one device.
 ## Priority
 
 Provisional, agreed 2026-11-17, with the first places reordered on 2026-11-20 for the goal above; the value and
-complexity scores (1 to 10, Claude's estimates) are still to be settled with the person. Items 22 to 33, 35 and
-46 are not placed yet.
+complexity scores (1 to 10, Claude's estimates) are still to be settled with the person. Items 22 to 33, 35, 46
+and 47 are not placed yet.
 
 Next, agreed 2026-11-27 (friction week, on the `improvements` branch, after the combined CSV, 39 renaming by the
 `name` cell, 41 no `bin`/`obj` special case, 42 moving by the `directory` cell and 40 removing the retention and tags
@@ -126,7 +127,7 @@ do not sit unnoticed. Filo still never deletes on its own. Perhaps with it, a fi
 
 ### 13. Removing empty directories (V5, C4)
 Removing directories that hold no files and were already there (`filo dispose` already removes the directories its own
-run empties, see `design.md`, Disposal). Destructive, so through `filo dispose` and `internal/dispose`, for example
+run empties, see `design/disposal.md`). Destructive, so through `filo dispose` and `internal/dispose`, for example
 `filo dispose --empty-directories [DIR]`. Proposed: a fresh walk finds the directories with no files at any depth (the
 register does not store directories); the list is shown and Filo asks (or `-y`); each is removed bottom-up with the
 call that refuses a non-empty directory; never a root, a mount point, a directory that could not be read, or one
@@ -156,7 +157,7 @@ file, into the Filo directory (20), never into a scanned tree, where each regene
 file needing a decision. The output is deterministic (sorted, no timestamps, written only when it changed) so two
 devices never make conflict copies. A relative link works on a device only if the note and its targets are in the
 same synced directory. It is Filo's first write beside the register, so it comes after the delete work. The tag
-index pages (built 2026-11-22, `design.md`, Tag index pages) may make these notes unneeded: a project is a tag, and
+index pages (built 2026-11-22, `design/tag-index-pages.md`) may make these notes unneeded: a project is a tag, and
 its tag page lists its files; to settle when 18b is picked.
 
 ### 20. The Filo directory (V6, C4)
@@ -217,7 +218,7 @@ A scan reports "same name, different content" as a possible move and never pairs
 two, so the file keeps its history; its content changed, so it still needs a new date.
 
 ### 28. Setting up scheduled scans (V5, C2)
-`design.md` (Commands and scheduling) leaves scheduling to a systemd user timer; the README has an example, not yet
+`design/commands.md` leaves scheduling to a systemd user timer; the README has an example, not yet
 tested. Filo could print the unit files ready to install (`Persistent=true`, low CPU and I/O priority); by the
 direction above it does not install them itself.
 Several items lean on regular scans: 10, 27a, 9.
@@ -246,8 +247,8 @@ built.
 - Open: whether to offer a suggested name from the date alone (never the sender).
 
 ### 35. Forgetting deleted files (V6, C4)
-Raised 2026-11-19, while designing tags. A file Filo deletes keeps its register row forever (`design.md`,
-Disposal: "those rows are the history of what Filo deleted"): its name, path, hash, size and retention, its path
+Raised 2026-11-19, while designing tags. A file Filo deletes keeps its register row forever (`design/disposal.md`:
+"those rows are the history of what Filo deleted"): its name, path, hash, size and retention, its path
 history, events, review and export rows, and its tags. Snapshots hold copies for up to 31 days, and the
 copies kept before a schema upgrade are never rotated. So a bill deleted because its seven years were up is still
 named in the register, which outlives the retention that deleted it.
@@ -263,7 +264,7 @@ named in the register, which outlives the retention that deleted it.
 
 ### 43. Restoring a register snapshot (V5, C3)
 Agreed as wanted on 2026-11-27, design not started; promoted from the deferred improvements, where it was one line.
-Restoring is by hand today (see `design.md`, Register snapshots, "Restoring"): with no filo running, move `filo.db`
+Restoring is by hand today (see `design/register-snapshots.md`, "Restoring"): with no filo running, move `filo.db`
 and its `-wal` and `-shm` files aside and copy a snapshot in, where forgetting the `-wal` file can let SQLite apply
 newer changes to the old copy. Worth more now that one update can clear retentions, remove tags, and rename and move
 files: the snapshots are the safety net for a bad CSV, so going back should be one command.
@@ -283,6 +284,11 @@ Raised on 2026-11-29 with per-journal trust (45). Show who made a decision, for 
 ("retention set to bills by laptop"), and record it for local decisions too. Shared decisions already carry it:
 every journal line is signed by the device that wrote it.
 
+### 47. Retention until an event (V5, C5)
+Keep a file until an event has happened (until the car is sold), or for a time after it (one year after the car is
+sold), instead of until a date. Proposed by the person on 2026-11-29; not designed yet. Related: Later d (events on
+a calendar).
+
 ### Docs
 
 Improvements to the three documents themselves, suggested on 2026-11-17 after the split.
@@ -292,11 +298,6 @@ The examples in `design.md` are excerpts of the golden files in `internal/cli/te
 as output changes and the doc is not updated. A test could check that every example block in `design.md` still
 appears in a golden file, so a change to the output that is not carried into the doc fails the build. A Go test
 reading a document is a small coupling; in return "design.md matches the app" becomes a check, not a habit.
-
-#### 31. Splitting design.md by feature (V4, C3)
-`design.md` is about 1,800 lines. One file per feature (`design/duplicates.md`, `design/rules.md`, …) would make each
-branch's design commit, and each read before a change, smaller. The cost: the code comments that cite "design.md,
-Duplicates" and the like are updated to the new paths.
 
 #### 32. history.md append-only (V3, C1)
 New entries go at the end, dated, and old ones are never rewritten, so the past cannot drift the way `design.md`
@@ -315,7 +316,7 @@ status, and first seen (`first_seen_scan`, the register's own date, which a copy
 creation time (many filesystems do not record it, and a copy, restore or sync resets it) or access time (not stored;
 `relatime` and `noatime` mounts make it unreliable, and Filo reads with `O_NOATIME` so as not to disturb it). Empty
 files are shown through it (`--empty`); until then a count line in `filo report` would keep them visible. `filo
-find` with `--name` is built (see `design.md`, Finding files); this adds the other filters. Also later (proposed 2026-11-21): `--include-missing` and `--include-deleted`, since `filo find` lists
+find` with `--name` is built (see `design/finding-files.md`); this adds the other filters. Also later (proposed 2026-11-21): `--include-missing` and `--include-deleted`, since `filo find` lists
 only files present now.
 
 ### Later c. A UI in place of the CSV (V8, C10)
@@ -326,7 +327,7 @@ register to change shape. Open: the technology.
 Notes on a file; tasks, some with files and some without; possibly a productivity system built on the register (a
 recurring check on a file, such as an annual look at a seven-year record, is a task). A change of scope from "Filo owns
 lifecycle" that needs its own discussion first; by the direction above it may be a separate tool reading the register.
-Linking files to a project is a tag (`design.md`, Tags). (Holds were dropped on 2026-11-12: a file that must be kept gets a later
+Linking files to a project is a tag (`design/tags.md`). (Holds were dropped on 2026-11-12: a file that must be kept gets a later
 retention or `forever`.)
 Proposed 2026-11-22, not designed: tasks and events could live on a CalDAV server (the person's calendar and task
 lists), each with a link to its files, rather than in Filo.

@@ -1,6 +1,6 @@
 // Package view is filo's terminal output: one Renderer and the components every command is built from (a heading,
 // sections, counts, file lists, duplicate groups, problems, prompts, select-mode items, the next step), so files,
-// groups, problems and prompts look the same everywhere (docs/design.md, Terminal output).
+// groups, problems and prompts look the same everywhere (docs/design/terminal-output.md).
 //
 // In a terminal the output is rich (colour and symbols, unless NO_COLOR is set) and fits the terminal's width;
 // piped, it is plain: the same words in the same order, with ASCII markers and one line per entry. Every text a
@@ -235,7 +235,7 @@ func join(root, rel string) string {
 // columns are: "/home/u/Documents/b/doc is kept until …" becomes "b/doc is kept until …". The root is left out only
 // where a path starts (at the start of the text, or after a space or an opening bracket), so a longer path that holds
 // it ("/mnt/data/x.pdf" with the root /data) stays whole. It still rewrites text: a file name holding " /data/" is
-// shortened too (docs/design.md, Terminal output, Long lists).
+// shortened too (docs/design/terminal-output.md, Long lists).
 func (r *Renderer) shorten(text string) string {
 	if r.root == "" || r.root == string(filepath.Separator) {
 		return text // a root of / would strip every separator

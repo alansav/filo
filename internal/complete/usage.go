@@ -4,7 +4,7 @@ import (
 	"strings"
 )
 
-// Usage is one usage line of the help, read for completion (docs/design.md, Bash completion, "The help is the list
+// Usage is one usage line of the help, read for completion (docs/design/bash-completion.md, "The help is the list
 // of flags"): "filo roots add DIR [--include-hidden] [--ignore NAME]... [--no-scan]".
 type Usage struct {
 	Words    []string // the command and subcommand: roots add

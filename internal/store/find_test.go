@@ -10,7 +10,7 @@ import (
 )
 
 // TestFindFiles: the regular files at their current paths in a scope, ordered by root and then path; not missing
-// files, files deleted by filo or symlinks; unreadable and empty files included (docs/design.md, Finding files).
+// files, files deleted by filo or symlinks; unreadable and empty files included (docs/design/finding-files.md).
 func TestFindFiles(t *testing.T) {
 	ctx := context.Background()
 	s := mustOpen(t, Options{DBPath: tempDB(t)})

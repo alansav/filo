@@ -11,8 +11,8 @@ import (
 	"github.com/alansav/filo/internal/tags"
 )
 
-// Shown is everything the register holds about one file, for filo info (docs/design.md, Showing and setting a
-// file's details): what Filo observed and what the person decided.
+// Shown is everything the register holds about one file, for filo info (docs/design/showing-and-setting.md): what Filo
+// observed and what the person decided.
 type Shown struct {
 	FileItem             // RootPath and Path are its current path, or its last one; Status is set only while Present
 	RootID         int64 // the root of that path

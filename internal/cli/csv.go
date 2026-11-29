@@ -98,13 +98,13 @@ func (e *env) export(ctx context.Context, dbBefore, kind string, args []string) 
 	if err != nil {
 		return err
 	}
-	// Asked once the command is known to be able to run, and before any work, so a no costs nothing (docs/design.md,
-	// Lifespan).
+	// Asked once the command is known to be able to run, and before any work, so a no costs nothing
+	// (docs/design/lifespan.md).
 	asked, ok, err := e.askReplace(ctx, csvPath, s.DBPath())
 	if err != nil || !ok {
 		return err
 	}
-	// A scan first, so the CSV holds the files as they are now (docs/design.md, Lifespan, "A scan first").
+	// A scan first, so the CSV holds the files as they are now (docs/design/lifespan.md, "A scan first").
 	var notScanned string
 	if *noScan {
 		held := f // a combined export holds DIR; a duplicates export every root (a group's copies can be anywhere)
@@ -156,7 +156,7 @@ func markedLine(v *view.Renderer, suggested int) {
 	}
 }
 
-// scanFirst is an export's scan (docs/design.md, Lifespan, "A scan first"): a combined export of DIR scans DIR; a
+// scanFirst is an export's scan (docs/design/lifespan.md, "A scan first"): a combined export of DIR scans DIR; a
 // duplicates export scans every root, since a duplicate group's copies can be anywhere. Its output is exactly filo
 // scan's, Next: filo report included when it found something, so nothing it found is hidden. A root that fails to
 // scan stops the export, so a missing disk never gives a CSV that looks complete. scanned is false when there was
@@ -260,14 +260,14 @@ func (e *env) update(ctx context.Context, dbBefore string, args []string) error 
 	if foreign != nil {
 		return foreign
 	}
-	// No decisions to delete are stored any more (docs/design.md, Duplicates): a duplicates CSV is carried out by
+	// No decisions to delete are stored any more (docs/design/duplicates.md): a duplicates CSV is carried out by
 	// filo duplicates apply, which checks it against the disk at the time.
 	if duplicates.IsDuplicatesCSV(data) {
 		return fmt.Errorf("%s is a duplicates CSV: filo update records retentions and tags only; carry it out with "+
 			"filo duplicates apply %s", path, shellQuote(path))
 	}
-	// A combined CSV that lost its retention or tags column is told by the exports its rows name (docs/design.md,
-	// Tags, "The combined CSV").
+	// A combined CSV that lost its retention or tags column is told by the exports its rows name (docs/design/tags.md,
+	// "The combined CSV").
 	parsed, err := filecsv.ParseCSV(data)
 	var missing string
 	var exports []int64
@@ -300,9 +300,9 @@ func csvFacts(path string, exports []int64, count string) []string {
 	return append(facts, count)
 }
 
-// nowPast lists the files a change left past their retention, with the hint to check for a typo (docs/design.md,
-// Retention CSV columns, "Past dates are accepted"), after a blank line; nothing when there are none. It shows limit of
-// them before "… N more" (0: all).
+// nowPast lists the files a change left past their retention, with the hint to check for a typo
+// (docs/design/retention-csv-columns.md, "Past dates are accepted"), after a blank line; nothing when there are none.
+// It shows limit of them before "… N more" (0: all).
 func nowPast(r *view.Renderer, roots []string, past []store.Past, dry bool, limit int) {
 	n := len(past)
 	if n == 0 {
@@ -370,7 +370,7 @@ func clearList(r *view.Renderer, roots []string, cs []store.Clear, max int) {
 		Max: max, More: "files", MoreOne: "file"})
 }
 
-// showNewPolicies lists the policies a CSV names that do not exist yet (docs/design.md, Named retention policies).
+// showNewPolicies lists the policies a CSV names that do not exist yet (docs/design/named-retention-policies.md).
 func showNewPolicies(r *view.Renderer, ps []store.NewPolicy) {
 	names := make([]string, len(ps))
 	width := 0
@@ -396,7 +396,7 @@ func interruptedUpdate(err error) error {
 
 // checkOutPlace refuses an export's CSV inside a git repository, where it could be committed by mistake, or inside a
 // synced directory, where it is copied to every device that shares it, unless --in-git or --in-synced allows that
-// place (docs/design.md, Lifespan). Done before anything else, so a refusal costs nothing.
+// place (docs/design/lifespan.md). Done before anything else, so a refusal costs nothing.
 func (e *env) checkOutPlace(csvPath string, inGit, inSynced bool) error {
 	if !inGit {
 		repo, err := gitRepoAbove(csvPath)

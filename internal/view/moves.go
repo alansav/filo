@@ -12,7 +12,7 @@ type MoveRow struct {
 	Symlinks []string // registered symlinks that point at it (absolute)
 }
 
-// MoveList is the moves part of an update's summary (docs/design.md, Tags, "Moving a file by its directory cell").
+// MoveList is the moves part of an update's summary (docs/design/tags.md, "Moving a file by its directory cell").
 type MoveList struct {
 	Rows []MoveRow // in order of root and destination, so each destination is one group
 	Max  int       // show at most this many, then "… N more files"; 0 = all

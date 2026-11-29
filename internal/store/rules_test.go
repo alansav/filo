@@ -10,7 +10,7 @@ import (
 	"github.com/alansav/filo/internal/rules"
 )
 
-// Directory rules (docs/design.md, Lifespan, Directory rules): the register and store, slice 1.
+// Directory rules (docs/design/lifespan.md, docs/design/directory-rules.md): the register and store, slice 1.
 
 // ruleToday is the local date the rule tests work out statuses on.
 const ruleToday = "2026-11-16"

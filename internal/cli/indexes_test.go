@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// TestIndexesGolden: filo indexes in a terminal (docs/design.md, Tag index pages): none yet, adding one, a second
+// TestIndexesGolden: filo indexes in a terminal (docs/design/tag-index-pages.md): none yet, adding one, a second
 // name on the same directory, the list, a page edited by hand flagged after the next change, refreshing, and
 // removing one with a file that is not Filo's in it.
 func TestIndexesGolden(t *testing.T) {

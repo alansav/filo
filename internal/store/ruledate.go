@@ -10,9 +10,9 @@ import (
 	"github.com/alansav/filo/internal/rules"
 )
 
-// Dating files by directory rules (docs/design.md, Lifespan, Directory rules, "Which files a rule dates"): a rule
-// gives its policy to a present file with no retention at all, once. A file that is unreadable or the new side of a
-// possible move waits until that is resolved: its status says so, and only an undated file is dated.
+// Dating files by directory rules (docs/design/lifespan.md, docs/design/directory-rules.md, "Which files a rule
+// dates"): a rule gives its policy to a present file with no retention at all, once. A file that is unreadable or the
+// new side of a possible move waits until that is resolved: its status says so, and only an undated file is dated.
 
 // RuleDated is a file a rule dated (or would date), as it is after: on the rule's policy.
 type RuleDated struct {

@@ -188,7 +188,7 @@ func golden(t *testing.T, name, root, out string) {
 	}
 }
 
-// TestDisposeGolden: filo dispose's whole plain output for the designed scenarios (docs/design.md, Terminal output):
+// TestDisposeGolden: filo dispose's whole plain output for the designed scenarios (docs/design/terminal-output.md):
 // the list without a terminal, select mode, and -y with a skip.
 func TestDisposeGolden(t *testing.T) {
 	ct := newCLITest(t)
@@ -232,7 +232,7 @@ func runTerm(t *testing.T, ct *cliTest, env map[string]string, stdin string, ter
 }
 
 // TestDisposeCutList: in a terminal the list shows 10 per section; "all" then shows every file and asks again, so
-// nothing is deleted that was not on screen (docs/design.md, Terminal output). With no terminal to ask in, the whole
+// nothing is deleted that was not on screen (docs/design/terminal-output.md). With no terminal to ask in, the whole
 // list is shown. TERM=dumb or NO_COLOR give no colour codes.
 func TestDisposeCutList(t *testing.T) {
 	ct := newCLITest(t)

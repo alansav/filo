@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// ScanRename is the kind of scan an update's renames are recorded under in a root (docs/design.md, Tags, "Renaming
+// ScanRename is the kind of scan an update's renames are recorded under in a root (docs/design/tags.md, "Renaming
 // a file by its name cell").
 const ScanRename = "rename"
 

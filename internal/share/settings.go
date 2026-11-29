@@ -15,7 +15,7 @@ import (
 	"github.com/alansav/filo/internal/tagindex"
 )
 
-// The decisions that are not about one file (docs/design.md, Sharing decisions between devices, What is shared):
+// The decisions that are not about one file (docs/design/sharing.md, What is shared):
 // policies (global: in every synced directory's journal), the rules inside a synced directory, the directories
 // excluded from duplicates, the contents always kept, the sets of records, and the tag indexes. Each
 // is one key with a value; a line of kind "setting" decides one, naming what it replaces, like a file decision. What
@@ -276,9 +276,9 @@ func sameSetting(key, a, b string) bool {
 	return a == b
 }
 
-// indexKept is a tag index's setting value while it is kept: every device writes it (docs/design.md, Tag index
-// pages, "A tag index in a synced directory"). Before, the value was the ID of the one device that wrote it ("-" in a
-// conflict): any value but "" still reads as kept (sameSetting, settingEffective).
+// indexKept is a tag index's setting value while it is kept: every device writes it (docs/design/tag-index-pages.md, "A
+// tag index in a synced directory"). Before, the value was the ID of the one device that wrote it ("-" in a conflict):
+// any value but "" still reads as kept (sameSetting, settingEffective).
 const indexKept = "1"
 
 // publishMoves adds a policy-move line to pb for each policy moved on this device.
@@ -625,7 +625,7 @@ func applyRecords(ctx context.Context, s *store.Store, sd store.SyncedDir, hash,
 	return true, "", nil
 }
 
-// applyIndex gives this device a tag index of synced directory sd as decided (docs/design.md, Tag index pages, "A
+// applyIndex gives this device a tag index of synced directory sd as decided (docs/design/tag-index-pages.md, "A
 // tag index in a synced directory"): kept, it is declared here if it is not, and written by this device as by every
 // other; removed (by remover), it is forgotten, unless pages this device wrote are still there (rendered while out
 // of contact, so not removed with the rest): a journal line never deletes a file, so the index is kept as removed

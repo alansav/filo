@@ -11,7 +11,7 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// tags is filo tags, every tag with its count of files, and filo tags rename OLD NEW (docs/design.md, Tags).
+// tags is filo tags, every tag with its count of files, and filo tags rename OLD NEW (docs/design/tags.md).
 func (e *env) tags(ctx context.Context, dbBefore string, args []string) error {
 	fl := e.flags("tags")
 	db := dbFlag(fl, dbBefore)
@@ -69,7 +69,7 @@ func (e *env) listTags(ctx context.Context, db string) error {
 }
 
 // renameTag is filo tags rename OLD NEW, across every file that has OLD: it asks first when NEW is a tag (or key)
-// some file has already, since the two then merge and cannot be told apart again (docs/design.md, Tags, "filo tags
+// some file has already, since the two then merge and cannot be told apart again (docs/design/tags.md, "filo tags
 // rename").
 func (e *env) renameTag(ctx context.Context, db, oldArg, newArg string, yes bool) error {
 	old, err := tags.ParseRemoval(oldArg)

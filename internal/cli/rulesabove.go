@@ -11,7 +11,7 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// Rules on a directory above a synced directory (docs/design.md, Sharing decisions between devices, What is shared):
+// Rules on a directory above a synced directory (docs/design/sharing.md, What is shared):
 // such a rule is not shared (what it dates inside is, file by file), so the person is shown each one and asked to
 // copy it to the synced directory's top, move it there, or leave it: when the directory is marked or joined, and
 // when such a rule is added. No terminal, or -y, leaves it.

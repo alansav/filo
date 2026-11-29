@@ -16,7 +16,7 @@ import (
 	"github.com/alansav/filo/internal/walk"
 )
 
-// Pending is one file filo tag registers by itself, not its directory (docs/design.md, Tags, "A file Filo has not
+// Pending is one file filo tag registers by itself, not its directory (docs/design/tags.md, "A file Filo has not
 // seen yet"): checked and hashed by PrepareFile, written by Register, as a scan whose scope is the file.
 type Pending struct {
 	root    store.Root

@@ -17,9 +17,9 @@ import (
 )
 
 // find is filo find [DIR] [--name PATTERN] [--tag TAG]... [--no-tag TAG]... [-0] [--no-scan] [--workers N]
-// (docs/design.md, Finding files and Tags): a scan first, then the files present under DIR (or every root) whose base
-// name matches and whose tags match every --tag and no --no-tag, for reading in a terminal (with their tags) or,
-// piped, as a list of paths for other tools.
+// (docs/design/finding-files.md and docs/design/tags.md): a scan first, then the files present under DIR (or every
+// root) whose base name matches and whose tags match every --tag and no --no-tag, for reading in a terminal (with their
+// tags) or, piped, as a list of paths for other tools.
 func (e *env) find(ctx context.Context, dbBefore string, args []string) error {
 	fl := e.flags("find")
 	db := dbFlag(fl, dbBefore)
@@ -183,7 +183,7 @@ func findPlace(ctx context.Context, s *store.Store, pos []string) (findWhere, er
 	return place, nil
 }
 
-// findScan is filo find's scan first, as an export's (docs/design.md, Lifespan, "A scan first"): of dir, or every
+// findScan is filo find's scan first, as an export's (docs/design/lifespan.md, "A scan first"): of dir, or every
 // root when dir is "". In a terminal its output comes first; piped, nothing of it is on stdout, so the list stays a
 // list of paths, and a root that fails is named on stderr. A root that fails stops the command with nothing listed.
 func (e *env) findScan(ctx context.Context, s *store.Store, dir string, workers int) error {

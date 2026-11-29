@@ -9,7 +9,7 @@ import (
 	"github.com/alansav/filo/internal/store"
 )
 
-// Identity facts (docs/design.md, Sharing decisions between devices, What is shared): what this device's scans paired
+// Identity facts (docs/design/sharing.md, What is shared): what this device's scans paired
 // for a file with a shared ID (moved, renamed, edited) and its deletes by Filo, so another device follows the same
 // file where its own scan could not (copies and a rename; an edit and a move), and closes a missing file as deleted
 // by Filo instead of missing. A fact is kept like a decision (key fact:place or fact:deleted), so it waits until it

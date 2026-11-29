@@ -7,7 +7,8 @@ import (
 	"testing"
 )
 
-// filo rules move and copy (docs/design.md, Lifespan, Directory rules; slice 4): scenarios E1-E3 through the command.
+// filo rules move and copy (docs/design/lifespan.md, docs/design/directory-rules.md; slice 4): scenarios E1-E3 through
+// the command.
 
 // TestRulesMoveGolden: the output of a session: a rename on disk and the move that follows it (with a dry run
 // first), a copy for a new year, and a move refused because the directory moved to has rules.

@@ -12,7 +12,7 @@ import (
 	"github.com/alansav/filo/internal/tags"
 )
 
-// Bash completion (docs/design.md, Bash completion): filo completion bash prints the script, which on Tab runs
+// Bash completion (docs/design/bash-completion.md): filo completion bash prints the script, which on Tab runs
 // filo __complete LINE WORD and gives bash its answer.
 
 // completionScript is what filo completion bash prints: it hands filo the line up to the cursor and the word bash
@@ -436,7 +436,7 @@ const (
 	srcDecisions                      // always, records, counted (set --duplicates)
 )
 
-// argSource is where an argument of a usage line completes from (docs/design.md, Bash completion, "What each
+// argSource is where an argument of a usage line completes from (docs/design/bash-completion.md, "What each
 // argument completes"): an override for the subcommand, or its placeholder word's default.
 func argSource(cmd, sub, name string) srcKind {
 	switch cmd + " " + sub + " " + name {
@@ -920,7 +920,7 @@ func (c *completer) tagCandsFor(typed string, keys bool) []cand {
 	return tagCands(in, typed, keys)
 }
 
-// tagCands completes typed from the tags ts, in two steps (docs/design.md, Bash completion, "Tags"): before a colon,
+// tagCands completes typed from the tags ts, in two steps (docs/design/bash-completion.md, "Tags"): before a colon,
 // each key as key: (to go on typing) and the bare tags; after a key and its colon, that key's values. With keys,
 // key: is a finished argument (it stands for every value of the key).
 func tagCands(ts []tags.Tag, typed string, keys bool) []cand {

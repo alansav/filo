@@ -7,7 +7,7 @@ import (
 	"github.com/alansav/filo/internal/tags"
 )
 
-// The tags half of the combined CSV (docs/design.md, Tags, "The combined CSV"): the register side.
+// The tags half of the combined CSV (docs/design/tags.md, "The combined CSV"): the register side.
 
 // oldExport records an export of a kind filo no longer writes ("retention" or "tags", as a register from before
 // 2026-11-27 holds them), with no rows, and returns its ID.

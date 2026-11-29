@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// ShowDir (docs/design.md, Showing and setting a file's details): every file at a directory and below, present or
+// ShowDir (docs/design/showing-and-setting.md): every file at a directory and below, present or
 // missing, the deleted ones counted, the duplicate state of each, and the rules in the order tried.
 func TestShowDir(t *testing.T) {
 	e := newReviewEnv(t)

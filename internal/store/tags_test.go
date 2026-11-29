@@ -9,7 +9,7 @@ import (
 	"github.com/alansav/filo/internal/tags"
 )
 
-// Tags (docs/design.md, Tags): the register, slice 1.
+// Tags (docs/design/tags.md): the register, slice 1.
 
 var tagNow = time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC)
 

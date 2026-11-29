@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// filo retention (docs/design.md, Named retention policies; slice 3): list, add, set, move, remove and show, with
+// filo retention (docs/design/named-retention-policies.md; slice 3): list, add, set, move, remove and show, with
 // their questions. Files are put on policies through the CSV from filo export, as a person would.
 
 // policyTest is a tree of bills on the policy bills (7y), one without a file_date, and a policy bils (a typo, no value)

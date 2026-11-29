@@ -19,7 +19,7 @@ func newTagTest(t *testing.T) *cliTest {
 	return ct
 }
 
-// TestTagGolden: filo tag and untag in a terminal (docs/design.md, Tags): tagging two files, a tag given the spelling
+// TestTagGolden: filo tag and untag in a terminal (docs/design/tags.md): tagging two files, a tag given the spelling
 // it has already, a file tagged again, a new file registered by itself with its copies' tags, untagging a key, and
 // nothing to change.
 func TestTagGolden(t *testing.T) {

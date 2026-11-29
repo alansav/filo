@@ -65,7 +65,7 @@ func (s *Store) commit(tx *sql.Tx) error {
 
 // commitRecord commits tx, whose only write is the record of a run that changed nothing else (a scan that found
 // nothing), without noting a change: such a run takes no snapshot and leaves meta.last_write_utc alone
-// (docs/design.md, Register snapshots, "When").
+// (docs/design/register-snapshots.md, "When").
 func (s *Store) commitRecord(tx *sql.Tx) error { return tx.Commit() }
 
 // exec runs one write statement in its own transaction and notes the change if it changed a row.
@@ -134,7 +134,7 @@ func lockPath(dbPath string) string { return dbPath + ".lock" }
 
 // OwnPaths are the paths of Filo's own files: those the register keeps next to its database (the database, SQLite's
 // companion files, the lock file and the snapshot directory) and each tag index's main page and pages directory
-// (docs/design.md, Tag index pages). A scan never records them, wherever they are.
+// (docs/design/tag-index-pages.md). A scan never records them, wherever they are.
 func (s *Store) OwnPaths(ctx context.Context) ([]string, error) {
 	db := s.dbPath
 	own := []string{db, db + "-wal", db + "-shm", db + "-journal", lockPath(db), SnapshotDir(db)}
@@ -434,7 +434,7 @@ func migrate(ctx context.Context, db *sql.DB, v int) (string, error) {
 
 // upgradeNote7 counts, before the upgrade to schema 8 drops them, the duplicate decisions not carried out (marks on
 // a copy that is still there with the content it was marked on) and the contents marked separate, which become
-// always (docs/design.md, Duplicates, Register).
+// always (docs/design/duplicates.md, Register).
 func upgradeNote7(ctx context.Context, tx *sql.Tx) (string, error) {
 	var marks, separate int64
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM duplicate_marks m JOIN files f ON f.id = m.file_id

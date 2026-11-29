@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// SetValues is what filo file set gives (docs/design.md, Showing and setting a file's details): each field whose flag is
+// SetValues is what filo file set gives (docs/design/showing-and-setting.md): each field whose flag is
 // given, with its new value, "" to clear it. Values are as checked: a date YYYY-MM-DD; a retention as
 // retention.ParseRetention returns it (a period, forever, a date, or a policy's name).
 type SetValues struct {
@@ -20,7 +20,7 @@ type SetValues struct {
 	Duplicates                string // DupAlways, DupRecords or DupCounted; "" = not given
 }
 
-// The --duplicates values: a decision about a content, not one file (docs/design.md, Duplicates).
+// The --duplicates values: a decision about a content, not one file (docs/design/duplicates.md).
 const (
 	DupAlways  = "always"  // the content belongs everywhere: its copies are never a duplicate group
 	DupRecords = "records" // the files named, two or more copies of one content, are each a record

@@ -14,7 +14,7 @@ import (
 	"github.com/alansav/filo/internal/store"
 )
 
-// TestRootsGolden: filo roots, roots add and roots set, their whole plain output (docs/design.md, Terminal output,
+// TestRootsGolden: filo roots, roots add and roots set, their whole plain output (docs/design/terminal-output.md,
 // Scan and roots).
 func TestRootsGolden(t *testing.T) {
 	ct := newCLITest(t)
@@ -195,7 +195,7 @@ func TestShellQuote(t *testing.T) {
 }
 
 // TestRootsRemove: filo roots remove forgets a root and every decision about its files, touching no file; it shows
-// what it forgets and asks, with a warning when decisions are lost (docs/design.md, Roots, "Removing a root").
+// what it forgets and asks, with a warning when decisions are lost (docs/design/roots.md, "Removing a root").
 func TestRootsRemove(t *testing.T) {
 	ct := newCLITest(t)
 	ct.write("old/bill.pdf", "bill")

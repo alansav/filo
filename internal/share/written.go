@@ -12,7 +12,7 @@ import (
 	"github.com/alansav/filo/internal/store"
 )
 
-// The written files (docs/design.md, Tag index pages, "A tag index in a synced directory"): every device that shares
+// The written files (docs/design/tag-index-pages.md, "A tag index in a synced directory"): every device that shares
 // a synced directory writes its tag indexes, and lists in its own written file what it wrote, so the others may
 // replace or remove those files as their own.
 

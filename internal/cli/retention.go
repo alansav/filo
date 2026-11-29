@@ -11,8 +11,9 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// retention is filo retention: named retention policies (docs/design.md, Lifespan, Named retention policies). With no
-// subcommand it lists them; add, set, rename, remove and info act on one.
+// retention is filo retention: named retention policies (docs/design/lifespan.md,
+// docs/design/named-retention-policies.md). With no subcommand it lists them; add, set, rename, remove and info act on
+// one.
 func (e *env) retention(ctx context.Context, dbBefore string, args []string) error {
 	sub, rest := rootsSub(args)
 	fl := e.flags("retention")

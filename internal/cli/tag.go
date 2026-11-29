@@ -15,7 +15,7 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// tag is filo tag FILE... TAG... (docs/design.md, Tags): gives each file the tags, all or nothing, registering a
+// tag is filo tag FILE... TAG... (docs/design/tags.md): gives each file the tags, all or nothing, registering a
 // file the register has not seen yet by itself.
 func (e *env) tag(ctx context.Context, dbBefore string, args []string) error {
 	return e.tagFiles(ctx, dbBefore, args, true)

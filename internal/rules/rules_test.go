@@ -101,7 +101,7 @@ func TestMatch(t *testing.T) {
 	}
 }
 
-// The rules of the design's example (docs/design.md, Lifespan, Directory rules, Matching).
+// The rules of the design's example (docs/design/lifespan.md, docs/design/directory-rules.md, Matching).
 var example = []Rule{
 	{ID: 1, Dir: "bank", Pattern: "*DailyStatement*", Policy: "daily-statements"},
 	{ID: 2, Dir: "bank", Pattern: "*Statement*", Policy: "statements"},

@@ -27,7 +27,7 @@ type TagSummary struct {
 	Untagged int64
 }
 
-// TagSummary reads the tags in use (docs/design.md, Tags, "filo tags"). A tag only files deleted by filo have is
+// TagSummary reads the tags in use (docs/design/tags.md, "filo tags"). A tag only files deleted by filo have is
 // not in use.
 func (s *Store) TagSummary(ctx context.Context) (TagSummary, error) {
 	var out TagSummary
@@ -73,7 +73,7 @@ type Renamed struct {
 	Applied bool
 }
 
-// RenameTag renames a tag across every file not deleted by filo that has it (docs/design.md, Tags, "filo tags
+// RenameTag renames a tag across every file not deleted by filo that has it (docs/design/tags.md, "filo tags
 // rename"): old, matched ignoring case, becomes to, spelled as typed, which every file with to then has (a rename
 // that changes only the case respells it; a file that had to in another spelling is respelled, and counted apart).
 // With old.AnyValue, every tag with old's key gets to's key instead, each value kept (spelled as the new key's tag is

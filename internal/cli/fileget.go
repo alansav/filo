@@ -13,7 +13,7 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// fileGet is filo file get FILE... --FIELD... (docs/design.md, Showing and setting a file's details): the read-only pair of
+// fileGet is filo file get FILE... --FIELD... (docs/design/showing-and-setting.md): the read-only pair of
 // filo file set, for scripts and quick checks. The fields come out in the order given. One field of one file is its bare
 // value; several fields of one file are name and value lines; several files are one row each, the values in order
 // and the path last (piped: tab-separated, the path absolute). Everything is escaped, as everywhere. A

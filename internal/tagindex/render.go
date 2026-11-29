@@ -64,7 +64,7 @@ type Pages struct {
 
 // Render makes every page of an index from its data: NAME.html, the find page, and in .NAME/ the stylesheet, the
 // list of keys, a page per key (and one for the bare tags), a page per tag, and the pages of the files with no tag
-// and with none of a key's values, where there are any (docs/design.md, Tag index pages, "Pages" and "The find
+// and with none of a key's values, where there are any (docs/design/tag-index-pages.md, "Pages" and "The find
 // page").
 func Render(d Data) (Pages, error) {
 	r := renderer{d: d, dir: "." + d.Name, out: Pages{Files: map[string][]byte{}}, pages: map[string]string{}}
@@ -222,7 +222,7 @@ func (r *renderer) main() {
 	r.write(KeyPage, p)
 }
 
-// findTag and findFile are the find page's data (docs/design.md, Tag index pages, "The find page"), in short names
+// findTag and findFile are the find page's data (docs/design/tag-index-pages.md, "The find page"), in short names
 // since a page holds every file: a tag's key, value and page (relative to the pages directory); a file's name, its
 // directory (relative to the index's, "" for the index's own), its link from NAME.html, its date and its tags (their
 // positions in the tags).

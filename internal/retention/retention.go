@@ -68,7 +68,7 @@ func ParseRetention(s string) (string, error) {
 		return d, nil
 	}
 	if name, err := store.PolicyName(s); err == nil {
-		return name, nil // a policy (docs/design.md, Named retention policies)
+		return name, nil // a policy (docs/design/named-retention-policies.md)
 	}
 	return "", fmt.Errorf("%q is not a retention: use a period such as 7y, 18m, 6w or 30d (counted from "+
 		"file_date), forever, a date YYYY-MM-DD, or a policy name (letters, digits, - and _)%s", s, formatHint)

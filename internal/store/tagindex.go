@@ -13,7 +13,7 @@ import (
 	"github.com/alansav/filo/internal/tags"
 )
 
-// Tag index pages (docs/design.md, Tag index pages): an index declared on a directory of a root, and the files Filo
+// Tag index pages (docs/design/tag-index-pages.md): an index declared on a directory of a root, and the files Filo
 // wrote for it. Writing the pages is package tagindex's work; this file keeps the indexes and what was written.
 
 var (
@@ -37,7 +37,7 @@ type TagIndex struct {
 	WrittenUTC string // when its pages were last brought up to date; "" = never
 	Problem    string // why the last writing failed; "" = it did not
 	// RemovedBy is the device that removed the index, in a synced directory, while pages this device wrote are left
-	// (docs/design.md, Tag index pages, "A tag index in a synced directory"): it is not written any more, and filo
+	// (docs/design/tag-index-pages.md, "A tag index in a synced directory"): it is not written any more, and filo
 	// indexes remove removes those pages; "" = kept.
 	RemovedBy string
 	// Files is every file and directory Filo wrote for it, by its path relative to Dir ('/'-separated): a file's
@@ -277,7 +277,7 @@ type IndexFile struct {
 }
 
 // IndexFiles returns the regular files present at dir and below in a root ("" for all of it), each path a file of
-// its own (a hard link too), with its file_date and tags, ordered by path (docs/design.md, Tag index pages, "The
+// its own (a hard link too), with its file_date and tags, ordered by path (docs/design/tag-index-pages.md, "The
 // files"). Missing files, files deleted by filo and symlinks are not among them.
 func (s *Store) IndexFiles(ctx context.Context, rootID int64, dir string) ([]IndexFile, error) {
 	fs, err := s.TagItems(ctx, rootID, dir)

@@ -10,7 +10,7 @@ import (
 	"github.com/alansav/filo/internal/tags"
 )
 
-// The combined CSV (docs/design.md, Tags, "The combined CSV"): the register side of the export.
+// The combined CSV (docs/design/tags.md, "The combined CSV"): the register side of the export.
 
 func (e *reviewEnv) filesExport(today string, now time.Time) (int64, map[string]FilesItem) {
 	e.t.Helper()

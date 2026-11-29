@@ -33,7 +33,8 @@ const (
 	jobBlank                   // not decided
 )
 
-// dupJob is one group of the CSV, checked against the disk (docs/design.md, Duplicates, filo duplicates apply FILE.csv, step 2).
+// dupJob is one group of the CSV, checked against the disk (docs/design/duplicates.md, filo duplicates apply FILE.csv,
+// step 2).
 type dupJob struct {
 	key       duplicates.GroupKey
 	line      int    // its first CSV line
@@ -55,9 +56,9 @@ type goneCopy struct {
 	why string // "deleted by filo" or "removed outside filo"
 }
 
-// applyDuplicates carries out a duplicates CSV (docs/design.md, Duplicates, filo duplicates apply FILE.csv): it reads it,
-// checks each decided group against the disk, lists what it will and will not do, asks, and carries it out a group at
-// a time, each with the check at the moment of deleting.
+// applyDuplicates carries out a duplicates CSV (docs/design/duplicates.md, filo duplicates apply FILE.csv): it reads
+// it, checks each decided group against the disk, lists what it will and will not do, asks, and carries it out a group
+// at a time, each with the check at the moment of deleting.
 func (e *env) applyDuplicates(ctx context.Context, s *store.Store, csvPath string, yes bool) error {
 	data, err := sheet.ReadFile(csvPath)
 	if err != nil {
@@ -165,7 +166,7 @@ func (e *env) applyDuplicates(ctx context.Context, s *store.Store, csvPath strin
 				if !cut {
 					break ask
 				}
-				// Everything deleted is on screen right before the last question (docs/design.md, Terminal output).
+				// Everything deleted is on screen right before the last question (docs/design/terminal-output.md).
 				r.Blank()
 				l.draw(r, 0)
 				sure, err := e.askChoice(ctx, pr, question, []view.Choice{{Key: "y", Word: "yes"},
@@ -562,7 +563,7 @@ func decide(j *dupJob, p duplicates.GroupPlan, group []store.ExportedCopy, rootW
 		return
 	}
 	// A copy on a period policy with no file_date has a retention whose end is not known yet, which no copy kept can
-	// be shown to outlast: it is not deleted until it has one (docs/design.md, Named retention policies). Likewise a
+	// be shown to outlast: it is not deleted until it has one (docs/design/named-retention-policies.md). Likewise a
 	// copy on a policy with no value yet: its retention's length is not decided.
 	for _, c := range del {
 		switch {
@@ -703,7 +704,7 @@ func (l *dupList) toDo() (del, rec int) {
 	return del, rec
 }
 
-// draw writes the list (docs/design.md, Terminal output: "Will delete", "Will record", "Won't touch"). max > 0 shows
+// draw writes the list (docs/design/terminal-output.md: "Will delete", "Will record", "Won't touch"). max > 0 shows
 // that many groups to delete and "… N more groups"; it reports whether any were left out.
 func (l *dupList) draw(r *view.Renderer, max int) (cut bool) {
 	var roots []string

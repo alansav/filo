@@ -3,20 +3,22 @@
 Go CLI that keeps a SQLite register of files, tracks where they live, and drives a review-and-dispose workflow so
 files do not pile up forever. Three documents, kept apart:
 
-- `docs/design.md`: Filo as it is on `main`, and why. Nothing that is not built. Read it before changing behaviour.
+- `docs/design.md` and `docs/design/`: Filo as it is on `main`, and why. Nothing that is not built. `design.md` is the
+  principles and the index of subjects, one file each under `docs/design/`; read it and the subject's files before
+  changing behaviour.
 - `docs/roadmap.md`: everything not built yet: the priority, the items (with their numbers), ideas, deferred
   improvements, and ideas rejected (with why). A design is worked out here while it is discussed.
 - `docs/history.md`: how Filo was built: the build log, replaced decisions, dated notes.
 
-When work on a roadmap item starts, the first commit of its branch moves its design from `roadmap.md` into
-`design.md`, in its own commit (see "After writing code"); a design decision that changes during the work is changed
-there on the same branch. When the item is complete, nothing of it is left in `roadmap.md`, and its build notes (dates,
-slices, review findings, test lists) go to `history.md`, never into `design.md`. So `roadmap.md` only lists work not
-done, and `design.md` only what exists.
+When work on a roadmap item starts, the first commit of its branch moves its design from `roadmap.md` into its subject's
+file under `docs/design/` (a new subject gets a new file, listed in `design.md`), in its own commit (see "After writing
+code"); a design decision that changes during the work is changed there on the same branch. When the item is complete,
+nothing of it is left in `roadmap.md`, and its build notes (dates, slices, review findings, test lists) go to
+`history.md`, never into the design. So `roadmap.md` only lists work not done, and the design only what exists.
 
 ## Current state
 
-Everything `docs/design.md` describes is built (schema 22; item 45, the command review, on branch
+Everything the design describes is built (schema 22; item 45, the command review, on branch
 `improve-commands` until merged): scan, register and report; retention through the CSV (`filo export`, `filo update`); `filo dispose [DIR] [-y]`,
 which deletes a file only after it is re-read and found unchanged; register snapshots; duplicates (`filo duplicates
 export`, `filo duplicates apply FILE.csv`, `filo duplicates`); the terminal output (every command prints through
@@ -41,19 +43,17 @@ own pages, see the hard rules). Stay inside the current piece of work.
   given, its companion files and its `<db>.snapshots/` directory) except through `filo dispose` and `filo duplicates apply`; renaming a file, or
   moving it within its root (making the directories it needs), through `filo update`, only after the update has listed
   it and been confirmed (or `-y`), never over an existing file, and never a file that is no longer the one exported
-  (see `docs/design.md`, Tags, "Renaming a file by its `name` cell"); and the output file named with `-o`: if that
-  file exists, Filo asks before replacing it (no terminal: refused; `-y` does not answer it; see `docs/design.md`,
-  Lifespan), and the files of a tag index (`NAME.html` and `.NAME/` in a directory given to `filo indexes add`), which
+  (see `docs/design/tags.md`, "Renaming a file by its `name` cell"); and the output file named with `-o`: if that
+  file exists, Filo asks before replacing it (no terminal: refused; `-y` does not answer it; see `docs/design/lifespan.md`), and the files of a tag index (`NAME.html` and `.NAME/` in a directory given to `filo indexes add`), which
   Filo creates only where nothing exists, replaces or removes only while still exactly what it wrote, or, in a
   synced directory, what a device trusted in that directory's journal (not untrusted or retired) lists in its signed written file (its hash
   matches; anything else is left alone and reported), and removes as a whole only through `filo indexes remove`, which
   shows what it will remove and asks (or `-y`). `internal/tagindex` is the only code that writes or removes them
-  (`TestOnlyWriteTouchesTheDisk` guards it); they are Filo's files, not the user's (see `docs/design.md`, Tag index
-  pages); and the files of a synced directory's `.filo/` (`mark`, `journal.<device-id>`, `status.<device-id>`,
+  (`TestOnlyWriteTouchesTheDisk` guards it); they are Filo's files, not the user's (see `docs/design/tag-index-pages.md`); and the files of a synced directory's `.filo/` (`mark`, `journal.<device-id>`, `status.<device-id>`,
   `written.<device-id>`), also Filo's own: a device writes only its own journal, status and written files, the mark only when marking or when it is lost,
   and another device's journal only through `filo journal restore` (shows and asks, or `-y`), and never deletes one;
   `internal/journal` is the only code that writes them (`TestOnlyJournalWritesSyncedFiles` guards it; see
-  `docs/design.md`, Sharing decisions between devices). A journal line never deletes, renames or moves a file.
+  `docs/design/sharing.md`). A journal line never deletes, renames or moves a file.
   Anything destructive shows what it will do and asks first (or needs `-y`).
 - Treat file names and the register as untrusted input: delete only inside a root (`internal/dispose` checks), and
   print through `internal/view` (its Renderer escapes every text it is given with `view.Escape`, then adds only its
@@ -65,8 +65,7 @@ own pages, see the hard rules). Stay inside the current piece of work.
   there).
 - In `internal/store`, every write goes through `s.commit(tx)` or `s.exec`, so a run that changes the register gets
   its snapshot (`TestWritesGoThroughTheHelpers` guards it). The one exception is `s.commitRecord(tx)`, used only by a
-  scan that found nothing (its record is all it writes, so it takes no snapshot; see `docs/design.md`, Register
-  snapshots).
+  scan that found nothing (its record is all it writes, so it takes no snapshot; see `docs/design/register-snapshots.md`).
 - Fail safe: a file with missing or ambiguous data is "new, needs a date", never "eligible for deletion". Reaching a
   keep-until date makes a file a candidate that the person confirms, never a trigger. A file is deleted only if it
   can be read and is still exactly the content its retention was set on; one that cannot be read is never deleted.
@@ -82,9 +81,9 @@ own pages, see the hard rules). Stay inside the current piece of work.
   ask the user to check out a branch; do not create or switch branches yourself.
 - Command names stay plain and easy to remember, at most two words (`filo GROUP VERB`), the same verbs in every
   group: `roots`, `scan`, `report`, `export`, `update`, `dispose`, `duplicates`, `retention`, `rules`, `info`,
-  `file`, `find`, `tag`, `tags`, `indexes`, `journal`, `device` (see `docs/design.md`, Commands and scheduling). No
+  `file`, `find`, `tag`, `tags`, `indexes`, `journal`, `device` (see `docs/design/commands.md`). No
   themed names. Every command that asks takes `-y`/`--yes` and `--dry-run`. A new command follows the rules in
-  `docs/design.md`, Commands and scheduling, "A new command or subcommand follows these rules".
+  `docs/design/commands.md`, "A new command or subcommand follows these rules".
 
 ## Commands
 
@@ -118,24 +117,26 @@ reads every commit on its own, so a piece of work is committed as a short series
 branch, never on `main`:
 
 1. Commit as you go, lower layers first, each commit with its own tests: the design moved from `docs/roadmap.md` into
-   `docs/design.md` alone first, then the store and schema, then the internal package(s), then the `internal/view`
+   its subject's file under `docs/design/` alone first, then the store and schema, then the internal package(s), then the `internal/view`
    output (before an internal package that renders through it), then the `cmd/filo` wiring and end-to-end tests.
    Before each commit, `gofmt`, `go vet`, `staticcheck` and `go
    test ./...` must all pass, so every commit builds and is green on its own. Each commit is one atomic unit that does
    exactly what its message says; its size comes second (do not split or merge commits to reach a number of lines). Each
    message says what the commit adds and, if part of the work is still to come, what (for example "not called by any
    command yet").
-2. When the series is done (for an item built in slices, when each slice is done), run one code review over it (the
-   `code-review` skill, level `medium`, on that series' commits: `main..HEAD`, or from the previous slice's last
-   commit), fix what it finds, run the checks again, and commit the fixes as separate commits, one "Review fixes for
-   <subject>" commit per commit they belong to, so each can be read next to what it fixes.
-3. When the item is complete, after the review fixes of its last slice, one last commit removes what is left of it from
+2. One slice per session: when a slice is done, save its stopping point (last commit, what is next) in the item's
+   project memory, report the commits, each with a one-line summary, and stop; the user starts a new session for the
+   next slice. A design discussion is a session of its own.
+3. One review per item, not per slice: after the last slice, in a session of its own, run one code review over the
+   whole branch (the `code-review` skill, level `medium`, on `main..HEAD`), fix what it finds, run the checks again,
+   and commit the fixes as separate commits, one "Review fixes for <subject>" commit per commit they belong to, so
+   each can be read next to what it fixes. One review round only: do not review the fixes again.
+4. When the item is complete, after the review fixes, one last commit removes what is left of it from
    `docs/roadmap.md` and adds its build notes (slices, review findings, tests) to `docs/history.md`; it is not
-   reviewed. Stop and report the commits, each with a one-line summary; after a slice, wait for the user before the
-   next one. One review round only: do not review the fixes again.
+   reviewed. Stop and report the commits, each with a one-line summary.
 
 Stop and ask instead of committing if a check fails and the fix is not obvious, if a finding needs a design decision
-or a change to `docs/design.md`, if a finding looks wrong or out of scope, or if anything else is unclear.
+or a change to the design, if a finding looks wrong or out of scope, or if anything else is unclear.
 
 ## Layout
 
@@ -145,18 +146,18 @@ or a change to `docs/design.md`, if a finding looks wrong or out of scope, or if
   components; commands hand it data and never format output themselves)). Keep OS-specific code (hidden files,
   inodes, symlinks, path separators, the terminal's width) behind small functions.
 - `scripts/`: helper scripts (`dev.sh`, `testtree.sh`).
-- `.devcontainer/Containerfile`: the dev container. `docs/design.md`: the design as built; `docs/roadmap.md`: what
-  is planned; `docs/history.md`: how it was built.
+- `.devcontainer/Containerfile`: the dev container. `docs/design.md` and `docs/design/`: the design as built;
+  `docs/roadmap.md`: what is planned; `docs/history.md`: how it was built.
 
 ## Conventions
 
 - Idiomatic Go: wrap errors with `%w`, return errors instead of panicking, pass `context.Context` where work can be
   cancelled. User-facing errors are one clear line.
 - Say "directory", never "folder" (output, help, docs, comments); only Syncthing's own term stays "a Syncthing
-  folder" (see `docs/design.md`, Terminal output).
+  folder" (see `docs/design/terminal-output.md`).
 - Tests are table-driven and use `t.TempDir()`. No test may touch the real home directory.
 - One database per device holds all roots. It is created automatically in the user data directory
   (`~/.local/share/filo/filo.db` on Linux); `--db` and `FILO_DB` override it. Roots are added explicitly. One writer at a
   time, and each scan is applied in a single transaction. Every run that writes leaves a snapshot in
-  `<db>.snapshots/` (rotated; see `docs/design.md`, Register snapshots), so a throwaway `--db` gets one too.
+  `<db>.snapshots/` (rotated; see `docs/design/register-snapshots.md`), so a throwaway `--db` gets one too.
 - Keep the schema changes small and versioned (`meta.schema_version`).

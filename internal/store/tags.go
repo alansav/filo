@@ -17,7 +17,7 @@ const (
 	tagByScan  = "scan" // a new file took its copies' tags
 )
 
-// EventCopyTags is a scan's note that a new file took the tags of copies whose tags differed (docs/design.md, Tags,
+// EventCopyTags is a scan's note that a new file took the tags of copies whose tags differed (docs/design/tags.md,
 // "A copy keeps the tags"): its detail names the tags it took.
 const EventCopyTags = "copy_tags"
 
@@ -62,7 +62,7 @@ func (c Copy) AbsPath() string { return absPath(c.RootPath, c.Path) }
 
 // Copies returns, for each of the given hashes, the regular files with that content that are present (in any root),
 // not empty and not deleted by filo, each once with its tags: the copies a new file with that content takes its tags
-// from (docs/design.md, Tags, "A copy keeps the tags"). Files with no tag are among them.
+// from (docs/design/tags.md, "A copy keeps the tags"). Files with no tag are among them.
 func (s *Store) Copies(ctx context.Context, hashes []string) (map[string][]Copy, error) {
 	var all []Copy
 	var hashOf []string
@@ -117,7 +117,7 @@ type TagResult struct {
 }
 
 // TagFiles gives each file every tag in add that it lacks, all in one transaction, each with the spelling the tag has
-// already on a file not deleted by filo, or the one typed if it is new (docs/design.md, Tags, "Spelling"). A tag the
+// already on a file not deleted by filo, or the one typed if it is new (docs/design/tags.md, "Spelling"). A tag the
 // file has already, in any case, is left alone; a tag given twice is one. The files are files filo has not deleted;
 // the caller checks.
 func (s *Store) TagFiles(ctx context.Context, ids []int64, add []tags.Tag, now time.Time) (TagResult, error) {

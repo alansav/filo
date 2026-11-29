@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// TestOnlyWriteTouchesTheDisk guards docs/design.md, Tag index pages, "Filo's own files": in package tagindex, only
+// TestOnlyWriteTouchesTheDisk guards docs/design/tag-index-pages.md, "Filo's own files": in package tagindex, only
 // write.go creates, writes, renames or removes anything on the disk, so every change to an index's files goes
 // through its checks that a file is still what Filo wrote; and it does so only through the directories it opened
 // (*os.Root), never by path, so a directory swapped for a symlink is never followed. Any os call that changes the

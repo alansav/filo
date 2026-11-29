@@ -10,7 +10,7 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// filo device (docs/design.md, Sharing decisions between devices): this register's device. With no subcommand it
+// filo device (docs/design/sharing.md): this register's device. With no subcommand it
 // shows the device's name, ID and key fingerprint, which another device's join prompt asks the person to compare;
 // name renames it; new gives a copied register a new ID and key, after asking.
 

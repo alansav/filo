@@ -264,7 +264,7 @@ func TestUpdateNotAFilesCSV(t *testing.T) {
 	}
 }
 
-// TestUpdateGolden: filo update's whole plain output for the designed scenarios (docs/design.md, Terminal output):
+// TestUpdateGolden: filo update's whole plain output for the designed scenarios (docs/design/terminal-output.md):
 // an update of retentions with refusals and the typo warning, a dry run, and a clear confirmed after listing with l.
 func TestUpdateGolden(t *testing.T) {
 	ct := newCLITest(t)

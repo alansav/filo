@@ -5,14 +5,14 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// Help (docs/design.md, Terminal output, Help and errors). The text is stored unwrapped: the Renderer wraps it to
+// Help (docs/design/terminal-output.md, Help and errors). The text is stored unwrapped: the Renderer wraps it to
 // the terminal's width, or 80 columns when piped.
 
 // helpCol is the column the descriptions of commands and flags start at.
 const helpCol = 27
 
-// overview is filo help: what filo is, and its commands by area, in the order they are used (docs/design.md, Commands
-// and scheduling); related verbs of a group share a line, and filo help COMMAND gives each in full.
+// overview is filo help: what filo is, and its commands by area, in the order they are used (docs/design/commands.md);
+// related verbs of a group share a line, and filo help COMMAND gives each in full.
 var overview = struct {
 	about string
 	areas []helpArea

@@ -502,7 +502,7 @@ func Scan(ctx context.Context, s *store.Store, opt Options) (Summary, error) {
 			detail = "same name, different content"
 		}
 		if len(oldTags[g.fileID]) > 0 {
-			detail += "; the old file had tags" // not carried over: the pairing is a guess (docs/design.md, Tags)
+			detail += "; the old file had tags" // not carried over: the pairing is a guess (docs/design/tags.md)
 		}
 		event(store.Event{Kind: PossibleMove, FileID: g.fileID, Path: n.e.Path, OtherPath: g.path, Detail: detail})
 		sum.PossibleMoves++
@@ -578,7 +578,7 @@ func linkText(target string, broken bool) string {
 }
 
 // copiesTags gives each new regular file in ch the tags of the files present with its content, their union, once
-// (docs/design.md, Tags, "A copy keeps the tags"). A file whose content this scan changed is not a copy of what it
+// (docs/design/tags.md, "A copy keeps the tags"). A file whose content this scan changed is not a copy of what it
 // held, and a file in gone (found missing by this scan) is not present: a new file never takes the tags of a file it
 // may have been moved from, which a scan reports but never guesses. When the copies' tags differ, the new file gets
 // a CopyTags event naming what it took; it returns how many did.

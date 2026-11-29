@@ -20,7 +20,7 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// exportFiles is filo export [DIR] -o FILE, the combined CSV (docs/design.md, Tags, "The combined CSV"), after
+// exportFiles is filo export [DIR] -o FILE, the combined CSV (docs/design/tags.md, "The combined CSV"), after
 // export's checks and its scan: every present file under DIR (or every root) with its retention and its tags.
 func (e *env) exportFiles(ctx context.Context, s *store.Store, f store.Filter, where view.Where, csvPath string,
 	asked fs.FileInfo, notScanned string) error {
@@ -37,7 +37,7 @@ func (e *env) exportFiles(ctx context.Context, s *store.Store, f store.Filter, w
 		v.Next("Nothing exported.")
 		return nil
 	}
-	me, err := s.Device(ctx) // the export IDs name it (docs/design.md, Lifespan, "An export ID names its device")
+	me, err := s.Device(ctx) // the export IDs name it (docs/design/lifespan.md, "An export ID names its device")
 	if err != nil {
 		return err
 	}
@@ -85,8 +85,8 @@ func filesExports(ctx context.Context, s *store.Store, exports []int64) (int64, 
 }
 
 // lostColumn refuses a CSV without its column named missing whose rows name a combined export: a combined CSV that
-// lost that column (deleted or renamed in the spreadsheet), named so rather than as "not a filo CSV" (docs/design.md,
-// Tags, "The combined CSV"). It returns nil when no row names a combined export.
+// lost that column (deleted or renamed in the spreadsheet), named so rather than as "not a filo CSV"
+// (docs/design/tags.md, "The combined CSV"). It returns nil when no row names a combined export.
 func lostColumn(ctx context.Context, s *store.Store, path string, exports []int64, missing string) error {
 	id, err := filesExports(ctx, s, exports)
 	if err != nil || id == 0 {
@@ -156,7 +156,7 @@ func (e *env) updateFiles(ctx context.Context, s *store.Store, path string, pars
 		e.showPending(roots, res.Pending, r.Overview())
 	}
 
-	// The renames and moves, after the register's changes (docs/design.md, Tags, "Renaming a file by its name cell"
+	// The renames and moves, after the register's changes (docs/design/tags.md, "Renaming a file by its name cell"
 	// and "Moving a file by its directory cell").
 	var renames renameResult
 	if !dry && !res.Declined {
@@ -414,7 +414,7 @@ func dirOf(rel string) string {
 	return ""
 }
 
-// reformattable matches a name a spreadsheet may rewrite when it saves the CSV (docs/design.md, Tags, "Renaming a
+// reformattable matches a name a spreadsheet may rewrite when it saves the CSV (docs/design/tags.md, "Renaming a
 // file by its name cell"): all digits (0012 becomes 12), a number (1E5, 1.50), or a short date (1-2, 3.4.25).
 var reformattable = regexp.MustCompile(`^(\d+|\d*\.\d+|\d+(\.\d+)?[eE][+-]?\d+|\d{1,4}[-.]\d{1,2}([-.]\d{1,4})?)$`)
 

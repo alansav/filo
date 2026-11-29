@@ -9,7 +9,7 @@ import (
 )
 
 // Seed writes to this device's journal in synced directory sd the decisions it holds about what is there that are
-// not in effect there yet (docs/design.md, Sharing decisions between devices, Identity cases, seeding): every file's
+// not in effect there yet (docs/design/sharing.md, Identity cases, seeding): every file's
 // date, retention and tags, and the settings. On marking, that is everything decided so far; on joining, after the
 // other devices' decisions were taken in, only what differs, which becomes a conflict. It returns the problems met.
 func Seed(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.Time) ([]string, error) {

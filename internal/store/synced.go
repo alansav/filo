@@ -9,9 +9,8 @@ import (
 	"strings"
 )
 
-// Synced directories, the devices sharing them and their journals, as this register knows them (docs/design.md,
-// Sharing decisions between devices). Package share reads and writes the journals on the disk; this is the
-// register's side.
+// Synced directories, the devices sharing them and their journals, as this register knows them
+// (docs/design/sharing.md). Package share reads and writes the journals on the disk; this is the register's side.
 
 // The states of a synced directory on this device.
 const (
@@ -157,7 +156,7 @@ func (s *Store) ApplySynced(ctx context.Context, c SyncedChange) (int64, error) 
 }
 
 // PublishCursors are how far this device has written its own decisions to its journals: the last review and the
-// last tag change looked at (docs/design.md, Sharing decisions between devices).
+// last tag change looked at (docs/design/sharing.md).
 type PublishCursors struct{ Reviews, TagChanges, PolicyChanges, Events int64 }
 
 // Meta keys of the publish cursors (schema 16; policy changes schema 17).
@@ -275,7 +274,7 @@ func applySynced(ctx context.Context, tx *sql.Tx, c SyncedChange) (int64, error)
 		if id == 0 {
 			continue // no synced directory: its trust is not changed
 		}
-		// Its standing in this synced directory's journal (docs/design.md, "Trust, per journal").
+		// Its standing in this synced directory's journal (docs/design/sharing.md, "Trust, per journal").
 		if _, err := tx.ExecContext(ctx, `INSERT INTO journals (synced_id, dev, trusted_utc, vouched_by, untrusted_utc,
 			untrusted_by, untrusted_seq, retired_utc, retired_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (synced_id, dev) DO UPDATE SET trusted_utc = excluded.trusted_utc,

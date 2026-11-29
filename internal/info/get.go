@@ -8,7 +8,7 @@ import (
 	"github.com/alansav/filo/internal/store"
 )
 
-// The fields filo file get prints (docs/design.md, Showing and setting a file's details): set's, and what Filo observed.
+// The fields filo file get prints (docs/design/showing-and-setting.md): set's, and what Filo observed.
 // Each is named as its flag, without the dashes, and printed under its register name.
 var Fields = []struct{ Flag, Name string }{
 	{"file-date", "file_date"},

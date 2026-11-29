@@ -15,7 +15,7 @@ import (
 )
 
 // duplicates is filo duplicates: what is not counted as duplicates, and exclude and include to change it
-// (docs/design.md, Duplicates, "filo duplicates" and Output).
+// (docs/design/duplicates.md, "filo duplicates" and Output).
 func (e *env) duplicates(ctx context.Context, dbBefore string, args []string) error {
 	sub, rest := rootsSub(args)
 	switch sub {
@@ -55,7 +55,7 @@ func (e *env) duplicates(ctx context.Context, dbBefore string, args []string) er
 	return usageError{fmt.Sprintf("unknown duplicates command %q", sub)}
 }
 
-// duplicatesApply is filo duplicates apply FILE: it carries out a duplicates CSV (docs/design.md, Duplicates).
+// duplicatesApply is filo duplicates apply FILE: it carries out a duplicates CSV (docs/design/duplicates.md).
 func (e *env) duplicatesApply(ctx context.Context, dbBefore string, args []string) error {
 	fl := e.flags("duplicates apply")
 	db := dbFlag(fl, dbBefore)

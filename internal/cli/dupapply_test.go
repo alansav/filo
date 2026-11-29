@@ -12,7 +12,7 @@ import (
 	"github.com/alansav/filo/internal/fsid"
 )
 
-// The scenarios of filo duplicates apply (docs/design.md, Duplicates, "The scenarios"): A a CSV run twice, B several
+// The scenarios of filo duplicates apply (docs/design/duplicates.md, "The scenarios"): A a CSV run twice, B several
 // CSVs, C editing the CSV, D files changing before the run, E inside one run; and a copy that is, on disk, the same
 // file as the one kept. Each starts from its own tree.
 
@@ -387,7 +387,7 @@ func TestDuplicatesApplyAsking(t *testing.T) {
 		"this is a CSV from filo export")
 }
 
-// TestDuplicatesApplyGolden: filo duplicates apply's whole plain output (docs/design.md, Terminal output): a run
+// TestDuplicatesApplyGolden: filo duplicates apply's whole plain output (docs/design/terminal-output.md): a run
 // with -y (a group to delete with a symlink that would break, a set of records, a content always, a refused group,
 // one not decided), the same CSV run again, and select mode.
 func TestDuplicatesApplyGolden(t *testing.T) {
