@@ -24,7 +24,7 @@ var overview = struct {
 			{Name: "roots", Text: "list roots and their settings"},
 			{Name: "roots add DIR [flags]", Text: "register a directory as a root, then scan it"},
 			{Name: "roots set DIR [flags]", Text: "replace a root's settings"},
-		{Name: "roots remove DIR [-y]", Text: "forget a root and every decision about its files (no file is touched)"},
+			{Name: "roots remove DIR [-y]", Text: "forget a root and every decision about its files (no file is touched)"},
 			{Name: "scan [DIR]", Text: "scan every root, or DIR inside a root"},
 			{Name: "report [--top N]", Text: "totals, files needing a retention, largest files, duplicates, events"},
 		}},

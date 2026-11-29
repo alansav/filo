@@ -90,7 +90,7 @@ func TestCompleteCommandsAndFlags(t *testing.T) {
 	wantCompletion(t, ct, "filo --db x ro", "words", "roots ")
 	wantCompletion(t, ct, "filo -", "words", "--db ")
 	wantCompletion(t, ct, "filo help ta", "words", "tag ", "tags ")
-	wantCompletion(t, ct, "filo roots ", "words", "add ", "set ")
+	wantCompletion(t, ct, "filo roots ", "words", "add ", "remove ", "set ")
 	wantCompletion(t, ct, "filo indexes r", "words", "remove ", "refresh ")
 	wantCompletion(t, ct, "filo roots add x --", "words", "--db ", "--include-hidden ", "--ignore ", "--no-scan ",
 		"--workers ")
