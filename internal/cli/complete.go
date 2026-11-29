@@ -442,7 +442,7 @@ func argSource(cmd, sub, name string) srcKind {
 	switch cmd + " " + sub + " " + name {
 	case "roots add DIR":
 		return srcAnyDirs
-	case "roots set DIR":
+	case "roots set DIR", "roots remove DIR":
 		return srcRoots
 	case "update  FILE", "duplicates apply FILE":
 		return srcCSVPaths

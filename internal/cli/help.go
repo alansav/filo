@@ -24,6 +24,7 @@ var overview = struct {
 			{Name: "roots", Text: "list roots and their settings"},
 			{Name: "roots add DIR [flags]", Text: "register a directory as a root, then scan it"},
 			{Name: "roots set DIR [flags]", Text: "replace a root's settings"},
+		{Name: "roots remove DIR [-y]", Text: "forget a root and every decision about its files (no file is touched)"},
 			{Name: "scan [DIR]", Text: "scan every root, or DIR inside a root"},
 			{Name: "report [--top N]", Text: "totals, files needing a retention, largest files, duplicates, events"},
 		}},
@@ -138,6 +139,7 @@ var commandHelps = map[string]commandHelp{
 			"filo roots add DIR [--include-hidden] [--ignore NAME]... [--no-scan]",
 			"          [--workers N]",
 			"filo roots set DIR [--include-hidden | --skip-hidden] [--ignore NAME]...",
+			"filo roots remove DIR [-y] [--dry-run]",
 		},
 		before: []string{"A root's settings apply to every scan of it, whole or partial."},
 		flags: []view.Term{
@@ -148,6 +150,8 @@ var commandHelps = map[string]commandHelp{
 			{Name: "--no-scan", Text: "roots add only: register the root without scanning it"},
 			{Name: "--workers N", Text: "roots add only, for its scan: files hashed in parallel, 1-64 (default 4; " +
 				"use 1 on a spinning disk)"},
+			{Name: "-y, --yes", Text: "roots remove only: forget the root without asking"},
+			{Name: "--dry-run", Text: "roots remove only: show what it would forget, and forget nothing"},
 		},
 		after: []string{
 			"roots add scans the new root straight away; --no-scan only registers it. roots set replaces the whole " +
@@ -155,6 +159,13 @@ var commandHelps = map[string]commandHelp{
 			"A root that contains existing roots on the same filesystem takes them in, keeping their files' history " +
 				"and retentions; its settings then apply to all of it. A directory inside an existing root is " +
 				"already covered: scan it with filo scan DIR.",
+			"roots remove makes filo forget a root as if it had never been added: its files' records, with their " +
+				"retentions, file dates and tags, its directory rules and its scans. No file on disk is touched, so " +
+				"it works on a root that is not mounted. Policies and tag names stay. A synced directory in it is " +
+				"left, without writing to its journal, so the other devices keep every decision. It is refused " +
+				"while a tag index has its pages in it (filo indexes remove first). It shows what it will forget " +
+				"and asks; when decisions would be lost, a warning says how many: the register as it was is kept " +
+				"as a snapshot, the only way back.",
 		},
 	},
 	"scan": {

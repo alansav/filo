@@ -1,0 +1,51 @@
+$ filo roots remove OLD (no terminal)
+Forget the root   <root>/old . no file on disk is touched
+  - 3 files . 1 rule
+  - synced directory <root>/old/Sync: this device leaves its journal, and writes nothing to it, so the other devices keep every decision
+
+[!] WARNING: this forgets every decision about these files:
+    3 retentions . 1 file date . 1 tagged file
+    They cannot be got back from Filo: the register as it was is kept as a snapshot, and restoring it is the only way back.
+
+Nothing changed: there is no terminal to ask in. Run it in a terminal, or pass -y.
+
+$ filo roots remove OLD --dry-run -y
+Forget the root   <root>/old . no file on disk is touched
+  - 3 files . 1 rule
+  - synced directory <root>/old/Sync: this device leaves its journal, and writes nothing to it, so the other devices keep every decision
+
+[!] WARNING: this forgets every decision about these files:
+    3 retentions . 1 file date . 1 tagged file
+    They cannot be got back from Filo: the register as it was is kept as a snapshot, and restoring it is the only way back.
+
+Dry run: nothing changed. The question would be: Forget <root>/old and its 5 decisions?
+
+$ filo roots remove OLD (declined)
+Forget the root   <root>/old . no file on disk is touched
+  - 3 files . 1 rule
+  - synced directory <root>/old/Sync: this device leaves its journal, and writes nothing to it, so the other devices keep every decision
+
+[!] WARNING: this forgets every decision about these files:
+    3 retentions . 1 file date . 1 tagged file
+    They cannot be got back from Filo: the register as it was is kept as a snapshot, and restoring it is the only way back.
+
+Forget <root>/old and its 5 decisions? [y/N] 
+Nothing changed.
+
+$ filo roots remove OLD (yes)
+Forget the root   <root>/old . no file on disk is touched
+  - 3 files . 1 rule
+  - synced directory <root>/old/Sync: this device leaves its journal, and writes nothing to it, so the other devices keep every decision
+
+[!] WARNING: this forgets every decision about these files:
+    3 retentions . 1 file date . 1 tagged file
+    They cannot be got back from Filo: the register as it was is kept as a snapshot, and restoring it is the only way back.
+
+Forget <root>/old and its 5 decisions? [y/N] 
+Forgotten   <root>/old . 3 files
+
+$ filo roots remove KEEP -y (no decisions)
+Forget the root   <root>/keep . no file on disk is touched
+  - 1 file
+Forgotten   <root>/keep . 1 file
+
