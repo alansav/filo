@@ -2,7 +2,7 @@ package view
 
 import "strconv"
 
-// Subject is the title line of one thing shown in full (filo show): its name, then a summary.
+// Subject is the title line of one thing shown in full (filo info): its name, then a summary.
 type Subject struct {
 	N, Total  int      // its place in the run: "[N/Total]" in front when Total > 1
 	Name      string   // the file's name, shown as a name

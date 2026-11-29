@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// SetValues is what filo set gives (docs/design.md, Showing and setting a file's details): each field whose flag is
+// SetValues is what filo file set gives (docs/design.md, Showing and setting a file's details): each field whose flag is
 // given, with its new value, "" to clear it. Values are as checked: a date YYYY-MM-DD; a retention as
 // retention.ParseRetention returns it (a period, forever, a date, or a policy's name).
 type SetValues struct {
@@ -27,7 +27,7 @@ const (
 	DupCounted = "counted" // no decision: its copies count as duplicates
 )
 
-// SetRow is one file filo set acts on: its values before and after.
+// SetRow is one file filo file set acts on: its values before and after.
 type SetRow struct {
 	FileID, RootID               int64
 	RootPath, Path               string
@@ -48,13 +48,13 @@ type SetRow struct {
 // AbsPath is the row's file in full.
 func (r SetRow) AbsPath() string { return absPath(r.RootPath, r.Path) }
 
-// SetRefusal is a file filo set will not change, and why.
+// SetRefusal is a file filo file set will not change, and why.
 type SetRefusal struct {
 	RootPath, Path string
 	Reason         string
 }
 
-// SetResult is what filo set did, or would do.
+// SetResult is what filo file set did, or would do.
 type SetResult struct {
 	Rows     []SetRow     // every file, ordered by path; Unchanged ones included
 	Refusals []SetRefusal // when any, nothing is written
@@ -106,7 +106,7 @@ func (r SetResult) Changed() int {
 	return n
 }
 
-// SetOptions are how filo set runs: a dry run writes nothing; Confirm, given the result worked out, is asked when it
+// SetOptions are how filo file set runs: a dry run writes nothing; Confirm, given the result worked out, is asked when it
 // replaces a stored value (nil declines, as with no terminal) and is never asked in a dry run.
 type SetOptions struct {
 	DryRun  bool

@@ -1,4 +1,4 @@
-package show
+package info
 
 import (
 	"slices"
@@ -8,7 +8,7 @@ import (
 	"github.com/alansav/filo/internal/store"
 )
 
-// The fields filo get prints (docs/design.md, Showing and setting a file's details): set's, and what Filo observed.
+// The fields filo file get prints (docs/design.md, Showing and setting a file's details): set's, and what Filo observed.
 // Each is named as its flag, without the dashes, and printed under its register name.
 var Fields = []struct{ Flag, Name string }{
 	{"file-date", "file_date"},
@@ -45,7 +45,7 @@ func (f File) Value(flag string) string {
 		}
 		return string(f.Status)
 	case "duplicates":
-		// The content's decision, as filo set --duplicates reads it: records if any of its copies is one. A file
+		// The content's decision, as filo file set --duplicates reads it: records if any of its copies is one. A file
 		// with no content to decide on (a symlink, an empty file, one never read) has none.
 		switch {
 		case f.Kind != "file" || f.Size == 0 || f.Hash == "":

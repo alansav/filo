@@ -35,8 +35,8 @@ func newShowTest(t *testing.T) *cliTest {
 	return ct
 }
 
-// TestShowGolden: filo info of three files (kept on a policy with a copy; moved and undated; missing), plain.
-func TestShowGolden(t *testing.T) {
+// TestInfoGolden: filo info of three files (kept on a policy with a copy; moved and undated; missing), plain.
+func TestInfoGolden(t *testing.T) {
 	ct := newShowTest(t)
 	out := ct.filo(ExitOK, "", false, "info", ct.in("bills/2022-01 British Gas.pdf"),
 		ct.in("bills/2025-03 Water.pdf"), ct.in("notes.txt")).stdout
@@ -45,8 +45,8 @@ func TestShowGolden(t *testing.T) {
 	golden(t, "info.txt", ct.root, out)
 }
 
-// TestShow: the lookups, the flags and the errors.
-func TestShow(t *testing.T) {
+// TestInfo: the lookups, the flags and the errors.
+func TestInfo(t *testing.T) {
 	ct := newShowTest(t)
 	in, filo, contains, lacks := ct.in, ct.filo, ct.contains, ct.lacks
 
@@ -125,8 +125,8 @@ func TestShow(t *testing.T) {
 	contains("-h", filo(ExitOK, "", false, "info", "-h").stdout, "filo info PATH... [-r] [--history] [--verify]")
 }
 
-// TestShowWritesNothing: filo info leaves the register as it was: no snapshot, no change.
-func TestShowWritesNothing(t *testing.T) {
+// TestInfoWritesNothing: filo info leaves the register as it was: no snapshot, no change.
+func TestInfoWritesNothing(t *testing.T) {
 	ct := newShowTest(t)
 	snaps := func() int {
 		entries, err := os.ReadDir(ct.db + ".snapshots")
@@ -151,8 +151,8 @@ func TestShowWritesNothing(t *testing.T) {
 	}
 }
 
-// TestShowDirGolden: filo info of a directory, then of the root with -r, plain.
-func TestShowDirGolden(t *testing.T) {
+// TestInfoDirGolden: filo info of a directory, then of the root with -r, plain.
+func TestInfoDirGolden(t *testing.T) {
 	ct := newShowTest(t)
 	ct.write("bills/2023/2023-01 Gas.pdf", "gas 2023")
 	ct.filo(ExitOK, "", false, rule("add", ct.in("bills/2023"), "", "bills")...)
@@ -167,8 +167,8 @@ func TestShowDirGolden(t *testing.T) {
 	golden(t, "info-dir.txt", ct.root, out)
 }
 
-// TestShowDir: a directory gone from the disk is shown from the register; --recursive is -r.
-func TestShowDir(t *testing.T) {
+// TestInfoDir: a directory gone from the disk is shown from the register; --recursive is -r.
+func TestInfoDir(t *testing.T) {
 	ct := newShowTest(t)
 	if err := os.RemoveAll(ct.in("backup")); err != nil {
 		t.Fatal(err)

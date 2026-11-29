@@ -84,7 +84,7 @@ func (e *env) duplicatesApply(ctx context.Context, dbBefore string, args []strin
 		return err
 	}
 	defer e.closeStore(s)
-	return e.deleteDuplicates(ctx, s, csvPath, *yes)
+	return e.applyDuplicates(ctx, s, csvPath, *yes)
 }
 
 // duplicatesList lists the whole register's excluded directories, contents always and sets of records.

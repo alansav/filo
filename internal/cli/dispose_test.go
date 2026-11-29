@@ -16,10 +16,10 @@ import (
 	"github.com/alansav/filo/internal/store"
 )
 
-// TestDeleteRoundTrip runs filo dispose the ways a person would: without a terminal, declined, file by file (delete,
+// TestDisposeRoundTrip runs filo dispose the ways a person would: without a terminal, declined, file by file (delete,
 // a new retention, skip, quit), all, and -y; with a file changed since its retention was set, directories emptied by
 // the run, a rescan afterwards, and a deleted file restored.
-func TestDeleteRoundTrip(t *testing.T) {
+func TestDisposeRoundTrip(t *testing.T) {
 	ct := newCLITest(t)
 	setNow(t, time.Date(2026, 11, 13, 12, 0, 0, 0, time.Local))
 	ctx, db, work, root := ct.ctx, ct.db, ct.work, ct.root
@@ -133,9 +133,9 @@ type pipeTerminal struct{ *io.PipeReader }
 
 func (pipeTerminal) IsTerminal() bool { return true }
 
-// TestDeleteInterruptedAtPrompt checks that Ctrl-C (a cancelled context) ends a wait for an answer, and nothing is
+// TestDisposeInterruptedAtPrompt checks that Ctrl-C (a cancelled context) ends a wait for an answer, and nothing is
 // deleted.
-func TestDeleteInterruptedAtPrompt(t *testing.T) {
+func TestDisposeInterruptedAtPrompt(t *testing.T) {
 	ct := newCLITest(t)
 	setNow(t, time.Date(2026, 11, 13, 12, 0, 0, 0, time.Local))
 	ctx, env, work, root := ct.ctx, ct.env, ct.work, ct.root
@@ -188,9 +188,9 @@ func golden(t *testing.T, name, root, out string) {
 	}
 }
 
-// TestDeleteGolden: filo dispose's whole plain output for the designed scenarios (docs/design.md, Terminal output):
+// TestDisposeGolden: filo dispose's whole plain output for the designed scenarios (docs/design.md, Terminal output):
 // the list without a terminal, select mode, and -y with a skip.
-func TestDeleteGolden(t *testing.T) {
+func TestDisposeGolden(t *testing.T) {
 	ct := newCLITest(t)
 	setNow(t, time.Date(2026, 11, 13, 12, 0, 0, 0, time.Local))
 	work, root, write, filo := ct.work, ct.root, ct.write, ct.filo
@@ -231,10 +231,10 @@ func runTerm(t *testing.T, ct *cliTest, env map[string]string, stdin string, ter
 	return code, out.String() + errb.String()
 }
 
-// TestDeleteCutList: in a terminal the list shows 10 per section; "all" then shows every file and asks again, so
+// TestDisposeCutList: in a terminal the list shows 10 per section; "all" then shows every file and asks again, so
 // nothing is deleted that was not on screen (docs/design.md, Terminal output). With no terminal to ask in, the whole
 // list is shown. TERM=dumb or NO_COLOR give no colour codes.
-func TestDeleteCutList(t *testing.T) {
+func TestDisposeCutList(t *testing.T) {
 	ct := newCLITest(t)
 	setNow(t, time.Date(2026, 11, 13, 12, 0, 0, 0, time.Local))
 	past := map[string]string{}
@@ -280,9 +280,9 @@ func TestDeleteCutList(t *testing.T) {
 	}
 }
 
-// TestDeleteNoQuestionWhenOutputRedirected: with stdout in a file (filo dispose > log), the question could not be
+// TestDisposeNoQuestionWhenOutputRedirected: with stdout in a file (filo dispose > log), the question could not be
 // seen, so filo does not ask even though the keyboard could answer: it lists everything and deletes nothing.
-func TestDeleteNoQuestionWhenOutputRedirected(t *testing.T) {
+func TestDisposeNoQuestionWhenOutputRedirected(t *testing.T) {
 	ct := newCLITest(t)
 	setNow(t, time.Date(2026, 11, 13, 12, 0, 0, 0, time.Local))
 	ct.write("a.txt", "a")
@@ -314,9 +314,9 @@ func (f *failingTerm) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// TestDeleteStopsWhenOutputFails: once output fails, nothing is deleted, with or without a question: what is deleted
+// TestDisposeStopsWhenOutputFails: once output fails, nothing is deleted, with or without a question: what is deleted
 // must have been shown. The run exits 1 with the reason.
-func TestDeleteStopsWhenOutputFails(t *testing.T) {
+func TestDisposeStopsWhenOutputFails(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		args  []string

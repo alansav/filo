@@ -532,7 +532,7 @@ func TestUpdateMarkedFileDate(t *testing.T) {
 		exportID); err != nil {
 		t.Fatal(err)
 	}
-	// A file_date set since the export (filo set), which an untouched marked cell leaves alone.
+	// A file_date set since the export (filo file set), which an untouched marked cell leaves alone.
 	if _, err := e.s.db.ExecContext(e.ctx, `UPDATE files SET file_date = '2020-06-30' WHERE id = ?`,
 		k["setsince"].FileID); err != nil {
 		t.Fatal(err)

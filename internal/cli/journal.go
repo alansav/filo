@@ -29,7 +29,7 @@ func (e *env) journal(ctx context.Context, dbBefore string, args []string) error
 	sub, rest := rootsSub(args)
 	switch sub {
 	case "trust", "retire", "restore":
-		return e.devices(ctx, dbBefore, sub, rest)
+		return e.journalDevice(ctx, dbBefore, sub, rest)
 	case "", "add", "remove", "ignore":
 	default:
 		if _, err := os.Stat(sub); err != nil {
@@ -72,11 +72,11 @@ func (e *env) journal(ctx context.Context, dbBefore string, args []string) error
 	defer e.closeStore(s)
 	switch sub {
 	case "add":
-		return e.syncedAdd(ctx, s, abs, *yes)
+		return e.journalAdd(ctx, s, abs, *yes)
 	case "remove":
-		return e.syncedRemove(ctx, s, abs, *yes)
+		return e.journalRemove(ctx, s, abs, *yes)
 	case "ignore":
-		return e.syncedIgnore(ctx, s, abs)
+		return e.journalIgnore(ctx, s, abs)
 	}
 	return e.journalList(ctx, s, abs)
 }
@@ -293,7 +293,7 @@ func (e *env) renderFound(found []share.Found) {
 	}
 }
 
-func (e *env) syncedAdd(ctx context.Context, s *store.Store, abs string, yes bool) error {
+func (e *env) journalAdd(ctx context.Context, s *store.Store, abs string, yes bool) error {
 	if _, err := e.importAll(ctx, s); err != nil {
 		return err
 	}
@@ -323,7 +323,7 @@ func (e *env) syncedAdd(ctx context.Context, s *store.Store, abs string, yes boo
 		r.Outcome("Moved", r.Tilde(t.Moved.Abs())+" → "+r.Tilde(t.Abs))
 		return nil
 	case t.Plan != nil:
-		return e.syncedJoin(ctx, s, t, yes)
+		return e.journalJoin(ctx, s, t, yes)
 	}
 	sd, problems, err := share.Mark(ctx, s, t, now())
 	if err != nil {
@@ -348,7 +348,7 @@ func (e *env) syncedAdd(ctx context.Context, s *store.Store, abs string, yes boo
 	return nil
 }
 
-func (e *env) syncedJoin(ctx context.Context, s *store.Store, t share.Target, yes bool) error {
+func (e *env) journalJoin(ctx context.Context, s *store.Store, t share.Target, yes bool) error {
 	r := e.view
 	p := t.Plan
 	r.Heading("Join", view.Where{}, r.Tilde(t.Abs))
@@ -408,7 +408,7 @@ func (e *env) syncedJoin(ctx context.Context, s *store.Store, t share.Target, ye
 	return e.askRulesAbove(ctx, s, sd, above, yes)
 }
 
-func (e *env) syncedRemove(ctx context.Context, s *store.Store, abs string, yes bool) error {
+func (e *env) journalRemove(ctx context.Context, s *store.Store, abs string, yes bool) error {
 	dirs, err := s.SyncedDirs(ctx)
 	if err != nil {
 		return err
@@ -449,7 +449,7 @@ func (e *env) syncedRemove(ctx context.Context, s *store.Store, abs string, yes 
 	return nil
 }
 
-func (e *env) syncedIgnore(ctx context.Context, s *store.Store, abs string) error {
+func (e *env) journalIgnore(ctx context.Context, s *store.Store, abs string) error {
 	if err := share.Ignore(ctx, s, abs, now()); err != nil {
 		return err
 	}
@@ -469,8 +469,8 @@ func shortTime(s string) string {
 	return t.Local().Format("2006-01-02 15:04")
 }
 
-// devices is filo journal trust, retire and restore (sub): an act on one device, after asking.
-func (e *env) devices(ctx context.Context, dbBefore, sub string, args []string) error {
+// journalDevice is filo journal trust, retire and restore (sub): an act on one device, after asking.
+func (e *env) journalDevice(ctx context.Context, dbBefore, sub string, args []string) error {
 	fl := e.flags("journal " + sub)
 	db := dbFlag(fl, dbBefore)
 	yes := yesFlag(fl)
@@ -491,11 +491,11 @@ func (e *env) devices(ctx context.Context, dbBefore, sub string, args []string) 
 	}
 	switch sub {
 	case "trust":
-		return e.devicesTrust(ctx, s, pos[0], *yes)
+		return e.journalTrust(ctx, s, pos[0], *yes)
 	case "retire":
-		return e.devicesRetire(ctx, s, pos[0], *yes)
+		return e.journalRetire(ctx, s, pos[0], *yes)
 	}
-	return e.devicesRestore(ctx, s, pos[0], *yes)
+	return e.journalRestore(ctx, s, pos[0], *yes)
 }
 
 // renderDevices writes the devices of one synced directory: each one's name and key fingerprint, whether it is
@@ -561,7 +561,7 @@ func nameIn(devs map[string]store.KnownDevice, dev string) string {
 	return dev
 }
 
-func (e *env) devicesTrust(ctx context.Context, s *store.Store, arg string, yes bool) error {
+func (e *env) journalTrust(ctx context.Context, s *store.Store, arg string, yes bool) error {
 	kd, err := share.FindDevice(ctx, s, arg)
 	if err != nil {
 		return err
@@ -608,7 +608,7 @@ func (e *env) devicesTrust(ctx context.Context, s *store.Store, arg string, yes 
 	return nil
 }
 
-func (e *env) devicesRetire(ctx context.Context, s *store.Store, arg string, yes bool) error {
+func (e *env) journalRetire(ctx context.Context, s *store.Store, arg string, yes bool) error {
 	kd, err := share.FindDevice(ctx, s, arg)
 	if err != nil {
 		return err
@@ -884,7 +884,7 @@ func (e *env) askAhead(ctx context.Context, s *store.Store, rep share.Report) (s
 
 // devicesRestore writes back device DEVICE's journal where it is lost or cut short, from the lines this register keeps
 // of it, after showing where and asking (or -y).
-func (e *env) devicesRestore(ctx context.Context, s *store.Store, arg string, yes bool) error {
+func (e *env) journalRestore(ctx context.Context, s *store.Store, arg string, yes bool) error {
 	kd, err := share.FindDevice(ctx, s, arg)
 	if err != nil {
 		return err

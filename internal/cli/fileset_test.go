@@ -22,9 +22,9 @@ func newSetTest(t *testing.T) *cliTest {
 	return ct
 }
 
-// TestSetGolden: filo file set's output for the designed cases, plain: first values (no question), values replaced
+// TestFileSetGolden: filo file set's output for the designed cases, plain: first values (no question), values replaced
 // (asked, at a terminal), a refusal, a file left past its retention, a clear, and a dry run.
-func TestSetGolden(t *testing.T) {
+func TestFileSetGolden(t *testing.T) {
 	ct := newSetTest(t)
 	in := ct.in
 	var out string
@@ -43,8 +43,8 @@ func TestSetGolden(t *testing.T) {
 	golden(t, "file-set.txt", ct.root, out)
 }
 
-// TestSet: what it changes, the questions, and the refusals.
-func TestSet(t *testing.T) {
+// TestFileSet: what it changes, the questions, and the refusals.
+func TestFileSet(t *testing.T) {
 	ct := newSetTest(t)
 	in, filo, contains, lacks := ct.in, ct.filo, ct.contains, ct.lacks
 	taxi := in("receipts/taxi.pdf")
@@ -117,9 +117,9 @@ func TestSet(t *testing.T) {
 	contains("-h", filo(ExitOK, "", false, "file", "set", "-h").stdout, "filo file set FILE... [flags]", "--no-file-date")
 }
 
-// TestSetDuplicatesGolden: --duplicates, plain: always (no question the first time), records, always over records
+// TestFileSetDuplicatesGolden: --duplicates, plain: always (no question the first time), records, always over records
 // (asked at a terminal), a lone copy for records refused, counted in a dry run.
-func TestSetDuplicatesGolden(t *testing.T) {
+func TestFileSetDuplicatesGolden(t *testing.T) {
 	ct := newCLITest(t)
 	for _, p := range []string{"a", "b", "c"} {
 		ct.write("projects/"+p+"/LICENSE", "MIT")

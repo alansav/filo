@@ -609,7 +609,7 @@ place: if the law moves financial records from 7 to 10 years, `filo retention se
   today. A policy whose value is a period, on a row with no `file_date`, refuses the row ("retention bills (7y) needs
   a file_date"); a policy with no value is accepted. An untouched cell is recognised by what was exported (`bils`),
   so an old CSV does nothing after a `rename` or `set`.
-- **Output** (under the Terminal output rules; from `internal/cli/testdata/policies.txt`, plain form):
+- **Output** (under the Terminal output rules; from `internal/cli/testdata/retention.txt`, plain form):
 
 ```
 $ filo retention
@@ -1345,15 +1345,15 @@ Next: edit the action column, then filo duplicates apply '<work>/my d.csv'
 differs from, or adds to, the design agreed on 2026-11-20 that follows them. The README's "One file at a time" and
 `filo help info` and `filo help file` describe it for the person.
 
-**`filo info`, as built** (`internal/cli/show.go`, `internal/show`, `store.ShowFile` and `ShowDir`; the output is in
-`internal/cli/testdata/show.txt` and `show-dir.txt`). A directory gone from the disk is shown from
+**`filo info`, as built** (`internal/cli/info.go`, `internal/info`, `store.ShowFile` and `ShowDir`; the output is in
+`internal/cli/testdata/info.txt` and `info-dir.txt`). A directory gone from the disk is shown from
 the files the register still holds under it. Under `-r`, a directory holding no file of its own but one below it
 gets a block of its own ("no files"), as `ls -R` lists it; a rule set below the shown directory is a line under its
 block ("rule * -> bills (7y)"). Sizes are in binary units (`184 KiB`), as everywhere. A path that cannot be shown is
 an error line naming it and why (not in the register yet: run filo scan; outside every root; its root's settings
 skip it); the other paths are still shown, and the exit status is 1, as for `get`. Read-only: no snapshot.
 
-**`filo file set`, as built** (`store.SetFiles`, `internal/cli/set.go`; `internal/cli/testdata/set.txt`): a policy name that is not a policy yet creates it with no
+**`filo file set`, as built** (`store.SetFiles`, `internal/cli/fileset.go`; `internal/cli/testdata/file-set.txt`): a policy name that is not a policy yet creates it with no
 value, without asking (the person's decision, 2026-11-21; the CSV asks first), and says so: "policy tax was created
 with no value: its files need a retention until it has one", then `Next: filo retention set tax VALUE`; a dry run says
 it would be. The usage line is `filo file set FILE... [flags]`, the flags listed under it. A directory or a path
@@ -1362,7 +1362,7 @@ not in the register is refused with the other files, all or nothing. Each change
 `Next: filo file set FILE --retention R or --file-date DATE (filo help file for more)` (for a run of directories only,
 `Next: filo info FILE for one file, filo file set FILE... to change files (filo help file for more)`).
 
-**`filo file set --duplicates`, as built** (`SetValues.Duplicates`; `internal/cli/testdata/set-duplicates.txt`), in the same
+**`filo file set --duplicates`, as built** (`SetValues.Duplicates`; `internal/cli/testdata/file-set-duplicates.txt`), in the same
 transaction as the other flags. A decision is the content's as a
 whole, read as the duplicate groups read it (hard links one copy; a copy is a record if any of its paths is), whichever
 copies are named: it was `always`, or records if any copy is one, or counted. `always` replaces the content's sets of
@@ -1373,7 +1373,7 @@ or nothing: a symlink, an empty file, a file never read or unreadable, and for `
 an excluded directory (not counted as a copy). The heading's fact is the decision ("always", "records", "counted as
 duplicates"), with how many contents and copies. `filo info`'s Next line names `--duplicates always|records`.
 
-**`filo file get`, as built** (`internal/cli/get.go`, `show.Fields` and `File.Value`; `view.Line`, `Pairs`, `Record`). The values are for scripts: as stored ("" for none), `status` by its register name (`kept`,
+**`filo file get`, as built** (`internal/cli/fileget.go`, `info.Fields` and `File.Value`; `view.Line`, `Pairs`, `Record`). The values are for scripts: as stored ("" for none), `status` by its register name (`kept`,
 `needs_file_date` …, or `missing`, `deleted`), `duplicates` the content's decision, `size` in bytes, `modified` in RFC
 3339 local time, `first_seen` a local date. Nothing is read from the disk. The layout follows what was asked (how
 many files and fields), not what was found, so a script sees one format when a path fails. Piped, a value or name is

@@ -1,7 +1,7 @@
-// Package show is filo show (docs/design.md, Showing and setting a file's details): everything Filo holds about a
+// Package info is filo info (docs/design.md, Showing and setting a file's details): everything Filo holds about a
 // file, read from the register, with a quick look at the disk (an lstat, no content read) and, with --verify, a
 // re-hash. It never changes anything: neither the files nor the register.
-package show
+package info
 
 import (
 	"context"
@@ -50,7 +50,7 @@ const (
 	VerifySkipped         // nothing to read: not a present regular file with a hash
 )
 
-// File is one file as filo show shows it.
+// File is one file as filo info shows it.
 type File struct {
 	store.Shown
 	Disk      Disk

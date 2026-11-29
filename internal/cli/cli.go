@@ -178,17 +178,17 @@ func (e *env) run(ctx context.Context, args []string) error {
 	case "duplicates":
 		return e.duplicates(ctx, *db, rest)
 	case "retention":
-		return e.policies(ctx, *db, rest)
+		return e.retention(ctx, *db, rest)
 	case "rules":
 		return e.rules(ctx, *db, rest)
 	case "info":
-		return e.show(ctx, *db, rest)
+		return e.info(ctx, *db, rest)
 	case "file":
 		switch sub, rest := fileSub(rest); sub {
 		case "set":
-			return e.set(ctx, *db, rest)
+			return e.fileSet(ctx, *db, rest)
 		case "get":
-			return e.get(ctx, *db, rest)
+			return e.fileGet(ctx, *db, rest)
 		default:
 			if slices.Contains(rest, "-h") || slices.Contains(rest, "--help") {
 				showCommandHelp(e.view, commandHelps["file"])

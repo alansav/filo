@@ -115,9 +115,9 @@ func addPolicy(t *testing.T, ct *cliTest, name, value string) {
 	}
 }
 
-// TestDeletePromptPolicies: filo dispose's new-retention prompt with a policy: one with no value yet says so (it is
+// TestDisposePromptPolicies: filo dispose's new-retention prompt with a policy: one with no value yet says so (it is
 // not "still past"); an answer that is neither a retention nor a name mentions policy names.
-func TestDeletePromptPolicies(t *testing.T) {
+func TestDisposePromptPolicies(t *testing.T) {
 	ct := newCLITest(t)
 	setNow(t, time.Date(2026, 11, 16, 12, 0, 0, 0, time.Local))
 	ct.write("a.txt", "a")

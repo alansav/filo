@@ -1,312 +1,294 @@
 package cli
 
 import (
-	"bytes"
-	"context"
-	"encoding/csv"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/alansav/filo/internal/sheet"
-	"github.com/alansav/filo/internal/store"
 )
 
-// setNow fixes the keep_until clock for a test.
-func setNow(t *testing.T, at time.Time) {
+// filo retention (docs/design.md, Named retention policies; slice 3): list, add, set, move, remove and show, with
+// their questions. Files are put on policies through the CSV from filo export, as a person would.
+
+// policyTest is a tree of bills on the policy bills (7y), one without a file_date, and a policy bils (a typo, no value)
+// holding one file.
+type policyTest struct{ *cliTest }
+
+func newPolicyTest(t *testing.T) policyTest {
 	t.Helper()
-	old := now
-	now = func() time.Time { return at }
-	t.Cleanup(func() { now = old })
-}
-
-// editCSV rewrites an exported CSV: edit gets each row by column name.
-func editCSV(t *testing.T, path string, edit func(row map[string]string)) {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	recs, err := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(data, []byte("\ufeff")))).ReadAll()
-	if err != nil {
-		t.Fatal(err)
-	}
-	head := recs[0]
-	var buf bytes.Buffer
-	w := csv.NewWriter(&buf)
-	w.Write(head)
-	for _, rec := range recs[1:] {
-		row := map[string]string{}
-		for i, h := range head {
-			row[h] = rec[i]
-		}
-		edit(row)
-		if row[dropRow] != "" {
-			continue
-		}
-		out := make([]string, len(head))
-		for i, h := range head {
-			out[i] = row[h]
-		}
-		w.Write(out)
-	}
-	w.Flush()
-	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// dropRow, set to anything by an edit, leaves the row out of the CSV.
-const dropRow = "\x00drop"
-
-// setRetention returns a CSV edit that sets retention on the rows whose name is a key.
-func setRetention(values map[string]string) func(map[string]string) {
-	return setCells("retention", values)
-}
-
-// accepting returns edit after accepting every file_date the export read from a file name (removing its !), as a
-// person who checked them does.
-func accepting(edit func(map[string]string)) func(map[string]string) {
-	return func(row map[string]string) {
-		row["file_date"] = strings.TrimPrefix(row["file_date"], "!")
-		edit(row)
-	}
-}
-
-// setCells returns a CSV edit that sets column col on the rows whose name is a key.
-func setCells(col string, values map[string]string) func(map[string]string) {
-	return func(row map[string]string) {
-		if v, ok := values[row["name"]]; ok {
-			row[col] = v
-		}
-	}
-}
-
-// terminalInput is standard input that claims to be a terminal, with the answers typed into it.
-type terminalInput struct{ *strings.Reader }
-
-func (terminalInput) IsTerminal() bool { return true }
-
-func TestRetentionRoundTrip(t *testing.T) {
 	ct := newCLITest(t)
-	day := func(d int) time.Time { return time.Date(2026, 11, d, 12, 0, 0, 0, time.Local) }
-	setNow(t, day(11))
-	ctx, db, work, root := ct.ctx, ct.db, ct.work, ct.root
-	in, write, filo, contains := ct.in, ct.write, ct.filo, ct.contains
-	write("a.txt", "a")
-	write("docs/2023-03 invoice.pdf", "b")
-	write("docs/c.txt", "c")
-	write("📷 Pictures/🏖️ beach.jpg", "sand")
-	dates := func() map[string]string {
-		t.Helper()
-		s, err := store.Open(ctx, store.Options{DBPath: db})
-		if err != nil {
+	setNow(t, time.Date(2026, 11, 16, 12, 0, 0, 0, time.Local))
+	for _, rel := range []string{"bills/2015-06.pdf", "bills/2022-01.pdf", "bills/undated.pdf", "bils/x.pdf",
+		"notes.txt"} {
+		ct.write(rel, rel)
+	}
+	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
+	ct.filo(ExitOK, "", false, "retention", "add", "bills", "7y")
+	csv := filepath.Join(ct.work, "r.csv")
+	ct.contains("export", ct.filo(ExitOK, "", false, "export", "-o", csv).stdout,
+		"[!] 2 file_dates read from the file name, marked !: remove the ! from each one you accept\n")
+	// 2015-06.pdf: until 2022-06-30 (past); 2022-01.pdf: until 2029-01-31; undated.pdf: forever for now.
+	editCSV(t, csv, accepting(setRetention(map[string]string{"2015-06.pdf": "bills", "2022-01.pdf": "bills",
+		"undated.pdf": "forever", "x.pdf": "bils"})))
+	ct.filo(ExitOK, "y\n", true, "update", csv)
+	return policyTest{ct}
+}
+
+// TestRetentionAdd: A4, and adding with and without a value.
+func TestRetentionAdd(t *testing.T) {
+	p := newPolicyTest(t)
+	p.contains("add", p.filo(ExitOK, "", false, "retention", "add", "Payslips", "forever").stdout,
+		"Added   payslips . forever")
+	p.contains("add without a value", p.filo(ExitOK, "", false, "retention", "add", "tax").stdout,
+		"Added   tax . no value")
+	p.contains("exists", p.filo(ExitError, "", false, "retention", "add", "BILLS", "10y").stderr,
+		"bills: a policy of that name exists already (filo retention set bills VALUE changes it)")
+	p.contains("forever", p.filo(ExitError, "", false, "retention", "add", "forever").stderr, "not forever")
+	p.contains("a period", p.filo(ExitError, "", false, "retention", "add", "7y").stderr, "starting with a letter")
+	p.contains("a bad value", p.filo(ExitError, "", false, "retention", "add", "x", "7q").stderr,
+		`"7q" is not a policy value`)
+	p.contains("a name as a value", p.filo(ExitError, "", false, "retention", "add", "x", "bills").stderr,
+		`"bills" is not a policy value`)
+}
+
+// TestRetentionList: E1 and E2's flags: a policy with no value, a date that has passed, files without a file_date.
+func TestRetentionList(t *testing.T) {
+	p := newPolicyTest(t)
+	p.filo(ExitOK, "", false, "retention", "add", "last-year", "2025-12-31")
+	out := p.filo(ExitOK, "", false, "retention").stdout
+	p.contains("list", out, "Policies   3 . 2 need attention", "bills       7y           from each file's file_date",
+		"2 files", "bils        no value", "1 file   [!] needs a retention",
+		"last-year   2025-12-31", "0 files   [!] passed: set a new date, or remove it")
+
+	// undated.pdf goes on bills (as forever first, then bills: its file_date is blank, so the CSV refuses that) --
+	// it reaches "needs a file_date" through a change of the policy: forever, then 7y.
+	p.filo(ExitOK, "", false, "retention", "set", "bills", "forever", "-y")
+	csv := filepath.Join(p.work, "r2.csv")
+	p.filo(ExitOK, "", false, "export", "-o", csv)
+	editCSV(t, csv, setRetention(map[string]string{"undated.pdf": "bills"}))
+	p.filo(ExitOK, "", false, "update", csv)
+	p.filo(ExitOK, "", false, "retention", "set", "bills", "7y", "-y")
+	p.contains("without a file_date", p.filo(ExitOK, "", false, "retention").stdout,
+		"3 files   [!] 1 without a file_date")
+
+	p.contains("empty", newEmptyPolicies(t), "Policies   none yet",
+		"Next: filo retention add NAME VALUE, or type a policy name in the retention column of a CSV from filo export")
+}
+
+func newEmptyPolicies(t *testing.T) string {
+	ct := newCLITest(t)
+	return ct.filo(ExitOK, "", false, "retention").stdout
+}
+
+// TestRetentionSet: C1-C4: lengthen without a question; shorten with none newly past without one; shorten putting
+// files past their date asks (yes, no, no terminal, -y); a period for files without a file_date asks.
+func TestRetentionSet(t *testing.T) {
+	p := newPolicyTest(t)
+	out := p.filo(ExitOK, "", false, "retention", "set", "bills", "10y").stdout
+	p.contains("lengthen", out, "Done   bills is 10y . 2 files updated")
+	p.lacks("lengthen", out, "?")
+
+	p.contains("shorten, none newly past", p.filo(ExitOK, "", false, "retention", "set", "bills", "5y").stdout,
+		"Done   bills is 5y . 2 files updated")
+
+	// 3y puts 2022-01.pdf (2025-01-31) past its date.
+	p.contains("no terminal", p.filo(ExitOK, "", false, "retention", "set", "bills", "3y").stdout,
+		"Shorten bills   5y -> 3y . 2 files", "[!] 1 file would be past its retention:", "2022-01-31",
+		"2025-01-31", "bills/2022-01.pdf",
+		"Nothing changed: there is no terminal to ask in. Run it in a terminal, or pass -y.")
+	p.contains("declined", p.filo(ExitOK, "n\n", true, "retention", "set", "bills", "3y").stdout,
+		"Shorten bills for 2 files, putting 1 past its retention? [y/N]", "Nothing changed.")
+	p.contains("still 5y", p.filo(ExitOK, "", false, "retention").stdout, "bills   5y")
+	out = p.filo(ExitOK, "y\n", true, "retention", "set", "bills", "3y").stdout
+	p.contains("confirmed", out, "Done   bills is 3y . 2 files updated . 1 past its retention", "Next: filo dispose")
+	p.contains("-y", p.filo(ExitOK, "", false, "retention", "set", "bills", "2y", "-y").stdout,
+		"Done   bills is 2y")
+
+	// C4: a period for a file without a file_date, from a date policy.
+	p.filo(ExitOK, "", false, "retention", "set", "bils", "2030-12-31")
+	csv := filepath.Join(p.work, "r2.csv")
+	p.filo(ExitOK, "", false, "export", "-o", csv)
+	editCSV(t, csv, setRetention(map[string]string{"undated.pdf": "bils"}))
+	p.filo(ExitOK, "", false, "update", csv)
+	out = p.filo(ExitOK, "", false, "retention", "set", "bils", "7y").stdout
+	p.contains("to a period", out, "[!] 2 files have no file_date to count 7y from: they would need one",
+		"bils/x.pdf", "bills/undated.pdf", "Nothing changed: there is no terminal to ask in")
+	out = p.filo(ExitOK, "y\n", true, "retention", "set", "bils", "7y").stdout
+	p.contains("to a period, confirmed", out, "Change bils for 2 files, leaving 2 without a file_date? [y/N]",
+		"Done   bils is 7y . 2 files updated . 2 need a file_date")
+
+	p.contains("unknown", p.filo(ExitError, "", false, "retention", "set", "nope", "1y").stderr,
+		"nope: no such policy (filo retention lists them)")
+	p.contains("unchanged", p.filo(ExitOK, "", false, "retention", "set", "bils", "7y").stdout,
+		"Unchanged   bils is 7y already")
+}
+
+// TestRetentionMoveRemove: D1, D2: a rename into a new name, a merge into an existing policy, and removing a policy in
+// use (refused) and unused.
+func TestRetentionMoveRemove(t *testing.T) {
+	p := newPolicyTest(t)
+	p.contains("in use", p.filo(ExitError, "", false, "retention", "remove", "bils").stderr,
+		"bils is used by 1 file: rename it into another policy first (filo retention rename bils NAME)")
+	p.contains("rename, no terminal", p.filo(ExitOK, "", false, "retention", "rename", "bils", "bilz").stdout,
+		"Nothing changed: there is no terminal to ask in")
+	p.contains("rename", p.filo(ExitOK, "y\n", true, "retention", "rename", "bils", "bilz").stdout,
+		"Rename bils to bilz (1 file)? [y/N]", "Done   renamed bils to bilz")
+	out := p.filo(ExitOK, "y\n", true, "retention", "rename", "bilz", "bills").stdout
+	p.contains("merge", out, "Move 1 file from bilz to bills (7y)? [y/N]", "Done   moved 1 file to bills",
+		"Next: filo retention remove bilz")
+	p.contains("removed", p.filo(ExitOK, "", false, "retention", "remove", "bilz").stdout, "Removed   bilz")
+	p.contains("gone", p.filo(ExitOK, "", false, "retention").stdout, "Policies   1")
+	p.contains("-y", p.filo(ExitOK, "", false, "retention", "rename", "bills", "invoices", "-y").stdout,
+		"Done   renamed bills to invoices")
+}
+
+// TestRetentionShow: a policy's value and files, those that need a file_date first.
+func TestRetentionShow(t *testing.T) {
+	p := newPolicyTest(t)
+	out := p.filo(ExitOK, "", false, "retention", "info", "bills").stdout
+	p.contains("show", out, "Policy bills   7y from each file's file_date . 2 files", "file_date    until",
+		"2015-06-30   2022-06-30   bills/2015-06.pdf", "2022-01-31   2029-01-31   bills/2022-01.pdf",
+		"Next: filo retention set bills VALUE to change it for all of them")
+	if i, j := strings.Index(out, "2015-06.pdf"), strings.Index(out, "2022-01.pdf"); i > j {
+		t.Errorf("show is not ordered by path:\n%s", out)
+	}
+	p.contains("unknown", p.filo(ExitError, "", false, "retention", "info", "nope").stderr, "no such policy")
+}
+
+// TestRetentionUsage: the subcommands' arguments.
+func TestRetentionUsage(t *testing.T) {
+	ct := newCLITest(t)
+	for _, args := range [][]string{{"retention", "add"}, {"retention", "add", "a", "1y", "x"}, {"retention", "set", "a"},
+		{"retention", "rename", "a"}, {"retention", "remove"}, {"retention", "info"}, {"retention", "frob"},
+		{"retention", "list", "x"}} {
+		ct.filo(ExitUsage, "", false, args...)
+	}
+	ct.contains("-h", ct.filo(ExitOK, "", false, "retention", "-h").stdout, "filo retention set NAME VALUE")
+}
+
+// TestRetentionGolden: a session of filo retention, in plain text.
+func TestRetentionGolden(t *testing.T) {
+	p := newPolicyTest(t)
+	p.filo(ExitOK, "", false, "retention", "add", "last-year", "2025-12-31")
+	var out string
+	run := func(stdin string, terminal bool, args ...string) {
+		out += "$ filo " + strings.Join(args, " ") + "\n\n" + p.filo(ExitOK, stdin, terminal, args...).stdout + "\n"
+	}
+	run("", false, "retention")
+	run("", false, "retention", "info", "bills")
+	run("y\n", true, "retention", "set", "bills", "3y")
+	run("y\n", true, "retention", "rename", "bils", "bills")
+	run("", false, "retention", "remove", "bils")
+	run("", false, "retention")
+	golden(t, "retention.txt", p.root, out)
+}
+
+// TestRetentionReviewFindings: the cases found in the code review of slice 3 (2026-11-16).
+func TestRetentionReviewFindings(t *testing.T) {
+	t.Run("a move onto the same policy is refused", func(t *testing.T) {
+		p := newPolicyTest(t)
+		p.contains("same", p.filo(ExitError, "", false, "retention", "rename", "bills", "BILLS").stderr,
+			"bills and BILLS are the same policy")
+	})
+
+	t.Run("a cut list offers l before the question", func(t *testing.T) {
+		ct := newCLITest(t)
+		setNow(t, time.Date(2026, 11, 16, 12, 0, 0, 0, time.Local))
+		names := map[string]string{}
+		for m := 1; m <= 12; m++ {
+			name := fmt.Sprintf("2020-%02d.pdf", m)
+			ct.write("bills/"+name, name)
+			names[name] = "bills"
+		}
+		ct.filo(ExitOK, "", false, "roots", "add", ct.root)
+		ct.filo(ExitOK, "", false, "retention", "add", "bills", "7y")
+		csv := filepath.Join(ct.work, "r.csv")
+		ct.filo(ExitOK, "", false, "export", "-o", csv)
+		editCSV(t, csv, accepting(setRetention(names)))
+		ct.filo(ExitOK, "", false, "update", csv)
+		out := ct.filo(ExitOK, "l\nn\n", true, "retention", "set", "bills", "1y").stdout
+		ct.contains("cut", out, "[!] 12 files would be past their retention:", "... 2 more files",
+			"Shorten bills for 12 files, putting 12 past their retention? [y/N/l]", "bills/2020-12.pdf",
+			"Nothing changed.")
+		if strings.Count(out, "bills/2020-12.pdf") != 1 || strings.Count(out, "bills/2020-01.pdf") != 2 {
+			t.Errorf("l should show the whole list once more:\n%s", out)
+		}
+	})
+
+	t.Run("a merge into a policy with no value says the files lose their keep_until", func(t *testing.T) {
+		p := newPolicyTest(t)
+		p.filo(ExitOK, "", false, "retention", "add", "tax")
+		out := p.filo(ExitOK, "y\n", true, "retention", "rename", "bills", "tax").stdout
+		p.contains("merge", out, "[!] 2 files would lose their keep_until: tax has no value yet, so they would "+
+			"need a retention", "Move 2 files from bills to tax (no value)? [y/N]", "Done   moved 2 files to tax")
+	})
+}
+
+// TestReportPolicies: the report says how many policies there are and how many need attention, and which policies'
+// files need a file_date (slice 4). With no policies it says nothing about them.
+func TestReportPolicies(t *testing.T) {
+	p := newPolicyTest(t)
+	p.filo(ExitOK, "", false, "retention", "set", "bills", "forever", "-y")
+	csv := filepath.Join(p.work, "r2.csv")
+	p.filo(ExitOK, "", false, "export", "-o", csv)
+	editCSV(t, csv, setRetention(map[string]string{"undated.pdf": "bills"}))
+	p.filo(ExitOK, "", false, "update", csv)
+	p.filo(ExitOK, "", false, "retention", "set", "bills", "7y", "-y")
+	out := p.filo(ExitOK, "", false, "report").stdout
+	p.contains("report", out, "(no file_date for their policy 1, no retention 2)",
+		"[!] 1 file needs a file_date: its policy counts from it (bills, 7y)",
+		"[!] 2 policies, 2 need attention (filo retention)")
+
+	ct := newCLITest(t)
+	ct.write("a.txt", "a")
+	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
+	ct.lacks("no policies", ct.filo(ExitOK, "", false, "report").stdout, "polic")
+}
+
+// TestReportPoliciesReviewFindings: the cases found in the code review of slice 4 (2026-11-16).
+func TestReportPoliciesReviewFindings(t *testing.T) {
+	t.Run("the policies line with no files, marked by whether one needs attention", func(t *testing.T) {
+		ct := newCLITest(t)
+		ct.filo(ExitOK, "", false, "retention", "add", "bils")
+		ct.contains("no files", ct.filo(ExitOK, "", false, "report").stdout, "Retention   none",
+			"[!] 1 policy, 1 needs attention (filo retention)")
+		ct.filo(ExitOK, "", false, "retention", "set", "bils", "7y")
+		ct.contains("none needs attention", ct.filo(ExitOK, "", false, "report").stdout,
+			"- 1 policy (filo retention)")
+	})
+
+	t.Run("the policies named are those of the files counted", func(t *testing.T) {
+		p := newPolicyTest(t)
+		// undated.pdf on bills (forever, then 7y): needs a file_date. x.pdf on bils (7y): needs one too, but is
+		// made unreadable, so it counts as unreadable and bils is not named.
+		p.filo(ExitOK, "", false, "retention", "set", "bills", "forever", "-y")
+		csv := filepath.Join(p.work, "r2.csv")
+		p.filo(ExitOK, "", false, "export", "-o", csv)
+		editCSV(t, csv, setRetention(map[string]string{"undated.pdf": "bills"}))
+		p.filo(ExitOK, "", false, "update", csv)
+		p.filo(ExitOK, "", false, "retention", "set", "bills", "7y", "-y")
+		p.filo(ExitOK, "", false, "retention", "set", "bils", "7y", "-y")
+		if err := os.Chmod(p.in("bils/x.pdf"), 0); err != nil {
 			t.Fatal(err)
 		}
-		defer s.Close()
-		items, err := s.Files(ctx, today(), store.Filter{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		out := map[string]string{}
-		for _, it := range items {
-			out[it.Path] = it.KeepUntil + " " + string(it.Status)
-		}
-		return out
-	}
-	wantDates := func(when string, want map[string]string) {
-		t.Helper()
-		got := dates()
-		for p, w := range want {
-			if got[p] != w {
-				t.Errorf("%s: %s is %q, want %q", when, p, got[p], w)
-			}
-		}
-	}
+		t.Cleanup(func() { os.Chmod(p.in("bils/x.pdf"), 0o644) })
+		p.filo(ExitOK, "", false, "scan")
+		out := p.filo(ExitOK, "", false, "report").stdout
+		p.contains("report", out, "[!] 1 file needs a file_date: its policy counts from it (bills, 7y)")
+		p.lacks("report", out, "bils, 7y")
+	})
 
-	filo(ExitOK, "", false, "roots", "add", root)
-	contains("report", filo(ExitOK, "", false, "report").stdout,
-		"[!] 4 need a retention (no retention 4)", "   docs\n", "Next: filo export [DIR] -o FILE")
-
-	// Export: -o is required, and an existing file is not replaced without a terminal to ask in (TestExportReplace).
-	r1 := filepath.Join(work, "r1.csv")
-	filo(ExitUsage, "", false, "export")
-	filo(ExitUsage, "", false, "export", "docs", "notes", "-o", r1) // at most one DIR
-	contains("export", filo(ExitOK, "", false, "export", "-o", r1).stdout,
-		"Export #1   4 files", "  - 4 without a retention, 0 with one\n",
-		"  [!] 1 file_date read from the file name, marked !: remove the ! to accept it\n",
-		"then filo update "+r1+"\n")
-	contains("export again", filo(ExitError, "", false, "export", "-o", r1).stderr, "already exists")
-	contains("CSV", string(mustRead(t, r1)), "id,export,directory,name,size,modified,file_date,retention,keep_until,tags,conflict\n",
-		","+root+"/docs,2023-03 invoice.pdf,1,", ",!2023-03-31,,,,\n", // file_date read from the name, marked
-		","+root+"/📷 Pictures,🏖️ beach.jpg,4,")
-
-	// Set retentions: a period from the file_date read from the name and accepted (already past), forever, a fixed
-	// date. An impossible date and a period without a file_date are refused with their lines; the other rows still
-	// apply.
-	editCSV(t, r1, accepting(setRetention(map[string]string{"a.txt": "2027-01-01", "2023-03 invoice.pdf": "3y",
-		"c.txt": "2027-02-29", "🏖️ beach.jpg": "Forever"})))
-	r := filo(ExitError, "", false, "update", r1, "--dry-run")
-	contains("dry run", r.stdout, "Update (dry run)   r1.csv . export #1 . 4 rows . "+root,
-		"Dry run: nothing was written.", "3 files would be given a retention", "1 file would be past its retention")
-	wantDates("after a dry run", map[string]string{"a.txt": " undated"})
-	r = filo(ExitError, "", false, "update", r1)
-	contains("update", r.stdout, "[ok] 3 files given a retention",
-		"[!] 1 file is now past its retention. Check for a typo, such as 7d for 7y:",
-		"    retention   until", "    3y          2026-03-31   docs/2023-03 invoice.pdf", "[refused] 1 row refused",
-		"Refused: fix these rows in the CSV and run filo update again",
-		`[refused] line 4    retention "2027-02-29" is not a retention`, "Nothing has been deleted. Next: filo dispose")
-	if r.stderr != "" {
-		t.Errorf("update wrote to stderr: %q", r.stderr)
-	}
-	wantDates("after update", map[string]string{"a.txt": "2027-01-01 kept",
-		"docs/2023-03 invoice.pdf": "2026-03-31 expired", "docs/c.txt": " undated",
-		"📷 Pictures/🏖️ beach.jpg": "forever forever"})
-
-	// The same CSV again changes nothing. Editing it again replaces what it set; a period on a file without a
-	// file_date is refused; typing in keep_until is refused; a blank retention clears one only once confirmed, so
-	// with no terminal nothing is recorded.
-	contains("update again", filo(ExitError, "", false, "update", r1).stdout, "3 rows unchanged")
-	editCSV(t, r1, setRetention(map[string]string{"2023-03 invoice.pdf": "", "c.txt": "7y"}))
-	editCSV(t, r1, setCells("file_date", map[string]string{"2023-03 invoice.pdf": ""}))
-	editCSV(t, r1, setCells("keep_until", map[string]string{"a.txt": "2030-01-01"}))
-	r = filo(ExitError, "", false, "update", r1)
-	contains("re-edited", r.stdout, "docs/c.txt: retention 7y needs a file_date",
-		`a.txt: keep_until was changed to "2030-01-01", but filo works it out; change retention instead`)
-	contains("re-edited, no terminal", r.stdout, "[!] nothing recorded: there is no terminal to ask in")
-	wantDates("re-edited, no terminal", map[string]string{"docs/2023-03 invoice.pdf": "2026-03-31 expired"})
-	editCSV(t, r1, setCells("keep_until", map[string]string{"a.txt": ""}))
-	editCSV(t, r1, setCells("file_date", map[string]string{"c.txt": "2026-01-15"}))
-	r = filo(ExitOK, "y\n", true, "update", r1)
-	contains("re-edited, confirmed", r.stdout, "[!] 1 retention is cleared by a blank cell:",
-		"    3y          2026-03-31   docs/2023-03 invoice.pdf",
-		"Apply the update? Nothing is recorded otherwise. [y/N/l]", "[ok] 1 file given a retention",
-		"[ok] 1 retention cleared")
-	wantDates("re-edited", map[string]string{"docs/c.txt": "2033-01-15 kept", "docs/2023-03 invoice.pdf": " undated"})
-
-	// A day later, the re-export shows what was set, with keep_until worked out.
-	setNow(t, day(12))
-	r2 := filepath.Join(work, "r2.csv")
-	filo(ExitOK, "", false, "export", "-o", r2)
-	contains("re-export", string(mustRead(t, r2)), ",2026-01-15,7y,2033-01-15,,\n", ",,forever,forever,,\n",
-		",,2027-01-01,2027-01-01,,\n", ",!2023-03-31,,,,\n") // its file_date was cleared: read from the name again
-
-	// A file past its retention is listed by delete and the report.
-	editCSV(t, r2, setRetention(map[string]string{"2023-03 invoice.pdf": "2026-11-10", "a.txt": "2027-02-01"}))
-	filo(ExitOK, "", false, "update", r2)
-	r = filo(ExitOK, "", false, "dispose")
-	contains("delete", r.stdout, "Past their retention   1 file", "2026-11-10", "   docs/2023-03 invoice.pdf",
-		"Nothing deleted: there is no terminal to ask in")
-	contains("report", filo(ExitOK, "", false, "report").stdout, "[!] 1 past its retention: see filo dispose",
-		"- 2 kept until a later date", "- 1 kept forever")
-
-	// An older export cannot overwrite a retention changed from a later one.
-	editCSV(t, r1, setRetention(map[string]string{"a.txt": "2029-01-01"}))
-	contains("stale", filo(ExitError, "", false, "update", r1).stdout,
-		"a.txt: its retention was changed after export #1; export again")
-
-	// A file changed since the export is refused; once past its retention, a changed file needs a new one.
-	r3 := filepath.Join(work, "r3.csv")
-	filo(ExitOK, "", false, "export", in("docs"), "-o", r3)
-	write("docs/c.txt", "changed")
-	write("docs/2023-03 invoice.pdf", "changed too")
-	filo(ExitOK, "", false, "scan")
-	editCSV(t, r3, setRetention(map[string]string{"c.txt": "2027-06-30"}))
-	contains("changed", filo(ExitError, "", false, "update", r3).stdout,
-		"docs/c.txt: changed since export #3; export again to set its retention")
-	wantDates("changed", map[string]string{"docs/2023-03 invoice.pdf": "2026-11-10 changed"})
-	contains("delete after a change", filo(ExitOK, "", false, "dispose").stdout, "No files are past their retention.")
-
-	// A row added in the spreadsheet is refused.
-	ex := strings.Split(strings.Split(string(mustRead(t, r3)), "\n")[1], ",")[1] // the export ID its rows name
-	if err := os.WriteFile(r3, append(mustRead(t, r3), []byte("9999,"+ex+",/x,y,1,m,,2027-01-01,,\n")...), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	contains("added row", filo(ExitError, "", false, "update", r3).stdout,
-		"file 9999 is not in export #3 (rows cannot be added)")
-}
-
-func mustRead(t *testing.T, path string) []byte {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b
-}
-
-// TestUpdateNotAFilesCSV: a CSV without the combined CSV's columns is refused whole: one from the retention or tags
-// exports (removed, roadmap 40; the register is read first, to tell it from a combined CSV that lost a column), from
-// an older filo, or anything else.
-func TestUpdateNotAFilesCSV(t *testing.T) {
-	for _, tc := range []struct{ name, header string }{
-		{"retention CSV", "id,export,directory,name,size,modified,file_date,retention,keep_until\n1,1,/x,a,1,m,,7y,\n"},
-		{"tags CSV", "id,export,directory,name,size,modified,tags\n1,1,/x,a,1,m,urgent\n"},
-		{"older filo", "id,export,directory,name,size,modified,keep_until\n"},
-		{"anything", "a,b\n1,2\n"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			db := filepath.Join(dir, "filo.db")
-			env := map[string]string{"FILO_DB": db}
-			path := filepath.Join(dir, "x.csv")
-			if err := os.WriteFile(path, []byte(tc.header), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			r := run(t, context.Background(), env, "update", path)
-			if r.code != ExitError || !strings.Contains(r.stderr, "not a filo CSV: the header needs id, export, "+
-				"retention and tags columns") {
-				t.Errorf("code %d\n%s", r.code, r.stderr)
-			}
-		})
-	}
-}
-
-// TestUpdateGolden: filo update's whole plain output for the designed scenarios (docs/design.md, Terminal output):
-// an update of retentions with refusals and the typo warning, a dry run, and a clear confirmed after listing with l.
-func TestUpdateGolden(t *testing.T) {
-	ct := newCLITest(t)
-	setNow(t, time.Date(2026, 11, 14, 12, 0, 0, 0, time.Local))
-	work, root, filo := ct.work, ct.root, ct.filo
-	ct.write("receipts/2023-01-01 coffee.pdf", "coffee")
-	ct.write("invoices/2019-03.pdf", "invoice")
-	ct.write("notes/old draft.txt", "draft")
-	ct.write("tax/2020 return.pdf", "tax")
-	filo(ExitOK, "", false, "roots", "add", root)
-	rcsv := filepath.Join(work, "r.csv")
-	filo(ExitOK, "", false, "export", "-o", rcsv)
-	editCSV(t, rcsv, accepting(setRetention(map[string]string{"2023-01-01 coffee.pdf": "7d", "2019-03.pdf": "2027-02-29",
-		"old draft.txt": "7y", "2020 return.pdf": "forever"})))
-	golden(t, "update-dry.txt", root, filo(ExitError, "", false, "update", "--dry-run", rcsv).stdout)
-	golden(t, "update.txt", root, filo(ExitError, "", false, "update", rcsv).stdout)
-	// A new export shows the stored retentions; blanking two clears them: listed, l lists them again in full, then
-	// yes.
-	r2 := filepath.Join(work, "r2.csv")
-	filo(ExitOK, "", false, "export", "-o", r2)
-	editCSV(t, r2, setRetention(map[string]string{"2020 return.pdf": "", "2023-01-01 coffee.pdf": ""}))
-	golden(t, "update-clear.txt", root, filo(ExitOK, "l\ny\n", true, "update", r2).stdout)
-}
-
-// TestCSVTooLarge: filo update and filo duplicates apply refuse a CSV over sheet.MaxSize in one line, without
-// reading it (the file is sparse: it takes no disk space).
-func TestCSVTooLarge(t *testing.T) {
-	for _, cmd := range [][]string{{"update"}, {"duplicates", "apply"}} {
-		t.Run(strings.Join(cmd, " "), func(t *testing.T) {
-			dir := t.TempDir()
-			env := map[string]string{"FILO_DB": filepath.Join(dir, "filo.db")}
-			big := filepath.Join(dir, "big.csv")
-			if err := os.WriteFile(big, []byte("id,export,retention\n"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Truncate(big, sheet.MaxSize+1); err != nil {
-				t.Fatal(err)
-			}
-			r := run(t, context.Background(), env, append(cmd, big)...)
-			if r.code != ExitError || !strings.Contains(r.stderr, sheet.ErrTooLarge.Error()) {
-				t.Errorf("code %d\n%s", r.code, r.stderr)
-			}
-		})
-	}
+	t.Run("a question names both what it puts past and what it leaves without a file_date", func(t *testing.T) {
+		p := newPolicyTest(t)
+		p.filo(ExitOK, "", false, "retention", "set", "bils", "2030-12-31")
+		csv := filepath.Join(p.work, "r2.csv")
+		p.filo(ExitOK, "", false, "export", "-o", csv)
+		editCSV(t, csv, setRetention(map[string]string{"2022-01.pdf": "bils"}))
+		p.filo(ExitOK, "", false, "update", csv)
+		// bils: x.pdf (no file_date) and 2022-01.pdf (2022-01-31); 1y puts 2022-01.pdf past and x.pdf without one.
+		p.contains("both", p.filo(ExitOK, "n\n", true, "retention", "set", "bils", "1y").stdout,
+			"Shorten bils for 2 files, putting 1 past its retention and leaving 1 without a file_date? [y/N]")
+	})
 }

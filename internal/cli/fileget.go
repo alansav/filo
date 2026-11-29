@@ -8,21 +8,21 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/alansav/filo/internal/show"
+	"github.com/alansav/filo/internal/info"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/view"
 )
 
-// get is filo get FILE... --FIELD... (docs/design.md, Showing and setting a file's details): the read-only pair of
-// filo set, for scripts and quick checks. The fields come out in the order given. One field of one file is its bare
+// fileGet is filo file get FILE... --FIELD... (docs/design.md, Showing and setting a file's details): the read-only pair of
+// filo file set, for scripts and quick checks. The fields come out in the order given. One field of one file is its bare
 // value; several fields of one file are name and value lines; several files are one row each, the values in order
 // and the path last (piped: tab-separated, the path absolute). Everything is escaped, as everywhere. A
 // path that cannot be read is an error line; the others are still printed, and the exit status is 1.
-func (e *env) get(ctx context.Context, dbBefore string, args []string) error {
+func (e *env) fileGet(ctx context.Context, dbBefore string, args []string) error {
 	fs := e.flags("file get")
 	db := dbFlag(fs, dbBefore)
 	var order []string
-	for _, f := range show.Fields {
+	for _, f := range info.Fields {
 		fs.Var(&fieldFlag{flag: f.Flag, order: &order}, f.Flag, "")
 	}
 	pos, err := e.parse(fs, "file", args)
@@ -45,7 +45,7 @@ func (e *env) get(ctx context.Context, dbBefore string, args []string) error {
 	defer e.closeStore(s)
 	day := today()
 	failed := false
-	var files []show.File
+	var files []info.File
 	for _, arg := range pos {
 		f, err := getFile(ctx, s, arg, day)
 		if err != nil {
@@ -60,8 +60,8 @@ func (e *env) get(ctx context.Context, dbBefore string, args []string) error {
 	}
 	r := e.view
 	name := func(flag string) string {
-		i := slices.IndexFunc(show.Fields, func(f struct{ Flag, Name string }) bool { return f.Flag == flag })
-		return show.Fields[i].Name
+		i := slices.IndexFunc(info.Fields, func(f struct{ Flag, Name string }) bool { return f.Flag == flag })
+		return info.Fields[i].Name
 	}
 	// The layout follows what was asked, not what was found, so a script sees one format whatever fails.
 	switch {
@@ -106,39 +106,39 @@ func (e *env) get(ctx context.Context, dbBefore string, args []string) error {
 	return nil
 }
 
-// getFile finds the file a typed path names in the register, as filo show does (a missing file, or one deleted by
+// getFile finds the file a typed path names in the register, as filo info does (a missing file, or one deleted by
 // filo, by its last path; a moved one by its old path), or says why it cannot.
-func getFile(ctx context.Context, s *store.Store, arg, day string) (show.File, error) {
+func getFile(ctx context.Context, s *store.Store, arg, day string) (info.File, error) {
 	p, err := filepath.Abs(arg)
 	if err != nil {
-		return show.File{}, err
+		return info.File{}, err
 	}
 	root, rel, isDir, err := locatePath(ctx, s, p)
 	if err != nil {
-		return show.File{}, err
+		return info.File{}, err
 	}
 	if isDir {
-		return show.File{}, fmt.Errorf("%s is a directory: filo file get takes files", p)
+		return info.File{}, fmt.Errorf("%s is a directory: filo file get takes files", p)
 	}
 	sh, err := s.ShowFile(ctx, root.ID, rel, day)
 	if errors.Is(err, store.ErrNotInRegister) {
 		if has, err := s.HasFilesUnder(ctx, root.ID, rel); err != nil {
-			return show.File{}, err
+			return info.File{}, err
 		} else if has {
-			return show.File{}, fmt.Errorf("%s is a directory: filo file get takes files", p)
+			return info.File{}, fmt.Errorf("%s is a directory: filo file get takes files", p)
 		}
 		if skippedBy(rel, root.Settings) {
-			return show.File{}, fmt.Errorf("%s is not in the register: its root's settings skip it", p)
+			return info.File{}, fmt.Errorf("%s is not in the register: its root's settings skip it", p)
 		}
-		return show.File{}, fmt.Errorf("%s is not in the register yet: run filo scan", p)
+		return info.File{}, fmt.Errorf("%s is not in the register yet: run filo scan", p)
 	}
 	if err != nil {
-		return show.File{}, err
+		return info.File{}, err
 	}
-	return show.File{Shown: sh}, nil
+	return info.File{Shown: sh}, nil
 }
 
-// fieldFlag is a field of filo get: a bool flag that, set, records its place among the fields given.
+// fieldFlag is a field of filo file get: a bool flag that, set, records its place among the fields given.
 type fieldFlag struct {
 	flag  string
 	order *[]string

@@ -110,9 +110,9 @@ func (d dupTest) setRetentions(values map[string]string) {
 var contracts = map[string]string{"a/contract.pdf": "contract", "b/contract.pdf": "contract",
 	"c/contract.pdf": "contract"}
 
-// TestDuplicatesDeleteRunTwice: A1, a CSV run, edited further and run again; A2, a group decided differently
+// TestDuplicatesApplyRunTwice: A1, a CSV run, edited further and run again; A2, a group decided differently
 // between two runs of the same CSV.
-func TestDuplicatesDeleteRunTwice(t *testing.T) {
+func TestDuplicatesApplyRunTwice(t *testing.T) {
 	t.Run("A1: the groups done are reported as gone, the new decisions carried out", func(t *testing.T) {
 		d := newDupTest(t, map[string]string{"a/contract.pdf": "contract", "b/contract.pdf": "contract",
 			"a/LICENSE": "MIT", "b/LICENSE": "MIT", "a/notes.txt": "notes", "b/notes.txt": "notes"})
@@ -148,9 +148,9 @@ func TestDuplicatesDeleteRunTwice(t *testing.T) {
 	})
 }
 
-// TestDuplicatesDeleteSeveralCSVs: B1, two CSVs of one group run in turn; B2, a CSV whose copies another run
+// TestDuplicatesApplySeveralCSVs: B1, two CSVs of one group run in turn; B2, a CSV whose copies another run
 // deleted; B3, exports of overlapping directories.
-func TestDuplicatesDeleteSeveralCSVs(t *testing.T) {
+func TestDuplicatesApplySeveralCSVs(t *testing.T) {
 	t.Run("B1: each run does what its CSV says, for the files still as exported", func(t *testing.T) {
 		d := newDupTest(t, map[string]string{"a/contract.pdf": "contract", "b/contract.pdf": "contract"})
 		one, two := d.export("1.csv"), d.export("2.csv")
@@ -184,9 +184,9 @@ func TestDuplicatesDeleteSeveralCSVs(t *testing.T) {
 	})
 }
 
-// TestDuplicatesDeleteEditedCSV: C1, a row deleted from the CSV; C4, a copy deleted with a longer retention than
+// TestDuplicatesApplyEditedCSV: C1, a row deleted from the CSV; C4, a copy deleted with a longer retention than
 // every copy kept. (C2, C3 and C5 are the plan's: TestPlanStructure and TestPlanGroupRules.)
-func TestDuplicatesDeleteEditedCSV(t *testing.T) {
+func TestDuplicatesApplyEditedCSV(t *testing.T) {
 	t.Run("C1: a row deleted from the CSV whose file is there skips the group", func(t *testing.T) {
 		d := newDupTest(t, contracts)
 		p := d.export("d.csv")
@@ -220,9 +220,9 @@ func TestDuplicatesDeleteEditedCSV(t *testing.T) {
 	})
 }
 
-// TestDuplicatesDeleteChangedFiles: D1-D4, files changing between the export and the run. The whole group is
+// TestDuplicatesApplyChangedFiles: D1-D4, files changing between the export and the run. The whole group is
 // skipped, so a file is deleted only if it is still exactly the content decided on.
-func TestDuplicatesDeleteChangedFiles(t *testing.T) {
+func TestDuplicatesApplyChangedFiles(t *testing.T) {
 	decided := map[string]string{"a/contract.pdf": "keep", "b/contract.pdf": "delete", "c/contract.pdf": "delete"}
 	all := map[string]bool{"a/contract.pdf": true, "b/contract.pdf": true, "c/contract.pdf": true}
 	t.Run("D1: a copy edited after the export", func(t *testing.T) {
@@ -284,8 +284,8 @@ func TestDuplicatesDeleteChangedFiles(t *testing.T) {
 	})
 }
 
-// TestDuplicatesDeleteInsideARun: E1-E4, copies gone by the time of the run, and an interrupted run.
-func TestDuplicatesDeleteInsideARun(t *testing.T) {
+// TestDuplicatesApplyInsideARun: E1-E4, copies gone by the time of the run, and an interrupted run.
+func TestDuplicatesApplyInsideARun(t *testing.T) {
 	decided := map[string]string{"a/contract.pdf": "keep", "b/contract.pdf": "delete", "c/contract.pdf": "delete"}
 	remove := func(t *testing.T, d dupTest, rels ...string) {
 		for _, rel := range rels {
@@ -336,9 +336,9 @@ func TestDuplicatesDeleteInsideARun(t *testing.T) {
 	})
 }
 
-// TestDuplicatesDeleteSameFile: a copy that is, on disk, the same file as the copy kept is never deleted: a directory
+// TestDuplicatesApplySameFile: a copy that is, on disk, the same file as the copy kept is never deleted: a directory
 // bind-mounted after the export (faked with the device and inode of the kept copy), and a hard link.
-func TestDuplicatesDeleteSameFile(t *testing.T) {
+func TestDuplicatesApplySameFile(t *testing.T) {
 	t.Run("a bind mount", func(t *testing.T) {
 		d := newDupTest(t, map[string]string{"a/contract.pdf": "contract", "b/contract.pdf": "contract"})
 		p := d.export("d.csv")
@@ -368,9 +368,9 @@ func TestDuplicatesDeleteSameFile(t *testing.T) {
 	})
 }
 
-// TestDuplicatesDeleteAsking: without a terminal and without -y nothing is done; declined, nothing is done; and a CSV
+// TestDuplicatesApplyAsking: without a terminal and without -y nothing is done; declined, nothing is done; and a CSV
 // that is not one is refused in one line.
-func TestDuplicatesDeleteAsking(t *testing.T) {
+func TestDuplicatesApplyAsking(t *testing.T) {
 	d := newDupTest(t, contracts)
 	p := d.export("d.csv")
 	d.decide(p, map[string]string{"a/contract.pdf": "keep", "b/contract.pdf": "delete", "c/contract.pdf": "delete"})
@@ -387,10 +387,10 @@ func TestDuplicatesDeleteAsking(t *testing.T) {
 		"this is a CSV from filo export")
 }
 
-// TestDuplicatesDeleteGolden: filo duplicates apply's whole plain output (docs/design.md, Terminal output): a run
+// TestDuplicatesApplyGolden: filo duplicates apply's whole plain output (docs/design.md, Terminal output): a run
 // with -y (a group to delete with a symlink that would break, a set of records, a content always, a refused group,
 // one not decided), the same CSV run again, and select mode.
-func TestDuplicatesDeleteGolden(t *testing.T) {
+func TestDuplicatesApplyGolden(t *testing.T) {
 	files := map[string]string{"2020/terms.pdf": "terms", "2021/terms.pdf": "terms", "a/notes.txt": "notes",
 		"b/notes.txt": "notes", "a/report.pdf": "report", "c/report.pdf": "report"}
 	for _, dir := range []string{"a", "b", "c"} {
@@ -413,8 +413,8 @@ func TestDuplicatesDeleteGolden(t *testing.T) {
 	golden(t, "duplicates-apply-select.txt", d.root, d.filo(ExitOK, "s\ns\nd\n", true, "duplicates", "apply", p).stdout)
 }
 
-// TestDuplicatesDeleteReviewFindings: the cases found in the code review of slice 3 (2026-11-16).
-func TestDuplicatesDeleteReviewFindings(t *testing.T) {
+// TestDuplicatesApplyReviewFindings: the cases found in the code review of slice 3 (2026-11-16).
+func TestDuplicatesApplyReviewFindings(t *testing.T) {
 	t.Run("one group in two exports with the same actions is carried out once", func(t *testing.T) {
 		d := newDupTest(t, contracts)
 		one, two := d.export("1.csv"), d.export("2.csv")
@@ -488,10 +488,10 @@ func TestDuplicatesDeleteReviewFindings(t *testing.T) {
 	})
 }
 
-// TestDuplicatesDeleteNeedsFileDate: a copy to delete whose policy is a period and which has no file_date is not
+// TestDuplicatesApplyNeedsFileDate: a copy to delete whose policy is a period and which has no file_date is not
 // deleted: its retention's end is not known, so no copy kept can be shown to outlast it (code review of policies
 // slice 1, 2026-11-16).
-func TestDuplicatesDeleteNeedsFileDate(t *testing.T) {
+func TestDuplicatesApplyNeedsFileDate(t *testing.T) {
 	for _, tc := range []struct{ value, fileDate, want string }{
 		{"7y", "NULL", "needs a file_date first: its policy bills (7y)"},
 		{"", "'2020-01-01'", "its policy bills has no value yet"},

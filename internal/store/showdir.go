@@ -12,7 +12,7 @@ import (
 	"github.com/alansav/filo/internal/rules"
 )
 
-// DirShown is what the register holds under a directory of a root, for filo show DIR (docs/design.md, Showing and
+// DirShown is what the register holds under a directory of a root, for filo info DIR (docs/design.md, Showing and
 // setting a file's details): every file at it and below, present or missing, and the rules that decide for it.
 type DirShown struct {
 	RootID      int64

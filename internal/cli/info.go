@@ -9,14 +9,14 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/alansav/filo/internal/show"
+	"github.com/alansav/filo/internal/info"
 	"github.com/alansav/filo/internal/store"
 )
 
-// show is filo show PATH... (docs/design.md, Showing and setting a file's details): everything the register holds
+// info is filo info PATH... (docs/design.md, Showing and setting a file's details): everything the register holds
 // about each file or directory, one after another. Read-only. A path that cannot be shown is an error line on
 // stderr; the others are still shown, and the exit status is 1.
-func (e *env) show(ctx context.Context, dbBefore string, args []string) error {
+func (e *env) info(ctx context.Context, dbBefore string, args []string) error {
 	fs := e.flags("info")
 	db := dbFlag(fs, dbBefore)
 	history := fs.Bool("history", false, "")
@@ -89,7 +89,7 @@ const (
 	shownDir
 )
 
-// showOptions are filo show's flags, and the day its statuses are worked out for.
+// showOptions are filo info's flags, and the day its statuses are worked out for.
 type showOptions struct {
 	day                        string
 	history, verify, recursive bool
@@ -112,7 +112,7 @@ func (e *env) lookUp(ctx context.Context, s *store.Store, arg string, o showOpti
 		if err != nil {
 			return nil, 0, err
 		}
-		shown := show.LookDir(d, root)
+		shown := info.LookDir(d, root)
 		return func(n, total int) { shown.Render(e.view, n, total, o.recursive) }, shownDir, nil
 	}
 	unknown := func() error {
@@ -145,7 +145,7 @@ func (e *env) lookUp(ctx context.Context, s *store.Store, arg string, o showOpti
 	if err != nil {
 		return nil, 0, err
 	}
-	f := show.Look(ctx, sh, root, o.verify)
+	f := info.Look(ctx, sh, root, o.verify)
 	if f.Shared, err = sharedOf(ctx, s, sh.FileID); err != nil {
 		return nil, 0, err
 	}
@@ -208,8 +208,8 @@ type outsideError struct{ path string }
 
 func (e outsideError) Error() string { return e.path + " is not in the register (outside every root)" }
 
-// sharedOf is what the devices sharing a file's synced directory decided about it, in effect now, for filo show.
-func sharedOf(ctx context.Context, s *store.Store, fileID int64) ([]show.Shared, error) {
+// sharedOf is what the devices sharing a file's synced directory decided about it, in effect now, for filo info.
+func sharedOf(ctx context.Context, s *store.Store, fileID int64) ([]info.Shared, error) {
 	ds, err := s.FileDecisions(ctx, fileID)
 	if err != nil || len(ds) == 0 {
 		return nil, err
@@ -233,7 +233,7 @@ func sharedOf(ctx context.Context, s *store.Store, fileID int64) ([]show.Shared,
 		}
 		values[d.Key][v] = true
 	}
-	out := make([]show.Shared, 0, len(ds))
+	out := make([]info.Shared, 0, len(ds))
 	for _, d := range ds {
 		what := d.Key
 		switch {
@@ -250,7 +250,7 @@ func sharedOf(ctx context.Context, s *store.Store, fileID int64) ([]show.Shared,
 		if name == "" {
 			name = d.Dev
 		}
-		out = append(out, show.Shared{What: what, Value: value, Device: name, Decided: d.Decided,
+		out = append(out, info.Shared{What: what, Value: value, Device: name, Decided: d.Decided,
 			Conflict: len(values[d.Key]) > 1})
 	}
 	return out, nil

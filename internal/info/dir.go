@@ -1,4 +1,4 @@
-package show
+package info
 
 import (
 	"path"
@@ -11,7 +11,7 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// Dir is one directory as filo show shows it.
+// Dir is one directory as filo info shows it.
 type Dir struct {
 	store.DirShown
 	Reachable bool   // its root can be reached

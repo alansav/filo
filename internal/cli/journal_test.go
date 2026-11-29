@@ -40,7 +40,7 @@ func copyFilo(t *testing.T, from, to *cliTest, dir string) {
 	}
 }
 
-func TestSyncedMarkJoinTrustRetire(t *testing.T) {
+func TestJournalMarkJoinTrustRetire(t *testing.T) {
 	a, b := newCLITest(t), newCLITest(t)
 	a.write("Sync/x.txt", "x")
 	b.write("Sync/keep.txt", "k")
@@ -109,7 +109,7 @@ func TestSyncedMarkJoinTrustRetire(t *testing.T) {
 	}
 }
 
-func TestSyncedIgnoreAndRefusals(t *testing.T) {
+func TestJournalIgnoreAndRefusals(t *testing.T) {
 	a, b := newCLITest(t), newCLITest(t)
 	a.write("Sync/x.txt", "x")
 	b.write("Sync/y.txt", "y")
@@ -137,7 +137,7 @@ func TestSyncedIgnoreAndRefusals(t *testing.T) {
 	a.filo(2, "", false, "journal", "trust")
 }
 
-func TestSyncedFoundProblemSaysWhatToDo(t *testing.T) {
+func TestJournalFoundProblemSaysWhatToDo(t *testing.T) {
 	a := newCLITest(t)
 	a.write("Old/.filo/notes.txt", "from an old tool")
 	a.write("Old/x.txt", "x")
@@ -202,10 +202,10 @@ func TestDecisionsAreSharedThroughTheCommands(t *testing.T) {
 	b.lacks("b after resolving", out, "in conflict")
 }
 
-// TestSyncedIndexIsWrittenByEveryDevice: an index added on one device is written by every device that shares the
+// TestJournalIndexIsWrittenByEveryDevice: an index added on one device is written by every device that shares the
 // synced directory, each from its own register (docs/design.md, Tag index pages, "A tag index in a synced
 // directory"); there is no take.
-func TestSyncedIndexIsWrittenByEveryDevice(t *testing.T) {
+func TestJournalIndexIsWrittenByEveryDevice(t *testing.T) {
 	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas"})
 	a.filo(0, "", false, "tag", a.in("Sync/bills/gas.pdf"), "type:bill")
 	a.filo(0, "", false, "indexes", "add", a.in("Sync"))
@@ -254,9 +254,9 @@ func copyIndex(t *testing.T, from, to *cliTest, dir, name string) {
 	}
 }
 
-// TestSyncedIndexPagesOfAnotherDevice: the pages another trusted device wrote, synced here, are replaced as this
+// TestJournalIndexPagesOfAnotherDevice: the pages another trusted device wrote, synced here, are replaced as this
 // device's own, since its written file lists them; a file no device wrote, or one whose list is not here, is left alone and reported.
-func TestSyncedIndexPagesOfAnotherDevice(t *testing.T) {
+func TestJournalIndexPagesOfAnotherDevice(t *testing.T) {
 	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas", "bills/edf.pdf": "edf"})
 	a.filo(0, "", false, "tag", a.in("Sync/bills/gas.pdf"), "type:bill")
 	a.filo(0, "", false, "indexes", "add", a.in("Sync"))
@@ -307,7 +307,7 @@ func TestRulesAboveASyncedDirectory(t *testing.T) {
 	a.contains("rules add above", out, "Rules above", "*.txt", "Left as they are")
 }
 
-func TestDeleteSaysWhereARetentionCameFromAndClosesTheFileElsewhere(t *testing.T) {
+func TestDisposeSaysWhereARetentionCameFromAndClosesTheFileElsewhere(t *testing.T) {
 	a, b := syncedPair(t, map[string]string{"old.pdf": "old"})
 	a.filo(0, "", false, "file", "set", a.in("Sync/old.pdf"), "--retention", "2020-01-01")
 	copyFilo(t, a, b, "Sync")
@@ -361,7 +361,7 @@ func TestUpdateSaysAMoveOutOfASyncedDirectoryIsADelete(t *testing.T) {
 	a.contains("update", out, "1 file moves out of synced directory", "on the other devices that is a delete")
 }
 
-func TestDevicesRestoreAndCompletion(t *testing.T) {
+func TestJournalDevicesRestoreAndCompletion(t *testing.T) {
 	a, b := syncedPair(t, map[string]string{"x.pdf": "x"})
 	_, cands := completeIn(b, "filo journal retire ", "")
 	if len(cands) != 1 || strings.TrimSpace(cands[0]) != "laptop" {
@@ -404,9 +404,9 @@ func TestRestoredRegisterIsAskedAbout(t *testing.T) {
 	}
 }
 
-// TestSyncedIndexRemoveListsOthersPages: filo indexes remove lists, before it asks, the pages another device wrote
+// TestJournalIndexRemoveListsOthersPages: filo indexes remove lists, before it asks, the pages another device wrote
 // as well as this one's, and removes them all.
-func TestSyncedIndexRemoveListsOthersPages(t *testing.T) {
+func TestJournalIndexRemoveListsOthersPages(t *testing.T) {
 	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas"})
 	a.filo(0, "", false, "indexes", "add", a.in("Sync"))
 	copyFilo(t, a, b, "Sync")
@@ -430,9 +430,9 @@ func TestSyncedIndexRemoveListsOthersPages(t *testing.T) {
 	}
 }
 
-// TestSyncedIndexListing: filo indexes names the device that wrote an index's page as it is, and the synced
+// TestJournalIndexListing: filo indexes names the device that wrote an index's page as it is, and the synced
 // directory it is in, with the devices sharing it.
-func TestSyncedIndexListing(t *testing.T) {
+func TestJournalIndexListing(t *testing.T) {
 	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas"})
 	a.filo(0, "", false, "indexes", "add", a.in("Sync"))
 	copyFilo(t, a, b, "Sync")
@@ -447,10 +447,10 @@ func TestSyncedIndexListing(t *testing.T) {
 	b.contains("b's indexes", out, ", with desktop (this device) and laptop\n")
 }
 
-// TestSyncedIndexRemovedElsewhere: an index removed on one device while the other has pages it wrote (rendered while
+// TestJournalIndexRemovedElsewhere: an index removed on one device while the other has pages it wrote (rendered while
 // out of contact) is kept there as removed, flagged, not refreshed, and filo indexes remove removes the pages; added
 // again, it is kept again.
-func TestSyncedIndexRemovedElsewhere(t *testing.T) {
+func TestJournalIndexRemovedElsewhere(t *testing.T) {
 	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas"})
 	a.filo(0, "", false, "indexes", "add", a.in("Sync"))
 	copyFilo(t, a, b, "Sync")

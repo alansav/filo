@@ -19,8 +19,8 @@ func newGetTest(t *testing.T) *cliTest {
 	return ct
 }
 
-// TestGet: the layouts, piped and at a terminal, the order of the fields, and the errors.
-func TestGet(t *testing.T) {
+// TestFileGet: the layouts, piped and at a terminal, the order of the fields, and the errors.
+func TestFileGet(t *testing.T) {
 	ct := newGetTest(t)
 	in, filo, contains := ct.in, ct.filo, ct.contains
 	coffee, tab := in("r/coffee.pdf"), in("r/tab\tname.pdf")

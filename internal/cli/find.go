@@ -128,10 +128,10 @@ type findWhere struct {
 	scan   string
 }
 
-// findPlace looks DIR up in the register as filo show does: a directory on disk, or one gone from it whose files the
+// findPlace looks DIR up in the register as filo info does: a directory on disk, or one gone from it whose files the
 // register still holds (none of them present now, once its root's scan has found them missing), inside a root. With
 // no DIR, every root. A DIR outside every root, a file or a symlink is a usage error; a path gone from the disk that
-// the register never held a file under is an error, as for filo show, so a mistyped DIR never reads as a search that
+// the register never held a file under is an error, as for filo info, so a mistyped DIR never reads as a search that
 // found nothing.
 func findPlace(ctx context.Context, s *store.Store, pos []string) (findWhere, error) {
 	if len(pos) == 0 {
