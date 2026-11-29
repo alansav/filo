@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/alansav/filo/internal/report"
@@ -39,6 +40,9 @@ type env struct {
 	// register was opened.
 	syncedDirs []store.SyncedDir
 	imported   share.Report
+	// dryRun: --dry-run was given to a command that asks; every question it would ask is shown and answered no,
+	// without a terminal (docs/design.md, Commands and scheduling, "Consistent flags").
+	dryRun bool
 }
 
 // usageError is reported with exit code 2.
@@ -169,23 +173,35 @@ func (e *env) run(ctx context.Context, args []string) error {
 	case "report":
 		return e.report(ctx, *db, rest)
 	case "export":
-		return e.export(ctx, *db, rest)
+		return e.export(ctx, *db, "", rest)
 	case "update":
 		return e.update(ctx, *db, rest)
-	case "delete":
-		return e.delete(ctx, *db, rest)
+	case "dispose":
+		return e.dispose(ctx, *db, rest)
 	case "duplicates":
 		return e.duplicates(ctx, *db, rest)
-	case "policies":
-		return e.policies(ctx, *db, rest)
+	case "retention":
+		return e.retention(ctx, *db, rest)
 	case "rules":
 		return e.rules(ctx, *db, rest)
-	case "show":
-		return e.show(ctx, *db, rest)
-	case "set":
-		return e.set(ctx, *db, rest)
-	case "get":
-		return e.get(ctx, *db, rest)
+	case "info":
+		return e.info(ctx, *db, rest)
+	case "file":
+		switch sub, rest := fileSub(rest); sub {
+		case "set":
+			return e.fileSet(ctx, *db, rest)
+		case "get":
+			return e.fileGet(ctx, *db, rest)
+		default:
+			if slices.Contains(rest, "-h") || slices.Contains(rest, "--help") {
+				showCommandHelp(e.view, commandHelps["file"])
+				return flag.ErrHelp
+			}
+			if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+				return usageError{fmt.Sprintf("unknown file command %q", rest[0])}
+			}
+			return usageError{"file needs set or get"}
+		}
 	case "find":
 		return e.find(ctx, *db, rest)
 	case "tag":
@@ -198,16 +214,12 @@ func (e *env) run(ctx context.Context, args []string) error {
 		return e.indexes(ctx, *db, rest)
 	case "device":
 		return e.device(ctx, *db, rest)
-	case "synced":
-		return e.synced(ctx, *db, rest)
-	case "devices":
-		return e.devices(ctx, *db, rest)
+	case "journal":
+		return e.journal(ctx, *db, rest)
 	case "completion":
 		return e.completion(rest)
 	case "__complete": // run by the completion script on Tab; not in the help
 		return e.completeCmd(ctx, rest)
-	case "review":
-		return usageError{"review was replaced by export and update; see filo help"}
 	default:
 		return usageError{fmt.Sprintf("unknown command %q", cmd)}
 	}
@@ -222,6 +234,42 @@ func (e *env) flags(name string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	return fs
+}
+
+// fileSub finds filo file's subcommand, set or get, among args, and returns it with the other arguments; "" when
+// neither is given. It looks for the words themselves, not for the first positional argument: a field of file get
+// (--retention) takes no value, a flag of file set (--retention 7y) does, so a flag before the subcommand cannot be
+// told apart otherwise.
+func fileSub(args []string) (string, []string) {
+	for i, a := range args {
+		if a == "--" {
+			break
+		}
+		if a == "set" || a == "get" {
+			return a, append(slices.Clone(args[:i]), args[i+1:]...)
+		}
+	}
+	return "", args
+}
+
+// yesFlag is -y and its long form --yes: go ahead without asking (docs/design.md, Commands and scheduling: every
+// short flag has a long form).
+func yesFlag(fs *flag.FlagSet) *bool {
+	yes := new(bool)
+	fs.BoolVar(yes, "y", false, "")
+	fs.BoolVar(yes, "yes", false, "")
+	return yes
+}
+
+// dryRunFlag is --dry-run for a command that asks: once the flags are parsed, set e.dryRun from it.
+func dryRunFlag(fs *flag.FlagSet) *bool { return fs.Bool("dry-run", false, "") }
+
+// outputFlag is -o FILE and its long form --output FILE.
+func outputFlag(fs *flag.FlagSet) *string {
+	out := new(string)
+	fs.StringVar(out, "o", "", "")
+	fs.StringVar(out, "output", "", "")
+	return out
 }
 
 // parseLeading parses flags that come before the command, leaving the command and everything after it.
@@ -288,7 +336,7 @@ func (e *env) open(ctx context.Context, db string) (*store.Store, error) {
 	}
 	// Every run reads the synced directories' journals before it changes anything, so what it decides is decided on
 	// what the other devices decided (docs/design.md, Sharing decisions between devices, Timing). What it finds is
-	// reported by filo synced, filo report and the scans; a failure here never stops the command.
+	// reported by filo journal, filo report and the scans; a failure here never stops the command.
 	if e.cmd != "device" {
 		rep, err := e.importAll(ctx, s)
 		if err != nil {

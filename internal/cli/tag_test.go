@@ -85,7 +85,7 @@ func TestTagRefusals(t *testing.T) {
 		outside+"   outside every root",
 		in("moved/ideas.txt")+"   looks moved from "+in("notes/ideas.txt")+"; run filo scan",
 		"Next: fix the files above, or leave them out, and run filo tag again")
-	show := filo(ExitError, "", false, "show", in("inbox/new.txt"))
+	show := filo(ExitError, "", false, "info", in("inbox/new.txt"))
 	contains("not registered", show.stderr, "not in the register")
 
 	r = filo(ExitError, "", false, "untag", in("inbox/new.txt"), "urgent")

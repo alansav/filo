@@ -21,6 +21,10 @@ func (e *env) duplicates(ctx context.Context, dbBefore string, args []string) er
 	switch sub {
 	case "":
 		return e.duplicatesList(ctx, dbBefore, rest)
+	case "export":
+		return e.export(ctx, dbBefore, "duplicates", rest)
+	case "apply":
+		return e.duplicatesApply(ctx, dbBefore, rest)
 	case "exclude", "include":
 		fl := e.flags("duplicates " + sub)
 		db := dbFlag(fl, dbBefore)
@@ -49,6 +53,40 @@ func (e *env) duplicates(ctx context.Context, dbBefore string, args []string) er
 		return e.duplicatesInclude(ctx, s, pos[0])
 	}
 	return usageError{fmt.Sprintf("unknown duplicates command %q", sub)}
+}
+
+// duplicatesApply is filo duplicates apply FILE: it carries out a duplicates CSV (docs/design.md, Duplicates).
+func (e *env) duplicatesApply(ctx context.Context, dbBefore string, args []string) error {
+	fl := e.flags("duplicates apply")
+	db := dbFlag(fl, dbBefore)
+	yes := yesFlag(fl)
+	dry := dryRunFlag(fl)
+	pos, err := e.parse(fl, "duplicates", args)
+	if err != nil {
+		return err
+	}
+	e.dryRun = *dry
+	if len(pos) != 1 {
+		return usageError{"duplicates apply takes exactly one FILE"}
+	}
+	if err := checkTilde("FILE", pos[0]); err != nil {
+		return err
+	}
+	csvPath, err := filepath.Abs(pos[0])
+	if err != nil {
+		return err
+	}
+	if fi, err := os.Stat(csvPath); err != nil {
+		return fmt.Errorf("open %s: %w", csvPath, errors.Unwrap(err))
+	} else if fi.IsDir() {
+		return usageError{pos[0] + " is a directory: duplicates apply takes the CSV from filo duplicates export"}
+	}
+	s, err := e.open(ctx, *db)
+	if err != nil {
+		return err
+	}
+	defer e.closeStore(s)
+	return e.applyDuplicates(ctx, s, csvPath, *yes)
 }
 
 // duplicatesList lists the whole register's excluded directories, contents always and sets of records.
@@ -351,6 +389,6 @@ func (e *env) includeDir(ctx context.Context, s *store.Store, root store.Root, d
 		" as duplicates again")
 	r.Count(view.Neutral, groupChange(before, after))
 	r.Blank()
-	r.Next("Next: filo export duplicates -o FILE to decide them")
+	r.Next("Next: filo duplicates export -o FILE to decide them")
 	return nil
 }

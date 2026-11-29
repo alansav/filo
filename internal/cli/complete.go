@@ -105,6 +105,9 @@ type completer struct {
 	s                 *store.Store
 	opened            bool
 	roots             []store.Root
+	// given are the values of the flags given before the word being completed, by name without dashes
+	// (rules set --directory DIR --name <Tab> completes DIR's patterns).
+	given map[string]string
 }
 
 // store opens the register read only, once; nil if it cannot be read (completion then works from the disk alone).
@@ -200,6 +203,20 @@ func (c *completer) answer() (string, []cand) {
 	if !ok {
 		return wordsMode, nil
 	}
+	if len(h.parts) > 0 {
+		// A page of parts (file set, file get): the part of the subcommand typed, or all their usage lines to
+		// offer the subcommands.
+		sub, _ := fileSub(rest)
+		if p := h.part(sub); len(p.parts) == 0 {
+			h = p
+		} else {
+			var all commandHelp
+			for _, p := range h.parts {
+				all.usage = append(all.usage, p.usage...)
+			}
+			h = all
+		}
+	}
 	return c.command(cmd, h, rest)
 }
 
@@ -233,6 +250,7 @@ func (c *completer) command(cmd string, h commandHelp, rest []string) (string, [
 	var pos []string
 	var pending *complete.Flag
 	ended := false
+	c.given = map[string]string{}
 	for j := 0; j < len(rest); j++ {
 		w := rest[j]
 		switch {
@@ -244,12 +262,15 @@ func (c *completer) command(cmd string, h commandHelp, rest []string) (string, [
 			switch {
 			case name == "db" && inline:
 				c.db, c.dbAsIs = value, true
-			case takes && !inline && j+1 == len(rest):
+			case takes && inline:
+				c.given[name] = value
+			case takes && j+1 == len(rest):
 				pending = &f
-			case takes && !inline:
+			case takes:
 				if name == "db" {
 					c.db, c.dbAsIs = rest[j+1], false
 				}
+				c.given[name] = rest[j+1]
 				j++
 			}
 		default:
@@ -362,7 +383,7 @@ func flagCands(cmd string, apply []complete.Usage, h commandHelp) []cand {
 }
 
 // slots are the arguments the argument at index n of a usage line's arguments can be, allowing for optional ones
-// left out and repeated ones given again: rules add DIR [PATTERN] POLICY's second is a PATTERN or the POLICY.
+// left out and repeated ones given again: tag FILE... TAG...'s second is a FILE or a TAG.
 func slots(args []complete.Arg, n int) []complete.Arg {
 	var out []complete.Arg
 	seen := map[int]bool{}
@@ -400,13 +421,13 @@ const (
 	srcPlainPaths                     // any file name: a file to write (-o FILE, --db PATH)
 	srcAnyDirs                        // any directory (roots add)
 	srcRootDirs                       // directories inside the roots
-	srcCSVPaths                       // .csv files (update, delete FILE)
+	srcCSVPaths                       // .csv files (update, duplicates apply)
 	srcRegisteredPaths                // files and directories, on disk and in the register
 	srcRoots                          // the roots (roots set)
 	srcIndexDirs                      // directories with an index (indexes remove, refresh)
-	srcIndexNames                     // the names of a directory's indexes (indexes --name)
-	srcRuleDirs                       // directories with rules (rules set, remove, move, copy)
-	srcRulePatterns                   // the patterns of a directory's rules
+	srcIndexNames                     // the names of a directory's indexes (indexes --page)
+	srcRuleDirs                       // directories with rules (rules set and remove --directory, move, copy)
+	srcRulePatterns                   // the patterns of a directory's rules (rules set and remove --name)
 	srcNotCounted                     // what filo duplicates lists (duplicates include)
 	srcPolicies                       // policy names
 	srcDevices                        // the names of the devices met in a journal
@@ -421,27 +442,24 @@ func argSource(cmd, sub, name string) srcKind {
 	switch cmd + " " + sub + " " + name {
 	case "roots add DIR":
 		return srcAnyDirs
-	case "roots set DIR":
+	case "roots set DIR", "roots remove DIR":
 		return srcRoots
-	case "update  FILE", "delete  FILE":
+	case "update  FILE", "duplicates apply FILE":
 		return srcCSVPaths
 	case "indexes remove DIR", "indexes refresh DIR":
 		return srcIndexDirs
-	case "rules set DIR", "rules remove DIR", "rules move OLD", "rules copy OLD":
+	case "rules move OLD", "rules copy OLD":
 		return srcRuleDirs
-	case "rules set PATTERN", "rules remove PATTERN":
-		return srcRulePatterns
 	case "rules move NEW", "rules copy NEW":
 		return srcRootDirs
-	case "rules add PATTERN":
-		return srcNothing
 	case "duplicates include PATH":
 		return srcNotCounted
-	case "devices trust DEVICE", "devices retire DEVICE", "devices restore DEVICE":
+	case "journal trust DEVICE", "journal untrust DEVICE", "journal retire DEVICE", "journal restore DEVICE":
 		return srcDevices
-	case "policies add NAME", "policies add VALUE", "policies set VALUE", "device name NAME":
+	case "retention add NAME", "retention add VALUE", "retention set VALUE", "device name NAME":
 		return srcNothing
-	case "policies set NAME", "policies move OLD", "policies move NEW", "policies remove NAME", "policies show NAME":
+	case "retention set NAME", "retention rename OLD", "retention rename NEW", "retention remove NAME",
+		"retention info NAME":
 		return srcPolicies
 	case "tags rename OLD":
 		return srcTagsAndKeys
@@ -472,9 +490,15 @@ func flagSource(cmd, sub string, f complete.Flag) srcKind {
 		return srcPolicies
 	case f.Name == "--duplicates":
 		return srcDecisions
-	case cmd == "indexes" && f.Name == "--name" && sub != "add":
+	case cmd == "rules" && f.Name == "--directory" && sub != "add":
+		return srcRuleDirs
+	case cmd == "rules" && f.Name == "--directory":
+		return srcRootDirs
+	case cmd == "rules" && f.Name == "--name" && sub != "add":
+		return srcRulePatterns
+	case cmd == "indexes" && f.Name == "--page" && sub != "add":
 		return srcIndexNames
-	case cmd == "indexes" && f.Name == "--name", f.Name == "--name" && f.Value == "PATTERN", f.Name == "--ignore",
+	case cmd == "indexes" && f.Name == "--page", f.Name == "--name" && f.Value == "PATTERN", f.Name == "--ignore",
 		f.Value == "N", f.Value == "DATE":
 		return srcNothing
 	}
@@ -506,7 +530,7 @@ func (c *completer) fetch(k srcKind, typed string, args []string) (string, []can
 	case srcIndexNames:
 		return wordsMode, c.indexNames(args)
 	case srcRulePatterns:
-		return wordsMode, c.rulePatterns(args)
+		return wordsMode, c.rulePatterns()
 	case srcPolicies:
 		return wordsMode, c.policyCands()
 	case srcDevices:
@@ -817,11 +841,11 @@ func (c *completer) ruleDirs() []string {
 }
 
 // rulePatterns are the patterns of the rules at the directory given (args[0]).
-func (c *completer) rulePatterns(args []string) []cand {
-	if len(args) == 0 || c.store() == nil {
+func (c *completer) rulePatterns() []cand {
+	if c.given["directory"] == "" || c.store() == nil {
 		return nil
 	}
-	root, rel, ok := c.locate(c.expand(args[0]))
+	root, rel, ok := c.locate(c.expand(c.given["directory"]))
 	if !ok {
 		return nil
 	}
@@ -990,7 +1014,7 @@ func pathJoin(dir, name string) string {
 	return dir + "/" + name
 }
 
-// deviceCands are the names of the devices met in a journal, but this one's: filo devices trust, retire, restore.
+// deviceCands are the names of the devices met in a journal, but this one's: filo journal trust, retire, restore.
 func (c *completer) deviceCands() []cand {
 	s := c.store()
 	if s == nil {

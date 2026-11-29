@@ -2,7 +2,7 @@ package view
 
 import "strings"
 
-// Line writes one value on a line of its own, escaped: what filo get prints for one field of one file.
+// Line writes one value on a line of its own, escaped: what filo file get prints for one field of one file.
 func (r *Renderer) Line(text string) { r.write(plain(text)) }
 
 // Pairs writes names and values, the values lined up after the longest name: "retention   7y". Piped, a tab

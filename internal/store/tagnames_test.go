@@ -85,27 +85,28 @@ func TestRenameTag(t *testing.T) {
 		files     int
 		merged    int
 		respelled int
+		existing  int
 		err       error
 		otherwise string // the error's text, when not one of ours
 	}{
 		{"a typo in the value", "sender:british gaz", "sender:British Gas", "sender:British Gas |||, type:bill ||",
-			1, 0, 0, nil, ""},
+			1, 0, 0, 2, nil, ""},
 		{"into a tag the files have, merging", "type:bill", "sender:British Gas",
-			"sender:British Gas ||, sender:british gaz |", 2, 2, 0, nil, ""},
+			"sender:British Gas ||, sender:british gaz |", 2, 2, 0, 2, nil, ""},
 		{"only the case", "type:bill", "type:Bill", "sender:British Gas ||, sender:british gaz |, type:Bill ||",
-			2, 0, 0, nil, ""},
-		{"a key", "type:", "kind:", "kind:bill ||, sender:British Gas ||, sender:british gaz |", 2, 0, 0, nil, ""},
+			2, 0, 0, 0, nil, ""},
+		{"a key", "type:", "kind:", "kind:bill ||, sender:British Gas ||, sender:british gaz |", 2, 0, 0, 0, nil, ""},
 		{"a key into one in use, merging", "sender:", "type:",
-			"type:bill ||, type:British Gas ||, type:british gaz |", 3, 0, 0, nil, ""},
+			"type:bill ||, type:British Gas ||, type:british gaz |", 3, 0, 0, 2, nil, ""},
 		{"a bare tag to a keyed one", "type:bill", "bill", "bill ||, sender:British Gas ||, sender:british gaz |",
-			2, 0, 0, nil, ""},
-		{"nothing has it", "type:invoice", "type:bill", "", 0, 0, 0, ErrNoSuchTag, ""},
-		{"no key has it", "colour:", "color:", "", 0, 0, 0, ErrNoSuchTag, ""},
+			2, 0, 0, 0, nil, ""},
+		{"nothing has it", "type:invoice", "type:bill", "", 0, 0, 0, 0, ErrNoSuchTag, ""},
+		{"no key has it", "colour:", "color:", "", 0, 0, 0, 0, ErrNoSuchTag, ""},
 		{"the same tag", "type:bill", "type:bill", "sender:British Gas ||, sender:british gaz |, type:bill ||",
-			0, 0, 0, nil, ""},
-		{"a key and a tag", "type:", "kind:bill", "", 0, 0, 0, nil, "give both as key:"},
+			0, 0, 0, 0, nil, ""},
+		{"a key and a tag", "type:", "kind:bill", "", 0, 0, 0, 0, nil, "give both as key:"},
 		{"respelling a file that had the new tag in another spelling", "sender:british gaz", "sender:BRITISH GAS",
-			"sender:BRITISH GAS |||, type:bill ||", 1, 0, 2, nil, ""},
+			"sender:BRITISH GAS |||, type:bill ||", 1, 0, 2, 2, nil, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -122,7 +123,7 @@ func TestRenameTag(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			res, err := e.s.RenameTag(e.ctx, mustSearch(t, tt.old), mustSearch(t, tt.to), tagNow)
+			res, err := e.s.RenameTag(e.ctx, mustSearch(t, tt.old), mustSearch(t, tt.to), tagNow, nil)
 			switch {
 			case tt.err != nil || tt.otherwise != "":
 				if (tt.err != nil && !errors.Is(err, tt.err)) || (tt.otherwise != "" &&
@@ -133,9 +134,10 @@ func TestRenameTag(t *testing.T) {
 			case err != nil:
 				t.Fatal(err)
 			}
-			if res.Files != tt.files || res.Merged != tt.merged || res.Respelled != tt.respelled {
-				t.Errorf("Renamed = %+v, want %d files, %d merged, %d respelled", res, tt.files, tt.merged,
-					tt.respelled)
+			if res.Files != tt.files || res.Merged != tt.merged || res.Respelled != tt.respelled ||
+				res.Existing != tt.existing || res.Applied != (tt.files+tt.respelled > 0) {
+				t.Errorf("Renamed = %+v, want %d files, %d merged, %d respelled, %d existing", res, tt.files,
+					tt.merged, tt.respelled, tt.existing)
 			}
 			if got, _ := e.tagLines(); got != tt.want {
 				t.Errorf("tags = %q, want %q", got, tt.want)
@@ -164,10 +166,34 @@ func TestRenameKeyRespells(t *testing.T) {
 		t.Fatal(err)
 	}
 	tag("f", "sendr:x")
-	if _, err := e.s.RenameTag(e.ctx, mustSearch(t, "sendr:"), mustSearch(t, "sender:"), tagNow); err != nil {
+	if _, err := e.s.RenameTag(e.ctx, mustSearch(t, "sendr:"), mustSearch(t, "sender:"), tagNow, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := e.tagLines(); got != "sender:x |||" {
 		t.Errorf("tags = %q, want one spelling", got)
+	}
+}
+
+// TestRenameTagDeclined: confirm is asked with what the rename would do, and a no leaves every tag as it was.
+func TestRenameTagDeclined(t *testing.T) {
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("a", "ha"), f("b", "hb")}})
+	k := e.known()
+	for rel, s := range map[string]string{"a": "type:bill", "b": "type:invoice"} {
+		if _, err := e.s.TagFiles(e.ctx, []int64{k[rel].FileID}, []tags.Tag{mustTag(t, s)}, tagNow); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var asked Renamed
+	res, err := e.s.RenameTag(e.ctx, mustSearch(t, "type:invoice"), mustSearch(t, "type:bill"), tagNow,
+		func(r Renamed) (bool, error) { asked = r; return false, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asked.Files != 1 || asked.Existing != 1 || res.Applied {
+		t.Errorf("asked %+v, got %+v: want 1 file, 1 existing, not applied", asked, res)
+	}
+	if got, _ := e.tagLines(); got != "type:bill |, type:invoice |" {
+		t.Errorf("tags = %q, want them as they were", got)
 	}
 }

@@ -39,7 +39,7 @@ func TestExportGolden(t *testing.T) {
 
 	step("export tax", "export", in("tax"), "-o", csv("l.csv"))
 	step("export empty", "export", in("empty"), "-o", csv("e.csv"))
-	step("export duplicates", "export", "duplicates", "-o", csv("my d.csv"))
+	step("duplicates export", "duplicates", "export", "-o", csv("my d.csv"))
 
 	got := strings.ReplaceAll(out.String(), ct.root, "<root>") // the root first: it is inside the work directory
 	got = strings.ReplaceAll(got, ct.work, "<work>")
@@ -87,8 +87,8 @@ func TestExportReplace(t *testing.T) {
 		t.Errorf("l.csv after replacing: %v, %v; want mode 0600", fi, err)
 	}
 	d := filepath.Join(ct.work, "d.csv")
-	filo(ExitOK, "", false, "export", "duplicates", "-o", d)
-	contains("duplicates", filo(ExitOK, "yes\n", true, "export", "duplicates", "-o", d).stdout,
+	filo(ExitOK, "", false, "duplicates", "export", "-o", d)
+	contains("duplicates", filo(ExitOK, "yes\n", true, "duplicates", "export", "-o", d).stdout,
 		"Replace "+d+"? [y/N]", "Export #3 (duplicates)")
 	entries, err := os.ReadDir(ct.work)
 	if err != nil {
@@ -204,7 +204,7 @@ func TestWriteExportReplace(t *testing.T) {
 }
 
 // TestExportScansFirst: every export scans first unless --no-scan (docs/design.md, Lifespan, "A scan first"): a file
-// saved since the last scan is in the CSV; export DIR scans DIR only, export duplicates every root; --no-scan
+// saved since the last scan is in the CSV; export DIR scans DIR only, duplicates export every root; --no-scan
 // exports the register as it is and says so; a root that fails to scan, or Ctrl-C during the scan, stops the export
 // with no CSV written.
 func TestExportScansFirst(t *testing.T) {
@@ -233,7 +233,7 @@ func TestExportScansFirst(t *testing.T) {
 
 	// A duplicates export scans every root: a copy saved in photos/ since makes a group.
 	write("photos/a copy.txt", "a")
-	r = filo(ExitOK, "", false, "export", "duplicates", ct.in("tax"), "-o", csv("d.csv"))
+	r = filo(ExitOK, "", false, "duplicates", "export", ct.in("tax"), "-o", csv("d.csv"))
 	contains("duplicates", r.stdout, "Scan #3", "  - 2 new\n", "Export #3 (duplicates)   1 group . 2 copies")
 	contains("duplicates CSV", string(mustRead(t, csv("d.csv"))), ",a copy.txt,")
 
@@ -246,13 +246,13 @@ func TestExportScansFirst(t *testing.T) {
 	if err := os.Remove(second); err != nil {
 		t.Fatal(err)
 	}
-	r = filo(ExitError, "", false, "export", "duplicates", "-o", csv("x.csv"))
+	r = filo(ExitError, "", false, "duplicates", "export", "-o", csv("x.csv"))
 	contains("failed root", r.stdout, "not scanned: ")
 	contains("failed root", r.stderr, "nothing exported: a root could not be scanned", "--no-scan")
 	if _, err := os.Lstat(csv("x.csv")); err == nil {
 		t.Error("x.csv was written after a failed scan")
 	}
-	r = filo(ExitOK, "", false, "export", "duplicates", "--no-scan", "-o", csv("x.csv"))
+	r = filo(ExitOK, "", false, "duplicates", "export", "--no-scan", "-o", csv("x.csv"))
 	contains("failed root, --no-scan", r.stdout, "Export #4 (duplicates)")
 
 	// --workers is the scan's: checked as filo scan checks it, and refused with --no-scan.
@@ -260,7 +260,7 @@ func TestExportScansFirst(t *testing.T) {
 		contains("--workers "+n, filo(ExitUsage, "", false, "export", "--workers", n, "-o",
 			csv("w.csv")).stderr, "--workers must be between 1 and 64")
 	}
-	for _, args := range [][]string{{"export", "-o", csv("w.csv")}, {"export", "duplicates", "-o",
+	for _, args := range [][]string{{"export", "-o", csv("w.csv")}, {"duplicates", "export", "-o",
 		csv("w.csv")}, {"roots", "add", ct.in("tax"), "--no-scan"}} {
 		contains("--workers with --no-scan", filo(ExitUsage, "", false, append(args, "--workers", "2",
 			"--no-scan")...).stderr, "give one or the other")
@@ -313,7 +313,7 @@ func TestExportNoScanLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	filo(ExitOK, "", false, "roots", "add", second, "--no-scan")
-	contains("duplicates hold every root", filo(ExitOK, "", false, "export", "duplicates", ct.in("tax"), "--no-scan",
+	contains("duplicates hold every root", filo(ExitOK, "", false, "duplicates", "export", ct.in("tax"), "--no-scan",
 		"-o", csv("d.csv")).stdout, "has never been scanned whole")
 	contains("retention holds its root", filo(ExitOK, "", false, "export", ct.in("tax"), "--no-scan",
 		"-o", csv("3.csv")).stdout, "  - not scanned first: as of the last scan, ")
@@ -424,7 +424,7 @@ func TestExportRefusesAGitRepositoryOrASyncedDirectory(t *testing.T) {
 			if csv == "" { // a joined synced directory whose mark is then lost
 				ct.write("Sync/x.txt", "x")
 				ct.filo(ExitOK, "", false, "scan")
-				ct.filo(ExitOK, "", false, "synced", "add", ct.in("Sync"))
+				ct.filo(ExitOK, "", false, "journal", "add", ct.in("Sync"))
 				if err := os.Remove(ct.in("Sync/.filo/mark")); err != nil {
 					t.Fatal(err)
 				}

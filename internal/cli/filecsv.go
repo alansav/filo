@@ -209,7 +209,7 @@ func (e *env) updateFiles(ctx context.Context, s *store.Store, path string, pars
 		r.Next("Dry run: nothing was written.")
 	case !res.Declined && len(res.NowPast) > 0:
 		r.Blank()
-		r.Next("Nothing has been deleted. Next: filo delete")
+		r.Next("Nothing has been deleted. Next: filo dispose")
 	}
 	if len(refused)+len(renames.skipped)+len(renames.failed) > 0 || (res.Declined && !asked) { // or no one was asked
 		return errReported
@@ -243,7 +243,7 @@ func (e *env) filesCounts(res store.FilesUpdateResult, dry bool, refused int, re
 	}
 	if res.NoValue > 0 {
 		r.Count(view.Attention, report.Plural(int64(res.NoValue), "file", "files")+would(" put on", " would be put on")+
-			" a policy with no value yet: they need a retention until it has one (filo policies set NAME VALUE)")
+			" a policy with no value yet: they need a retention until it has one (filo retention set NAME VALUE)")
 	}
 	if res.Cleared > 0 {
 		r.Count(view.Done, report.Plural(int64(res.Cleared), "retention", "retentions")+would(" cleared",

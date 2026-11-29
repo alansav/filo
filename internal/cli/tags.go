@@ -15,18 +15,24 @@ import (
 func (e *env) tags(ctx context.Context, dbBefore string, args []string) error {
 	fl := e.flags("tags")
 	db := dbFlag(fl, dbBefore)
+	yes := yesFlag(fl)
+	dry := dryRunFlag(fl)
 	pos, err := e.parse(fl, "tags", args)
 	if err != nil {
 		return err
 	}
+	e.dryRun = *dry
 	switch {
 	case len(pos) == 0:
+		if *yes || *dry {
+			return usageError{"-y and --dry-run are for tags rename"}
+		}
 		return e.listTags(ctx, *db)
 	case pos[0] == "rename":
 		if len(pos) != 3 {
 			return usageError{"tags rename takes OLD and NEW"}
 		}
-		return e.renameTag(ctx, *db, pos[1], pos[2])
+		return e.renameTag(ctx, *db, pos[1], pos[2], *yes)
 	}
 	return usageError{fmt.Sprintf("unknown tags command %q: filo tags lists the tags, filo tags rename OLD NEW "+
 		"renames one", pos[0])}
@@ -62,8 +68,10 @@ func (e *env) listTags(ctx context.Context, db string) error {
 	return nil
 }
 
-// renameTag is filo tags rename OLD NEW, across every file that has OLD.
-func (e *env) renameTag(ctx context.Context, db, oldArg, newArg string) error {
+// renameTag is filo tags rename OLD NEW, across every file that has OLD: it asks first when NEW is a tag (or key)
+// some file has already, since the two then merge and cannot be told apart again (docs/design.md, Tags, "filo tags
+// rename").
+func (e *env) renameTag(ctx context.Context, db, oldArg, newArg string, yes bool) error {
 	old, err := tags.ParseRemoval(oldArg)
 	if err != nil {
 		return usageError{"OLD " + err.Error()}
@@ -83,7 +91,25 @@ func (e *env) renameTag(ctx context.Context, db, oldArg, newArg string) error {
 		return err
 	}
 	defer e.closeStore(s)
-	res, err := s.RenameTag(ctx, old, to, now())
+	r := e.view
+	confirm := func(res store.Renamed) (bool, error) {
+		if res.Existing == 0 {
+			if e.dryRun {
+				r.Heading("Rename "+old.String(), view.Where{}, "to "+to.String(),
+					report.Plural(int64(res.Files+res.Respelled), "file", "files"))
+				r.Blank()
+				r.Next("Dry run: nothing changed.")
+				return false, nil
+			}
+			return true, nil
+		}
+		r.Heading("Merge "+old.String()+" into "+to.String(), view.Where{},
+			report.Plural(int64(res.Files), "file has", "files have")+" "+old.String(),
+			report.Plural(int64(res.Existing), "file has", "files have")+" "+to.String()+" already")
+		return e.confirmChange(ctx, fmt.Sprintf("Merge %s into %s? They cannot be told apart again.", old, to),
+			yes, nil)
+	}
+	res, err := s.RenameTag(ctx, old, to, now(), confirm)
 	if errors.Is(err, store.ErrNoSuchTag) {
 		what := "the tag " + old.String()
 		if old.AnyValue {
@@ -94,11 +120,19 @@ func (e *env) renameTag(ctx context.Context, db, oldArg, newArg string) error {
 	if err != nil {
 		return err
 	}
-	r := e.view
 	if res.Files+res.Respelled == 0 {
 		r.Outcome("Unchanged", to.String()+" is spelled so already")
 		return nil
 	}
+	if !res.Applied { // declined, or a dry run: said so already
+		return nil
+	}
+	r.Outcome("Done", renamedFacts(old, to, res)...)
+	return nil
+}
+
+// renamedFacts are what a rename did, or would do: the files renamed, merged and respelled.
+func renamedFacts(old, to tags.Search, res store.Renamed) []string {
 	facts := []string{"renamed " + old.String() + " to " + to.String(), report.Plural(int64(res.Files), "file",
 		"files")}
 	if res.Merged > 0 {
@@ -111,6 +145,5 @@ func (e *env) renameTag(ctx context.Context, db, oldArg, newArg string) error {
 	if res.Respelled > 0 {
 		facts = append(facts, report.Plural(int64(res.Respelled), "other file", "other files")+" respelled")
 	}
-	r.Outcome("Done", facts...)
-	return nil
+	return facts
 }

@@ -1,0 +1,59 @@
+filo journal [DIR]
+filo journal add DIR [-y] [--dry-run]
+filo journal remove DIR [-y] [--dry-run]
+filo journal ignore DIR
+filo journal trust DEVICE [DIR] [-y] [--dry-run]
+filo journal untrust DEVICE [DIR] [-y] [--dry-run]
+filo journal retire DEVICE [DIR] [-y] [--dry-run]
+filo journal restore DEVICE [-y] [--dry-run]
+
+  A synced directory is one a sync service (any of them) copies between devices.
+  A journal there lets the devices that run Filo share their decisions about its
+  files: each keeps its own register, and writes the decisions it makes there to
+  its own signed journal in DIR/.filo/, which the sync service copies and the
+  other devices read. The sync service must copy that hidden directory. A
+  journal only records decisions: it never deletes, renames or moves a file.
+
+  filo journal lists the synced directories with a journal (or DIR's), what is
+  wrong in each, their devices (name, key fingerprint, whether it is trusted and
+  who vouched for it, when it last ran there, whether it has this device's
+  latest decisions), the journals found by the scans, and the next step to take.
+
+  add starts a journal in DIR, a directory in a root, when it has none. When it
+  has one (the sync service brought it from another device), add shows the
+  devices whose journals are there, with their key fingerprints to compare with
+  filo device on each, and asks before trusting them and joining. When it holds
+  the mark of a synced directory this device joined elsewhere, which is gone
+  from there, add asks whether it moved. One synced directory cannot hold
+  another.
+
+  Every scan notes the journals it finds; one this device has not joined is
+  reported until it is joined, or ignored with ignore. remove stops this device
+  sharing decisions in DIR (its files and the journals stay), or forgets that a
+  journal was ignored.
+
+  Trust is per synced directory: trusting a device in one gives it nothing in
+  another, so a directory synced with another person's device as well as your
+  own can take their decisions, or not, without touching the rest. DEVICE is a
+  device's name, or the start of its ID; DIR is the synced directory, and may be
+  left out when the device has a journal in only one. trust trusts a device met
+  in a journal there, after showing its fingerprint and asking: its decisions
+  there are then taken in, and a line in this device's journal there vouches for
+  it, so the devices that trust this one there trust it too. untrust stops
+  trusting a device there, on purpose: its decisions so far stay, later ones are
+  refused, it is no longer reported as waiting, and devices trusted there only
+  through its vouch lose their trust too (trust undoes it). A Filo from before
+  this version ignores an untrust: upgrade every device. retire is for a device
+  that is gone (reinstalled, lost, broken): Filo cannot tell by itself. Its
+  decisions so far stay, and its journal is never deleted, but anything it
+  writes from then on is refused, here and on every device that trusts this one.
+  restore writes back a device's journal where it is lost or cut short, from the
+  lines this register keeps of it (the same lines, so their signatures still
+  check), after asking: for a device that is gone, whose journal nobody else
+  would write back. A device's own journal is written back by every run.
+
+Flags
+  -y, --yes                add, remove, trust, retire and restore: without
+                           asking
+  --dry-run                add, remove, trust, untrust, retire and restore: show
+                           what would change, and change nothing

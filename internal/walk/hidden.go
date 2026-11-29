@@ -34,7 +34,7 @@ func CheckIgnore(name string) error {
 }
 
 // SkipsPath reports whether a walk of a root with these settings never records the file at rel ('/'-separated,
-// relative to the root): a name on the way that Skips, or a directory filo delete left behind (DeletingPrefix).
+// relative to the root): a name on the way that Skips, or a directory a filo deletion left behind (DeletingPrefix).
 func SkipsPath(rel string, includeHidden bool, ignore []string) bool {
 	names := strings.Split(rel, "/")
 	for i, name := range names {

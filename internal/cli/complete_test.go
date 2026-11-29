@@ -68,9 +68,9 @@ func completionTree(t *testing.T) *cliTest {
 	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
 	ct.filo(ExitOK, "", false, "tag", ct.in("docs/bills 2026/gas.pdf"), "sender:British Gas", "type:bill", "urgent")
 	ct.filo(ExitOK, "", false, "tag", ct.in("notes/ideas.txt"), "sender:Bob's Garage")
-	ct.filo(ExitOK, "", false, "policies", "add", "bills", "7y")
-	ct.filo(ExitOK, "", false, "rules", "add", ct.in("docs"), "*.pdf", "bills")
-	ct.filo(ExitOK, "", false, "indexes", "add", ct.in("notes"), "--name", "ideas")
+	ct.filo(ExitOK, "", false, "retention", "add", "bills", "7y")
+	ct.filo(ExitOK, "", false, rule("add", ct.in("docs"), "*.pdf", "bills")...)
+	ct.filo(ExitOK, "", false, "indexes", "add", ct.in("notes"), "--page", "ideas")
 	if err := os.Remove(ct.in("docs/gone.txt")); err != nil {
 		t.Fatal(err)
 	}
@@ -90,18 +90,19 @@ func TestCompleteCommandsAndFlags(t *testing.T) {
 	wantCompletion(t, ct, "filo --db x ro", "words", "roots ")
 	wantCompletion(t, ct, "filo -", "words", "--db ")
 	wantCompletion(t, ct, "filo help ta", "words", "tag ", "tags ")
-	wantCompletion(t, ct, "filo roots ", "words", "add ", "set ")
+	wantCompletion(t, ct, "filo roots ", "words", "add ", "remove ", "set ")
 	wantCompletion(t, ct, "filo indexes r", "words", "remove ", "refresh ")
 	wantCompletion(t, ct, "filo roots add x --", "words", "--db ", "--include-hidden ", "--ignore ", "--no-scan ",
 		"--workers ")
 	wantCompletion(t, ct, "filo roots set x --", "words", "--db ", "--include-hidden ", "--skip-hidden ", "--ignore ")
-	wantCompletion(t, ct, "filo set x --no", "words", "--no-file-date ", "--no-retention ")
-	wantCompletion(t, ct, "filo get x --s", "words", "--status ", "--size ", "--sha256 ")
-	wantCompletion(t, ct, "filo show x -", "words", "--db ", "-r ", "--recursive ", "--history ", "--verify ")
+	wantCompletion(t, ct, "filo file set x --no", "words", "--no-file-date ", "--no-retention ")
+	wantCompletion(t, ct, "filo file --db "+ct.db+" set x --no", "words", "--no-file-date ", "--no-retention ")
+	wantCompletion(t, ct, "filo file get x --s", "words", "--status ", "--size ", "--sha256 ")
+	wantCompletion(t, ct, "filo info x -", "words", "--db ", "-r ", "--recursive ", "--history ", "--verify ")
 	wantCompletion(t, ct, "filo completion ", "words", "bash ")
 	wantCompletion(t, ct, "filo nosuch ", "words")
-	wantCompletion(t, ct, "filo set x --duplicates r", "words", "records ")
-	wantCompletion(t, ct, "filo set x --duplicates=c", "words", "counted ")
+	wantCompletion(t, ct, "filo file set x --duplicates r", "words", "records ")
+	wantCompletion(t, ct, "filo file set x --duplicates=c", "words", "counted ")
 	wantCompletion(t, ct, "filo scan --workers ", "words") // a number: nothing to offer
 }
 
@@ -110,9 +111,9 @@ func TestCompleteCommandsAndFlags(t *testing.T) {
 func TestCompletePaths(t *testing.T) {
 	ct := completionTree(t)
 	docs := ct.in("docs") + "/"
-	wantCompletion(t, ct, "filo show "+docs, "files", docs+"bills 2026/", docs+"report.csv", docs+"gone.txt")
-	wantCompletion(t, ct, "filo show "+docs+".", "files", docs+".hidden")
-	wantCompletion(t, ct, "filo show "+docs+"bills\\ 2026/", "files", docs+"bills 2026/gas.pdf")
+	wantCompletion(t, ct, "filo info "+docs, "files", docs+"bills 2026/", docs+"report.csv", docs+"gone.txt")
+	wantCompletion(t, ct, "filo info "+docs+".", "files", docs+".hidden")
+	wantCompletion(t, ct, "filo info "+docs+"bills\\ 2026/", "files", docs+"bills 2026/gas.pdf")
 	wantCompletion(t, ct, "filo update "+docs, "files", docs+"bills 2026/", docs+"report.csv")
 	// A directory argument: only directories, and outside the roots only those on the way to one.
 	wantCompletion(t, ct, "filo scan "+docs, "files", docs+"bills 2026/")
@@ -121,18 +122,18 @@ func TestCompletePaths(t *testing.T) {
 		ct.work+"/filo.db.snapshots/")
 	// A subcommand and a directory, together: bash quotes both as file names.
 	wantCompletion(t, ct, "filo rules ", "files", "add", "set", "remove", "move", "copy")
-	wantCompletion(t, ct, "filo export d", "files", "duplicates")
+	wantCompletion(t, ct, "filo duplicates e", "words", "exclude ", "export ")
 	// -o FILE: any entry, a file not yet there being typed.
 	wantCompletion(t, ct, "filo export -o "+docs+"r", "files", docs+"report.csv")
 	wantCompletion(t, ct, "filo export --o="+docs+"r", "files", docs+"report.csv") // bash's word starts after =
 	// ~/ is the home directory, kept as typed.
 	ct.env["HOME"] = ct.root
-	wantCompletion(t, ct, "filo show ~/no", "files", "~/notes/")
-	wantCompletion(t, ct, "filo show ~", "files", "~/")
-	wantCompletion(t, ct, "filo show ~bob/", "files")
+	wantCompletion(t, ct, "filo info ~/no", "files", "~/notes/")
+	wantCompletion(t, ct, "filo info ~", "files", "~/")
+	wantCompletion(t, ct, "filo info ~bob/", "files")
 	// A relative path, from the current directory.
 	t.Chdir(ct.root)
-	wantCompletion(t, ct, "filo show no", "files", "notes/")
+	wantCompletion(t, ct, "filo info no", "files", "notes/")
 }
 
 // TestCompleteTags: keys then values, in any case, quoted by filo; tag and untag by their files-then-tags rule;
@@ -164,14 +165,16 @@ func TestCompleteRegistered(t *testing.T) {
 	ct := completionTree(t)
 	wantCompletion(t, ct, "filo roots set "+ct.work, "files", ct.root)
 	wantCompletion(t, ct, "filo indexes remove "+ct.work, "files", ct.in("notes"))
-	wantCompletion(t, ct, "filo indexes refresh "+ct.in("notes")+" --name ", "words", "ideas ")
-	wantCompletion(t, ct, "filo indexes add "+ct.in("notes")+" --name ", "words")
-	wantCompletion(t, ct, "filo rules remove "+ct.work, "files", ct.in("docs"))
-	wantCompletion(t, ct, "filo rules remove "+ct.in("docs")+" ", "words", `\*.pdf `)
-	wantCompletion(t, ct, "filo rules add "+ct.in("docs")+" ", "words", "bills ")
-	wantCompletion(t, ct, "filo policies show b", "words", "bills ")
-	wantCompletion(t, ct, "filo policies add ", "words")
-	wantCompletion(t, ct, "filo set x --retention b", "words", "bills ")
+	wantCompletion(t, ct, "filo indexes refresh "+ct.in("notes")+" --page ", "words", "ideas ")
+	wantCompletion(t, ct, "filo indexes add "+ct.in("notes")+" --page ", "words")
+	wantCompletion(t, ct, "filo rules remove --directory "+ct.work, "files", ct.in("docs"))
+	wantCompletion(t, ct, "filo rules remove --directory "+ct.in("docs")+" --name ", "words", `\*.pdf `)
+	wantCompletion(t, ct, "filo rules set --name=x --directory="+ct.in("docs")+" --name=", "words", `\*.pdf `)
+	wantCompletion(t, ct, "filo rules add --directory "+ct.in("docs")+" --page ", "words")
+	wantCompletion(t, ct, "filo rules add --directory "+ct.in("docs")+" --retention ", "words", "bills ")
+	wantCompletion(t, ct, "filo retention info b", "words", "bills ")
+	wantCompletion(t, ct, "filo retention add ", "words")
+	wantCompletion(t, ct, "filo file set x --retention b", "words", "bills ")
 	ct.env["HOME"] = ct.work
 	wantCompletion(t, ct, "filo roots set ~/", "files", "~/home")
 }
@@ -181,7 +184,7 @@ func TestCompleteWithoutARegister(t *testing.T) {
 	ct := newCLITest(t)
 	ct.write("docs/a.txt", "a")
 	ct.env["FILO_DB"] = filepath.Join(ct.work, "none", "filo.db")
-	wantCompletion(t, ct, "filo show "+ct.in("docs")+"/", "files", ct.in("docs/a.txt"))
+	wantCompletion(t, ct, "filo info "+ct.in("docs")+"/", "files", ct.in("docs/a.txt"))
 	t.Chdir(t.TempDir())
 	wantCompletion(t, ct, "filo tag "+ct.in("docs/a.txt")+" ", "words") // no tags, no files here
 	if _, err := os.Lstat(filepath.Join(ct.work, "none")); err == nil {
@@ -271,8 +274,8 @@ func TestCompleteThroughSymlinks(t *testing.T) {
 	}
 	ct.env["HOME"] = link
 	wantCompletion(t, ct, "filo roots set ~/", "files", "~/home")
-	wantCompletion(t, ct, "filo show ~/home/docs/o", "words", "~/home/docs/old/")
-	wantCompletion(t, ct, "filo show ~/home/docs/old/", "files", "~/home/docs/old/x.txt") // a file: bash adds the space
+	wantCompletion(t, ct, "filo info ~/home/docs/o", "words", "~/home/docs/old/")
+	wantCompletion(t, ct, "filo info ~/home/docs/old/", "files", "~/home/docs/old/x.txt") // a file: bash adds the space
 	t.Chdir(link)
 	wantCompletion(t, ct, "filo roots set h", "files", "home")
 }
@@ -298,6 +301,6 @@ func TestCompleteEdges(t *testing.T) {
 	wantCompletion(t, ct, "filo export --o=~/no", "files")
 	wantCompletion(t, ct, "filo completion -", "words")
 	ct.env["HOME"] = ""
-	wantCompletion(t, ct, "filo show ~/", "files")
-	wantCompletion(t, ct, "filo show ~", "files")
+	wantCompletion(t, ct, "filo info ~/", "files")
+	wantCompletion(t, ct, "filo info ~", "files")
 }

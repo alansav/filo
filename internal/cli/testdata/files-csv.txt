@@ -65,7 +65,7 @@ Update   third.csv . export #3 . 3 rows . <work>/home
 
 New policies                                                          1 . bills
   - bills   1 row
-  - they have no value yet: their files need a retention until filo policies set NAME VALUE
+  - they have no value yet: their files need a retention until filo retention set NAME VALUE
 
 Apply the update? Nothing is recorded otherwise. [y/N/l] 
   [!] nothing recorded: not confirmed; edit the CSV and run filo update again

@@ -144,7 +144,7 @@ func PolicyAttention(p store.Policy, today string) string {
 	case dated && p.Value <= today && p.Files == 0:
 		return "passed: set a new date, or remove it"
 	case dated && p.Value <= today:
-		return "passed: its files are past their retention (filo delete)"
+		return "passed: its files are past their retention (filo dispose)"
 	case p.NoFileDate > 0:
 		return Count(p.NoFileDate) + " without a file_date"
 	}
@@ -366,7 +366,7 @@ func (r Report) renderRetention(v *view.Renderer) {
 		}
 		v.Files(view.FileList{Columns: []view.Column{{Header: "files", Right: true}, {Header: "size", Right: true}},
 			Rows: rows})
-		v.Detail(4, "Next: filo export [DIR] -o FILE, then filo update FILE, or filo rules add DIR POLICY")
+		v.Detail(4, "Next: filo export [DIR] -o FILE, then filo update FILE, or filo rules add --directory DIR --retention POLICY")
 	}
 	// The files no rule gives a policy, each with the rules that match it equally (they are among those above).
 	if n := int64(len(r.RuleTies)); n > 0 {
@@ -398,7 +398,7 @@ func (r Report) renderRetention(v *view.Renderer) {
 		v.Count(view.Neutral, Count(n)+" kept forever")
 	}
 	if n := r.Status[store.StatusExpired]; n > 0 {
-		v.Count(view.Attention, Plural(n, "past its", "past their")+" retention: see filo delete")
+		v.Count(view.Attention, Plural(n, "past its", "past their")+" retention: see filo dispose")
 	}
 	if d := r.Deleted; d.Files > 0 {
 		last := ""
@@ -434,7 +434,7 @@ func (r Report) renderPolicies(v *view.Renderer) {
 	if r.PolicyAttn > 0 {
 		line, mark = line+", "+Plural(r.PolicyAttn, "needs attention", "need attention"), view.Attention
 	}
-	v.Count(mark, line+" (filo policies)")
+	v.Count(mark, line+" (filo retention)")
 }
 
 // renderSnapshots shows the register's copies, and warns when they are missing or behind, which is how a failing

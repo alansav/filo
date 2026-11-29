@@ -57,6 +57,8 @@ type FoundMark struct {
 func (m FoundMark) Abs() string { return AbsPath(m.RootPath, m.Dir) }
 
 // KnownDevice is a device met in a journal: its key and name from its line 1, and whether this device trusts it.
+// Trust is per journal (schema 22): from KnownDevicesIn, the fields are its standing in that synced directory's
+// journal; from KnownDevices, trusted means trusted in at least one journal, retired means retired in every one.
 type KnownDevice struct {
 	Dev          string
 	Key          string // its public key, base64
@@ -67,10 +69,18 @@ type KnownDevice struct {
 	RetiredUTC   string // "" = not retired (a journal's RetiredSeq says up to which line its lines count)
 	RetiredBy    string
 	SnoozedUntil string // the question whether to retire it is not asked again before this time
+	// UntrustedUTC: untrusted on purpose in this journal (by UntrustedBy, its lines after UntrustedSeq refused):
+	// not trusted, and not reported as waiting for a decision.
+	UntrustedUTC string
+	UntrustedBy  string
+	UntrustedSeq int64
 }
 
 // Trusted reports whether its lines are accepted.
-func (d KnownDevice) Trusted() bool { return d.TrustedUTC != "" }
+func (d KnownDevice) Trusted() bool { return d.TrustedUTC != "" && d.UntrustedUTC == "" }
+
+// Untrusted reports whether it was untrusted on purpose.
+func (d KnownDevice) Untrusted() bool { return d.UntrustedUTC != "" }
 
 // Retired reports whether a trusted device retired it.
 func (d KnownDevice) Retired() bool { return d.RetiredUTC != "" }
@@ -255,15 +265,25 @@ func applySynced(ctx context.Context, tx *sql.Tx, c SyncedChange) (int64, error)
 		}
 	}
 	for _, d := range c.Devices {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO devices (dev, key, name, created_utc, trusted_utc, vouched_by,
-			retired_utc, retired_by, snoozed_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT (dev) DO UPDATE SET key = excluded.key, name = excluded.name,
-			created_utc = excluded.created_utc, trusted_utc = excluded.trusted_utc, vouched_by = excluded.vouched_by,
-			retired_utc = excluded.retired_utc, retired_by = excluded.retired_by,
-			snoozed_until = excluded.snoozed_until`,
-			d.Dev, d.Key, d.Name, nullString(d.CreatedUTC), nullString(d.TrustedUTC), nullString(d.VouchedBy),
-			nullString(d.RetiredUTC), nullString(d.RetiredBy), nullString(d.SnoozedUntil)); err != nil {
+		// The device itself; its trust columns there are schema 21's, kept as they were and no longer written.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO devices (dev, key, name, created_utc, snoozed_until)
+			VALUES (?, ?, ?, ?, ?) ON CONFLICT (dev) DO UPDATE SET key = excluded.key, name = excluded.name,
+			created_utc = excluded.created_utc, snoozed_until = excluded.snoozed_until`,
+			d.Dev, d.Key, d.Name, nullString(d.CreatedUTC), nullString(d.SnoozedUntil)); err != nil {
 			return 0, fmt.Errorf("write device %s: %w", d.Dev, err)
+		}
+		if id == 0 {
+			continue // no synced directory: its trust is not changed
+		}
+		// Its standing in this synced directory's journal (docs/design.md, "Trust, per journal").
+		if _, err := tx.ExecContext(ctx, `INSERT INTO journals (synced_id, dev, trusted_utc, vouched_by, untrusted_utc,
+			untrusted_by, untrusted_seq, retired_utc, retired_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (synced_id, dev) DO UPDATE SET trusted_utc = excluded.trusted_utc,
+			vouched_by = excluded.vouched_by, untrusted_utc = excluded.untrusted_utc, untrusted_by = excluded.untrusted_by,
+			untrusted_seq = excluded.untrusted_seq, retired_utc = excluded.retired_utc, retired_by = excluded.retired_by`,
+			id, d.Dev, nullString(d.TrustedUTC), nullString(d.VouchedBy), nullString(d.UntrustedUTC),
+			nullString(d.UntrustedBy), nullInt(d.UntrustedSeq), nullString(d.RetiredUTC), nullString(d.RetiredBy)); err != nil {
+			return 0, fmt.Errorf("write device %s's trust: %w", d.Dev, err)
 		}
 	}
 	for _, j := range c.Journals {
@@ -442,11 +462,20 @@ func (s *Store) SetFoundMarks(ctx context.Context, rootID int64, scope string, m
 	return true, s.commit(tx)
 }
 
-// KnownDevices returns every device met in a journal, by name.
+// KnownDevices returns every device met in a journal, by name, trusted when it is trusted (and not retired) in at
+// least one journal, retired when it is retired in every journal it has.
 func (s *Store) KnownDevices(ctx context.Context) ([]KnownDevice, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT dev, key, name, coalesce(created_utc, ''), coalesce(trusted_utc, ''),
-		coalesce(vouched_by, ''), coalesce(retired_utc, ''), coalesce(retired_by, ''), coalesce(snoozed_until, '')
-		FROM devices ORDER BY name, dev`)
+	rows, err := s.db.QueryContext(ctx, `SELECT d.dev, d.key, d.name, coalesce(d.created_utc, ''),
+		coalesce((SELECT min(j.trusted_utc) FROM journals j WHERE j.dev = d.dev AND j.trusted_utc IS NOT NULL
+			AND j.untrusted_utc IS NULL AND j.retired_utc IS NULL), ''),
+		coalesce((SELECT j.vouched_by FROM journals j WHERE j.dev = d.dev AND j.trusted_utc IS NOT NULL
+			AND j.untrusted_utc IS NULL AND j.retired_utc IS NULL ORDER BY j.trusted_utc LIMIT 1), ''),
+		coalesce((SELECT max(j.retired_utc) FROM journals j WHERE j.dev = d.dev AND NOT EXISTS (SELECT 1 FROM journals
+			k WHERE k.dev = d.dev AND k.retired_utc IS NULL)), ''),
+		coalesce((SELECT j.retired_by FROM journals j WHERE j.dev = d.dev AND j.retired_utc IS NOT NULL AND NOT EXISTS
+			(SELECT 1 FROM journals k WHERE k.dev = d.dev AND k.retired_utc IS NULL) ORDER BY j.retired_utc DESC LIMIT 1), ''),
+		coalesce(d.snoozed_until, '')
+		FROM devices d ORDER BY d.name, d.dev`)
 	if err != nil {
 		return nil, err
 	}
@@ -500,6 +529,30 @@ func (s *Store) JournalLines(ctx context.Context, id int64, dev string) ([]Journ
 			return nil, err
 		}
 		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// KnownDevicesIn returns every device met in a journal, by name, with its standing in synced directory syncedID's
+// journal: trusted, vouched for, untrusted or retired there, or none of these (not trusted there).
+func (s *Store) KnownDevicesIn(ctx context.Context, syncedID int64) ([]KnownDevice, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT d.dev, d.key, d.name, coalesce(d.created_utc, ''),
+		coalesce(j.trusted_utc, ''), coalesce(j.vouched_by, ''), coalesce(j.retired_utc, ''), coalesce(j.retired_by, ''),
+		coalesce(d.snoozed_until, ''), coalesce(j.untrusted_utc, ''), coalesce(j.untrusted_by, ''),
+		coalesce(j.untrusted_seq, 0)
+		FROM devices d LEFT JOIN journals j ON j.dev = d.dev AND j.synced_id = ? ORDER BY d.name, d.dev`, syncedID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []KnownDevice
+	for rows.Next() {
+		var d KnownDevice
+		if err := rows.Scan(&d.Dev, &d.Key, &d.Name, &d.CreatedUTC, &d.TrustedUTC, &d.VouchedBy, &d.RetiredUTC,
+			&d.RetiredBy, &d.SnoozedUntil, &d.UntrustedUTC, &d.UntrustedBy, &d.UntrustedSeq); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
 	}
 	return out, rows.Err()
 }

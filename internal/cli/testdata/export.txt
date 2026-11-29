@@ -17,7 +17,7 @@ Scan #3   0 files seen . under 0.1 s . <root>, under empty/
 Export   no files . <root>, under empty/
 Nothing exported.
 
-$ filo export duplicates
+$ filo duplicates export
 Scan #4   4 files seen . under 0.1 s . <root>
   [ok] no changes
 
@@ -27,5 +27,5 @@ Export #2 (duplicates)   1 group . 2 copies . <root>
   - keep on two or more copies: they are kept as separate files, each with its own retention
   - directories that are copies on purpose (backups) can be left out entirely: filo duplicates exclude DIR
 
-Next: edit the action column, then filo delete '<work>/my d.csv'
+Next: edit the action column, then filo duplicates apply '<work>/my d.csv'
 

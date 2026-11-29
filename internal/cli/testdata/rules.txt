@@ -1,9 +1,9 @@
 $ filo rules 
 Rules   none yet
 
-Next: filo rules add DIR [PATTERN] POLICY
+Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY
 
-$ filo rules add <root>/bank *Statement* statements --dry-run
+$ filo rules add --directory <root>/bank --name *Statement* --retention statements --dry-run
 Dry run   bank . *Statement* -> statements (7y) . policy would be set on 3 files . 3 need a file_date . <root>
 
     file_date   until
@@ -13,27 +13,27 @@ Dry run   bank . *Statement* -> statements (7y) . policy would be set on 3 files
 
 Dry run: nothing was changed.
 
-$ filo rules add <root>/bank *Statement* statements
+$ filo rules add --directory <root>/bank --name *Statement* --retention statements
 Done   bank . *Statement* -> statements (7y) . policy set on 3 files . 3 need a file_date . <root>
 
 Next: filo export <root>/bank -o FILE, fill in file_date, then filo update FILE
 
-$ filo rules add <root>/bank *bank* banking
+$ filo rules add --directory <root>/bank --name *bank* --retention banking
 Done   bank . *bank* -> banking . policy set on 1 file . <root>
   - policy banking was created with no value: its files need a retention until it has one
 
-Next: filo policies set banking VALUE
+Next: filo retention set banking VALUE
 
-$ filo rules add <root>/bank/2024 tax
+$ filo rules add --directory <root>/bank/2024 --retention tax
 Done   bank/2024 . * -> tax . policy set on 0 files . <root>
   - policy tax was created with no value: its files need a retention until it has one
 
-Next: filo policies set tax VALUE
+Next: filo retention set tax VALUE
 
-$ filo rules add <root>/bank *2024* tax
+$ filo rules add --directory <root>/bank --name *2024* --retention tax
 Done   bank . *2024* -> tax . policy set on 0 files . <root>
 
-$ filo rules add <root>/scans/old statements
+$ filo rules add --directory <root>/scans/old --retention statements
 Done   scans/old . * -> statements (7y) . policy set on 0 files . <root>
 
 $ filo rules 
@@ -51,20 +51,20 @@ Rules   5 . 3 directories . 4 need attention . <root>
 [!] Not applied   1 file matches 2 rules of bank equally (*2024*, *bank*)
     bank/new-2024-bank.pdf
 
-Next: filo rules add DIR [PATTERN] POLICY, filo rules remove DIR [PATTERN]
+Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove --directory DIR [--name PATTERN]
 
-$ filo rules set <root>/bank *statement* financial
+$ filo rules set --directory <root>/bank --name *statement* --retention financial
 Done   bank . *Statement* -> financial (was statements)
   - 3 files keep the policy it set: the change is for new files
   - policy financial was created with no value: its files need a retention until it has one
 
-Next: filo policies set financial VALUE
+Next: filo retention set financial VALUE
 
-$ filo rules remove <root>/bank *bank*
+$ filo rules remove --directory <root>/bank --name *bank*
 Removed   bank . *bank* -> banking
   - 1 file keeps the policy it set
 
-$ filo rules remove <root>/scans/old
+$ filo rules remove --directory <root>/scans/old
 Removed   scans/old . * -> statements
 
 $ filo rules <root>/bank
@@ -76,5 +76,5 @@ Rules   3 . 2 directories . 3 need attention . <root>, under bank/
   bank/2024
     *             tax         no value   0 files   [!] needs a retention
 
-Next: filo rules add DIR [PATTERN] POLICY, filo rules remove DIR [PATTERN]
+Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove --directory DIR [--name PATTERN]
 

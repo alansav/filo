@@ -193,3 +193,88 @@ func TestShellQuote(t *testing.T) {
 		}
 	}
 }
+
+// TestRootsRemove: filo roots remove forgets a root and every decision about its files, touching no file; it shows
+// what it forgets and asks, with a warning when decisions are lost (docs/design.md, Roots, "Removing a root").
+func TestRootsRemove(t *testing.T) {
+	ct := newCLITest(t)
+	ct.write("old/bill.pdf", "bill")
+	ct.write("old/notes.txt", "notes")
+	ct.write("old/Sync/s.txt", "s")
+	ct.write("keep/k.txt", "k")
+	old, keep := ct.in("old"), ct.in("keep")
+	ct.filo(ExitOK, "", false, "roots", "add", old)
+	ct.filo(ExitOK, "", false, "roots", "add", keep)
+	ct.filo(ExitOK, "", false, "file", "set", ct.in("old/bill.pdf"), "--file-date", "2024-01-31", "--retention", "7y")
+	ct.filo(ExitOK, "", false, "tag", ct.in("old/notes.txt"), "urgent")
+	ct.filo(ExitOK, "", false, "rules", "add", "--directory", old, "--retention", "bills")
+	ct.filo(ExitOK, "", false, "journal", "add", ct.in("old/Sync"))
+	journalFile := func() string {
+		t.Helper()
+		des, err := os.ReadDir(ct.in("old/Sync/.filo"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b strings.Builder
+		for _, de := range des {
+			b.WriteString(de.Name() + ":" + string(mustRead(t, filepath.Join(ct.in("old/Sync/.filo"), de.Name()))))
+		}
+		return b.String()
+	}
+	journalBefore := journalFile()
+
+	var out strings.Builder
+	step := func(code int, stdin string, terminal bool, title string, args ...string) {
+		t.Helper()
+		r := ct.filo(code, stdin, terminal, args...)
+		out.WriteString("$ filo " + title + "\n" + r.stdout + r.stderr + "\n")
+	}
+	step(ExitOK, "", false, "roots remove OLD (no terminal)", "roots", "remove", old)
+	step(ExitOK, "", false, "roots remove OLD --dry-run -y", "roots", "remove", old, "--dry-run", "-y")
+	step(ExitOK, "n\n", true, "roots remove OLD (declined)", "roots", "remove", old)
+	ct.contains("still a root", ct.filo(ExitOK, "", false, "roots").stdout, old)
+	step(ExitOK, "y\n", true, "roots remove OLD (yes)", "roots", "remove", old)
+	step(ExitOK, "", false, "roots remove KEEP -y (no decisions)", "roots", "remove", keep, "-y")
+	golden(t, "roots-remove.txt", ct.root, out.String())
+
+	ct.contains("no roots", ct.filo(ExitOK, "", false, "roots").stdout, "none")
+	for _, rel := range []string{"old/bill.pdf", "old/notes.txt", "keep/k.txt", "old/Sync/s.txt"} {
+		if !ct.exists(rel) {
+			t.Errorf("roots remove touched %s", rel)
+		}
+	}
+	if got := journalFile(); got != journalBefore {
+		t.Error("roots remove wrote to the journal of the synced directory inside it")
+	}
+	// Added again, its files come back new: what was decided about them is gone.
+	ct.filo(ExitOK, "", false, "roots", "add", old)
+	ct.contains("forgotten", ct.filo(ExitOK, "", false, "info", ct.in("old/bill.pdf")).stdout, "needs a retention")
+	ct.lacks("tags forgotten", ct.filo(ExitOK, "", false, "tags").stdout, "urgent")
+}
+
+// TestRootsRemoveRefusedAndGone: a root with a tag index inside is refused until the index is removed; a root whose
+// directory is gone can be removed by its path; a directory that is not a root is an error.
+func TestRootsRemoveRefusedAndGone(t *testing.T) {
+	ct := newCLITest(t)
+	ct.write("a/x.txt", "x")
+	ct.write("b/y.txt", "y")
+	a, b := ct.in("a"), ct.in("b")
+	ct.filo(ExitOK, "", false, "roots", "add", a)
+	ct.filo(ExitOK, "", false, "roots", "add", b)
+	ct.filo(ExitOK, "", false, "indexes", "add", a)
+	ct.contains("index inside", ct.filo(ExitError, "", false, "roots", "remove", a, "-y").stderr,
+		"has a tag index inside it (index.html): filo indexes remove "+a+" removes it first")
+	ct.filo(ExitOK, "", false, "indexes", "remove", a, "-y")
+	ct.filo(ExitOK, "", false, "roots", "remove", a, "-y")
+	if err := os.RemoveAll(b); err != nil {
+		t.Fatal(err)
+	}
+	ct.contains("gone from the disk", ct.filo(ExitOK, "", false, "roots", "remove", b, "-y").stdout,
+		"Forgotten")
+	ct.contains("not a root", ct.filo(ExitError, "", false, "roots", "remove", ct.work).stderr, "is not a root")
+	ct.write("c/d/z.txt", "z")
+	ct.filo(ExitOK, "", false, "roots", "add", ct.in("c"))
+	ct.contains("inside a root", ct.filo(ExitError, "", false, "roots", "remove", ct.in("c/d")).stderr,
+		ct.in("c/d")+" is inside the root "+ct.in("c")+", not a root itself")
+	ct.contains("usage", ct.filo(ExitUsage, "", false, "roots", "remove").stderr, "roots remove takes exactly one DIR")
+}

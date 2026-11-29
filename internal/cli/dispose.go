@@ -1,0 +1,559 @@
+package cli
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/alansav/filo/internal/dispose"
+	"github.com/alansav/filo/internal/report"
+	"github.com/alansav/filo/internal/retention"
+	"github.com/alansav/filo/internal/store"
+	"github.com/alansav/filo/internal/view"
+)
+
+// dispose is filo dispose [DIR]: it lists the deletion candidates, asks, and deletes the ones chosen, each after the
+// check at the moment of deleting (docs/design.md, Disposal).
+func (e *env) dispose(ctx context.Context, dbBefore string, args []string) error {
+	fl := e.flags("dispose")
+	db := dbFlag(fl, dbBefore)
+	yes := yesFlag(fl)
+	dry := dryRunFlag(fl)
+	pos, err := e.parse(fl, "dispose", args)
+	if err != nil {
+		return err
+	}
+	e.dryRun = *dry
+	if len(pos) > 1 {
+		return usageError{"dispose takes at most one DIR"}
+	}
+	if err := checkTildes("DIR", pos...); err != nil {
+		return err
+	}
+	s, err := e.open(ctx, *db)
+	if err != nil {
+		return err
+	}
+	defer e.closeStore(s)
+	f, where, err := filterFor(ctx, s, pos)
+	if err != nil {
+		return err
+	}
+	cands, err := s.Candidates(ctx, today(), f)
+	if err != nil {
+		return err
+	}
+	r := e.view
+	if len(cands) == 0 {
+		under := ""
+		if f.RootID != 0 { // a DIR was given
+			under = " under " + r.Tilde(filepath.Join(where.Roots[0], filepath.FromSlash(where.Under)))
+		}
+		r.Next("No files" + under + " are past their retention.")
+		return nil
+	}
+	list := buildDeleteList(f, cands)
+	if err := e.deleteOrigins(ctx, s, list, cands); err != nil {
+		return err
+	}
+	// Ask only if both the question can be seen (stdout) and answered (stdin): with stdout in a file, the list and the
+	// question would go there while filo waited on the keyboard.
+	asking := !*yes && !e.dryRun && e.canPrompt()
+	// The full list unless a question follows: with -y, or with no terminal to ask in, the output is the record.
+	max := 0
+	if asking {
+		max = r.Overview()
+	}
+	cut := list.draw(r, max)
+
+	if e.dryRun {
+		r.Next("Dry run: nothing deleted.")
+		return nil
+	}
+	selecting := false
+	var pr *prompter
+	if !*yes {
+		if !asking {
+			r.Next("Nothing deleted: there is no terminal to ask in (filo asks only when both the question and your " +
+				"answer are in a terminal). Run filo dispose in a terminal, or pass -y to delete them all.")
+			return nil
+		}
+		pr = newPrompter(e.stdin)
+		pr.end, pr.check = r.Blank, e.outputErr
+		defer pr.close()
+		total := len(cands)
+		choices := []view.Choice{{Key: "a", Word: "all"}, {Key: "s", Word: "select"}, {Key: "l", Word: "list"},
+			{Key: "n", Word: "none"}}
+		question := fmt.Sprintf("Delete all %s, select one by one, list them all, or none?", report.Count(int64(total)))
+		yesNo := []view.Choice{{Key: "y", Word: "yes"}, {Key: "n", Word: "no"}}
+	ask:
+		for {
+			key, err := e.askChoice(ctx, pr, question, choices, "n")
+			if err != nil {
+				return interrupted(err)
+			}
+			switch key {
+			case "a":
+				if !cut {
+					break ask
+				}
+				// Everything deleted is on screen right before the last question (docs/design.md, Terminal output).
+				r.Blank()
+				list.draw(r, 0)
+				sure, err := e.askChoice(ctx, pr, fmt.Sprintf("Delete these %s?", report.Plural(int64(total), "file",
+					"files")), yesNo, "n")
+				if err != nil {
+					return interrupted(err)
+				}
+				if sure != "y" {
+					r.Next("Nothing deleted.")
+					return nil
+				}
+				break ask
+			case "s":
+				selecting = true
+				break ask
+			case "l":
+				r.Blank()
+				cut = list.draw(r, 0)
+			default:
+				r.Next("Nothing deleted.")
+				return nil
+			}
+		}
+		r.Blank()
+	}
+
+	run := s.BeginDeleteRun(now())
+	d := dispose.New(run, now)
+	type skipped struct {
+		root, rel, reason string
+		failed            bool // could not be read or deleted: a failure, not a skip
+	}
+	var (
+		deleted, renewed, left int
+		freed                  int64
+		skips                  []skipped
+		failed                 bool
+		runErr                 error
+	)
+	total := len(cands)
+	n := 0 // files gone through, for (n/total)
+
+files:
+	for i, c := range cands {
+		n++
+		if selecting {
+			if n > 1 {
+				r.Blank()
+			}
+			r.Item(n, total, "past its retention", "until "+c.KeepUntil, report.Size(c.Size))
+			r.ItemPath("", c.RootPath, c.Path, "")
+			act, err := e.choose(ctx, pr, choice{view.Choice{Key: "r", Word: "retention", Label: "new retention"},
+				actRetention,
+				func() (bool, error) { return e.askRetention(ctx, pr, s, c) }})
+			if err != nil {
+				runErr = err
+				left += len(cands) - i
+				break
+			}
+			switch act {
+			case actRetention:
+				renewed++
+				continue
+			case actSkip:
+				left++
+				r.Result(view.Neutral, "skipped")
+				continue
+			case actQuit:
+				left += len(cands) - i
+				break files
+			}
+		}
+		var o dispose.Outcome
+		err := e.outputErr() // never delete once output has failed: what is deleted must have been shown
+		if err == nil {
+			o, err = d.Delete(ctx, c)
+		}
+		if o.Deleted {
+			deleted++
+			freed += fileBytes(c)
+		} else if err == nil {
+			skips = append(skips, skipped{c.RootPath, c.Path, o.Reason, o.Failed})
+			failed = failed || o.Failed
+		}
+		if selecting && err == nil {
+			switch {
+			case o.Deleted:
+				r.Result(view.Done, "deleted")
+			case o.Failed:
+				r.Result(view.Refused, "not deleted: "+o.Reason)
+			default:
+				r.Result(view.Attention, "not deleted: "+o.Reason)
+			}
+		}
+		if err != nil {
+			runErr = err
+			left += len(cands) - i // this file and the rest
+			if o.Deleted {
+				left--
+			}
+			break
+		}
+	}
+	removed, problems := d.PruneDirs()
+	finishErr := run.Finish(context.WithoutCancel(ctx), now())
+
+	if selecting {
+		r.Blank()
+	}
+	facts := []string{"deleted " + report.Plural(int64(deleted), "file", "files"), "freed " + report.Size(freed)}
+	if len(removed) > 0 {
+		facts = append(facts, "removed "+report.Plural(int64(len(removed)), "empty directory", "empty directories"))
+	}
+	r.Outcome("Done", facts...)
+	if len(skips) > 0 {
+		ps := make([]view.Problem, len(skips))
+		for i, sk := range skips {
+			ps[i] = view.Problem{Root: sk.root, Rel: sk.rel, Reason: sk.reason, Failed: sk.failed}
+		}
+		r.Blank()
+		r.Problems(fmt.Sprintf("Skipped %s: nothing was changed", report.Count(int64(len(skips)))), view.Attention,
+			ps)
+	}
+	if len(problems) > 0 {
+		ps := make([]view.Problem, len(problems))
+		for i, p := range problems {
+			ps[i] = view.Problem{Reason: p.Error(), Failed: true}
+		}
+		r.Blank()
+		r.Problems(fmt.Sprintf("Directories not removed: %s", report.Count(int64(len(problems)))), view.Attention, ps)
+	}
+	if renewed > 0 || left > 0 {
+		r.Blank()
+	}
+	if renewed > 0 {
+		r.Count(view.Neutral, report.Plural(int64(renewed), "file", "files")+" given a new retention")
+	}
+	if left > 0 {
+		r.Count(view.Neutral, report.Plural(int64(left), "file", "files")+" left for later")
+	}
+
+	switch {
+	case runErr != nil:
+		return interrupted(runErr)
+	case finishErr != nil:
+		return finishErr
+	case failed || len(problems) > 0:
+		return errReported
+	}
+	return nil
+}
+
+// fileBytes is the space a candidate takes: its size if it is a regular file.
+func fileBytes(c store.Candidate) int64 {
+	if c.Kind == "file" {
+		return c.Size
+	}
+	return 0
+}
+
+// interrupted words a cancelled run; other errors pass through.
+func interrupted(err error) error {
+	if errors.Is(err, context.Canceled) {
+		return errors.New("interrupted; everything deleted so far is recorded")
+	}
+	return err
+}
+
+type action int
+
+const (
+	actDelete action = iota
+	actRetention
+	actSkip
+	actQuit
+)
+
+// choice is select mode's answer besides delete, skip and quit: a new retention for a file past its retention. do
+// carries it out at once; false (no error) asks again.
+type choice struct {
+	view.Choice
+	act action
+	do  func() (bool, error)
+}
+
+// choose asks what to do with one item in select mode, until the answer is one of delete, extra, skip or quit. The
+// end of input is quit.
+func (e *env) choose(ctx context.Context, pr *prompter, extra choice) (action, error) {
+	choices := []view.Choice{{Key: "d", Word: "delete", Label: "delete"}, extra.Choice,
+		{Key: "s", Word: "skip", Label: "skip"}, {Key: "q", Word: "quit", Label: "quit"}}
+	for {
+		ans, ok, err := pr.ask(ctx, func() { e.view.Choose(choices) })
+		if err != nil {
+			return actQuit, err
+		}
+		if !ok {
+			return actQuit, nil
+		}
+		key, known := view.Pick(ans, choices, "")
+		switch {
+		case !known || key == "":
+			e.view.Again(choices)
+		case key == "d":
+			return actDelete, nil
+		case key == "s":
+			return actSkip, nil
+		case key == "q":
+			return actQuit, nil
+		default:
+			done, err := extra.do()
+			if err != nil || done {
+				return extra.act, err
+			}
+		}
+	}
+}
+
+// askRetention asks for a new retention until one is valid, and saves it. A blank answer goes back.
+func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c store.Candidate) (bool, error) {
+	r := e.view
+	question := "new retention: a period from file_date " + c.FileDate + " (such as 7y), forever, YYYY-MM-DD, or a " +
+		"policy; blank to go back"
+	if c.FileDate == "" {
+		question = "new retention: forever, YYYY-MM-DD or a policy (a period needs a file_date, which this file has " +
+			"not got); blank to go back"
+	}
+	for {
+		ans, ok, err := pr.ask(ctx, func() { r.AskText(question) })
+		if err != nil || !ok || ans == "" {
+			return false, err
+		}
+		rt, err := retention.ParseRetention(ans)
+		if err != nil {
+			r.Result(view.Refused, fmt.Sprintf("%q is not a retention: use a period such as 7y, 18m, 6w or 30d, "+
+				"forever, a date YYYY-MM-DD, or a policy name (letters, digits, - and _)", ans))
+			continue
+		}
+		if !store.IsPolicyRef(rt) {
+			if _, err := store.KeepUntil(c.FileDate, rt); err != nil {
+				r.Result(view.Refused, err.Error())
+				continue
+			}
+		}
+		keep, err := s.SetRetention(ctx, c.FileID, rt, now())
+		var needs store.NeedsFileDateError
+		if errors.Is(err, store.ErrNoPolicy) || errors.As(err, &needs) {
+			// An unknown policy (this prompt does not create one), or a period policy with no file_date. Any other
+			// error is the register's, and ends the command.
+			r.Result(view.Refused, err.Error())
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		switch {
+		case keep == "" && store.IsPolicyRef(rt):
+			r.Result(view.Attention, "on policy "+rt+", which has no value yet: the file needs a retention until it "+
+				"gets one (filo retention set "+rt+" VALUE)")
+		case keep != store.Forever && keep <= today():
+			r.Result(view.Attention, "kept until "+keep+"; that is still past, so it will be listed again")
+		default:
+			r.Result(view.Done, "kept until "+keep)
+		}
+		return true, nil
+	}
+}
+
+// deleteList is what filo dispose is about to delete, worked out once and drawn as often as needed: first as an
+// overview, again in full for l or before a cut list's a.
+type deleteList struct {
+	f       store.Filter
+	roots   []string       // the root of each file (Heading shows each once)
+	expired []view.FileRow // past their retention
+	exBytes int64
+	// devices says, for the synced directories the files are in, when each other device was last seen there: what
+	// it decided since is not known here (docs/design.md, Sharing decisions between devices, Timing).
+	devices []string
+}
+
+// buildDeleteList gathers the candidates past their retention.
+func buildDeleteList(f store.Filter, cands []store.Candidate) *deleteList {
+	l := &deleteList{f: f}
+	for _, c := range cands {
+		l.roots = append(l.roots, c.RootPath)
+		l.exBytes += fileBytes(c)
+		l.expired = append(l.expired, view.FileRow{Root: c.RootPath, Rel: c.Path,
+			Cells: []string{c.KeepUntil, report.Size(c.Size)}})
+	}
+	return l
+}
+
+// draw writes the list. max > 0 shows that many entries and "… N more"; it reports whether anything was left out.
+func (l *deleteList) draw(r *view.Renderer, max int) (cut bool) {
+	r.Heading("Ready to delete", view.Where{Roots: l.roots, Under: l.f.Scope},
+		report.Plural(int64(len(l.expired)), "file", "files"), report.Size(l.exBytes))
+	r.Blank()
+	r.Section("Past their retention", report.Plural(int64(len(l.expired)), "file", "files"), report.Size(l.exBytes))
+	r.Files(view.FileList{Columns: []view.Column{{Header: "until"}, {Header: "size", Right: true}},
+		Rows: l.expired, ByRoot: true, Max: max, More: "files", MoreOne: "file"})
+	for _, d := range l.devices {
+		r.Count(view.Neutral, d)
+	}
+	r.Blank()
+	return max > 0 && len(l.expired) > max
+}
+
+// prompter asks questions on standard input. Each read runs in a goroutine, so Ctrl-C (a cancelled context) ends a
+// wait for an answer.
+type prompter struct {
+	req   chan struct{}
+	res   chan answer
+	end   func()       // ends the question's line when no answer will be written after it
+	check func() error // the output's first write error: a question that could not be shown is not asked
+}
+
+type answer struct {
+	text string
+	ok   bool // false at end of input
+}
+
+func newPrompter(in io.Reader) *prompter {
+	p := &prompter{req: make(chan struct{}), res: make(chan answer, 1)}
+	go func() {
+		br := bufio.NewReader(in)
+		for range p.req {
+			line, err := br.ReadString('\n')
+			if err != nil && line == "" {
+				p.res <- answer{}
+				continue
+			}
+			p.res <- answer{strings.TrimSpace(line), true}
+		}
+	}()
+	return p
+}
+
+// close stops the reader once its current read, if any, returns.
+func (p *prompter) close() { close(p.req) }
+
+// ask shows the question (with show) and returns the answer, trimmed. ok is false at end of input. If the question
+// could not be written (check reports an output error), it is not asked: the error is returned, so nothing is done
+// on an answer to a question nobody saw.
+func (p *prompter) ask(ctx context.Context, show func()) (string, bool, error) {
+	show()
+	if p.check != nil {
+		if err := p.check(); err != nil {
+			return "", false, err
+		}
+	}
+	select {
+	case p.req <- struct{}{}:
+	case <-ctx.Done():
+		p.newline()
+		return "", false, ctx.Err()
+	}
+	select {
+	case a := <-p.res:
+		if !a.ok {
+			p.newline()
+		}
+		return a.text, a.ok, nil
+	case <-ctx.Done():
+		p.newline()
+		return "", false, ctx.Err()
+	}
+}
+
+func (p *prompter) newline() {
+	if p.end != nil {
+		p.end()
+	}
+}
+
+// deleteOrigins notes on the list where a retention came from when another device sharing the file's synced
+// directory decided it, and when each other device was last seen in the synced directories the files are in.
+// It uses what the import at open found: importing again here could apply a decision the candidates, chosen
+// already, do not reflect.
+func (e *env) deleteOrigins(ctx context.Context, s *store.Store, l *deleteList, cands []store.Candidate) error {
+	rep := e.imported
+	if len(rep.Dirs) == 0 {
+		return nil
+	}
+	me, err := s.Device(ctx)
+	if err != nil {
+		return err
+	}
+	devs, err := s.KnownDevices(ctx)
+	if err != nil {
+		return err
+	}
+	names := map[string]string{}
+	for _, d := range devs {
+		names[d.Dev] = d.Name
+	}
+	inDir := map[int64]bool{}
+	for i, c := range cands {
+		ds, err := s.FileDecisions(ctx, c.FileID)
+		if err != nil {
+			return err
+		}
+		for _, d := range ds {
+			if d.Key == "retention" && d.Dev != me.ID {
+				l.expired[i].Note = "retention from " + names[d.Dev] + ", " + shortTime(d.Decided)
+			}
+		}
+		for _, dr := range rep.Dirs {
+			if dr.Dir.Contains(c.RootID, c.Path) {
+				inDir[dr.Dir.ID] = true
+			}
+		}
+	}
+	now := now()
+	for _, dr := range rep.Dirs {
+		if !inDir[dr.Dir.ID] {
+			continue
+		}
+		in, err := s.KnownDevicesIn(ctx, dr.Dir.ID) // trusted in this synced directory's journal
+		if err != nil {
+			return err
+		}
+		trusted := map[string]bool{}
+		for _, d := range in {
+			trusted[d.Dev] = d.Trusted() && !d.Retired()
+		}
+		for _, j := range dr.Journals {
+			if j.Dev == me.ID || j.RetiredSeq > 0 || !trusted[j.Dev] {
+				continue
+			}
+			when := "never seen there"
+			if t, ok := lastSign(dr, j); ok {
+				when = "last seen there " + ago(now.Sub(t))
+			}
+			l.devices = append(l.devices, fmt.Sprintf("%s %s in %s: what it decided since is not known here",
+				names[j.Dev], when, e.view.Tilde(dr.Dir.Abs())))
+		}
+	}
+	return nil
+}
+
+// ago says how long ago a duration was, roughly: "within the hour", "3 hours ago", "12 days ago".
+func ago(d time.Duration) string {
+	if d < time.Hour {
+		return "within the hour"
+	}
+	return howLong(d) + " ago"
+}
+
+// howLong is a duration, roughly: "3 hours", "12 days".
+func howLong(d time.Duration) string {
+	if d < 48*time.Hour {
+		return report.Plural(int64(d/time.Hour), "hour", "hours")
+	}
+	return report.Plural(int64(d/(24*time.Hour)), "day", "days")
+}

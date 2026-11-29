@@ -43,7 +43,7 @@ func TestCompletionScriptInBash(t *testing.T) {
 		want       []string
 	}{
 		{"filo ro", "ro", []string{"roots "}},
-		{"filo show " + ct.in("docs") + "/b", ct.in("docs") + "/b", []string{ct.in("docs") + "/bills 2026/"}},
+		{"filo info " + ct.in("docs") + "/b", ct.in("docs") + "/b", []string{ct.in("docs") + "/bills 2026/"}},
 		{"filo tag " + gas + " sender:Bri", "Bri", []string{`British\ Gas `}},
 		{"filo tag " + gas + " 'sender:Bob", "sender:Bob", []string{`sender:Bob'\''s Garage' `}},
 		{"filo nosuch ", "", nil},

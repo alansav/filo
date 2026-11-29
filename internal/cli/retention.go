@@ -4,443 +4,376 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
-	"path/filepath"
-	"slices"
-	"strings"
-	"time"
 
-	"github.com/alansav/filo/internal/duplicates"
-	"github.com/alansav/filo/internal/filecsv"
-	"github.com/alansav/filo/internal/reconcile"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/retention"
-	"github.com/alansav/filo/internal/sheet"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/view"
 )
 
-// now is the clock for keep_until dates; tests replace it.
-var now = time.Now
-
-func today() string { return retention.Today(now().Local()) }
-
-// exportKinds are the CSVs filo can export besides the combined one. Each names what the CSV is for.
-var exportKinds = []string{"duplicates"}
-
-// filterFor turns the DIR argument, if any, into a filter on the register and the place a heading names: the root
-// DIR is in and the directory under it, or every root when there is no DIR.
-func filterFor(ctx context.Context, s *store.Store, pos []string) (store.Filter, view.Where, error) {
-	if len(pos) == 0 {
-		roots, err := s.Roots(ctx)
-		if err != nil {
-			return store.Filter{}, view.Where{}, err
-		}
-		var w view.Where
-		for _, r := range roots {
-			w.Roots = append(w.Roots, r.Path)
-		}
-		return store.Filter{}, w, nil
-	}
-	root, scope, err := s.Resolve(ctx, pos[0])
-	if err != nil {
-		return store.Filter{}, view.Where{}, err
-	}
-	return store.Filter{RootID: root.ID, Scope: scope}, view.Where{Roots: []string{root.Path}, Under: scope}, nil
-}
-
-func (e *env) export(ctx context.Context, dbBefore string, args []string) error {
-	fl := e.flags("export")
+// retention is filo retention: named retention policies (docs/design.md, Lifespan, Named retention policies). With no
+// subcommand it lists them; add, set, rename, remove and info act on one.
+func (e *env) retention(ctx context.Context, dbBefore string, args []string) error {
+	sub, rest := rootsSub(args)
+	fl := e.flags("retention")
 	db := dbFlag(fl, dbBefore)
-	out := fl.String("o", "", "")
-	noScan := fl.Bool("no-scan", false, "")
-	workers := fl.Int("workers", reconcile.DefaultWorkers, "")
-	inGit := fl.Bool("in-git", false, "")
-	inSynced := fl.Bool("in-synced", false, "")
-	pos, err := e.parse(fl, "export", args)
+	yes := yesFlag(fl)
+	dry := dryRunFlag(fl)
+	pos, err := e.parse(fl, "retention", rest)
 	if err != nil {
 		return err
 	}
-	// No word is the combined CSV (docs/design.md, Tags, "The combined CSV"); a directory named like an export is
-	// given as ./duplicates.
-	kind := ""
-	if len(pos) > 0 && slices.Contains(exportKinds, pos[0]) {
-		kind, pos = pos[0], pos[1:]
-	}
-	if len(pos) > 1 {
-		return usageError{strings.TrimSpace("export "+kind) + " takes at most one DIR"}
-	}
-	if err := checkWorkers(fl, *workers, *noScan); err != nil {
-		return err
-	}
-	if *out == "" {
-		return usageError{"export needs -o FILE: the CSV is written to a file, never to the terminal"}
-	}
-	if err := checkTildes("DIR", pos...); err != nil {
-		return err
-	}
-	if err := checkTilde("-o", *out); err != nil {
-		return err
-	}
-	csvPath, err := filepath.Abs(*out)
-	if err != nil {
-		return err
-	}
-	if err := e.checkOutPlace(csvPath, *inGit, *inSynced); err != nil {
-		return err
-	}
-	s, err := e.open(ctx, *db)
-	if err != nil {
-		return err
-	}
-	defer e.closeStore(s)
-	if err := e.checkJoinedPlace(csvPath, *inSynced); err != nil {
-		return err
-	}
-	f, where, err := filterFor(ctx, s, pos)
-	if err != nil {
-		return err
-	}
-	// Asked once the command is known to be able to run, and before any work, so a no costs nothing (docs/design.md,
-	// Lifespan).
-	asked, ok, err := e.askReplace(ctx, csvPath, s.DBPath())
-	if err != nil || !ok {
-		return err
-	}
-	// A scan first, so the CSV holds the files as they are now (docs/design.md, Lifespan, "A scan first").
-	var notScanned string
-	if *noScan {
-		held := f // a combined export holds DIR; a duplicates export every root (a group's copies can be anywhere)
-		if kind == "duplicates" {
-			held = store.Filter{}
-		}
-		if notScanned, err = lastScanLine(ctx, s, held); err != nil {
-			return err
-		}
-	} else {
-		scanned, err := e.scanFirst(ctx, s, kind, pos, *workers)
-		if err != nil {
-			return err
-		}
-		if scanned {
-			e.view.Blank()
-		}
-	}
-	if kind == "duplicates" {
-		return e.exportDuplicates(ctx, s, f, where, csvPath, asked, notScanned)
-	}
-	return e.exportFiles(ctx, s, f, where, csvPath, asked, notScanned)
-}
-
-// markNameDates fills in each blank file_date of the n items (item(i) is the i-th) from the file name where it holds
-// one unambiguous date, marked (!2023-07-14) so it counts only once the person removes the mark, and returns how many
-// it filled in. The export records them as written, so an untouched one is no change.
-func markNameDates(n int, item func(int) *store.FileItem) int {
-	suggested := 0
-	names := retention.NewDateReader(today()) // one day for the whole export
-	for i := range n {
-		it := item(i)
-		if it.FileDate == "" {
-			if d := names.Read(path.Base(it.Path)); d != "" {
-				it.FileDate = store.MarkedDate(d)
-				suggested++
-			}
-		}
-	}
-	return suggested
-}
-
-// markedLine is the line an export shows when it read file_dates from the file names.
-func markedLine(v *view.Renderer, suggested int) {
-	if suggested > 0 {
-		v.Count(view.Attention, report.Plural(int64(suggested), "file_date", "file_dates")+
-			" read from the file name, marked !: remove the ! "+pluralWord(suggested, "to accept it",
-			"from each one you accept"))
-	}
-}
-
-// scanFirst is an export's scan (docs/design.md, Lifespan, "A scan first"): a combined export of DIR scans DIR; a
-// duplicates export scans every root, since a duplicate group's copies can be anywhere. Its output is exactly filo
-// scan's, Next: filo report included when it found something, so nothing it found is hidden. A root that fails to
-// scan stops the export, so a missing disk never gives a CSV that looks complete. scanned is false when there was
-// nothing to scan (no roots), so nothing was shown.
-func (e *env) scanFirst(ctx context.Context, s *store.Store, kind string, pos []string, workers int) (scanned bool,
-	err error) {
-	dir := ""
-	if kind != "duplicates" && len(pos) == 1 {
-		dir = pos[0]
-	}
-	err = e.scanWhere(ctx, s, reconcile.Options{Workers: workers}, dir)
+	e.dryRun = *dry
+	want := map[string][2]int{"": {0, 0}, "add": {1, 2}, "set": {2, 2}, "rename": {2, 2}, "remove": {1, 1},
+		"info": {1, 1}}
+	n, known := want[sub]
 	switch {
-	case errors.Is(err, errNoRoots):
-		return false, nil
-	case err == nil:
-		return true, nil
-	case ctx.Err() != nil: // whatever error the interrupted scan returned (SQLite has its own)
-		return false, errors.New("interrupted; nothing was exported")
-	case errors.Is(err, errReported): // the failed roots are on stdout, and named on stderr by scanAll
-		return false, errors.New("nothing exported: a root could not be scanned; fix it, or export with --no-scan " +
-			"from the register as it is")
-	}
-	return false, fmt.Errorf("nothing exported: %w", err)
-}
-
-// lastScanLine is the line an export or filo find with --no-scan shows: what it shows is as of the last scan that
-// covered the place f names, a directory in a root or every root (the oldest of them, when there are several), or
-// says that one was never scanned. A scan of a directory inside a root covers only that directory.
-func lastScanLine(ctx context.Context, s *store.Store, f store.Filter) (string, error) {
-	roots, err := s.Roots(ctx)
-	if err != nil {
-		return "", err
-	}
-	oldest := ""
-	for _, r := range roots {
-		scope := ""
-		if f.RootID != 0 {
-			if r.ID != f.RootID {
-				continue
-			}
-			scope = f.Scope
-		}
-		finished, err := s.LastScanCovering(ctx, r.ID, scope)
-		if err != nil {
-			return "", err
-		}
-		if finished == "" {
-			return "not scanned first, and " + r.Path + " has never been scanned whole", nil
-		}
-		if oldest == "" || report.Time(finished) < report.Time(oldest) {
-			oldest = finished
-		}
-	}
-	if oldest == "" {
-		return "", nil
-	}
-	return "not scanned first: as of the last scan, " + report.Time(oldest), nil
-}
-
-// notScannedLine shows lastScanLine's line, if there is one.
-func notScannedLine(v *view.Renderer, line string) {
-	if line != "" {
-		v.Count(view.Neutral, line)
-	}
-}
-
-func (e *env) update(ctx context.Context, dbBefore string, args []string) error {
-	fs := e.flags("update")
-	db := dbFlag(fs, dbBefore)
-	dry := fs.Bool("dry-run", false, "")
-	yes := fs.Bool("y", false, "")
-	pos, err := e.parse(fs, "update", args)
-	if err != nil {
-		return err
-	}
-	if len(pos) != 1 {
-		return usageError{"update takes exactly one FILE"}
-	}
-	if err := checkTilde("FILE", pos[0]); err != nil {
-		return err
-	}
-	path, err := filepath.Abs(pos[0])
-	if err != nil {
-		return err
-	}
-	data, err := sheet.ReadFile(path)
-	if err != nil {
-		return fmt.Errorf("open %s: %w", path, err)
+	case !known:
+		return usageError{fmt.Sprintf("unknown retention command %q", sub)}
+	case len(pos) < n[0] || len(pos) > n[1]:
+		return usageError{"wrong number of arguments for filo retention " + sub + "; see filo help retention"}
+	case (*yes || *dry) && sub != "set" && sub != "rename":
+		return usageError{"-y and --dry-run are for retention set and rename"}
 	}
 	s, err := e.open(ctx, *db)
 	if err != nil {
 		return err
 	}
 	defer e.closeStore(s)
-	// A CSV from another device is refused as such first, whatever else is wrong with it.
-	foreign, noDevice, err := csvDevice(ctx, s, path, data)
+	switch sub {
+	case "add":
+		value := ""
+		if len(pos) == 2 {
+			if value, err = policyValue(pos[1]); err != nil {
+				return err
+			}
+		}
+		return e.policyAdd(ctx, s, pos[0], value)
+	case "set":
+		value, err := policyValue(pos[1])
+		if err != nil {
+			return err
+		}
+		return e.policySet(ctx, s, pos[0], value, *yes)
+	case "rename":
+		return e.policyRename(ctx, s, pos[0], pos[1], *yes)
+	case "remove":
+		return e.policyRemove(ctx, s, pos[0])
+	case "info":
+		return e.policyInfo(ctx, s, pos[0])
+	}
+	return e.policyList(ctx, s)
+}
+
+// policyValue reads a typed policy value: a period, a date or forever (a policy name is not one).
+func policyValue(typed string) (string, error) {
+	v, err := retention.ParseRetention(typed)
+	if err != nil || v == "" || store.IsPolicyRef(v) {
+		return "", fmt.Errorf("%q is not a policy value: a period such as 7y, a date YYYY-MM-DD, or forever", typed)
+	}
+	return v, nil
+}
+
+// valueWord is a policy's value as shown, "no value" for none yet.
+func valueWord(v string) string {
+	if v == "" {
+		return "no value"
+	}
+	return v
+}
+
+// policyWhat words a policy's value in full: "7y from each file's file_date", "forever", "2030-12-31", "no value".
+func policyWhat(value string) string {
+	if store.IsPeriod(value) {
+		return value + " from each file's file_date"
+	}
+	return valueWord(value)
+}
+
+func (e *env) policyList(ctx context.Context, s *store.Store) error {
+	ps, err := s.Policies(ctx)
 	if err != nil {
 		return err
 	}
-	if foreign != nil {
-		return foreign
+	r := e.view
+	if len(ps) == 0 {
+		r.Heading("Policies", view.Where{}, "none yet")
+		r.Blank()
+		r.Next("Next: filo retention add NAME VALUE, or type a policy name in the retention column of a CSV from filo export")
+		return nil
 	}
-	// No decisions to delete are stored any more (docs/design.md, Duplicates): a duplicates CSV is carried out by
-	// filo delete, which checks it against the disk at the time.
-	if duplicates.IsDuplicatesCSV(data) {
-		return fmt.Errorf("%s is a duplicates CSV: filo update records retentions and tags only; carry it out with "+
-			"filo delete %s", path, shellQuote(path))
-	}
-	// A combined CSV that lost its retention or tags column is told by the exports its rows name (docs/design.md,
-	// Tags, "The combined CSV").
-	parsed, err := filecsv.ParseCSV(data)
-	var missing string
-	var exports []int64
-	if errors.Is(err, filecsv.ErrNotFilesCSV) {
-		missing, exports = filecsv.LostColumn(data)
-	}
-	if err != nil && missing == "" {
-		return fmt.Errorf("%s: %w", path, err)
-	}
-	// A combined CSV whose rows name no device. One that lost a column is told by its columns: by them alone, an
-	// old one cannot be told from a CSV of the retention or tags exports, which are not filo CSVs any more.
-	if noDevice && err == nil {
-		return notThisDevice(path)
-	}
-	if err != nil {
-		if lost := lostColumn(ctx, s, path, exports, missing); lost != nil {
-			return lost
-		}
-		return fmt.Errorf("%s: %w", path, err)
-	}
-	return e.updateFiles(ctx, s, path, parsed, *dry, *yes)
-}
-
-// csvFacts are an update heading's facts: the CSV's name, its export (when the rows name one), and a count.
-func csvFacts(path string, exports []int64, count string) []string {
-	facts := []string{filepath.Base(path)}
-	if len(exports) == 1 {
-		facts = append(facts, fmt.Sprintf("export #%d", exports[0]))
-	}
-	return append(facts, count)
-}
-
-// nowPast lists the files a change left past their retention, with the hint to check for a typo (docs/design.md,
-// Retention CSV columns, "Past dates are accepted"), after a blank line; nothing when there are none. It shows limit of
-// them before "… N more" (0: all).
-func nowPast(r *view.Renderer, roots []string, past []store.Past, dry bool, limit int) {
-	n := len(past)
-	if n == 0 {
-		return
-	}
-	rows := make([]view.FileRow, n)
-	for i, p := range past {
-		root, rel := view.SplitRoot(roots, p.Path)
-		rows[i] = view.FileRow{Root: root, Rel: rel, Cells: []string{p.Retention, p.KeepUntil}}
-	}
-	r.Blank()
-	what := report.Plural(int64(n), "file is now past its", "files are now past their")
-	if dry {
-		what = report.Plural(int64(n), "file would be past its", "files would be past their")
-	}
-	r.Note(view.Attention, what+" retention. Check for a typo, such as 7d for 7y:")
-	r.Files(view.FileList{Columns: []view.Column{{Header: "retention"}, {Header: "until"}}, Rows: rows,
-		Max: limit, More: "files", MoreOne: "file"})
-}
-
-// refusalProblems turns the rows the CSV reader refused and the rows or groups the register refused into one list in
-// CSV line order, each file shown relative to its root and each group in the group column. When the CSV mixes rows
-// from several exports, a group's reason names its export too, since a group number alone would be ambiguous.
-func refusalProblems(roots []string, problems []sheet.Problem, refusals []store.Refusal) []view.Problem {
-	exports := map[int64]bool{}
-	for _, rf := range refusals {
-		if rf.Export != 0 {
-			exports[rf.Export] = true
-		}
-	}
-	var out []view.Problem
-	for _, p := range problems {
-		out = append(out, view.Problem{Line: p.Line, Reason: p.Msg})
-	}
-	for _, rf := range refusals {
-		p := view.Problem{Line: rf.Line, Group: int(rf.Group), Reason: rf.Reason}
-		if rf.Export != 0 && len(exports) > 1 {
-			p.Reason = fmt.Sprintf("export #%d: %s", rf.Export, rf.Reason)
-		}
-		if rf.Path == "" {
-			p.Reason = fmt.Sprintf("file %d: %s", rf.FileID, rf.Reason)
-		} else {
-			p.Root, p.Rel = view.SplitRoot(roots, rf.Path)
-		}
-		out = append(out, p)
-	}
-	slices.SortStableFunc(out, func(a, b view.Problem) int { return a.Line - b.Line })
-	return out
-}
-
-// clearList lists the retentions blank cells clear, each with the retention and date it had, max of them before
-// "… N more" (0: all).
-func clearList(r *view.Renderer, roots []string, cs []store.Clear, max int) {
-	rows := make([]view.FileRow, len(cs))
-	for i, c := range cs {
-		row := view.FileRow{Cells: []string{c.Retention, c.KeepUntil}}
-		if c.Path == "" {
-			row.Label = fmt.Sprintf("file %d, no current path", c.FileID)
-		} else {
-			row.Root, row.Rel = view.SplitRoot(roots, c.Path)
-		}
-		rows[i] = row
-	}
-	r.Files(view.FileList{Columns: []view.Column{{Header: "retention"}, {Header: "until"}}, Rows: rows,
-		Max: max, More: "files", MoreOne: "file"})
-}
-
-// showNewPolicies lists the policies a CSV names that do not exist yet (docs/design.md, Named retention policies).
-func showNewPolicies(r *view.Renderer, ps []store.NewPolicy) {
-	names := make([]string, len(ps))
-	width := 0
+	day := today() // one date for the whole list
+	rows := make([]view.TableRow, len(ps))
+	attention := int64(0)
+	first := ""
 	for i, p := range ps {
-		names[i] = p.Name
-		width = max(width, len(p.Name))
-	}
-	r.Section("New policies", report.Count(int64(len(ps))), strings.Join(names, ", "))
-	for _, p := range ps {
-		r.Count(view.Neutral, p.Name+strings.Repeat(" ", width-len(p.Name)+3)+report.Plural(int64(p.Rows), "row",
-			"rows"))
-	}
-	r.Count(view.Neutral, "they have no value yet: their files need a retention until filo policies set NAME VALUE")
-}
-
-// interruptedUpdate words a cancelled update: the transaction was not committed.
-func interruptedUpdate(err error) error {
-	if errors.Is(err, context.Canceled) {
-		return errors.New("interrupted; nothing was recorded")
-	}
-	return err
-}
-
-// checkOutPlace refuses an export's CSV inside a git repository, where it could be committed by mistake, or inside a
-// synced directory, where it is copied to every device that shares it, unless --in-git or --in-synced allows that
-// place (docs/design.md, Lifespan). Done before anything else, so a refusal costs nothing.
-func (e *env) checkOutPlace(csvPath string, inGit, inSynced bool) error {
-	if !inGit {
-		repo, err := gitRepoAbove(csvPath)
-		if err != nil {
-			return err
+		detail := ""
+		if store.IsPeriod(p.Value) {
+			detail = "from each file's file_date"
 		}
-		if repo != "" {
-			return fmt.Errorf("%s is inside a git repository (%s): a CSV there could be committed by mistake; "+
-				"write it outside, or pass --in-git", csvPath, repo)
+		rows[i] = view.TableRow{Name: p.Name, Cells: []string{valueWord(p.Value), detail,
+			report.Plural(p.Files, "file", "files")}, Attention: report.PolicyAttention(p, day)}
+		if rows[i].Attention != "" {
+			attention++
+			if first == "" {
+				first = p.Name
+			}
 		}
 	}
-	if !inSynced {
-		top, err := syncedDirAbove(csvPath)
-		if err != nil {
-			return err
-		}
-		if top != "" {
-			return syncedRefusal(csvPath, top)
-		}
+	facts := []string{report.Count(int64(len(ps)))}
+	if attention > 0 {
+		facts = append(facts, report.Plural(attention, "needs attention", "need attention"))
+	}
+	r.Heading("Policies", view.Where{}, facts...)
+	r.Blank()
+	r.Table(rows, false, false, true)
+	r.Blank()
+	if first != "" {
+		r.Next("Next: filo retention info " + first + ", then filo retention set " + first + " VALUE or filo retention " +
+			"rename " + first + " NAME")
+	} else {
+		r.Next("Next: filo retention info NAME for a policy's files")
 	}
 	return nil
 }
 
-func syncedRefusal(csvPath, top string) error {
-	return fmt.Errorf("%s is inside a synced directory (%s): a CSV there is copied to every device that shares it; "+
-		"write it outside, or pass --in-synced", csvPath, top)
+func (e *env) policyAdd(ctx context.Context, s *store.Store, name, value string) error {
+	err := s.AddPolicy(ctx, name, value, now())
+	if errors.Is(err, store.ErrPolicyExists) {
+		n, _ := store.PolicyName(name)
+		return fmt.Errorf("%s: a policy of that name exists already (filo retention set %s VALUE changes it)", n, n)
+	}
+	if err != nil {
+		return err
+	}
+	n, _ := store.PolicyName(name)
+	e.view.Outcome("Added", n, valueWord(value))
+	return nil
 }
 
-// checkJoinedPlace refuses, unless --in-synced, a CSV inside a synced directory this device has joined even when its
-// mark is missing from the disk (lost, and not written back yet): the register knows it.
-func (e *env) checkJoinedPlace(csvPath string, inSynced bool) error {
-	if inSynced {
+// policyRows are the files of a preview as file rows: their file_date and their new keep_until.
+func policyRows(fs []store.PolicyFile) []view.FileRow {
+	rows := make([]view.FileRow, len(fs))
+	for i, f := range fs {
+		until := f.KeepUntil
+		if until == "" {
+			until = "needs a file_date"
+		}
+		rows[i] = view.FileRow{Root: f.RootPath, Rel: f.Path, Cells: []string{f.FileDate, until}}
+	}
+	return rows
+}
+
+// needsAsking reports whether a change of policy needs a question: it puts files past their date, leaves files
+// without a file_date to count from, or takes their keep_until away.
+func needsAsking(p store.PolicyPreview) bool {
+	return len(p.Past) > 0 || len(p.NoFileDate) > 0 || len(p.LoseDate) > 0
+}
+
+// showPreview writes what a change of policy would do that needs a question, each list cut to max entries (0: all).
+// It reports whether a list was cut, so the question offers l.
+func (e *env) showPreview(p store.PolicyPreview, max int) (cut bool) {
+	r := e.view
+	cols := []view.Column{{Header: "file_date"}, {Header: "until"}}
+	list := func(fs []store.PolicyFile) {
+		r.Files(view.FileList{Columns: cols, Rows: policyRows(fs), Max: max, More: "files", MoreOne: "file"})
+		cut = cut || (max > 0 && len(fs) > max)
+	}
+	if n := len(p.Past); n > 0 {
+		r.Blank()
+		r.Note(view.Attention, report.Plural(int64(n), "file would be past its", "files would be past their")+
+			" retention:")
+		list(p.Past)
+	}
+	if n := len(p.NoFileDate); n > 0 {
+		r.Blank()
+		r.Note(view.Attention, report.Plural(int64(n), "file has", "files have")+" no file_date to count "+
+			p.To.Value+" from: "+pluralWord(n, "it would need one", "they would need one"))
+		list(p.NoFileDate)
+	}
+	if n := len(p.LoseDate); n > 0 {
+		r.Blank()
+		r.Note(view.Attention, report.Plural(int64(n), "file would lose its", "files would lose their")+
+			" keep_until: "+p.To.Name+" has no value yet, so "+pluralWord(n, "it", "they")+" would need a retention")
+		list(p.LoseDate)
+	}
+	return cut
+}
+
+// askChange shows what a change of policy would do and asks question, offering l when a list was cut.
+func (e *env) askChange(ctx context.Context, p store.PolicyPreview, question string, yes bool) (bool, error) {
+	var relist func()
+	max := e.view.Overview()
+	if e.dryRun { // no question follows to offer l: the whole list
+		max = 0
+	}
+	if e.showPreview(p, max) {
+		relist = func() { e.showPreview(p, 0); e.view.Blank() }
+	}
+	return e.confirmChange(ctx, question, yes, relist)
+}
+
+func (e *env) policySet(ctx context.Context, s *store.Store, name, value string, yes bool) error {
+	p, err := s.PreviewPolicy(ctx, name, value, today())
+	if err != nil {
+		return err
+	}
+	r := e.view
+	if p.From.Value == value {
+		r.Outcome("Unchanged", p.From.Name+" is "+value+" already")
 		return nil
 	}
-	dir := filepath.Dir(csvPath)
-	if r, err := filepath.EvalSymlinks(dir); err == nil {
-		dir = r
-	}
-	for _, sd := range e.syncedDirs {
-		if top := sd.Abs(); dir == top || strings.HasPrefix(dir, top+string(filepath.Separator)) {
-			return syncedRefusal(csvPath, top)
+	if needsAsking(p) {
+		verb, files := "Change", report.Plural(int64(p.Files), "file", "files")
+		question := fmt.Sprintf("Change %s for %s, leaving %s without a file_date?", p.From.Name, files,
+			report.Count(int64(len(p.NoFileDate))))
+		if len(p.Past) > 0 {
+			verb = "Shorten"
+			question = fmt.Sprintf("Shorten %s for %s, putting %s past %s retention", p.From.Name, files,
+				report.Count(int64(len(p.Past))), pluralWord(len(p.Past), "its", "their"))
+			if n := len(p.NoFileDate); n > 0 {
+				question += fmt.Sprintf(" and leaving %s without a file_date", report.Count(int64(n)))
+			}
+			question += "?"
 		}
+		r.Heading(verb+" "+p.From.Name, view.Where{Roots: previewRoots(p)}, valueWord(p.From.Value)+" -> "+value,
+			files)
+		ok, err := e.askChange(ctx, p, question, yes)
+		if err != nil || !ok {
+			return err
+		}
+	} else if e.dryRun {
+		r.Heading("Change "+p.From.Name, view.Where{}, valueWord(p.From.Value)+" -> "+value,
+			report.Plural(int64(p.Files), "file", "files"))
+		r.Blank()
+		r.Next("Dry run: nothing changed.")
+		return nil
+	}
+	n, err := s.SetPolicy(ctx, name, value, now())
+	if err != nil {
+		return err
+	}
+	facts := []string{p.From.Name + " is " + value, report.Plural(n, "file", "files") + " updated"}
+	if len(p.Past) > 0 {
+		facts = append(facts, report.Count(int64(len(p.Past)))+" past "+pluralWord(len(p.Past), "its", "their")+
+			" retention")
+	}
+	if len(p.NoFileDate) > 0 {
+		facts = append(facts, report.Plural(int64(len(p.NoFileDate)), "needs a file_date", "need a file_date"))
+	}
+	r.Outcome("Done", facts...)
+	if len(p.Past) > 0 {
+		r.Blank()
+		r.Next("Nothing has been deleted. Next: filo dispose")
+	}
+	return nil
+}
+
+// previewRoots are the roots of the files a preview lists, so the heading names them and paths show relative.
+func previewRoots(p store.PolicyPreview) []string {
+	var roots []string
+	for _, fs := range [][]store.PolicyFile{p.Past, p.NoFileDate, p.LoseDate} {
+		for _, f := range fs {
+			roots = append(roots, f.RootPath)
+		}
+	}
+	return roots
+}
+
+func (e *env) policyRename(ctx context.Context, s *store.Store, from, to string, yes bool) error {
+	p, err := s.PreviewMove(ctx, from, to, today())
+	if err != nil {
+		return err
+	}
+	if p.To.ID == p.From.ID {
+		return fmt.Errorf("%s and %s are the same policy (names are compared in any case)", from, to)
+	}
+	r := e.view
+	rename := p.To.ID == 0
+	files := report.Plural(int64(p.Files), "file", "files")
+	var ok bool
+	if rename {
+		r.Heading("Rename "+p.From.Name, view.Where{}, "to "+p.To.Name, files)
+		ok, err = e.confirmChange(ctx, fmt.Sprintf("Rename %s to %s (%s)?", p.From.Name, p.To.Name, files), yes, nil)
+	} else {
+		r.Heading("Move "+p.From.Name, view.Where{Roots: previewRoots(p)},
+			"to "+p.To.Name+" ("+valueWord(p.To.Value)+")", files)
+		ok, err = e.askChange(ctx, p, fmt.Sprintf("Move %s from %s to %s (%s)?", files, p.From.Name, p.To.Name,
+			valueWord(p.To.Value)), yes)
+	}
+	if err != nil || !ok {
+		return err
+	}
+	n, err := s.MovePolicy(ctx, from, to, now())
+	if err != nil {
+		return err
+	}
+	if rename {
+		r.Outcome("Done", "renamed "+p.From.Name+" to "+p.To.Name)
+		return nil
+	}
+	r.Outcome("Done", "moved "+report.Plural(n, "file", "files")+" to "+p.To.Name)
+	r.Blank()
+	r.Next("Next: filo retention remove " + p.From.Name + ", now it has no files")
+	return nil
+}
+
+func (e *env) policyRemove(ctx context.Context, s *store.Store, name string) error {
+	err := s.RemovePolicy(ctx, name, now())
+	if errors.Is(err, store.ErrPolicyInUse) {
+		p, perr := s.Policy(ctx, name)
+		if perr != nil {
+			return perr
+		}
+		return fmt.Errorf("%s is used by %s: rename it into another policy first (filo retention rename %s NAME)",
+			p.Name, report.Plural(p.Files, "file", "files"), p.Name)
+	}
+	if err != nil {
+		return err
+	}
+	n, _ := store.PolicyName(name)
+	e.view.Outcome("Removed", n)
+	return nil
+}
+
+func (e *env) policyInfo(ctx context.Context, s *store.Store, name string) error {
+	p, err := s.Policy(ctx, name)
+	if err != nil {
+		return err
+	}
+	files, err := s.PolicyFiles(ctx, name, today())
+	if err != nil {
+		return err
+	}
+	// The files that need a file_date first: they are what needs doing.
+	var rows, needs []view.FileRow
+	var roots []string
+	for _, f := range files {
+		roots = append(roots, f.RootPath)
+		row := view.FileRow{Root: f.RootPath, Rel: f.Path, Cells: []string{f.FileDate, f.KeepUntil}}
+		if f.NeedsFileDate() {
+			row.Cells[1] = "needs a file_date"
+			needs = append(needs, row)
+			continue
+		}
+		rows = append(rows, row)
+	}
+	rows = append(needs, rows...)
+	r := e.view
+	r.Heading("Policy "+p.Name, view.Where{Roots: roots}, policyWhat(p.Value), report.Plural(p.Files, "file", "files"))
+	if len(rows) > 0 {
+		r.Blank()
+		r.Files(view.FileList{Columns: []view.Column{{Header: "file_date"}, {Header: "until"}}, Rows: rows,
+			Max: r.Overview(), More: "files", MoreOne: "file"})
+	}
+	r.Blank()
+	switch {
+	case len(needs) > 0:
+		r.Next("Next: filo export DIR -o FILE, fill in file_date, then filo update FILE")
+	case p.Value == "":
+		r.Next("Next: filo retention set " + p.Name + " VALUE to give it one")
+	default:
+		r.Next("Next: filo retention set " + p.Name + " VALUE to change it for all of them")
 	}
 	return nil
 }

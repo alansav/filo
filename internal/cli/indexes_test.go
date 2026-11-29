@@ -25,7 +25,7 @@ func TestIndexesGolden(t *testing.T) {
 	step(ExitOK, "", "indexes (none yet)", "indexes")
 	filo(ExitOK, "", false, "tag", sep, oct, "sender:British Gas", "type:bill")
 	step(ExitOK, "", "indexes add received", "indexes", "add", in("received"))
-	step(ExitOK, "", "indexes add . --name tags (the root)", "indexes", "add", root, "--name", "tags")
+	step(ExitOK, "", "indexes add . --page tags (the root)", "indexes", "add", root, "--page", "tags")
 	step(ExitOK, "", "indexes", "indexes")
 
 	// A change outside the index's directory does not touch it.
@@ -51,7 +51,7 @@ func TestIndexesGolden(t *testing.T) {
 	if err := os.WriteFile(in(".tags/notes.txt"), []byte("notes"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	step(ExitError, "y\n", "indexes remove . --name tags", "indexes", "remove", root, "--name", "tags")
+	step(ExitError, "y\n", "indexes remove . --page tags", "indexes", "remove", root, "--page", "tags")
 	step(ExitOK, "y\n", "indexes remove received", "indexes", "remove", in("received"))
 	golden(t, "indexes.txt", root, out.String())
 
@@ -146,14 +146,17 @@ func TestIndexesRefusals(t *testing.T) {
 		args []string
 		want string
 	}{
-		{ExitUsage, []string{"indexes", "add", in("received"), "--name", ".x"}, "--name .x: an index name holds"},
+		{ExitUsage, []string{"indexes", "add", in("received"), "--page", ".x"}, "--page .x: an index name holds"},
 		{ExitUsage, []string{"indexes", "add", in("received"), in("notes")}, "wrong number of arguments"},
 		{ExitUsage, []string{"indexes", "list"}, `unknown indexes command "list"`},
-		{ExitUsage, []string{"indexes", "add", in("received"), "-y"}, "-y is for indexes remove"},
-		{ExitUsage, []string{"indexes", "--name", "x"}, "--name is for indexes add, remove and refresh"},
+		{ExitUsage, []string{"indexes", "add", in("received"), "-y"}, "-y and --dry-run are for indexes remove"},
+		{ExitUsage, []string{"indexes", "--page", "x"}, "--page is for indexes add, remove and refresh"},
+		{ExitUsage, []string{"indexes", "add"}, "indexes add needs the DIR the index is in"},
+		{ExitUsage, []string{"indexes", "remove", "--page", "x"}, "indexes remove needs the DIR the index is in"},
+		{ExitUsage, []string{"indexes", "refresh", "--page", "x"}, "indexes refresh --page NAME needs the DIR"},
 		{ExitError, []string{"indexes", "add", in(".hidden")}, "is skipped by its root's settings"},
 		{ExitError, []string{"indexes", "add", in("notes/ideas.txt")}, "is not a directory"},
-		{ExitError, []string{"indexes", "add", in("site")}, "site/index.html exists already: give another name with --name"},
+		{ExitError, []string{"indexes", "add", in("site")}, "site/index.html exists already: give another name with --page"},
 		{ExitError, []string{"indexes", "add", filepath.Dir(ct.root)}, "not in"},
 		{ExitError, []string{"indexes", "remove", in("received")}, "has no index (filo indexes lists them)"},
 	} {
@@ -164,19 +167,19 @@ func TestIndexesRefusals(t *testing.T) {
 		t.Error("a refused add wrote pages")
 	}
 
-	// Two indexes on one directory: remove and refresh need --name. No terminal and no -y: nothing removed.
+	// Two indexes on one directory: remove and refresh need --page. No terminal and no -y: nothing removed.
 	filo(ExitOK, "", false, "indexes", "add", in("received"))
-	filo(ExitOK, "", false, "indexes", "add", in("received"), "--name", "tags")
-	r := filo(ExitError, "", false, "indexes", "add", in("received"), "--name", "TAGS")
+	filo(ExitOK, "", false, "indexes", "add", in("received"), "--page", "tags")
+	r := filo(ExitError, "", false, "indexes", "add", in("received"), "--page", "TAGS")
 	ct.contains("same name in another case", r.stderr, "has an index named TAGS already, in some case")
 	r = filo(ExitUsage, "", false, "indexes", "refresh", in("received"))
-	ct.contains("two indexes", r.stderr, "has 2 indexes, index and tags: give one with --name")
-	r = filo(ExitOK, "", false, "indexes", "remove", in("received"), "--name", "tags")
+	ct.contains("two indexes", r.stderr, "has 2 indexes, index and tags: give one with --page")
+	r = filo(ExitOK, "", false, "indexes", "remove", in("received"), "--page", "tags")
 	ct.contains("no terminal", r.stdout, "Nothing changed: there is no terminal to ask in")
 	if !ct.exists("received/tags.html") {
 		t.Error("remove without a terminal removed the page")
 	}
-	filo(ExitOK, "", false, "indexes", "remove", in("received"), "--name", "tags", "-y")
+	filo(ExitOK, "", false, "indexes", "remove", in("received"), "--page", "tags", "-y")
 	if ct.exists("received/tags.html") || ct.exists("received/.tags") || !ct.exists("received/index.html") {
 		t.Error("remove -y did not remove just that index")
 	}

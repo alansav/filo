@@ -51,14 +51,14 @@ nothing extra; meanwhile tags are used on one device.
 
 Provisional, agreed 2026-11-17, with the first places reordered on 2026-11-20 for the goal above; the value and
 complexity scores (1 to 10, Claude's estimates) are still to be settled with the person. Items 22 to 33, 35 and
-43 are not placed yet.
+46 are not placed yet.
 
 Next, agreed 2026-11-27 (friction week, on the `improvements` branch, after the combined CSV, 39 renaming by the
 `name` cell, 41 no `bin`/`obj` special case, 42 moving by the `directory` cell and 40 removing the retention and tags
 exports, all built that day, and 44 the tag index's find page, built the same evening; 36 bash completion built on
 2026-11-28): the list below.
 
-1. 9 sharing decisions between devices (built 2026-11-28, on branch `sync` until merged)
+1. 43 restoring a register snapshot (the way back from `roots remove`, item 45, built 2026-11-29)
 2. 20 the Filo directory, 18b project notes and packages
 3. 5a progress line, 5b `--needing-retention`
 4. 13 removing empty directories
@@ -110,7 +110,7 @@ Principle 2 says backups make deletion recoverable; Filo cannot check it. Being 
 weak signal (the backup may not have run, may have failed, or may predate the current content). The strong one is
 "this content is in archive X from date Y": match Borg archive listings (path, size, mtime, perhaps a content hash;
 Borg's listing options to be checked against its documentation) against the register, giving each file a "last seen
-in a backup" date. It may only ever add warnings to `filo delete` ("in no backup"), never make deleting easier.
+in a backup" date. It may only ever add warnings to `filo dispose` ("in no backup"), never make deleting easier.
 Open: reading Borg directly or through Vorta's settings, the cost of listing a large archive, the repository
 passphrase, and that Borg runs on another machine.
 
@@ -125,14 +125,14 @@ A short line ("4 files past retention, 2 need a decision") a timer can pass to a
 do not sit unnoticed. Filo still never deletes on its own. Perhaps with it, a finer split of exit codes.
 
 ### 13. Removing empty directories (V5, C4)
-Removing directories that hold no files and were already there (`filo delete` already removes the directories its own
-run empties, see `design.md`, Disposal). Destructive, so through `filo delete` and `internal/dispose`, for example
-`filo delete --empty-directories [DIR]`. Proposed: a fresh walk finds the directories with no files at any depth (the
+Removing directories that hold no files and were already there (`filo dispose` already removes the directories its own
+run empties, see `design.md`, Disposal). Destructive, so through `filo dispose` and `internal/dispose`, for example
+`filo dispose --empty-directories [DIR]`. Proposed: a fresh walk finds the directories with no files at any depth (the
 register does not store directories); the list is shown and Filo asks (or `-y`); each is removed bottom-up with the
 call that refuses a non-empty directory; never a root, a mount point, a directory that could not be read, or one
 under the ignore rules. Open: whether a directory holding only `.DS_Store`, `Thumbs.db` or `desktop.ini` counts as
 empty (today it does not); and that some programs need their empty directories (a maildir's `cur`, `new`, `tmp`;
-`.git/refs/tags`; project skeletons), which argues for listing them and letting the person choose, as `filo delete`
+`.git/refs/tags`; project skeletons), which argues for listing them and letting the person choose, as `filo dispose`
 does.
 
 ### 15. Where the space goes (V5, C3)
@@ -167,7 +167,7 @@ device writes only its own files there. Needs a change to the hard rule that Fil
 directory, `--db` and `-o` files: one more place, chosen by the person.
 
 ### 21. Script mode (V4, C7)
-For the cautious: instead of acting, Filo writes a script that does it, for the person to read and run (`filo delete
+For the cautious: instead of acting, Filo writes a script that does it, for the person to read and run (`filo dispose
 --script -o FILE`; later empty directories, a revert (27a), a project package (18b)). A script is an `-o` file, so
 it fits the hard rules. The checks at the moment of deleting have to travel with the script (each line re-checks the
 hash with standard tools before `rm`); file names are untrusted, so quoting them safely is the hard part; and Filo
@@ -198,7 +198,7 @@ on 2026-11-15: an absolute symlink target read as a relative one, and in a list 
 against the wrong root.
 
 ### 26. Telling a terminal from a character device (V2, C1)
-The prompt check treats standard input as a terminal if it is any character device, so `filo delete </dev/null`
+The prompt check treats standard input as a terminal if it is any character device, so `filo dispose </dev/null`
 asks, reads end of input and deletes nothing (safe, but it should print the no-terminal message instead). A real
 check needs `golang.org/x/term` or `golang.org/x/sys` (already an indirect dependency) used directly: a new direct
 dependency, which needs the person's agreement.
@@ -274,6 +274,14 @@ files: the snapshots are the safety net for a bad CSV, so going back should be o
   after the snapshot stays so on disk; the next scan pairs a rename or move by its hash, but a file deleted since
   comes back in the register only to be reported missing, not "deleted by filo". The command should say so before
   it asks.
+- Since 2026-11-29 it is also the only way back from `filo roots remove` (item 45), whose warning says so; once
+  built, that warning names the command. Name in the style agreed with 45: `filo snapshots` and `filo snapshots
+  restore SNAPSHOT`, not a bare `filo restore`, which reads as restoring files.
+
+### 46. Which device made each change (V4, C3)
+Raised on 2026-11-29 with per-journal trust (45). Show who made a decision, for example in `filo info`'s history
+("retention set to bills by laptop"), and record it for local decisions too. Shared decisions already carry it:
+every journal line is signed by the device that wrote it.
 
 ### Docs
 
@@ -347,8 +355,6 @@ Smaller improvements to what exists, noted while it was built. Not prioritised.
 - **Tags:** rules that tag by name pattern (`*British Gas*` under `received` gives `sender:British Gas`), once tags
   have been used by hand (left from 18a, 2026-11-19); possibly, not agreed, tags as an input to rules that set a
   policy.
-- **Roots:** `filo roots remove DIR`, with a dry run: removes a root's register rows, never files, and its directory
-  rules with it (its confirmation says how many).
 - **Moves:** pairing across roots whichever root is scanned first (today a file moved to another root is linked only
   when the old root is scanned first); statting the old path of same-hash files outside a scan's scope, so a file
   moved in from outside it keeps its history; pairing moves by inode instead of hash, to avoid hashing moved files.

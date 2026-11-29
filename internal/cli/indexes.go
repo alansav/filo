@@ -22,8 +22,8 @@ import (
 // date by Filo. With no subcommand it lists the indexes; add declares one and writes its pages, remove stops keeping
 // one and removes its files (asking first), refresh writes the pages again.
 
-const indexesUsage = "filo indexes | add [DIR] [--name NAME] | remove [DIR] [--name NAME] [-y] | " +
-	"refresh [DIR] [--name NAME]"
+const indexesUsage = "filo indexes | add DIR [--page NAME] | remove DIR [--page NAME] [-y] [--dry-run] | " +
+	"refresh [DIR] [--page NAME]"
 
 // defaultIndexName is the name of an index given none: index.html and .index/.
 const defaultIndexName = "index"
@@ -32,23 +32,30 @@ func (e *env) indexes(ctx context.Context, dbBefore string, args []string) error
 	sub, rest := rootsSub(args)
 	fl := e.flags("indexes")
 	db := dbFlag(fl, dbBefore)
-	name := fl.String("name", "", "")
-	yes := fl.Bool("y", false, "")
+	name := fl.String("page", "", "")
+	yes := yesFlag(fl)
+	dry := dryRunFlag(fl)
 	pos, err := e.parse(fl, "indexes", rest)
 	if err != nil {
 		return err
 	}
-	want := map[string]int{"": 0, "add": 1, "remove": 1, "refresh": 1}
-	if _, known := want[sub]; !known {
+	e.dryRun = *dry
+	// [min, max] arguments: add and remove need their DIR (docs/design.md, Commands and scheduling: an omitted DIR
+	// means every root, which makes no sense for one index); refresh without one refreshes every index.
+	want := map[string][2]int{"": {0, 0}, "add": {1, 1}, "remove": {1, 1}, "refresh": {0, 1}}
+	n, known := want[sub]
+	if !known {
 		return usageError{fmt.Sprintf("unknown indexes command %q; see filo help indexes", sub)}
 	}
 	switch {
-	case len(pos) > want[sub]:
+	case len(pos) < n[0] && (sub == "add" || sub == "remove"):
+		return usageError{"indexes " + sub + " needs the DIR the index is in"}
+	case len(pos) > n[1]:
 		return usageError{"wrong number of arguments: " + indexesUsage}
 	case sub == "" && *name != "":
-		return usageError{"--name is for indexes add, remove and refresh"}
-	case *yes && sub != "remove":
-		return usageError{"-y is for indexes remove"}
+		return usageError{"--page is for indexes add, remove and refresh"}
+	case (*yes || *dry) && sub != "remove":
+		return usageError{"-y and --dry-run are for indexes remove"}
 	}
 	if len(pos) > 0 {
 		if err := checkTilde("DIR", pos[0]); err != nil {
@@ -61,7 +68,7 @@ func (e *env) indexes(ctx context.Context, dbBefore string, args []string) error
 	}
 	defer e.closeStore(s)
 	e.indexesDone = true // each subcommand writes, or reports, the pages itself
-	arg := "."
+	arg := ""
 	if len(pos) > 0 {
 		arg = pos[0]
 	}
@@ -98,7 +105,7 @@ func indexDir(ctx context.Context, s *store.Store, arg string) (store.Root, stri
 
 func (e *env) indexAdd(ctx context.Context, s *store.Store, arg, name string) error {
 	if !store.ValidIndexName(name) {
-		return usageError{fmt.Sprintf("--name %s: %v", name, store.ErrIndexName)}
+		return usageError{fmt.Sprintf("--page %s: %v", name, store.ErrIndexName)}
 	}
 	root, dir, err := indexDir(ctx, s, arg)
 	if err != nil {
@@ -125,7 +132,7 @@ func (e *env) indexAdd(ctx context.Context, s *store.Store, arg, name string) er
 			break
 		}
 		if _, err := os.Lstat(ix.Abs(p)); err == nil {
-			return fmt.Errorf("%s exists already: give another name with --name", e.indexPath(root.Path, ix.Rel(p)))
+			return fmt.Errorf("%s exists already: give another name with --page", e.indexPath(root.Path, ix.Rel(p)))
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("%s cannot be looked at: %w", ix.Abs(p), err)
 		}
@@ -200,7 +207,7 @@ func (e *env) indexList(ctx context.Context, s *store.Store) error {
 	if len(all) == 0 {
 		r.Heading("Indexes", view.Where{}, "none yet")
 		r.Blank()
-		r.Next("Next: filo indexes add [DIR] [--name NAME] writes the pages of a directory's files by tag")
+		r.Next("Next: filo indexes add DIR [--page NAME] writes the pages of a directory's files by tag")
 		return nil
 	}
 	var roots []string
@@ -340,7 +347,7 @@ func findIndex(ctx context.Context, s *store.Store, arg, name string, gone bool)
 	case len(here) == 0:
 		return store.TagIndex{}, fmt.Errorf("%s has no index (filo indexes lists them)", where)
 	}
-	return store.TagIndex{}, usageError{fmt.Sprintf("%s has %d indexes, %s: give one with --name", where, len(here),
+	return store.TagIndex{}, usageError{fmt.Sprintf("%s has %d indexes, %s: give one with --page", where, len(here),
 		joinAnd(names))}
 }
 
@@ -488,11 +495,10 @@ func (e *env) indexRefresh(ctx context.Context, s *store.Store, pos []string, na
 			return err
 		}
 	} else {
-		arg := "."
-		if len(pos) > 0 {
-			arg = pos[0]
+		if len(pos) == 0 {
+			return usageError{"indexes refresh --page NAME needs the DIR the index is in"}
 		}
-		ix, err := findIndex(ctx, s, arg, name, false)
+		ix, err := findIndex(ctx, s, pos[0], name, false)
 		if err != nil {
 			return err
 		}
@@ -510,7 +516,7 @@ func (e *env) indexRefresh(ctx context.Context, s *store.Store, pos []string, na
 	if len(outs) == 0 {
 		r.Heading("Refreshed", view.Where{}, "no index yet")
 		r.Blank()
-		r.Next("Next: filo indexes add [DIR] [--name NAME]")
+		r.Next("Next: filo indexes add DIR [--page NAME]")
 		return nil
 	}
 	var roots []string

@@ -76,8 +76,10 @@ func TestApplySynced(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// dev2 has a journal row too, its standing there, before any of its lines is read (schema 22).
 	js, _ := s.Journals(ctx, id)
-	if len(js) != 1 || js[0].Seq != 3 || js[0].Offset != 9 || string(js[0].Last) != "l3" || js[0].Problem != "stopped" {
+	if len(js) != 2 || js[0].Seq != 3 || js[0].Offset != 9 || string(js[0].Last) != "l3" || js[0].Problem != "stopped" ||
+		js[1].Dev != "dev2" || js[1].Seq != 0 {
 		t.Fatalf("Journals = %+v", js)
 	}
 	lines, _ := s.JournalLines(ctx, id, "dev1")

@@ -292,7 +292,7 @@ func TestCopies(t *testing.T) {
 	}
 }
 
-// TestFoundAndShownTags: filo find's rows carry their file's id, so its tags can be read, and filo show's record has
+// TestFoundAndShownTags: filo find's rows carry their file's id, so its tags can be read, and filo info's record has
 // the file's tags.
 func TestFoundAndShownTags(t *testing.T) {
 	e := newReviewEnv(t)

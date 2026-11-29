@@ -1,7 +1,7 @@
 filo indexes
-filo indexes add [DIR] [--name NAME]
-filo indexes remove [DIR] [--name NAME] [-y]
-filo indexes refresh [DIR] [--name NAME]
+filo indexes add DIR [--page NAME]
+filo indexes remove DIR [--page NAME] [-y] [--dry-run]
+filo indexes refresh [DIR] [--page NAME]
 
   A tag index is a set of HTML pages that list the files under a directory, at
   any depth, by tag. NAME.html is the find page: pick several tags (two values
@@ -12,11 +12,10 @@ filo indexes refresh [DIR] [--name NAME]
   relative, so the pages work on any device that syncs the directory, and
   nothing is fetched from the network.
 
-  add declares an index on DIR (the current directory if not given) and writes
-  its pages: NAME.html in DIR, and the other pages and a stylesheet in
-  DIR/.NAME/ (NAME is index unless given). From then on every command that
-  changes the register brings them up to date, and says nothing unless it
-  cannot. Scans skip both paths.
+  add declares an index on DIR and writes its pages: NAME.html in DIR, and the
+  other pages and a stylesheet in DIR/.NAME/ (NAME is index unless given). From
+  then on every command that changes the register brings them up to date, and
+  says nothing unless it cannot. Scans skip both paths.
 
   Filo replaces or removes only the files it wrote, and only while they are as
   it wrote them: a page edited by hand, or a file put in .NAME/, is left alone
@@ -42,7 +41,8 @@ filo indexes refresh [DIR] [--name NAME]
   synced directory an index is in, with the devices sharing it.
 
 Flags
-  --name NAME              add: the pages' name (letters, digits, - and _);
+  --page NAME              add: the pages' name (letters, digits, - and _);
                            remove and refresh: which index of DIR, when it has
                            several
-  -y                       remove: without asking
+  -y, --yes                remove: without asking
+  --dry-run                remove: list what it would remove, and remove nothing

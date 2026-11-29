@@ -2,7 +2,7 @@ package view
 
 import "testing"
 
-// filo get's output: one value; names and values; records for a pipe, escaped.
+// filo file get's output: one value; names and values; records for a pipe, escaped.
 func TestGetOutput(t *testing.T) {
 	r, b := plainView()
 	r.Line("7y")

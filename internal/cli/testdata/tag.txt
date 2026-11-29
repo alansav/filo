@@ -45,7 +45,7 @@ Tagged   1 file . urgent . <root>
 
     inbox/copy.pdf   urgent; project:house; sender:British Gas; type:bill
   - registered 1 new file
-  [!] it took the tags of copies that differed as well: check with filo show
+  [!] it took the tags of copies that differed as well: check with filo info
 
 $ filo tag INBOX/TWICE 'INBOX LINK/TWICE' urgent (one file by two paths)
 Tagged   1 file . urgent . <root>

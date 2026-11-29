@@ -190,7 +190,7 @@ func TestMarkJoinAndTrust(t *testing.T) {
 	if err != nil || len(in) != 1 {
 		t.Fatalf("Where = %v, %v", in, err)
 	}
-	if err := Trust(ctx, a.s, kd, in, t0.Add(2*time.Minute)); err != nil {
+	if err := trustEach(ctx, a.s, kd, in, t0.Add(2*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	dr = a.imp(t0.Add(3 * time.Minute))
@@ -224,7 +224,7 @@ func TestVouching(t *testing.T) {
 	a.imp(t0)
 	kd, _ := FindDevice(ctx, a.s, "desktop")
 	in, _ := Where(ctx, a.s, kd.Dev)
-	if err := Trust(ctx, a.s, kd, in, t0); err != nil {
+	if err := trustEach(ctx, a.s, kd, in, t0); err != nil {
 		t.Fatal(err)
 	}
 	syncFilo(t, a, c)
@@ -328,13 +328,13 @@ func TestRetire(t *testing.T) {
 	a.imp(t0)
 	kd, _ := FindDevice(ctx, a.s, "desktop")
 	in, _ := Where(ctx, a.s, kd.Dev)
-	Trust(ctx, a.s, kd, in, t0)
+	trustEach(ctx, a.s, kd, in, t0)
 	a.imp(t0)
 	kd, _ = FindDevice(ctx, a.s, "desktop")
-	if err := Retire(ctx, a.s, kd, in, t0); err != nil {
+	if err := retireEach(ctx, a.s, kd, in, t0); err != nil {
 		t.Fatal(err)
 	}
-	if err := Retire(ctx, a.s, store.KnownDevice{Dev: a.dev().ID}, in, t0); err == nil {
+	if err := retireEach(ctx, a.s, store.KnownDevice{Dev: a.dev().ID}, in, t0); err == nil {
 		t.Fatal("a retired itself")
 	}
 	// b writes a line after it was retired: a refuses it.
@@ -497,7 +497,7 @@ func trio(t *testing.T) (a, b, c *node) {
 		for _, other := range []string{"desktop", "tablet"} {
 			if kd, err := FindDevice(ctx, n.s, other); err == nil && !kd.Trusted() {
 				in, _ := Where(ctx, n.s, kd.Dev)
-				if err := Trust(ctx, n.s, kd, in, t0); err != nil {
+				if err := trustEach(ctx, n.s, kd, in, t0); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -519,7 +519,7 @@ func TestRetireKeepsTheReadPosition(t *testing.T) {
 	before := c.lines(b.dev().ID)
 	kd, _ := FindDevice(ctx, a.s, "desktop")
 	in, _ := Where(ctx, a.s, kd.Dev)
-	if err := Retire(ctx, a.s, kd, in, t0); err != nil {
+	if err := retireEach(ctx, a.s, kd, in, t0); err != nil {
 		t.Fatal(err)
 	}
 	syncFilo(t, a, c)
@@ -540,7 +540,7 @@ func TestRetireInOneImportRefusesLaterLines(t *testing.T) {
 	kd, _ := FindDevice(ctx, a.s, "desktop")
 	in, _ := Where(ctx, a.s, kd.Dev)
 	keep := c.lines(b.dev().ID)
-	if err := Retire(ctx, a.s, kd, in, t0); err != nil {
+	if err := retireEach(ctx, a.s, kd, in, t0); err != nil {
 		t.Fatal(err)
 	}
 	// b, not yet knowing, vouches for an intruder.
@@ -626,7 +626,7 @@ func TestRenameWhereRetired(t *testing.T) {
 	a, b, _ := trio(t)
 	kd, _ := FindDevice(ctx, a.s, "desktop")
 	in, _ := Where(ctx, a.s, kd.Dev)
-	Retire(ctx, a.s, kd, in, t0)
+	retireEach(ctx, a.s, kd, in, t0)
 	syncFilo(t, a, b)
 	b.imp(t0)
 	created := b.known(b.dev().ID).TrustedUTC

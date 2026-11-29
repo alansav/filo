@@ -2,8 +2,10 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -14,9 +16,10 @@ import (
 	"github.com/alansav/filo/internal/walk"
 )
 
-// valueFlags are the roots flags that take a value: given as the next argument (--ignore build), that value is not
-// a subcommand.
-var valueFlags = map[string]bool{"db": true, "ignore": true, "workers": true, "name": true}
+// valueFlags are the flags of the commands with subcommands that take a value: given as the next argument (--ignore
+// build), that value is not a subcommand.
+var valueFlags = map[string]bool{"db": true, "ignore": true, "workers": true, "name": true, "page": true,
+	"directory": true, "retention": true, "o": true, "output": true, "file-date": true, "duplicates": true}
 
 // rootsSub finds a roots subcommand among args, so it may follow a flag (filo roots --db X add DIR), and returns it
 // with the other arguments. Only the first positional argument can be one; "" means none.
@@ -46,6 +49,8 @@ func (e *env) roots(ctx context.Context, dbBefore string, args []string) error {
 		return e.rootsAdd(ctx, dbBefore, rest)
 	case "set":
 		return e.rootsSet(ctx, dbBefore, rest)
+	case "remove":
+		return e.rootsRemove(ctx, dbBefore, rest)
 	}
 	return usageError{fmt.Sprintf("unknown roots command %q", sub)}
 }
@@ -337,4 +342,126 @@ func shellQuote(s string) string {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// rootsRemove is filo roots remove DIR: the register forgets the root as if it had never been added, and no file on
+// disk is touched (docs/design.md, Roots, "Removing a root"). It shows what it will forget and asks; when decisions
+// would be lost, a warning comes first, and with -y too.
+func (e *env) rootsRemove(ctx context.Context, dbBefore string, args []string) error {
+	fs := e.flags("roots remove")
+	db := dbFlag(fs, dbBefore)
+	yes := yesFlag(fs)
+	dry := dryRunFlag(fs)
+	pos, err := e.parse(fs, "roots", args)
+	if err != nil {
+		return err
+	}
+	e.dryRun = *dry
+	if len(pos) != 1 {
+		return usageError{"roots remove takes exactly one DIR"}
+	}
+	if err := checkTilde("DIR", pos[0]); err != nil {
+		return err
+	}
+	s, err := e.open(ctx, *db)
+	if err != nil {
+		return err
+	}
+	defer e.closeStore(s)
+	root, err := rootNamed(ctx, s, pos[0])
+	if err != nil {
+		return err
+	}
+	p, err := s.PreviewRootRemoval(ctx, root.ID)
+	if err != nil {
+		return err
+	}
+	r := e.view
+	if len(p.Indexes) > 0 {
+		ix := p.Indexes[0]
+		return fmt.Errorf("%s has a tag index inside it (%s): filo indexes remove %s removes it first, since only "+
+			"that command removes its pages", root.Path, ix.Rel(ix.Page()), shellQuote(ix.DirAbs()))
+	}
+	r.Heading("Forget the root", view.Where{}, r.Tilde(root.Path), "no file on disk is touched")
+	facts := []string{report.Plural(p.Files, "file", "files")}
+	if p.Rules > 0 {
+		facts = append(facts, report.Plural(p.Rules, "rule", "rules"))
+	}
+	if p.Excluded > 0 {
+		facts = append(facts, report.Plural(p.Excluded, "directory excluded from duplicates",
+			"directories excluded from duplicates"))
+	}
+	if p.FoundMarks > 0 {
+		facts = append(facts, report.Plural(p.FoundMarks, "journal found and not joined", "journals found and not joined"))
+	}
+	r.Count(view.Neutral, r.Join(facts...))
+	for _, sd := range p.Synced {
+		if sd.State == store.SyncedIgnored {
+			r.Count(view.Neutral, "the journal found at "+r.Tilde(sd.Abs())+" and ignored: forgotten that it was ignored")
+			continue
+		}
+		r.Count(view.Neutral, "synced directory "+r.Tilde(sd.Abs())+": this device leaves its journal, and writes "+
+			"nothing to it, so the other devices keep every decision")
+	}
+	if p.OutsideFiles > 0 {
+		r.Count(view.Neutral, report.Plural(p.OutsideFiles, "file now in another root keeps", "files now in another "+
+			"root keep")+" its record, without its paths in this one")
+	}
+	question := "Forget " + r.Tilde(root.Path) + "?"
+	if n := p.Decisions(); n > 0 {
+		var lost []string
+		if p.Retentions > 0 {
+			lost = append(lost, report.Plural(p.Retentions, "retention", "retentions"))
+		}
+		if p.FileDates > 0 {
+			lost = append(lost, report.Plural(p.FileDates, "file date", "file dates"))
+		}
+		if p.Tagged > 0 {
+			lost = append(lost, report.Plural(p.Tagged, "tagged file", "tagged files"))
+		}
+		r.Blank()
+		r.Warning("this forgets every decision about these files:", r.Join(lost...),
+			"They cannot be got back from Filo: the register as it was is kept as a snapshot, and restoring it is "+
+				"the only way back.")
+		question = fmt.Sprintf("Forget %s and its %s?", r.Tilde(root.Path), report.Plural(n, "decision", "decisions"))
+	}
+	ok, err := e.confirmChange(ctx, question, *yes, nil)
+	if err != nil || !ok {
+		return err
+	}
+	if err := s.RemoveRoot(ctx, root.ID); err != nil {
+		return fmt.Errorf("%s: %w", root.Path, err)
+	}
+	r.Outcome("Forgotten", r.Tilde(root.Path), report.Plural(p.Files, "file", "files"))
+	return nil
+}
+
+// rootNamed finds the root a typed DIR names: as filo roots set does, or, when the directory cannot be read (its disk
+// not mounted, or gone), by its path as typed, so a root that is not reachable can still be removed.
+func rootNamed(ctx context.Context, s *store.Store, arg string) (store.Root, error) {
+	root, err := s.RootAt(ctx, arg)
+	if errors.Is(err, store.ErrNoRoot) {
+		// A directory inside a root names the root it is in (docs/design.md, Roots, "Removing a root").
+		if in, rel, rerr := s.Resolve(ctx, arg); rerr == nil && rel != "" {
+			return store.Root{}, fmt.Errorf("%s is inside the root %s, not a root itself: filo roots remove takes a "+
+				"root (filo roots lists them)", store.AbsPath(in.Path, rel), in.Path)
+		}
+	}
+	if err == nil || errors.Is(err, store.ErrNoRoot) {
+		return root, err
+	}
+	abs, aerr := filepath.Abs(arg)
+	if aerr != nil {
+		return store.Root{}, aerr
+	}
+	roots, rerr := s.Roots(ctx)
+	if rerr != nil {
+		return store.Root{}, rerr
+	}
+	for _, rt := range roots {
+		if rt.Path == filepath.Clean(abs) {
+			return rt, nil
+		}
+	}
+	return store.Root{}, err
 }

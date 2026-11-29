@@ -677,7 +677,7 @@ func TestScopeCannotBeOpened(t *testing.T) {
 	}
 }
 
-// TestDeletingDirReported checks that a private directory left by filo delete is never walked, hidden files included
+// TestDeletingDirReported checks that a private directory left by a filo deletion is never walked, hidden files included
 // or not, and is reported; a file with the same name is an ordinary file.
 func TestDeletingDirReported(t *testing.T) {
 	base := canonicalTemp(t)

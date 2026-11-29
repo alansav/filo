@@ -189,15 +189,12 @@ func ReadWritten(ctx context.Context, s *store.Store) (Written, error) {
 	if err != nil {
 		return w, err
 	}
-	known, err := s.KnownDevices(ctx)
-	if err != nil {
-		return w, err
-	}
-	devs := map[string]store.KnownDevice{}
-	for _, kd := range known {
-		devs[kd.Dev] = kd
-	}
 	for _, sd := range dirs {
+		// A device's pages count as Filo's own while it is trusted in this synced directory's journal.
+		devs, err := knownDevicesIn(ctx, s, sd.ID)
+		if err != nil {
+			return w, err
+		}
 		d, err := journal.Open(sd.Abs())
 		if err != nil {
 			continue // no .filo/: Import says so
@@ -263,7 +260,7 @@ func SharedWith(ctx context.Context, s *store.Store, ix store.TagIndex) (Sharing
 		if err != nil {
 			return Sharing{}, false, err
 		}
-		known, err := s.KnownDevices(ctx)
+		known, err := s.KnownDevicesIn(ctx, sd.ID)
 		if err != nil {
 			return Sharing{}, false, err
 		}

@@ -3,7 +3,7 @@ package store
 // SchemaVersion is the schema this build reads and writes. It is stored in meta.schema_version when a database is
 // created. An older database with a migration in migrations is upgraded when it is opened; any other version is
 // refused.
-const SchemaVersion = 21
+const SchemaVersion = 22
 
 // Meta keys.
 const (
@@ -91,7 +91,7 @@ CREATE TABLE events (
     detail TEXT
 );
 ` + reviewSQL + duplicatesSQL + policiesSQL + rulesSQL + tagsSQL + tagIndexSQL + syncedSQL + decisionsSQL + writersSQL + seenSQL + dirCursorsSQL +
-	removedBySQL
+	removedBySQL + journalTrustSQL
 
 // reviewSQL is the export and review tables, as of schema version 13.
 const reviewSQL = `
@@ -268,7 +268,32 @@ ALTER TABLE export_rows ADD COLUMN name TEXT;
 	// 20 -> 21: a tag index in a synced directory is written by every device (docs/design.md, Tag index pages, "A tag
 	// index in a synced directory"): the writer goes, and removed_by, a new state, takes its place.
 	20: removedBySQL,
+	// 21 -> 22: trust per journal (docs/design.md, Sharing decisions between devices, "Trust, per journal"): each
+	// device's standing moves onto its journal rows, copied from devices, so nothing changes until the person
+	// untrusts a device somewhere.
+	21: journalTrustSQL,
 }
+
+// journalTrustSQL is trust per journal, added in schema version 22: whether a device is trusted, untrusted on purpose
+// or retired in each synced directory's journal, and who vouched for it there. A device trusted before is trusted in
+// every journal it was met in.
+const journalTrustSQL = `
+ALTER TABLE journals ADD COLUMN trusted_utc TEXT;
+ALTER TABLE journals ADD COLUMN vouched_by TEXT;
+ALTER TABLE journals ADD COLUMN untrusted_utc TEXT;
+ALTER TABLE journals ADD COLUMN untrusted_by TEXT;
+ALTER TABLE journals ADD COLUMN untrusted_seq INTEGER;
+ALTER TABLE journals ADD COLUMN retired_utc TEXT;
+ALTER TABLE journals ADD COLUMN retired_by TEXT;
+UPDATE journals SET
+    trusted_utc = (SELECT d.trusted_utc FROM devices d WHERE d.dev = journals.dev),
+    vouched_by = (SELECT d.vouched_by FROM devices d WHERE d.dev = journals.dev),
+    retired_utc = (SELECT d.retired_utc FROM devices d WHERE d.dev = journals.dev),
+    retired_by = (SELECT d.retired_by FROM devices d WHERE d.dev = journals.dev);
+INSERT INTO journals (synced_id, dev, trusted_utc, vouched_by)
+    SELECT DISTINCT v.synced_id, d.dev, d.trusted_utc, d.vouched_by FROM devices d JOIN journals v ON v.dev = d.vouched_by
+    WHERE d.trusted_utc IS NOT NULL AND NOT EXISTS (SELECT 1 FROM journals k WHERE k.dev = d.dev AND k.synced_id = v.synced_id);
+`
 
 // removedBySQL is what schema version 21 makes of tag_indexes.writer (schema 17), the one device that wrote a synced
 // index's pages: every device writes them now, so the column becomes removed_by, set when another device removed

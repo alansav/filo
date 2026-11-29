@@ -28,7 +28,7 @@ func TestMigrateFromV15SetsTheCursorsPastEverything(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustClose(t, e.s)
-	rawExec(t, db, dropDecisions, `UPDATE meta SET value = '15' WHERE key = 'schema_version'`)
+	rawExec(t, db, append(dropJournalTrust, dropDecisions, `UPDATE meta SET value = '15' WHERE key = 'schema_version'`)...)
 	s := mustOpen(t, Options{DBPath: db})
 	defer mustClose(t, s)
 	if v := readMeta(t, s)[metaSchemaVersion]; v != strconv.Itoa(SchemaVersion) {
@@ -326,8 +326,8 @@ func TestUpgradeTo21(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustClose(t, s)
-	rawExec(t, db, `ALTER TABLE tag_indexes RENAME COLUMN removed_by TO writer`,
-		`UPDATE tag_indexes SET writer = 'laptop-id'`, `UPDATE meta SET value = '20' WHERE key = 'schema_version'`)
+	rawExec(t, db, append(dropJournalTrust, `ALTER TABLE tag_indexes RENAME COLUMN removed_by TO writer`,
+		`UPDATE tag_indexes SET writer = 'laptop-id'`, `UPDATE meta SET value = '20' WHERE key = 'schema_version'`)...)
 	s = mustOpen(t, Options{DBPath: db})
 	defer mustClose(t, s)
 	if v := readMeta(t, s)[metaSchemaVersion]; v != strconv.Itoa(SchemaVersion) {
@@ -451,3 +451,9 @@ func TestFileEventsAndFacts(t *testing.T) {
 		t.Fatalf("MarkDeletedElsewhere = %v, %v", ok, err)
 	}
 }
+
+// dropJournalTrust undoes schema 22's columns, for a test that builds an older register from a new one.
+var dropJournalTrust = []string{`ALTER TABLE journals DROP COLUMN trusted_utc`, `ALTER TABLE journals DROP COLUMN vouched_by`,
+	`ALTER TABLE journals DROP COLUMN untrusted_utc`, `ALTER TABLE journals DROP COLUMN untrusted_by`,
+	`ALTER TABLE journals DROP COLUMN untrusted_seq`, `ALTER TABLE journals DROP COLUMN retired_utc`,
+	`ALTER TABLE journals DROP COLUMN retired_by`}

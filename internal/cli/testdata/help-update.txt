@@ -4,7 +4,7 @@ filo update FILE [--dry-run] [-y]
   changed. retention is a period counted from file_date (7y, 18m, 6w, 30d),
   forever, or a date (YYYY-MM-DD); file_date is a date. keep_until is worked out
   by filo: leave it alone. Dates in the past are fine: the file is then past its
-  retention (see filo delete). Rows can be sorted, filtered or deleted, but not
+  retention (see filo dispose). Rows can be sorted, filtered or deleted, but not
   added. Each tags cell replaces its file's tags, so an untouched cell changes
   nothing and an emptied one removes them all. A row is refused, with one line
   saying why, if a value does not parse, a period has no file_date, the file
@@ -25,10 +25,11 @@ filo update FILE [--dry-run] [-y]
   (-y answers yes); no, or no terminal without -y, records nothing at all (exit
   1 when there was no terminal to ask in).
 
-  A duplicates CSV (from export duplicates) is refused: its decisions are not
-  recorded, but carried out by filo delete FILE. So is a CSV exported on another
-  device (its export cells name the device): update it there.
+  A duplicates CSV (from filo duplicates export) is refused: its decisions are
+  not recorded, but carried out by filo duplicates apply FILE. So is a CSV
+  exported on another device (its export cells name the device): update it
+  there.
 
 Flags
   --dry-run                check everything and write nothing
-  -y                       apply without asking
+  -y, --yes                apply without asking

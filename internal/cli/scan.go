@@ -209,7 +209,7 @@ var scanKinds = []scanKind{
 		"with the content of a deleted file", "with the content of deleted files", false}, // counted with new
 	{reconcile.CopyTags, view.Attention, func(s reconcile.Summary) int { return s.CopyTags },
 		func(n int) string {
-			return pluralWord(n, "new file", "new files") + " took the tags of copies that differed: check with filo show"
+			return pluralWord(n, "new file", "new files") + " took the tags of copies that differed: check with filo info"
 		},
 		"that took differing tags", "that took differing tags", false}, // counted with new
 	{reconcile.Error, view.Refused, func(s reconcile.Summary) int { return s.Errors },

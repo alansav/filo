@@ -60,22 +60,22 @@ func TestUpdateWithGroupColumn(t *testing.T) {
 }
 
 // TestUpdateRefusesDuplicatesCSV: decisions to delete are not stored any more (docs/design.md, Duplicates), so filo
-// update refuses a duplicates CSV, in one line, pointing at filo delete, and records nothing.
+// update refuses a duplicates CSV, in one line, pointing at filo duplicates apply, and records nothing.
 func TestUpdateRefusesDuplicatesCSV(t *testing.T) {
 	ct := newCLITest(t)
 	ct.write("a/contract.pdf", "contract")
 	ct.write("b/contract.pdf", "contract")
 	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
 	dcsv := filepath.Join(ct.work, "d.csv")
-	ct.filo(ExitOK, "", false, "export", "duplicates", "-o", dcsv)
+	ct.filo(ExitOK, "", false, "duplicates", "export", "-o", dcsv)
 	editCSV(t, dcsv, setAction(map[string]string{ct.in("a/contract.pdf"): "keep", ct.in("b/contract.pdf"): "delete"}))
 	r := ct.filo(ExitError, "", false, "update", dcsv)
 	if want := "filo: " + dcsv + " is a duplicates CSV: filo update records retentions and tags only; carry it out with " +
-		"filo delete " + dcsv + "\n"; r.stderr != want || r.stdout != "" {
+		"filo duplicates apply " + dcsv + "\n"; r.stderr != want || r.stdout != "" {
 		t.Errorf("stdout %q, stderr %q; want only %q", r.stdout, r.stderr, want)
 	}
-	// filo delete lists only files past their retention: there is nothing marked to delete.
-	ct.contains("delete", ct.filo(ExitOK, "", false, "delete").stdout, "No files are past their retention.")
+	// filo dispose lists only files past their retention: there is nothing marked to delete.
+	ct.contains("delete", ct.filo(ExitOK, "", false, "dispose").stdout, "No files are past their retention.")
 	if !ct.exists("a/contract.pdf") || !ct.exists("b/contract.pdf") {
 		t.Error("a copy was deleted")
 	}
@@ -97,7 +97,7 @@ func TestExportMergesOneFileSeenTwice(t *testing.T) {
 		id.Dev = 1
 		return id, err
 	}))
-	out := ct.filo(ExitOK, "", false, "export", "duplicates", "-o", filepath.Join(ct.work, "d.csv")).stdout
+	out := ct.filo(ExitOK, "", false, "duplicates", "export", "-o", filepath.Join(ct.work, "d.csv")).stdout
 	ct.contains("export", out, "Export (duplicates)   no groups", "\nNothing exported.\n")
 }
 
@@ -144,8 +144,8 @@ func TestDistinctOnDiskRecords(t *testing.T) {
 	}
 }
 
-// TestDuplicatesCSVRoundTrip: a CSV exported by filo export duplicates, edited, read and planned against the groups
-// the register recorded for that export (what filo delete FILE will start from): each group's decision as written,
+// TestDuplicatesCSVRoundTrip: a CSV exported by filo duplicates export, edited, read and planned against the groups
+// the register recorded for that export (what filo duplicates apply will start from): each group's decision as written,
 // a sorted CSV included.
 func TestDuplicatesCSVRoundTrip(t *testing.T) {
 	ct := newCLITest(t)
@@ -159,7 +159,7 @@ func TestDuplicatesCSVRoundTrip(t *testing.T) {
 	ct.write("b/notes.txt", "notes")
 	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
 	dcsv := filepath.Join(ct.work, "d.csv")
-	ct.filo(ExitOK, "", false, "export", "duplicates", "-o", dcsv)
+	ct.filo(ExitOK, "", false, "duplicates", "export", "-o", dcsv)
 	editCSV(t, dcsv, setAction(map[string]string{
 		ct.in("a/contract.pdf"): "keep", ct.in("b/contract.pdf"): "delete", ct.in("c/contract.pdf"): "d",
 		ct.in("a/LICENSE"): "always", ct.in("b/LICENSE"): "A",

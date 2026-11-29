@@ -104,7 +104,7 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 			return dr, err
 		} else if elsewhere != "" {
 			dr.Problems = append(dr.Problems, "its mark is gone from here and was found at "+elsewhere+": if it "+
-				"moved, filo synced add "+elsewhere+" says so; nothing is written here meanwhile")
+				"moved, filo journal add "+elsewhere+" says so; nothing is written here meanwhile")
 			return dr, nil
 		}
 	}
@@ -131,7 +131,7 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 		return dr, nil
 	}
 
-	known, err := knownDevices(ctx, s)
+	known, err := knownDevicesIn(ctx, s, sd.ID)
 	if err != nil {
 		return dr, err
 	}
@@ -209,7 +209,12 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 		}
 		present[e.Dev] = true
 		kd, isKnown := devs[e.Dev]
-		if !isKnown || !kd.Trusted() {
+		untrustedHere := isKnown && kd.Untrusted()
+		if untrustedHere && state[e.Dev].Seq >= kd.UntrustedSeq {
+			continue // untrusted here on purpose: read up to its untrust, and not reported as waiting for a decision
+		}
+		// An untrusted device's lines up to its untrust still count: read on to there (settle cuts it).
+		if !untrustedHere && (!isKnown || !kd.Trusted()) {
 			if nd, ok := firstLine(d, e); ok {
 				if !isKnown || kd.Key != nd.Key || kd.Name != nd.Name {
 					devs[e.Dev] = nd

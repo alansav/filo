@@ -9,7 +9,7 @@ import (
 )
 
 // ExportedCopy is one copy of a duplicates export as it was exported (its group, path and content), with its state
-// in the register now: what filo delete FILE.csv checks against the disk (docs/design.md, Duplicates).
+// in the register now: what filo duplicates apply checks against the disk (docs/design.md, Duplicates).
 type ExportedCopy struct {
 	// Candidate is the copy at its exported path: RootID, RootPath, PathID and Path as exported; size, modification
 	// time, inode, hash and retention as the register has them now. ReviewedHash is the content exported, which the

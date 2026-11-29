@@ -18,18 +18,30 @@ $ filo tags rename 'sender:british gas' 'sender:British Gas'
 Done   renamed sender:british gas to sender:British Gas . 2 files
 
 $ filo tags rename sendr: sender:
+Merge sendr: into sender:   1 file has sendr: . 2 files have sender: already
+
+Merge sendr: into sender:? They cannot be told apart again. [y/N] 
 Done   renamed sendr: to sender: . 1 file
 
 $ filo tags rename type:bill 'sender:British Gas' (merging)
+Merge type:bill into sender:British Gas   2 files have type:bill . 3 files have sender:British Gas already
+
+Merge type:bill into sender:British Gas? They cannot be told apart again. [y/N] 
 Done   renamed type:bill to sender:British Gas . 2 files . 2 files had sender:British Gas already
 
 $ filo tags rename urgent urgent
 Unchanged   urgent is spelled so already
 
 $ filo tags rename type: kind: (merging a key)
+Merge type: into kind:   2 files have type: . 1 file has kind: already
+
+Merge type: into kind:? They cannot be told apart again. [y/N] 
 Done   renamed type: to kind: . 2 files . 1 file had the same value under kind: already
 
 $ filo tags rename kind:invoice kind:BILL (respelling another file)
+Merge kind:invoice into kind:BILL   1 file has kind:invoice . 2 files have kind:BILL already
+
+Merge kind:invoice into kind:BILL? They cannot be told apart again. [y/N] 
 Done   renamed kind:invoice to kind:BILL . 1 file . 2 other files respelled
 
 $ filo tags

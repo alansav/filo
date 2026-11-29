@@ -13,13 +13,22 @@ import (
 // TestHelpListsTheRealFlags: the help is the one list of every command's flags (docs/design.md, Terminal output,
 // Help and errors; Bash completion, "The help is the list of flags"). Each flag a usage line names is one its command
 // really defines (captured when it parses them); and a command's flag list is exactly the flags it defines, across
-// its usage lines. A usage line may name fewer than its flag set holds: policies, rules and indexes share one set
+// its usage lines (file set and file get have a page each). A usage line may name fewer than its flag set holds:
+// retention, rules and indexes share one set
 // between their subcommands and refuse, with their own message, a flag given to the wrong one. --db, which every
 // command takes, is in the overview.
 func TestHelpListsTheRealFlags(t *testing.T) {
 	ct := newCLITest(t)
 	for _, cmd := range slices.Sorted(maps.Keys(commandHelps)) {
-		h := commandHelps[cmd]
+		for _, h := range commandHelps[cmd].pages() {
+			helpListsTheRealFlags(t, ct, cmd, h)
+		}
+	}
+}
+
+// helpListsTheRealFlags checks one page of a command's help (a part of file is one of its own).
+func helpListsTheRealFlags(t *testing.T, ct *cliTest, cmd string, h commandHelp) {
+	{
 		listed := map[string]bool{}
 		for _, term := range h.flags {
 			for _, f := range complete.ParseFlag(term.Name) {

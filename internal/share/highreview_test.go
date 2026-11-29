@@ -141,7 +141,7 @@ func TestRetiredDeviceStartsNoJournalOnJoining(t *testing.T) {
 	a, b := pair(t, map[string]string{"x.pdf": "x"})
 	kd, _ := FindDevice(ctx, a.s, "desktop")
 	in, _ := Where(ctx, a.s, kd.Dev)
-	if err := Retire(ctx, a.s, kd, in, t0); err != nil {
+	if err := retireEach(ctx, a.s, kd, in, t0); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.s.RemoveSynced(ctx, mustDir(t, b).ID); err != nil {

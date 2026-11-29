@@ -27,7 +27,9 @@ func (e *env) find(ctx context.Context, dbBefore string, args []string) error {
 	var tagged, notTagged stringList
 	fl.Var(&tagged, "tag", "")
 	fl.Var(&notTagged, "no-tag", "")
-	nul := fl.Bool("0", false, "")
+	nul := new(bool)
+	fl.BoolVar(nul, "0", false, "")
+	fl.BoolVar(nul, "null", false, "")
 	noScan := fl.Bool("no-scan", false, "")
 	workers := fl.Int("workers", reconcile.DefaultWorkers, "")
 	pos, err := e.parse(fl, "find", args)
@@ -126,10 +128,10 @@ type findWhere struct {
 	scan   string
 }
 
-// findPlace looks DIR up in the register as filo show does: a directory on disk, or one gone from it whose files the
+// findPlace looks DIR up in the register as filo info does: a directory on disk, or one gone from it whose files the
 // register still holds (none of them present now, once its root's scan has found them missing), inside a root. With
 // no DIR, every root. A DIR outside every root, a file or a symlink is a usage error; a path gone from the disk that
-// the register never held a file under is an error, as for filo show, so a mistyped DIR never reads as a search that
+// the register never held a file under is an error, as for filo info, so a mistyped DIR never reads as a search that
 // found nothing.
 func findPlace(ctx context.Context, s *store.Store, pos []string) (findWhere, error) {
 	if len(pos) == 0 {
@@ -164,10 +166,10 @@ func findPlace(ctx context.Context, s *store.Store, pos []string) (findWhere, er
 		return place, nil
 	}
 	if _, err := os.Lstat(p); err == nil {
-		return findWhere{}, usageError{p + " is a file: use filo show"}
+		return findWhere{}, usageError{p + " is a file: use filo info"}
 	}
 	if _, err := s.ShowFile(ctx, root.ID, rel, today()); err == nil {
-		return findWhere{}, usageError{p + " is a file: use filo show"}
+		return findWhere{}, usageError{p + " is a file: use filo info"}
 	} else if !errors.Is(err, store.ErrNotInRegister) {
 		return findWhere{}, err
 	}

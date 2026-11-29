@@ -6,14 +6,14 @@ import (
 )
 
 // TestTagsGolden: filo tags and filo tags rename in a terminal (docs/design.md, Tags): no tag yet, the list, a typo
-// fixed, a case changed, a key renamed, merging, and a rename that changes nothing.
+// fixed, a case changed, a key renamed, merging (asked, and answered yes), and a rename that changes nothing.
 func TestTagsGolden(t *testing.T) {
 	ct := newTagTest(t)
 	filo, in := ct.filo, ct.in
 	var out strings.Builder
 	step := func(title string, args ...string) {
 		t.Helper()
-		out.WriteString("$ filo " + title + "\n" + filo(ExitOK, "", true, args...).stdout + "\n")
+		out.WriteString("$ filo " + title + "\n" + filo(ExitOK, "y\n", true, args...).stdout + "\n") // a merge: yes
 	}
 	sep, oct := in("received/2026/09/2026-09-02 British Gas Bill.pdf"), in("received/2026/10/2026-10-03 British Gas Bill.pdf")
 	step("tags (none yet)", "tags")
@@ -51,4 +51,33 @@ func TestTagsGolden(t *testing.T) {
 	} {
 		ct.contains(strings.Join(tt.args, " "), filo(ExitUsage, "", false, tt.args...).stderr, tt.want)
 	}
+}
+
+// TestTagsRenameAsksBeforeMerging: a rename into a tag some file has already asks first; declined, with no terminal,
+// or as a dry run, nothing changes; -y merges. A rename into a new tag does not ask, and a dry run of it changes
+// nothing either.
+func TestTagsRenameAsksBeforeMerging(t *testing.T) {
+	ct := newTagTest(t)
+	filo, in := ct.filo, ct.in
+	sep, oct := in("received/2026/09/2026-09-02 British Gas Bill.pdf"), in("received/2026/10/2026-10-03 British Gas Bill.pdf")
+	filo(ExitOK, "", false, "tag", sep, "type:bill")
+	filo(ExitOK, "", false, "tag", oct, "type:invoice")
+	tagsNow := func() string { return filo(ExitOK, "", false, "tags").stdout }
+	before := tagsNow()
+	ct.contains("declined", filo(ExitOK, "n\n", true, "tags", "rename", "type:invoice", "type:bill").stdout,
+		"Merge type:invoice into type:bill   1 file has type:invoice . 1 file has type:bill already",
+		"They cannot be told apart again.", "Nothing changed.")
+	ct.contains("no terminal", filo(ExitOK, "", false, "tags", "rename", "type:invoice", "type:bill").stdout,
+		"Nothing changed: there is no terminal to ask in")
+	ct.contains("dry run", filo(ExitOK, "", false, "tags", "rename", "type:invoice", "type:bill", "--dry-run", "-y").stdout,
+		"Dry run: nothing changed. The question would be: Merge type:invoice into type:bill?")
+	if after := tagsNow(); after != before {
+		t.Errorf("tags changed without a yes:\n%s\nwant\n%s", after, before)
+	}
+	ct.contains("dry run of a plain rename", filo(ExitOK, "", false, "tags", "rename", "type:invoice", "type:new",
+		"--dry-run").stdout, "Rename type:invoice   to type:new . 1 file", "Dry run: nothing changed.")
+	ct.contains("-y", filo(ExitOK, "", false, "tags", "rename", "type:invoice", "type:bill", "-y").stdout,
+		"Done   renamed type:invoice to type:bill . 1 file")
+	ct.contains("merged", tagsNow(), "type:bill   2 files")
+	ct.contains("list takes no -y", filo(ExitUsage, "", false, "tags", "-y").stderr, "-y and --dry-run are for tags rename")
 }

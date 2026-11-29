@@ -11,7 +11,7 @@ import (
 
 // Named retention policies (docs/design.md, Lifespan, Named retention policies): a retention written once and named,
 // so changing it changes every file using it. A file on a policy has files.policy_id set and no retention of its own;
-// its keep_until is worked out from the policy's value and stored, so the statuses and filo delete read it as before.
+// its keep_until is worked out from the policy's value and stored, so the statuses and filo dispose read it as before.
 
 // policyJoin and retentionColumns are the one spelling, in SQL, of a file's retention as read: its policy's name if
 // it is on one, else its own; then the policy's name and its value ("" for none). A query on alias f (files) adds
@@ -44,7 +44,7 @@ var (
 	// ErrPolicyName means a name that cannot be a policy's.
 	ErrPolicyName = errors.New("a policy name is letters, digits, - and _, starting with a letter, and not forever")
 	// ErrNoPolicy means there is no policy of that name.
-	ErrNoPolicy = errors.New("no such policy (filo policies lists them)")
+	ErrNoPolicy = errors.New("no such policy (filo retention lists them)")
 	// ErrPolicyExists means a policy of that name exists already.
 	ErrPolicyExists = errors.New("a policy of that name exists already")
 	// ErrPolicyInUse means a policy that present files use, which is not removed.

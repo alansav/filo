@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,21 +21,29 @@ import (
 // copy put a directory's rules under another. No command asks: add, move and copy say how many files they set a
 // policy on, and --dry-run shows them first.
 
-// rulesUsage is the one line the wrong number of arguments gets.
-const rulesUsage = "filo rules [DIR] | add DIR [PATTERN] POLICY [--dry-run] | set DIR [PATTERN] POLICY | " +
-	"remove DIR [PATTERN] | move OLD NEW [--dry-run] | copy OLD NEW [--dry-run]; quote a pattern with * or spaces " +
-	"('*Statement*')"
+// rulesUsage is the one line the wrong arguments get.
+const rulesUsage = "filo rules [DIR] | add --directory DIR [--name PATTERN] --retention POLICY [--dry-run] | " +
+	"set --directory DIR [--name PATTERN] --retention POLICY | remove --directory DIR [--name PATTERN] | " +
+	"move OLD NEW [--dry-run] | copy OLD NEW [--dry-run]; quote a pattern with * or spaces ('*Statement*')"
 
 func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 	sub, rest := rootsSub(args)
 	fl := e.flags("rules")
 	db := dbFlag(fl, dbBefore)
-	dry := fl.Bool("dry-run", false, "")
+	dry := dryRunFlag(fl)
+	dir := fl.String("directory", "", "")
+	pattern := fl.String("name", "", "")
+	policy := fl.String("retention", "", "")
 	pos, err := e.parse(fl, "rules", rest)
 	if err != nil {
 		return err
 	}
-	want := map[string][2]int{"": {0, 1}, "add": {2, 3}, "set": {2, 3}, "remove": {1, 2}, "move": {2, 2},
+	e.dryRun = *dry
+	given := map[string]bool{}
+	fl.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	// add, set and remove name a rule by flags (docs/design.md, Directory rules, "filo rules"); the others take
+	// their directories as arguments.
+	want := map[string][2]int{"": {0, 1}, "add": {0, 0}, "set": {0, 0}, "remove": {0, 0}, "move": {2, 2},
 		"copy": {2, 2}}
 	if _, known := want[sub]; !known {
 		if len(pos) > 0 {
@@ -42,18 +51,34 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 		}
 		sub, pos = "", []string{sub} // filo rules DIR
 	}
+	byFlags := sub == "add" || sub == "set" || sub == "remove"
 	n := want[sub]
 	switch {
 	case len(pos) < n[0] || len(pos) > n[1]:
+		if byFlags {
+			return usageError{"rules " + sub + " takes no arguments, only flags: " + rulesUsage}
+		}
 		return usageError{"wrong number of arguments: " + rulesUsage}
 	case *dry && sub != "add" && sub != "move" && sub != "copy":
 		return usageError{"--dry-run is for rules add, move and copy"}
+	case !byFlags && (given["directory"] || given["name"] || given["retention"]):
+		return usageError{"--directory, --name and --retention are for rules add, set and remove"}
+	case byFlags && *dir == "":
+		return usageError{"rules " + sub + " needs --directory DIR"}
+	case sub == "remove" && given["retention"]:
+		return usageError{"rules remove takes no --retention: --directory and --name name the rule"}
+	case (sub == "add" || sub == "set") && *policy == "":
+		return usageError{"rules " + sub + " needs --retention POLICY"}
 	}
 	if sub == "move" || sub == "copy" {
 		for i, what := range []string{"OLD", "NEW"} {
 			if err := checkTilde(what, pos[i]); err != nil {
 				return err
 			}
+		}
+	} else if byFlags {
+		if err := checkTilde("--directory", *dir); err != nil {
+			return err
 		}
 	} else if len(pos) > 0 {
 		if err := checkTilde("DIR", pos[0]); err != nil {
@@ -65,22 +90,13 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 		return err
 	}
 	defer e.closeStore(s)
-	// PATTERN may be left out: the last argument is the policy, and a pattern sits between DIR and it.
-	pattern := ""
 	switch sub {
-	case "add", "set":
-		if len(pos) == 3 {
-			pattern = pos[1]
-		}
-		if sub == "add" {
-			return e.ruleAdd(ctx, s, pos[0], pattern, pos[len(pos)-1], *dry)
-		}
-		return e.ruleSet(ctx, s, pos[0], pattern, pos[len(pos)-1])
+	case "add":
+		return e.ruleAdd(ctx, s, *dir, *pattern, *policy, *dry)
+	case "set":
+		return e.ruleSet(ctx, s, *dir, *pattern, *policy)
 	case "remove":
-		if len(pos) == 2 {
-			pattern = pos[1]
-		}
-		return e.ruleRemove(ctx, s, pos[0], pattern)
+		return e.ruleRemove(ctx, s, *dir, *pattern)
 	case "move", "copy":
 		return e.ruleMove(ctx, s, pos[0], pos[1], sub == "copy", *dry)
 	}
@@ -179,7 +195,7 @@ func (e *env) ruleAdd(ctx context.Context, s *store.Store, arg, pattern, policy 
 	}
 	next := ""
 	if created && !dry {
-		next = "Next: filo policies set " + rule.Policy + " VALUE"
+		next = "Next: filo retention set " + rule.Policy + " VALUE"
 	}
 	e.ruleRunEnd(run, dry, needs, next, store.AbsPath(root.Path, dir))
 	if dry {
@@ -314,7 +330,7 @@ func (e *env) ruleMove(ctx context.Context, s *store.Store, oldArg, newArg strin
 			noValue[p] = true
 			r.Count(view.Neutral, "policy "+p+" has no value: its files need a retention until it has one")
 			if next == "" && !dry {
-				next = "Next: filo policies set " + p + " VALUE"
+				next = "Next: filo retention set " + p + " VALUE"
 			}
 		}
 	}
@@ -409,7 +425,7 @@ func (e *env) ruleSet(ctx context.Context, s *store.Store, arg, pattern, policy 
 	if created {
 		r.Count(view.Neutral, "policy "+name+" was created with no value: its files need a retention until it has one")
 		r.Blank()
-		r.Next("Next: filo policies set " + name + " VALUE")
+		r.Next("Next: filo retention set " + name + " VALUE")
 	}
 	return nil
 }
@@ -457,7 +473,7 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 		}
 		r.Heading("Rules", where, none)
 		r.Blank()
-		r.Next("Next: filo rules add DIR [PATTERN] POLICY")
+		r.Next("Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY")
 		return nil
 	}
 	roots, err := s.Roots(ctx)
@@ -540,7 +556,8 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 	}
 	e.ruleTies(ties)
 	r.Blank()
-	r.Next("Next: filo rules add DIR [PATTERN] POLICY, filo rules remove DIR [PATTERN]")
+	r.Next("Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove " +
+		"--directory DIR [--name PATTERN]")
 	return nil
 }
 

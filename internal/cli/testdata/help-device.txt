@@ -1,6 +1,6 @@
 filo device
 filo device name NAME
-filo device new [-y]
+filo device new [-y] [--dry-run]
 
   Every register is a device, with a random ID, a signing key and a name (the
   host name when it was made). Decisions shared through a synced directory are
@@ -16,4 +16,5 @@ filo device new [-y]
   needs nothing.
 
 Flags
-  -y                       new: without asking
+  -y, --yes                new: without asking
+  --dry-run                new: show what would change, and change nothing

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The parts of filo show: a title line, parts indented under it, fields lined up under each part.
+// The parts of filo info: a title line, parts indented under it, fields lined up under each part.
 func TestSubjectPartFields(t *testing.T) {
 	tests := []struct {
 		name string

@@ -109,7 +109,7 @@ func pair(t *testing.T, files map[string]string) (a, b *node) {
 	a.imp(t0)
 	kd, _ := FindDevice(ctx, a.s, "desktop")
 	in, _ := Where(ctx, a.s, kd.Dev)
-	if err := Trust(ctx, a.s, kd, in, t0); err != nil {
+	if err := trustEach(ctx, a.s, kd, in, t0); err != nil {
 		t.Fatal(err)
 	}
 	a.imp(t0)

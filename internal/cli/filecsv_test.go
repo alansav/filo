@@ -75,7 +75,7 @@ func TestFilesCSVGolden(t *testing.T) {
 		"as of the last scan, <time>")
 	golden(t, "files-csv.txt", ct.root, got)
 	ct.contains("declined: tags kept", filo(ExitOK, "", false, "find", "--tag", "paid", "--no-scan").stdout, oct)
-	ct.contains("declined: no policy", filo(ExitOK, "", false, "policies").stdout, "Policies   none yet")
+	ct.contains("declined: no policy", filo(ExitOK, "", false, "retention").stdout, "Policies   none yet")
 
 	// No terminal: nothing recorded, and the run says why and how to go on.
 	r := filo(ExitError, "", false, "update", third)
@@ -211,7 +211,7 @@ func TestRenameGolden(t *testing.T) {
 	step("scan (after the renames)", "", ExitOK, "scan")
 	ct.contains("tags kept", filo(ExitOK, "", false, "find", "--tag", "type:tax", "--no-scan").stdout,
 		in("tax/2023 return.pdf"))
-	ct.contains("show", filo(ExitOK, "", false, "show", in("tax/2023 return.pdf")).stdout,
+	ct.contains("show", filo(ExitOK, "", false, "info", in("tax/2023 return.pdf")).stdout,
 		"moved from  "+in("tax/2023 retrun.pdf"))
 
 	// Refused before the question: hiding, a /, another file's name, and a file changed since the last scan.
@@ -344,7 +344,7 @@ func TestMoveGolden(t *testing.T) {
 	}
 	ct.contains("tags kept", filo(ExitOK, "", false, "find", "--tag", "type:bill", "--no-scan").stdout,
 		in("received/2026/11/bill.pdf"))
-	ct.contains("show", filo(ExitOK, "", false, "show", in("received/2026/11/bill.pdf")).stdout,
+	ct.contains("show", filo(ExitOK, "", false, "info", in("received/2026/11/bill.pdf")).stdout,
 		"moved from  "+in("inbox/bill.pdf"))
 
 	// Refused before the question.
@@ -395,5 +395,5 @@ func TestUpdateNeverMovesHiddenFiles(t *testing.T) {
 	filo(ExitOK, "", false, "export", "-o", again, "--no-scan")
 	editCSV(t, again, setCells("retention", map[string]string{"id_ed25519": "forever"}))
 	filo(ExitOK, "", false, "update", again, "-y")
-	ct.contains("show", filo(ExitOK, "", false, "show", in(".ssh/id_ed25519")).stdout, "forever")
+	ct.contains("show", filo(ExitOK, "", false, "info", in(".ssh/id_ed25519")).stdout, "forever")
 }

@@ -110,7 +110,7 @@ func TestWrittenFiles(t *testing.T) {
 	// A retired device's list counts for nothing.
 	kd, _ := FindDevice(ctx, b.s, "laptop")
 	in, _ := Where(ctx, b.s, kd.Dev)
-	if err := Retire(ctx, b.s, kd, in, t0.Add(2*time.Minute)); err != nil {
+	if err := retireEach(ctx, b.s, kd, in, t0.Add(2*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if w, _ := ReadWritten(ctx, b.s); w.For(bix) != nil {

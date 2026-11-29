@@ -72,7 +72,7 @@ func (e *env) exportDuplicates(ctx context.Context, s *store.Store, f store.Filt
 	}
 	notScannedLine(v, notScanned)
 	v.Blank()
-	v.Next("Next: edit the action column, then filo delete " + shellQuote(csvPath))
+	v.Next("Next: edit the action column, then filo duplicates apply " + shellQuote(csvPath))
 	return nil
 }
 

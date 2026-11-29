@@ -45,7 +45,7 @@ func TestCSVFromAnotherDevice(t *testing.T) {
 				r.stdout, r.stderr)
 		}
 	}
-	unknown := csv + " was exported on another device (" + here + "), not on this device: update it there"
+	unknown := csv + " was exported on another device (" + here + "), not on this device: filo update it there"
 	refused("update on another device", otherEnv, unknown, "update", csv)
 	refused("a dry run on another device", otherEnv, unknown, "update", "--dry-run", "-y", csv)
 
@@ -58,7 +58,7 @@ func TestCSVFromAnotherDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	db.Close()
-	refused("a known device", otherEnv, csv+" was exported on laptop ("+here+"), not on this device: update it there",
+	refused("a known device", otherEnv, csv+" was exported on laptop ("+here+"), not on this device: filo update it there",
 		"update", csv)
 	// Told first, whatever else is wrong with the CSV: a broken quote here.
 	if err := os.WriteFile(csv, []byte(edited+"9,"+here+".1,\"x\n"), 0o600); err != nil {
@@ -86,25 +86,25 @@ func TestCSVFromAnotherDevice(t *testing.T) {
 	write(edited)
 	contains("update on this device", filo(ExitOK, "", false, "update", csv).stdout, "1 file given a retention")
 
-	// The duplicates CSV the same, with filo delete.
+	// The duplicates CSV the same, with filo duplicates apply.
 	dups := filepath.Join(ct.work, "dups.csv")
-	filo(ExitOK, "", false, "export", "duplicates", "-o", dups)
+	filo(ExitOK, "", false, "duplicates", "export", "-o", dups)
 	contains("duplicates CSV", string(mustRead(t, dups)), ","+here+".2,")
 	editCSV(t, dups, setCells("action", map[string]string{"same.txt": "keep"}))
 	refused("delete on another device", otherEnv,
-		dups+" was exported on laptop ("+here+"), not on this device: delete it there", "delete", "-y", dups)
+		dups+" was exported on laptop ("+here+"), not on this device: filo duplicates apply it there", "duplicates", "apply", "-y", dups)
 	refused("update of a duplicates CSV on another device", otherEnv,
-		dups+" was exported on laptop ("+here+"), not on this device: delete it there", "update", dups)
+		dups+" was exported on laptop ("+here+"), not on this device: filo duplicates apply it there", "update", dups)
 	if err := os.WriteFile(dups, append(mustRead(t, dups), []byte("9,"+here+".2,\"x\n")...), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	refused("a broken duplicates CSV from another device", otherEnv, "was exported on laptop ("+here+"), not on this device",
-		"delete", "-y", dups)
+		"duplicates", "apply", "-y", dups)
 	d := string(mustRead(t, dups))
 	if err := os.WriteFile(dups, []byte(strings.ReplaceAll(d, here+".", there+".")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	refused("delete of the other's CSV", ct.env, "was exported on another device ("+there+")", "delete", "-y", dups)
+	refused("delete of the other's CSV", ct.env, "was exported on another device ("+there+")", "duplicates", "apply", "-y", dups)
 	if !ct.exists("x/same.txt") || !ct.exists("y/same.txt") {
 		t.Error("a copy was deleted by a refused CSV")
 	}

@@ -1,6 +1,9 @@
 package cli
 
-import "github.com/alansav/filo/internal/view"
+import (
+	"github.com/alansav/filo/internal/complete"
+	"github.com/alansav/filo/internal/view"
+)
 
 // Help (docs/design.md, Terminal output, Help and errors). The text is stored unwrapped: the Renderer wraps it to
 // the terminal's width, or 80 columns when piped.
@@ -8,81 +11,114 @@ import "github.com/alansav/filo/internal/view"
 // helpCol is the column the descriptions of commands and flags start at.
 const helpCol = 27
 
-// overview is filo help: what filo is, and its commands.
+// overview is filo help: what filo is, and its commands by area, in the order they are used (docs/design.md, Commands
+// and scheduling); related verbs of a group share a line, and filo help COMMAND gives each in full.
 var overview = struct {
-	about    string
-	commands []view.Term
-	after    string
+	about string
+	areas []helpArea
+	after string
 }{
 	about: "keeps a register of your files, where they live, and how long to keep them",
-	commands: []view.Term{
-		{Name: "roots", Text: "list roots and their settings"},
-		{Name: "roots add DIR [flags]", Text: "register a directory as a root, then scan it"},
-		{Name: "roots set DIR [flags]", Text: "replace a root's settings"},
-		{Name: "scan [DIR]", Text: "scan every root, or DIR inside a root"},
-		{Name: "report [--top N]", Text: "totals, files needing a retention, largest files, duplicates, events"},
-		{Name: "export [DIR] -o FILE",
-			Text: "write every file under DIR (or every root) with its retention and tags, as CSV"},
-		{Name: "export duplicates [DIR] -o FILE",
-			Text: "write the duplicate groups with a copy under DIR, as CSV"},
-		{Name: "update FILE [--dry-run] [-y]",
-			Text: "apply the retentions, tags, names and directories edited in a CSV from filo export"},
-		{Name: "delete [DIR] [-y]",
-			Text: "delete the files past their retention, after asking"},
-		{Name: "delete FILE [-y]",
-			Text: "carry out a duplicates CSV: delete the copies marked delete, after asking"},
-		{Name: "duplicates", Text: "list what is not counted as duplicates"},
-		{Name: "duplicates exclude DIR", Text: "never count the files under DIR as duplicates"},
-		{Name: "duplicates include PATH", Text: "undo an exclusion, a content marked always or files kept as separate files"},
-		{Name: "policies", Text: "list the retention policies, and what needs attention"},
-		{Name: "policies add NAME [VALUE]", Text: "create a policy: a named retention such as bills = 7y"},
-		{Name: "policies set NAME VALUE", Text: "change a policy, and so every file using it"},
-		{Name: "policies move OLD NEW", Text: "move a policy's files to another, or rename it"},
-		{Name: "policies remove NAME", Text: "delete a policy no file uses"},
-		{Name: "policies show NAME", Text: "a policy's value and its files"},
-		{Name: "rules [DIR]", Text: "list the directory rules, at DIR and below"},
-		{Name: "rules add DIR [PATTERN] POLICY",
-			Text: "give POLICY to the files under DIR with no retention, now and as they arrive"},
-		{Name: "rules set DIR [PATTERN] POLICY", Text: "change the policy a rule gives new files"},
-		{Name: "rules remove DIR [PATTERN]", Text: "remove a rule; the files it set a policy on keep it"},
-		{Name: "rules move OLD NEW", Text: "move the rules at OLD and below it to NEW (a rename)"},
-		{Name: "rules copy OLD NEW", Text: "copy the rules at OLD and below it to NEW"},
-		{Name: "show PATH...", Text: "everything filo holds about a file or directory: retention, history, copies"},
-		{Name: "set FILE... [flags]", Text: "set files' file_date, retention or duplicates decision"},
-		{Name: "get FILE... --FIELD...", Text: "print fields of files, for scripts: --retention, --keep-until …"},
-		{Name: "find [DIR] [flags]", Text: "list the files under DIR (or every root), by name or tag: --name " +
-			"'*bill*', --tag type:bill"},
-		{Name: "tag FILE... TAG...", Text: "give files tags, such as sender:British Gas or urgent"},
-		{Name: "untag FILE... TAG...", Text: "remove tags from files (key: for every value of the key)"},
-		{Name: "tags", Text: "list the tags in use, with how many files have each"},
-		{Name: "tags rename OLD NEW", Text: "rename a tag, or a key, on every file that has it"},
-		{Name: "indexes", Text: "list the tag indexes: HTML pages of a directory's files by tag"},
-		{Name: "indexes add [DIR] [--name NAME]", Text: "write a directory's tag index, kept up to date from then on"},
-		{Name: "indexes remove [DIR] [--name NAME]", Text: "stop keeping an index, and remove its pages"},
-		{Name: "indexes refresh [DIR] [--name NAME]", Text: "write an index's pages again"},
-		{Name: "device", Text: "this device's name, ID and key fingerprint, for sharing decisions between devices"},
-		{Name: "device name NAME", Text: "rename this device"},
-		{Name: "device new [-y]", Text: "give a register copied from another machine a new device ID and key"},
-		{Name: "synced", Text: "list the synced directories, and the marks of others found by the scans"},
-		{Name: "synced add DIR [-y]", Text: "mark DIR as a synced directory, or join one marked on another device"},
-		{Name: "synced remove DIR [-y]", Text: "stop sharing decisions in a synced directory"},
-		{Name: "synced ignore DIR", Text: "stop reporting a synced directory found at DIR"},
-		{Name: "devices [DIR]", Text: "list the devices sharing decisions in each synced directory"},
-		{Name: "devices trust DEVICE [-y]", Text: "trust a device met in a journal, and vouch for it"},
-		{Name: "devices retire DEVICE [-y]", Text: "retire a device that is gone: its later decisions are refused"},
-		{Name: "devices restore DEVICE [-y]", Text: "write back a lost journal of a device, from this register"},
-		{Name: "completion bash", Text: "print the script that makes Tab complete filo's commands, files and tags"},
-		{Name: "help [COMMAND]", Text: "this overview, or a command's flags and rules"},
+	areas: []helpArea{
+		{"Register", []view.Term{
+			{Name: "roots", Text: "list roots and their settings"},
+			{Name: "roots add DIR [flags]", Text: "register a directory as a root, then scan it"},
+			{Name: "roots set DIR [flags]", Text: "replace a root's settings"},
+			{Name: "roots remove DIR [-y]", Text: "forget a root and every decision about its files (no file is touched)"},
+			{Name: "scan [DIR]", Text: "scan every root, or DIR inside a root"},
+			{Name: "report [--top N]", Text: "totals, files needing a retention, largest files, duplicates, events"},
+		}},
+		{"The spreadsheet", []view.Term{
+			{Name: "export [DIR] -o FILE",
+				Text: "write every file under DIR (or every root) with its retention and tags, as CSV"},
+			{Name: "update FILE [--dry-run] [-y]",
+				Text: "apply the retentions, tags, names and directories edited in a CSV from filo export"},
+		}},
+		{"Retention", []view.Term{
+			{Name: "retention", Text: "list the retention policies, and what needs attention"},
+			{Name: "retention add NAME [VALUE]", Text: "create a policy: a named retention such as bills 7y"},
+			{Name: "retention set|rename|remove|info NAME …",
+				Text: "change a policy (and every file using it), rename or merge it, remove it, or list its files"},
+			{Name: "rules [DIR]", Text: "list the directory rules, at DIR and below"},
+			{Name: "rules add --directory DIR [--name PATTERN] --retention POLICY",
+				Text: "give POLICY to the files under DIR with no retention, now and as they arrive"},
+			{Name: "rules set|remove --directory DIR …", Text: "change the policy a rule gives new files, or remove it"},
+			{Name: "rules move|copy OLD NEW", Text: "move or copy the rules at OLD and below it to NEW"},
+			{Name: "dispose [DIR] [-y]", Text: "dispose of the files whose retention has run out, after asking"},
+		}},
+		{"Duplicates", []view.Term{
+			{Name: "duplicates", Text: "list what is not counted as duplicates"},
+			{Name: "duplicates export [DIR] -o FILE", Text: "write the duplicate groups with a copy under DIR, as CSV"},
+			{Name: "duplicates apply FILE [-y]", Text: "carry out a duplicates CSV: delete, keep or always, after asking"},
+			{Name: "duplicates exclude|include …",
+				Text: "never count the files under DIR as duplicates, or undo an exclusion or a decision"},
+		}},
+		{"Files and tags", []view.Term{
+			{Name: "info PATH...", Text: "everything filo holds about a file or directory: retention, history, copies"},
+			{Name: "file set FILE... [flags]", Text: "set files' file_date, retention or duplicates decision"},
+			{Name: "file get FILE... --FIELD...", Text: "print fields of files, for scripts: --retention, --keep-until …"},
+			{Name: "tag|untag FILE... TAG...", Text: "give files tags, such as sender:British Gas or urgent, or remove them"},
+			{Name: "tags", Text: "list the tags in use, with how many files have each"},
+			{Name: "tags rename OLD NEW", Text: "rename a tag, or a key, on every file that has it"},
+		}},
+		{"Finding", []view.Term{
+			{Name: "find [DIR] [flags]", Text: "list the files under DIR (or every root), by name or tag: --name " +
+				"'*bill*', --tag type:bill"},
+			{Name: "indexes", Text: "list the tag indexes: HTML pages to browse a directory's files by tag"},
+			{Name: "indexes add|remove DIR [--page NAME]",
+				Text: "write a directory's index, kept up to date from then on, or stop keeping it and remove its pages"},
+			{Name: "indexes refresh [DIR]", Text: "write an index's pages again (no DIR: every index)"},
+		}},
+		{"Synced directories", []view.Term{
+			{Name: "journal [DIR]", Text: "the synced directories with a journal, their devices, and the next step"},
+			{Name: "journal add|remove|ignore DIR",
+				Text: "start a journal in a synced directory or join one, leave it, or stop reporting one found"},
+			{Name: "journal trust|untrust|retire DEVICE [DIR]",
+				Text: "trust a device in a synced directory, stop trusting it there, or retire one that is gone"},
+			{Name: "journal restore DEVICE", Text: "write back a device's lost journal, from this register"},
+			{Name: "device", Text: "this device's name, ID and key fingerprint"},
+			{Name: "device name|new …", Text: "rename this device, or give a register copied from another machine a new ID"},
+		}},
+		{"Shell", []view.Term{
+			{Name: "completion bash", Text: "print the script that makes Tab complete filo's commands, files and tags"},
+			{Name: "help [COMMAND]", Text: "this overview, or a command's flags and rules"},
+		}},
 	},
 	after: "Every command accepts --db PATH (default: $FILO_DB, then the user data directory).",
 }
 
-// commandHelp is one command's help: its usage lines, what it does, its flags, and the rules after them.
+// helpArea is one heading of the overview and its commands.
+type helpArea struct {
+	title    string
+	commands []view.Term
+}
+
+// commandHelp is one command's help: its usage lines, what it does, its flags, and the rules after them. A group whose
+// subcommands take different flags (file set and file get) is a page of parts instead, each a commandHelp of its own.
 type commandHelp struct {
 	usage  []string
 	before []string // paragraphs before the flags
 	flags  []view.Term
 	after  []string // paragraphs after the flags
+	parts  []commandHelp
+}
+
+// pages are a command's helps: its parts, or itself.
+func (h commandHelp) pages() []commandHelp {
+	if len(h.parts) > 0 {
+		return h.parts
+	}
+	return []commandHelp{h}
+}
+
+// part is the page of a group's subcommand sub, or h itself when it has no parts or none is sub's.
+func (h commandHelp) part(sub string) commandHelp {
+	for _, p := range h.parts {
+		if us := complete.Usages(p.usage); len(us) > 0 && len(us[0].Words) > 1 && us[0].Words[1] == sub {
+			return p
+		}
+	}
+	return h
 }
 
 var commandHelps = map[string]commandHelp{
@@ -104,6 +140,7 @@ var commandHelps = map[string]commandHelp{
 			"filo roots add DIR [--include-hidden] [--ignore NAME]... [--no-scan]",
 			"          [--workers N]",
 			"filo roots set DIR [--include-hidden | --skip-hidden] [--ignore NAME]...",
+			"filo roots remove DIR [-y] [--dry-run]",
 		},
 		before: []string{"A root's settings apply to every scan of it, whole or partial."},
 		flags: []view.Term{
@@ -114,6 +151,8 @@ var commandHelps = map[string]commandHelp{
 			{Name: "--no-scan", Text: "roots add only: register the root without scanning it"},
 			{Name: "--workers N", Text: "roots add only, for its scan: files hashed in parallel, 1-64 (default 4; " +
 				"use 1 on a spinning disk)"},
+			{Name: "-y, --yes", Text: "roots remove only: forget the root without asking"},
+			{Name: "--dry-run", Text: "roots remove only: show what it would forget, and forget nothing"},
 		},
 		after: []string{
 			"roots add scans the new root straight away; --no-scan only registers it. roots set replaces the whole " +
@@ -121,6 +160,13 @@ var commandHelps = map[string]commandHelp{
 			"A root that contains existing roots on the same filesystem takes them in, keeping their files' history " +
 				"and retentions; its settings then apply to all of it. A directory inside an existing root is " +
 				"already covered: scan it with filo scan DIR.",
+			"roots remove makes filo forget a root as if it had never been added: its files' records, with their " +
+				"retentions, file dates and tags, its directory rules and its scans. No file on disk is touched, so " +
+				"it works on a root that is not mounted. Policies and tag names stay. A synced directory in it is " +
+				"left, without writing to its journal, so the other devices keep every decision. It is refused " +
+				"while a tag index has its pages in it (filo indexes remove first). It shows what it will forget " +
+				"and asks; when decisions would be lost, a warning says how many: the register as it was is kept " +
+				"as a snapshot, the only way back.",
 		},
 	},
 	"scan": {
@@ -143,37 +189,27 @@ var commandHelps = map[string]commandHelp{
 		flags: []view.Term{{Name: "--top N", Text: "how many entries each list shows (default 10)"}},
 	},
 	"export": {
-		usage: []string{
-			"filo export [DIR] -o FILE [flags]",
-			"filo export duplicates [DIR] -o FILE [flags]",
-		},
+		usage: []string{"filo export [DIR] -o FILE [flags]"},
 		before: []string{
-			"Scans first (DIR only; every root for export duplicates), then writes every file under DIR (inside a " +
+			"Scans first (DIR only), then writes every file under DIR (inside a " +
 				"root), or under every root, as CSV (UTF-8) to FILE. A root that cannot be scanned stops the export. " +
 				"If FILE " +
 				"exists, filo asks before replacing it (only a regular file, and only at a terminal). FILE is not " +
 				"written inside a git repository (a directory holding .git, there or above it), where it could be " +
-				"committed by mistake, or inside a synced directory (one marked for Filo: filo help synced), where " +
+				"committed by mistake, or inside a synced directory (one with a journal: filo help journal), where " +
 				"it is copied to every device that shares it, unless --in-git or --in-synced allows that place. A " +
 				"directory a sync service shares but nobody marked for Filo is not known as one. Columns: id, export, directory, name, size, modified, file_date, retention, " +
 				"keep_until, tags, conflict. " +
 				"Fill in retention in a spreadsheet (a period such as 7y counted from file_date, a date, forever, or " +
-				"a policy name: filo help policies) and tags (separated by ;, see filo help tag), correct a " +
+				"a policy name: filo help retention) and tags (separated by ;, see filo help tag), correct a " +
 				"name to rename the file, or change its directory to move it within its root, then run filo update " +
-				"FILE. A directory named duplicates is given with ./ before it (./duplicates). A " +
-				"blank file_date is filled in from " +
+				"FILE. A blank file_date is filled in from " +
 				"the file name when the name holds one clear date (2023-03-14, 20230314, or 2023-03 for the month's " +
 				"last day), marked with ! (!2023-03-14): check it and remove the ! to accept it; a period on a " +
 				"row whose date is still marked is refused. On a large system, export one directory at a time.",
-			"export duplicates writes each duplicate group (two or more copies of the same content; hard links to " +
-				"one file are one copy) with a copy under DIR, with all its copies. Columns: id, export, group, " +
-				"copies, directory, name, size, modified, file_date, retention, keep_until, action. In each group " +
-				"you decide on, write keep for the copy to keep and delete for the rest (or k and d); keep on two or " +
-				"more copies keeps them as separate files, each with its own retention; always on every row means the " +
-				"content belongs everywhere. A group left blank is left alone. filo delete FILE carries the CSV out.",
 		},
 		flags: []view.Term{
-			{Name: "-o FILE", Text: "the CSV to write; an existing file is replaced only after asking"},
+			{Name: "-o, --output FILE", Text: "the CSV to write; an existing file is replaced only after asking"},
 			{Name: "--no-scan", Text: "export the register as it is, without scanning first"},
 			{Name: "--in-git", Text: "allow FILE inside a git repository"},
 			{Name: "--in-synced", Text: "allow FILE inside a synced directory"},
@@ -186,7 +222,7 @@ var commandHelps = map[string]commandHelp{
 			"Reads an exported CSV and applies the file_date, retention and tags you changed. retention is a " +
 				"period counted from file_date (7y, 18m, 6w, 30d), forever, or a date (YYYY-MM-DD); file_date is " +
 				"a date. keep_until is worked out by filo: leave it alone. Dates in the past are fine: the file is " +
-				"then past its retention (see filo delete). Rows can be sorted, filtered or deleted, but not added. " +
+				"then past its retention (see filo dispose). Rows can be sorted, filtered or deleted, but not added. " +
 				"Each tags cell replaces its file's tags, so an untouched cell changes nothing and an emptied one " +
 				"removes them all. A row is refused, with one line saying why, if a value does not parse, a period " +
 				"has no file_date, the file changed since the export, its retention or tags were changed after " +
@@ -202,83 +238,108 @@ var commandHelps = map[string]commandHelp{
 				"file or moves one, filo lists " +
 				"them first and asks once (-y answers yes); no, or no terminal without -y, records nothing at all " +
 				"(exit 1 when there was no terminal to ask in).",
-			"A duplicates CSV (from export duplicates) is refused: its decisions are not recorded, but carried " +
-				"out by filo delete FILE. So is a CSV exported on another device (its export cells name the " +
+			"A duplicates CSV (from filo duplicates export) is refused: its decisions are not recorded, but " +
+				"carried out by filo duplicates apply FILE. So is a CSV exported on another device (its export cells name the " +
 				"device): update it there.",
 		},
 		flags: []view.Term{
 			{Name: "--dry-run", Text: "check everything and write nothing"},
-			{Name: "-y", Text: "apply without asking"},
+			{Name: "-y, --yes", Text: "apply without asking"},
 		},
 	},
-	"delete": {
-		usage: []string{"filo delete [DIR] [-y]", "filo delete FILE [-y]"},
+	"dispose": {
+		usage: []string{"filo dispose [DIR] [-y] [--dry-run]"},
 		before: []string{
 			"Lists the files past their retention under DIR (inside a root), or under every root, whose content " +
 				"has not changed since the retention was set, then asks: all, select one by one, list them all, or " +
 				"none [a/s/l/N]. In a terminal the list shows 10 entries; l lists every one. Select goes file by " +
 				"file: d delete, r new retention, s skip or q quit. Enter, or an answer filo does not know, never deletes anything. Without a terminal it only " +
-				"lists. Deletion is permanent: there is no recycle bin, so keep backups.",
+				"lists. Disposing of a file deletes it, permanently: there is no recycle bin, so keep backups.",
 		},
-		flags: []view.Term{{Name: "-y", Text: "delete them all (or do all of the CSV) without asking"}},
+		flags: []view.Term{
+			{Name: "-y, --yes", Text: "delete them all without asking"},
+			{Name: "--dry-run", Text: "list them, and delete nothing"},
+		},
 		after: []string{
 			"Just before deleting, each file is read again. It is deleted only if it is still at its path as the " +
 				"same file and its content is still the content its retention was set on; otherwise it is skipped " +
 				"with one line saying why. A file that cannot be read is never deleted. Directories the run emptied " +
 				"are removed, up to the root. Exit code 1 if a file could not be read or deleted.",
 			"A file kept until a date is past its retention on that date: kept until 2026-12-31, it is listed from " +
-				"2026-12-31 on. Nothing is deleted then; it is listed the next time filo delete runs.",
-			"filo delete FILE carries out a duplicates CSV (filo export duplicates). Each group is checked against " +
-				"the disk: a group any of whose files changed or moved since the export is skipped, and a copy gone " +
-				"since is ignored. It lists what it will delete, what it will record (contents marked always, " +
-				"files kept as separate files) and what it won't touch, then asks: yes, select group by group, list, or no [y/s/l/N]. A " +
-				"copy is deleted only while a copy kept is still there with the same content, and only if a copy " +
-				"kept lasts at least as long (its keep_until). A CSV can be edited further and run again: groups " +
-				"done are reported, and only what is still as exported is acted on. Exit code 1 if the CSV refuses " +
-				"a group. A CSV exported on another device is refused: carry it out there.",
+				"2026-12-31 on. Nothing is deleted then; it is listed the next time filo dispose runs.",
 		},
 	},
 	"duplicates": {
 		usage: []string{
 			"filo duplicates",
+			"filo duplicates export [DIR] -o FILE [--no-scan] [--in-git] [--in-synced]",
+			"filo duplicates apply FILE [-y] [--dry-run]",
 			"filo duplicates exclude DIR",
 			"filo duplicates include PATH",
 		},
 		before: []string{
 			"Lists what is not counted as duplicates: excluded directories, contents marked always and identical " +
 				"files kept as separate files. Both of the last two are made in a duplicates CSV (always on every row of a group, " +
-				"or keep on two or more copies) and carried out by filo delete FILE.",
+				"or keep on two or more copies) and carried out by filo duplicates apply FILE.",
+			"export scans every root first, then writes each duplicate group (two or more copies of the same " +
+				"content; hard links to one file are one copy) with a copy under DIR (or under every root), with all " +
+				"its copies, as CSV to FILE, as filo export does (filo help export: replacing FILE, git repositories " +
+				"and synced directories). Columns: id, export, group, copies, directory, name, size, modified, " +
+				"file_date, retention, keep_until, action. In each group you decide on, write keep for the copy to " +
+				"keep and delete for the rest (or k and d); keep on two or more copies keeps them as separate files, " +
+				"each with its own retention; always on every row means the content belongs everywhere. A group left " +
+				"blank is left alone.",
+			"apply carries out a duplicates CSV. Each group is checked against " +
+				"the disk: a group any of whose files changed or moved since the export is skipped, and a copy gone " +
+				"since is ignored. It lists what it will delete, what it will record (contents marked always, " +
+				"files kept as separate files) and what it won't touch, then asks: yes, select group by group, list, or no [y/s/l/N]. A " +
+				"copy is deleted only while a copy kept is still there with the same content, and only if a copy " +
+				"kept lasts at least as long (its keep_until). A CSV can be edited further and applied again: groups " +
+				"done are reported, and only what is still as exported is acted on. Exit code 1 if the CSV refuses " +
+				"a group. A CSV exported on another device is refused: carry it out there.",
 			"exclude makes the files under DIR, a directory inside a root, never count as duplicates, of each " +
 				"other or of files elsewhere. They are still scanned and their retentions are unchanged. It " +
 				"replaces the exclusions under DIR.",
 			"include undoes one of them: for a directory, its exclusion; for a file, its content marked always, or " +
 				"the whole set of identical files kept as separate files. PATH may be gone from the disk.",
 		},
+		flags: []view.Term{
+			{Name: "-o, --output FILE", Text: "export: the CSV to write; an existing file is replaced only after asking"},
+			{Name: "--no-scan", Text: "export: the register as it is, without scanning first"},
+			{Name: "--workers N", Text: "export: files hashed in parallel by the scan, 1-64 (default 4)"},
+			{Name: "--in-git", Text: "export: allow FILE inside a git repository"},
+			{Name: "--in-synced", Text: "export: allow FILE inside a synced directory"},
+			{Name: "-y, --yes", Text: "apply: do all of the CSV without asking"},
+			{Name: "--dry-run", Text: "apply: check the CSV and show what it would do, and do nothing"},
+		},
 	},
-	"policies": {
+	"retention": {
 		usage: []string{
-			"filo policies",
-			"filo policies add NAME [VALUE]",
-			"filo policies set NAME VALUE [-y]",
-			"filo policies move OLD NEW [-y]",
-			"filo policies remove NAME",
-			"filo policies show NAME",
+			"filo retention",
+			"filo retention add NAME [VALUE]",
+			"filo retention set NAME VALUE [-y] [--dry-run]",
+			"filo retention rename OLD NEW [-y] [--dry-run]",
+			"filo retention remove NAME",
+			"filo retention info NAME",
 		},
 		before: []string{
 			"A policy is a named retention, written once and typed in the retention column of the CSV from filo export in " +
 				"place of a period: bills = 7y. Changing it changes every file using it. Its value is a period " +
 				"(counted from each file's own file_date), a date, or forever; a name typed in a CSV that is not a " +
 				"policy yet creates one with no value, after filo update asks.",
-			"filo policies lists them, with what needs attention: no value, a date passed, files without a " +
+			"filo retention lists them, with what needs attention: no value, a date passed, files without a " +
 				"file_date. add creates one; set gives it a value or changes it (it asks first if files would be " +
-				"put past their retention, or left without a file_date to count from); move moves every file to " +
-				"another policy (into a new name it is a rename); remove deletes a policy no file uses; show lists " +
-				"its files.",
+				"put past their retention, or left without a file_date to count from); rename moves every file to " +
+				"NEW: into a new name it is a rename, into an existing policy a merge (it asks first); remove deletes " +
+				"a policy no file uses; info lists its value and its files.",
 		},
-		flags: []view.Term{{Name: "-y", Text: "set and move: go ahead without asking"}},
+		flags: []view.Term{
+			{Name: "-y, --yes", Text: "set and rename: go ahead without asking"},
+			{Name: "--dry-run", Text: "set and rename: show what would change, and change nothing"},
+		},
 		after: []string{
 			"A file kept until 2026-12-31 is past its retention on 2026-12-31: it is listed by the next filo " +
-				"delete, which asks before deleting anything.",
+				"dispose, which asks before deleting anything.",
 		},
 	},
 	"find": {
@@ -302,7 +363,7 @@ var commandHelps = map[string]commandHelp{
 				"characters, and case is ignored"},
 			{Name: "--no-tag TAG", Text: "a tag the file lacks (repeatable): --no-tag sender: lists the files with " +
 				"no sender"},
-			{Name: "-0", Text: "piped only: the paths as they are, each ended by a NUL, for xargs -0"},
+			{Name: "-0, --null", Text: "piped only: the paths as they are, each ended by a NUL, for xargs -0"},
 			{Name: "--no-scan", Text: "skip the scan: list from the register as it is"},
 			{Name: "--workers N", Text: "for the scan: files hashed in parallel, 1-64 (default 4; use 1 on a spinning disk)"},
 		},
@@ -332,18 +393,24 @@ var commandHelps = map[string]commandHelp{
 		},
 	},
 	"tags": {
-		usage: []string{"filo tags", "filo tags rename OLD NEW"},
+		usage: []string{"filo tags", "filo tags rename OLD NEW [-y] [--dry-run]"},
 		before: []string{
 			"Lists every tag in use with how many files have it (files deleted by filo do not count), and how many " +
 				"files have a tag and how many none.",
 			"tags rename gives every file that has OLD the tag NEW instead, spelled as typed: it fixes a typo in a " +
 				"key or a value, or changes only the case (sender:british gas to sender:British Gas). With key: for " +
 				"both (sendr: sender:) it renames the key of every value. A file that has both keeps one.",
+			"When NEW is a tag (or key) some file has already, the two merge and cannot be told apart again, so " +
+				"rename shows how many files have each and asks first; no terminal and no -y changes nothing.",
+		},
+		flags: []view.Term{
+			{Name: "-y, --yes", Text: "rename: merge without asking"},
+			{Name: "--dry-run", Text: "rename: show what would change, and change nothing"},
 		},
 	},
 	"indexes": {
-		usage: []string{"filo indexes", "filo indexes add [DIR] [--name NAME]",
-			"filo indexes remove [DIR] [--name NAME] [-y]", "filo indexes refresh [DIR] [--name NAME]"},
+		usage: []string{"filo indexes", "filo indexes add DIR [--page NAME]",
+			"filo indexes remove DIR [--page NAME] [-y] [--dry-run]", "filo indexes refresh [DIR] [--page NAME]"},
 		before: []string{
 			"A tag index is a set of HTML pages that list the files under a directory, at any depth, by tag. " +
 				"NAME.html is the find page: pick several tags (two values of one key match either, different " +
@@ -351,7 +418,7 @@ var commandHelps = map[string]commandHelp{
 				"before opening it. Behind it, pages to browse one tag at a time: the keys, a page per key of its " +
 				"values, a page per tag of its files, and the files with no tags. The links are relative, so the " +
 				"pages work on any device that syncs the directory, and nothing is fetched from the network.",
-			"add declares an index on DIR (the current directory if not given) and writes its pages: NAME.html in " +
+			"add declares an index on DIR and writes its pages: NAME.html in " +
 				"DIR, and the other pages and a stylesheet in DIR/.NAME/ (NAME is index unless given). From then " +
 				"on every command that changes the register brings them up to date, and says nothing unless it " +
 				"cannot. Scans skip both paths.",
@@ -374,13 +441,14 @@ var commandHelps = map[string]commandHelp{
 				"an index is in, with the devices sharing it.",
 		},
 		flags: []view.Term{
-			{Name: "--name NAME", Text: "add: the pages' name (letters, digits, - and _); remove and refresh: " +
+			{Name: "--page NAME", Text: "add: the pages' name (letters, digits, - and _); remove and refresh: " +
 				"which index of DIR, when it has several"},
-			{Name: "-y", Text: "remove: without asking"},
+			{Name: "-y, --yes", Text: "remove: without asking"},
+			{Name: "--dry-run", Text: "remove: list what it would remove, and remove nothing"},
 		},
 	},
 	"device": {
-		usage: []string{"filo device", "filo device name NAME", "filo device new [-y]"},
+		usage: []string{"filo device", "filo device name NAME", "filo device new [-y] [--dry-run]"},
 		before: []string{
 			"Every register is a device, with a random ID, a signing key and a name (the host name when it was " +
 				"made). Decisions shared through a synced directory are signed with the key, and another device " +
@@ -391,116 +459,122 @@ var commandHelps = map[string]commandHelp{
 				"same machine stays the same device and needs nothing.",
 		},
 		flags: []view.Term{
-			{Name: "-y", Text: "new: without asking"},
+			{Name: "-y, --yes", Text: "new: without asking"},
+			{Name: "--dry-run", Text: "new: show what would change, and change nothing"},
 		},
 	},
-	"synced": {
-		usage: []string{"filo synced", "filo synced add DIR [-y]", "filo synced remove DIR [-y]",
-			"filo synced ignore DIR"},
+	"journal": {
+		usage: []string{"filo journal [DIR]", "filo journal add DIR [-y] [--dry-run]",
+			"filo journal remove DIR [-y] [--dry-run]", "filo journal ignore DIR",
+			"filo journal trust DEVICE [DIR] [-y] [--dry-run]", "filo journal untrust DEVICE [DIR] [-y] [--dry-run]",
+			"filo journal retire DEVICE [DIR] [-y] [--dry-run]",
+			"filo journal restore DEVICE [-y] [--dry-run]"},
 		before: []string{
-			"A synced directory is one a sync service (any of them) shares between devices. Marking it lets the " +
-				"devices that run Filo share their decisions about its files: each keeps its own register, and " +
+			"A synced directory is one a sync service (any of them) copies between devices. A journal there lets " +
+				"the devices that run Filo share their decisions about its files: each keeps its own register, and " +
 				"writes the decisions it makes there to its own signed journal in DIR/.filo/, which the sync " +
-				"service copies and the other devices read. A journal only records decisions: it never deletes, " +
-				"renames or moves a file.",
-			"add marks DIR, a directory in a root, when it has no mark. When it has one (the sync service brought " +
-				"it from another device), add shows the devices whose journals are there, with their key " +
-				"fingerprints to compare with filo device on each, and asks before trusting them and joining. " +
-				"When it holds the mark of a synced directory this device joined elsewhere, which is gone from " +
-				"there, add asks whether it moved. One synced directory cannot hold another.",
-			"Every scan notes the marks it finds; a mark this device has not joined is reported until it is " +
+				"service copies and the other devices read. The sync service must copy that hidden directory. A " +
+				"journal only records decisions: it never deletes, renames or moves a file.",
+			"filo journal lists the synced directories with a journal (or DIR's), what is wrong in each, their " +
+				"devices (name, key fingerprint, whether it is trusted and who vouched for it, when it last ran " +
+				"there, whether it has this device's latest decisions), the journals found by the scans, and the " +
+				"next step to take.",
+			"add starts a journal in DIR, a directory in a root, when it has none. When it has one (the sync " +
+				"service brought it from another device), add shows the devices whose journals are there, with " +
+				"their key fingerprints to compare with filo device on each, and asks before trusting them and " +
+				"joining. When it holds the mark of a synced directory this device joined elsewhere, which is gone " +
+				"from there, add asks whether it moved. One synced directory cannot hold another.",
+			"Every scan notes the journals it finds; one this device has not joined is reported until it is " +
 				"joined, or ignored with ignore. remove stops this device sharing decisions in DIR (its files and " +
-				"the journals stay), or forgets that a mark was ignored. filo synced lists the synced " +
-				"directories, what is wrong in each, and the marks found.",
+				"the journals stay), or forgets that a journal was ignored.",
+			"Trust is per synced directory: trusting a device in one gives it nothing in another, so a directory " +
+				"synced with another person's device as well as your own can take their decisions, or not, without " +
+				"touching the rest. DEVICE is a device's name, or the start of its ID; DIR is the synced directory, " +
+				"and may be left out when the device has a journal in only one. trust trusts a device met in a " +
+				"journal there, after showing its fingerprint and asking: its decisions there are then taken in, and " +
+				"a line in this device's journal there vouches for it, so the devices that trust this one there trust " +
+				"it too. untrust stops trusting a device there, on purpose: its decisions so far stay, later ones are " +
+				"refused, it is no longer reported as waiting, and devices trusted there only through its vouch lose " +
+				"their trust too (trust undoes it). A Filo from before this version ignores an untrust: upgrade every " +
+				"device. retire is for a device that is gone (reinstalled, lost, broken): Filo cannot tell by " +
+				"itself. Its decisions so far stay, and its journal is never deleted, but anything it writes from " +
+				"then on is refused, here and on every device that trusts this one. restore writes back a device's " +
+				"journal where it is lost or cut short, from the lines this register keeps of it (the same lines, " +
+				"so their signatures still check), after asking: for a device that is gone, whose journal nobody " +
+				"else would write back. A device's own journal is written back by every run.",
 		},
 		flags: []view.Term{
-			{Name: "-y", Text: "add and remove: without asking"},
+			{Name: "-y, --yes", Text: "add, remove, trust, retire and restore: without asking"},
+			{Name: "--dry-run", Text: "add, remove, trust, untrust, retire and restore: show what would change, and " +
+				"change nothing"},
 		},
 	},
-	"devices": {
-		usage: []string{"filo devices [DIR]", "filo devices trust DEVICE [-y]", "filo devices retire DEVICE [-y]",
-			"filo devices restore DEVICE [-y]"},
-		before: []string{
-			"Lists the devices sharing decisions in each synced directory, or in DIR: each one's name, key " +
-				"fingerprint, whether it is trusted (and who vouched for it), when it last ran there, and whether " +
-				"it has this device's latest decisions. DEVICE is a device's name, or the start of its ID.",
-			"trust trusts a device met in a journal that this device does not trust yet, after showing its " +
-				"fingerprint and asking: its decisions are then taken in, and a line in this device's journal " +
-				"vouches for it, so the devices that trust this one trust it too.",
-			"retire is for a device that is gone (reinstalled, lost, broken): Filo cannot tell by itself. Its " +
-				"decisions so far stay, and its journal is never deleted, but anything it writes from then on is " +
-				"refused, here and on every device that trusts this one.",
-			"restore writes back a device's journal where it is lost or cut short, from the lines this register " +
-				"keeps of it (the same lines, so their signatures still check), after asking: for a device that is " +
-				"gone, whose journal nobody else would write back. A device's own journal is written back by every " +
-				"run.",
-		},
-		flags: []view.Term{
-			{Name: "-y", Text: "trust, retire and restore: without asking"},
-		},
-	},
-	"get": {
-		usage: []string{"filo get FILE... --FIELD..."},
-		before: []string{
-			"Prints fields of each file from the register, for scripts and quick checks, in the order the fields " +
-				"are given. One field of one file prints its bare value; several fields of one file print a name " +
-				"and value per line; several files print a row each, the values in order and the file last. A " +
-				"field with no value prints as empty. Nothing is changed, and nothing is read from the disk.",
-			"Piped, values are separated by tabs and the file is its absolute path, last; a tab in a value or a " +
-				"name is shown escaped, so the tabs between fields are always filo's.",
-		},
-		flags: []view.Term{
-			{Name: "--file-date", Text: "the date a period counts from (YYYY-MM-DD)"},
-			{Name: "--retention", Text: "as typed (7y, forever, a date) or a policy's name"},
-			{Name: "--keep-until", Text: "the date it is kept until, or forever"},
-			{Name: "--status", Text: "kept, forever, expired, changed, undated, needs_file_date, possible_move, " +
-				"unreadable; missing or deleted for a file not present"},
-			{Name: "--duplicates", Text: "the content's decision: always, records or counted"},
-			{Name: "--size", Text: "in bytes"},
-			{Name: "--modified", Text: "its modification time, RFC 3339, local time"},
-			{Name: "--sha256", Text: "its content's hash, as sha256sum prints it"},
-			{Name: "--root", Text: "the root it is in"},
-			{Name: "--first-seen", Text: "the date filo first saw it"},
-		},
-	},
-	"set": {
-		usage: []string{"filo set FILE... [flags]"},
-		before: []string{
-			"Sets the file_date and the retention of each file, as the CSV from filo export does, for a few files at once: " +
-				"a retention is a period (7y, 18m, 6w, 30d, counted from file_date), forever, a date (YYYY-MM-DD) " +
-				"or a policy's name. Several flags can be given together. keep_until is worked out again.",
-			"All or nothing: if any file cannot be set (a period with no file_date, " +
-				"a file missing or not in the register), nothing changes and every refusal is listed. It asks " +
-				"only before replacing a value already stored, showing what each was and will be; a file given " +
-				"its first values is not asked about. A retention set here replaces a policy a directory rule set.",
-			"A policy name that is not a policy yet creates one with no value, and says so: its files need a " +
-				"retention until filo policies set NAME VALUE gives it one.",
-			"--duplicates is about a content, not one file: always means it belongs everywhere, so none of its " +
-				"copies is ever a duplicate; records means the files named, two or more copies of it, are each a " +
-				"record with its own retention; counted undoes either (as filo duplicates include FILE does). " +
-				"Each lists the copies it covers, and it asks before replacing or undoing a decision already made.",
-		},
-		flags: []view.Term{
-			{Name: "--file-date DATE", Text: "the date a period counts from"},
-			{Name: "--no-file-date", Text: "clear the file_date (refused where a period needs it)"},
-			{Name: "--retention R", Text: "a period, forever, a date or a policy's name"},
-			{Name: "--no-retention", Text: "clear the retention: the files need one again"},
-			{Name: "--duplicates D", Text: "always, records or counted: a decision about the files' content"},
-			{Name: "--dry-run", Text: "show what would change, and change nothing"},
-			{Name: "-y", Text: "replace values without asking"},
-		},
-		after: []string{
-			"A file left past its retention is listed, to check for a typo such as 7d for 7y; nothing is deleted " +
-				"until filo delete is run.",
+	"file": {
+		parts: []commandHelp{
+			{
+				usage: []string{"filo file set FILE... [flags]"},
+				before: []string{
+					"Sets the file_date and the retention of each file, as the CSV from filo export does, for a few files at once: " +
+						"a retention is a period (7y, 18m, 6w, 30d, counted from file_date), forever, a date (YYYY-MM-DD) " +
+						"or a policy's name. Several flags can be given together. keep_until is worked out again.",
+					"All or nothing: if any file cannot be set (a period with no file_date, " +
+						"a file missing or not in the register), nothing changes and every refusal is listed. It asks " +
+						"only before replacing a value already stored, showing what each was and will be; a file given " +
+						"its first values is not asked about. A retention set here replaces a policy a directory rule set.",
+					"A policy name that is not a policy yet creates one with no value, and says so: its files need a " +
+						"retention until filo retention set NAME VALUE gives it one.",
+					"--duplicates is about a content, not one file: always means it belongs everywhere, so none of its " +
+						"copies is ever a duplicate; records means the files named, two or more copies of it, are each a " +
+						"record with its own retention; counted undoes either (as filo duplicates include FILE does). " +
+						"Each lists the copies it covers, and it asks before replacing or undoing a decision already made.",
+				},
+				flags: []view.Term{
+					{Name: "--file-date DATE", Text: "the date a period counts from"},
+					{Name: "--no-file-date", Text: "clear the file_date (refused where a period needs it)"},
+					{Name: "--retention R", Text: "a period, forever, a date or a policy's name"},
+					{Name: "--no-retention", Text: "clear the retention: the files need one again"},
+					{Name: "--duplicates D", Text: "always, records or counted: a decision about the files' content"},
+					{Name: "--dry-run", Text: "show what would change, and change nothing"},
+					{Name: "-y, --yes", Text: "replace values without asking"},
+				},
+				after: []string{
+					"A file left past its retention is listed, to check for a typo such as 7d for 7y; nothing is deleted " +
+						"until filo dispose is run.",
+				},
+			},
+			{
+				usage: []string{"filo file get FILE... --FIELD..."},
+				before: []string{
+					"Prints fields of each file from the register, for scripts and quick checks, in the order the fields " +
+						"are given. One field of one file prints its bare value; several fields of one file print a name " +
+						"and value per line; several files print a row each, the values in order and the file last. A " +
+						"field with no value prints as empty. Nothing is changed, and nothing is read from the disk.",
+					"Piped, values are separated by tabs and the file is its absolute path, last; a tab in a value or a " +
+						"name is shown escaped, so the tabs between fields are always filo's.",
+				},
+				flags: []view.Term{
+					{Name: "--file-date", Text: "the date a period counts from (YYYY-MM-DD)"},
+					{Name: "--retention", Text: "as typed (7y, forever, a date) or a policy's name"},
+					{Name: "--keep-until", Text: "the date it is kept until, or forever"},
+					{Name: "--status", Text: "kept, forever, expired, changed, undated, needs_file_date, possible_move, " +
+						"unreadable; missing or deleted for a file not present"},
+					{Name: "--duplicates", Text: "the content's decision: always, records or counted"},
+					{Name: "--size", Text: "in bytes"},
+					{Name: "--modified", Text: "its modification time, RFC 3339, local time"},
+					{Name: "--sha256", Text: "its content's hash, as sha256sum prints it"},
+					{Name: "--root", Text: "the root it is in"},
+					{Name: "--first-seen", Text: "the date filo first saw it"},
+				},
+			},
 		},
 	},
-	"show": {
-		usage: []string{"filo show PATH... [-r] [--history] [--verify]"},
+	"info": {
+		usage: []string{"filo info PATH... [-r] [--history] [--verify]"},
 		before: []string{
 			"Shows everything the register holds about each file, one after another: what filo observed (its " +
 				"path and root, size, modified time, hash, when it was first seen, where it was before) and what " +
 				"was decided (its retention, file_date and keep_until, and when they were set, and its tags), then " +
-				"the other files with the same content. Nothing is changed: filo set and filo tag change what was " +
+				"the other files with the same content. Nothing is changed: filo file set and filo tag change what was " +
 				"decided.",
 			"A path is looked up in the register, not on the disk, so a missing file is shown too, and a file " +
 				"deleted by filo is found by its last path. The modified line says whether the file on disk is " +
@@ -518,16 +592,17 @@ var commandHelps = map[string]commandHelp{
 	"rules": {
 		usage: []string{
 			"filo rules [DIR]",
-			"filo rules add DIR [PATTERN] POLICY [--dry-run]",
-			"filo rules set DIR [PATTERN] POLICY",
-			"filo rules remove DIR [PATTERN]",
+			"filo rules add --directory DIR [--name PATTERN] --retention POLICY [--dry-run]",
+			"filo rules set --directory DIR [--name PATTERN] --retention POLICY",
+			"filo rules remove --directory DIR [--name PATTERN]",
 			"filo rules move OLD NEW [--dry-run]",
 			"filo rules copy OLD NEW [--dry-run]",
 		},
 		before: []string{
-			"A rule names a policy for the files under a directory, at any depth, or only those whose name " +
-				"matches PATTERN: * is any run of characters, ? one character, in any case. Without a pattern it is " +
-				"*. Quote a pattern with * or spaces ('*Statement*'), or the shell replaces it with file names.",
+			"A rule names a policy (--retention) for the files under a directory (--directory), at any depth, or " +
+				"only those whose name matches a pattern (--name, as for filo find): * is any run of characters, ? " +
+				"one character, in any case. Without --name it is *. Quote a pattern with * or spaces " +
+				"('*Statement*'), or the shell replaces it with file names.",
 			"A rule sets the policy of a file only if it has no retention at all, and only once: a file with a " +
 				"date, forever or a policy (even one with no value) is never touched, nor one whose retention you cleared after " +
 				"a rule set it. For a file, the rules of its own directory are tried first, then those of each " +
@@ -537,19 +612,24 @@ var commandHelps = map[string]commandHelp{
 				"flags a directory that is gone and a policy with no value. add adds a rule and sets the policy of " +
 				"the files it decides now, and says how many; a policy that does not exist is created with no value. set changes the " +
 				"policy a rule gives from now on: the files it set one on keep theirs. remove removes a rule: the " +
-				"files it set a policy on keep it. set and remove name the pattern exactly as the rule has it.",
+				"files it set a policy on keep it. set and remove name the rule by its directory and its pattern " +
+				"exactly as the rule has it.",
 			"move puts the rules at OLD and the directories below it in the same places under NEW (bank/2024 " +
 				"goes to banking/2024), as after renaming a directory; copy does the same and keeps them at OLD " +
 				"(copy bank/2024 bank/2025 for a new year). Both set the policy of the files under NEW they now " +
 				"decide, as add does. Rules are never merged: both are refused if NEW or a directory below it has " +
 				"rules already. NEW may be in another root.",
 		},
-		flags: []view.Term{{Name: "--dry-run",
-			Text: "add, move and copy: show the files they would set a policy on, and change nothing"}},
+		flags: []view.Term{
+			{Name: "--directory DIR", Text: "add, set and remove: the rule's directory, a root or inside one"},
+			{Name: "--name PATTERN", Text: "add, set and remove: the rule's pattern on file names (default *)"},
+			{Name: "--retention POLICY", Text: "add and set: the policy the rule gives"},
+			{Name: "--dry-run", Text: "add, move and copy: show the files they would set a policy on, and change nothing"},
+		},
 		after: []string{
 			"Every scan applies the rules to the files it sees with no retention, and says what they did; filo " +
 				"report counts the files with a policy set by rules.",
-			"Nothing is asked: a rule only sets a retention. Nothing is deleted except by filo delete, which asks.",
+			"Nothing is asked: a rule only sets a retention. Nothing is deleted except by filo dispose, which asks.",
 		},
 	},
 }
@@ -558,15 +638,26 @@ var commandHelps = map[string]commandHelp{
 func showOverview(v *view.Renderer) {
 	v.Heading("filo", view.Where{}, overview.about)
 	v.Blank()
-	v.Section("Commands")
-	v.Terms(2, helpCol, overview.commands)
-	v.Blank()
+	for _, a := range overview.areas {
+		v.Section(a.title)
+		v.Terms(2, helpCol, a.commands)
+		v.Blank()
+	}
 	v.Paragraph(0, overview.after)
 	v.Next("Next: filo help COMMAND for a command's flags and rules")
 }
 
-// showCommandHelp writes filo help COMMAND (and COMMAND -h).
+// showCommandHelp writes filo help COMMAND (and COMMAND -h): each of its parts in turn.
 func showCommandHelp(v *view.Renderer, h commandHelp) {
+	for i, p := range h.pages() {
+		if i > 0 {
+			v.Blank()
+		}
+		showPage(v, p)
+	}
+}
+
+func showPage(v *view.Renderer, h commandHelp) {
 	for _, u := range h.usage {
 		v.Section(u)
 	}

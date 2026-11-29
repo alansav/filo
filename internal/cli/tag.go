@@ -225,7 +225,7 @@ func (e *env) tagFiles(ctx context.Context, dbBefore string, args []string, add 
 		if registered == 1 {
 			who = "it"
 		}
-		r.Count(view.Attention, who+" took the tags of copies that differed as well: check with filo show")
+		r.Count(view.Attention, who+" took the tags of copies that differed as well: check with filo info")
 	}
 	return nil
 }

@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -131,14 +132,14 @@ func TestUsageAndHelp(t *testing.T) {
 		inStdout string
 		inStderr string
 	}{
-		{"no arguments prints usage", nil, ExitOK, "\nCommands\n", ""},
+		{"no arguments prints usage", nil, ExitOK, "\nRegister\n", ""},
 		{"help", []string{"help"}, ExitOK, "  roots add DIR [flags]", ""},
-		{"-h", []string{"-h"}, ExitOK, "\nCommands\n", ""},
+		{"-h", []string{"-h"}, ExitOK, "\nRegister\n", ""},
 		{"help roots", []string{"help", "roots"}, ExitOK, "--include-hidden", ""},
 		{"help export", []string{"help", "export"}, ExitOK, "keep_until", ""},
 		{"scan no longer takes root settings", []string{"--db", db, "scan", "--include-hidden"}, ExitUsage, "",
 			"include-hidden"},
-		{"review is gone", []string{"--db", db, "review"}, ExitUsage, "", "export and update"},
+		{"review is gone", []string{"--db", db, "review"}, ExitUsage, "", `unknown command "review"`},
 		{"unknown roots command", []string{"--db", db, "roots", "bogus"}, ExitUsage, "", `unknown roots command "bogus"`},
 		{"roots set without a dir", []string{"--db", db, "roots", "set"}, ExitUsage, "",
 			"filo: roots set takes exactly one DIR (see filo help roots)\n"},
@@ -482,7 +483,7 @@ func TestBinary(t *testing.T) {
 		code int
 		want string
 	}{
-		{[]string{"help"}, 0, "\nCommands\n"},
+		{[]string{"help"}, 0, "\nRegister\n"},
 		{[]string{"roots", "add", root}, 0, "- 1 new"},
 		{[]string{"scan", root}, 0, "[ok] no changes"},
 		{[]string{"bogus"}, 2, "unknown command"},
@@ -625,5 +626,96 @@ func TestOutputErrorFails(t *testing.T) {
 		if code != ExitError || !strings.Contains(errb.String(), "no space left on device") {
 			t.Errorf("%s: code %d, stderr %q; want 1 and the write error", cmd, code, errb.String())
 		}
+	}
+}
+
+// TestLongForms: every short flag has a long form that does the same (docs/design.md, Commands and scheduling,
+// "Consistent flags"): --output for -o, --null for -0, --yes for -y.
+func TestLongForms(t *testing.T) {
+	ct := newCLITest(t)
+	ct.write("a.txt", "a")
+	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
+	csv := filepath.Join(ct.work, "all.csv")
+	ct.filo(ExitOK, "", false, "export", "--output", csv)
+	ct.contains("--output", string(mustRead(t, csv)), "a.txt")
+	ct.contains("--null", ct.filo(ExitOK, "", false, "find", "--null").stdout, ct.in("a.txt")+"\x00")
+	ct.filo(ExitOK, "", false, "retention", "add", "bills", "7y")
+	ct.contains("--yes", ct.filo(ExitOK, "", false, "retention", "set", "bills", "3y", "--yes").stdout,
+		"bills is 3y")
+}
+
+// TestFileSubcommand: filo file finds set or get wherever they are among the flags, shows its help for -h, and names
+// a word it does not know.
+func TestFileSubcommand(t *testing.T) {
+	ct := newCLITest(t)
+	ct.write("a.txt", "a")
+	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
+	ct.filo(ExitOK, "", false, "file", "set", ct.in("a.txt"), "--retention", "forever")
+	ct.contains("a field flag before get", ct.filo(ExitOK, "", false, "file", "--retention", "get",
+		ct.in("a.txt")).stdout, "forever")
+	ct.contains("-h", ct.filo(ExitOK, "", false, "file", "-h").stdout, "filo file set FILE...", "filo file get FILE...")
+	ct.contains("--help", ct.filo(ExitOK, "", false, "file", "--help").stdout, "filo file get FILE...")
+	ct.contains("unknown", ct.filo(ExitUsage, "", false, "file", "frob").stderr, `unknown file command "frob"`)
+	ct.contains("none", ct.filo(ExitUsage, "", false, "file").stderr, "file needs set or get")
+}
+
+// TestDryRunChangesNothing: every command that asks takes --dry-run, which shows what it would do and changes
+// nothing, without a terminal, even with -y (docs/design.md, Commands and scheduling, "Consistent flags").
+func TestDryRunChangesNothing(t *testing.T) {
+	ct := newCLITest(t)
+	setNow(t, time.Date(2026, 11, 29, 12, 0, 0, 0, time.Local))
+	ct.write("old/bill.pdf", "bill")
+	ct.write("a/contract.pdf", "same")
+	ct.write("b/contract.pdf", "same")
+	ct.write("notes/n.txt", "n")
+	ct.write("Sync/s.txt", "s")
+	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
+	ct.filo(ExitOK, "", false, "retention", "add", "bills", "7y")
+	ct.filo(ExitOK, "", false, "retention", "add", "old", "1y")
+	ct.filo(ExitOK, "", false, "file", "set", ct.in("old/bill.pdf"), "--file-date", "2020-01-01", "--retention", "1y")
+	ct.filo(ExitOK, "", false, "indexes", "add", ct.in("notes"))
+	ct.filo(ExitOK, "", false, "journal", "add", ct.in("Sync"))
+	dups := filepath.Join(ct.work, "d.csv")
+	ct.filo(ExitOK, "", false, "duplicates", "export", "-o", dups)
+	editCSV(t, dups, setAction(map[string]string{ct.in("a") + "/contract.pdf": "keep",
+		ct.in("b") + "/contract.pdf": "delete"}))
+	state := func() string {
+		var b strings.Builder
+		for _, args := range [][]string{{"retention"}, {"indexes"}, {"journal"}, {"device"},
+			{"info", ct.in("old/bill.pdf"), ct.in("b/contract.pdf")}} {
+			b.WriteString(ct.filo(ExitOK, "", false, args...).stdout)
+		}
+		return b.String()
+	}
+	before := state()
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"dispose"}, "Dry run: nothing deleted."},
+		{[]string{"duplicates", "apply", dups}, "Dry run: nothing deleted or recorded."},
+		{[]string{"retention", "set", "bills", "10y"}, "Dry run: nothing changed."},
+		{[]string{"retention", "set", "old", "3y"}, "Dry run: nothing changed."},
+		{[]string{"retention", "rename", "old", "older"}, "Dry run: nothing changed. The question would be: Rename old"},
+		{[]string{"indexes", "remove", ct.in("notes")}, "Dry run: nothing changed. The question would be: Remove the index"},
+		{[]string{"journal", "add", ct.in("notes")}, "Dry run: nothing changed."},
+		{[]string{"journal", "remove", ct.in("Sync")}, "Dry run: nothing changed. The question would be: Stop sharing"},
+		{[]string{"device", "new"}, "Dry run: nothing changed. The question would be: Give this register a new"},
+	} {
+		for _, extra := range [][]string{{"--dry-run"}, {"--dry-run", "-y"}} {
+			args := append(slices.Clone(tc.args), extra...)
+			ct.contains(strings.Join(args, " "), ct.filo(ExitOK, "", false, args...).stdout, tc.want)
+		}
+	}
+	if after := state(); after != before {
+		t.Errorf("a dry run changed the register:\n%s\nwant\n%s", after, before)
+	}
+	for _, rel := range []string{"old/bill.pdf", "b/contract.pdf", "notes/index.html"} {
+		if !ct.exists(rel) {
+			t.Errorf("a dry run removed %s", rel)
+		}
+	}
+	if ct.exists("notes/.filo") {
+		t.Error("a dry run marked notes")
 	}
 }
