@@ -331,6 +331,15 @@ func (e *env) journalAdd(ctx context.Context, s *store.Store, abs string, yes bo
 		r.Heading("Synced directory to mark", view.Where{}, r.Tilde(t.Abs))
 		r.Count(view.Neutral, "its decisions would be shared through "+r.Tilde(filepath.Join(t.Abs, journal.FiloDir))+
 			"/, which scans skip")
+		// The rules above it, as the real run lists them (askRulesAbove asks nothing in a dry run).
+		sd := store.SyncedDir{RootID: t.Root.ID, RootPath: t.Root.Path, Dir: t.Rel}
+		above, err := rulesAbove(ctx, s, sd)
+		if err != nil {
+			return err
+		}
+		if err := e.askRulesAbove(ctx, s, sd, above, yes); err != nil {
+			return err
+		}
 		r.Blank()
 		r.Next("Dry run: nothing changed.")
 		return nil
@@ -434,6 +443,12 @@ func (e *env) journalRemove(ctx context.Context, s *store.Store, abs string, yes
 	}
 	r := e.view
 	if sd.State == store.SyncedIgnored {
+		if e.dryRun {
+			r.Heading("Forget that it is ignored", view.Where{}, r.Tilde(abs))
+			r.Blank()
+			r.Next("Dry run: nothing changed.")
+			return nil
+		}
 		if err := s.RemoveSynced(ctx, sd.ID); err != nil {
 			return err
 		}
@@ -806,6 +821,9 @@ func (e *env) warnNotSeen(ctx context.Context, s *store.Store, rep share.Report)
 				return err
 			}
 			e.view.Next(kd.Name + " retired.")
+			continue
+		}
+		if e.dryRun { // a dry run writes nothing, a snooze neither: the warning comes again on the next run
 			continue
 		}
 		kd.SnoozedUntil = now.Add(notSeenAfter).UTC().Format(time.RFC3339)

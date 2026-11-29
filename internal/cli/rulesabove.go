@@ -62,7 +62,7 @@ func (e *env) askRulesAbove(ctx context.Context, s *store.Store, sd store.Synced
 	r.Paragraph(0, "These rules cover the synced directory but are not shared: the other devices get what they "+
 		"set file by file, not the rules. Copied or moved to its top, a rule is shared; there it is nearer than "+
 		"the rules on the directories between, so it may set other policies than today.")
-	ask := !yes && e.canPrompt()
+	ask := !yes && !e.dryRun && e.canPrompt()
 	for _, rule := range rs {
 		where := e.ruleWhere(rule.RootPath, rule.Dir)
 		_, _, run, err := s.PreviewAddRule(ctx, sd.RootID, sd.Dir, rule.Pattern, rule.Policy, today(), now())

@@ -123,6 +123,9 @@ func TestJournalIgnoreAndRefusals(t *testing.T) {
 	out = b.filo(0, "", false, "scan").stdout
 	b.lacks("scan after ignoring", out, "mark found")
 	b.filo(1, "", false, "journal", "add", b.in("Sync")) // ignored: remove it first
+	b.contains("dry run", b.filo(0, "", false, "journal", "remove", b.in("Sync"), "--dry-run").stdout,
+		"Forget that it is ignored", "Dry run: nothing changed.")
+	b.lacks("scan after the dry run", b.filo(0, "", false, "scan").stdout, "mark found")
 	b.filo(0, "", false, "journal", "remove", b.in("Sync"))
 	out = b.filo(0, "", false, "scan").stdout
 	b.contains("scan after forgetting the ignore", out, "1 mark found")
@@ -336,8 +339,14 @@ func TestNotSeenDeviceIsWarnedAboutOnce(t *testing.T) {
 	a.contains("question", r.stdout, "Retire desktop?")
 	r = a.filo(0, "", false, "report")
 	a.lacks("after no", r.stderr, "has not been seen")
-	// Thirty days on, asked again; this time retired.
+	// A dry run warns, asks nothing and writes no snooze: the next run warns again.
 	setNow(t, time.Now().Add(80*24*time.Hour))
+	r = a.filo(0, "", true, "dispose", "--dry-run")
+	a.contains("dry run warns", r.stderr, "desktop has not been seen")
+	a.lacks("dry run asks nothing", r.stdout, "Retire desktop?")
+	a.contains("not snoozed by the dry run", a.filo(0, "n\n", true, "report").stdout, "Retire desktop?")
+	// Thirty days on, asked again; this time retired.
+	setNow(t, time.Now().Add(120*24*time.Hour))
 	r = a.filo(0, "y\n", true, "report")
 	a.contains("retired", r.stdout, "desktop retired.")
 	a.contains("devices", a.filo(0, "", false, "journal").stdout, "retired by laptop")

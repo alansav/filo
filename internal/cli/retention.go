@@ -203,7 +203,11 @@ func (e *env) showPreview(p store.PolicyPreview, max int) (cut bool) {
 // askChange shows what a change of policy would do and asks question, offering l when a list was cut.
 func (e *env) askChange(ctx context.Context, p store.PolicyPreview, question string, yes bool) (bool, error) {
 	var relist func()
-	if e.showPreview(p, e.view.Overview()) {
+	max := e.view.Overview()
+	if e.dryRun { // no question follows to offer l: the whole list
+		max = 0
+	}
+	if e.showPreview(p, max) {
 		relist = func() { e.showPreview(p, 0); e.view.Blank() }
 	}
 	return e.confirmChange(ctx, question, yes, relist)

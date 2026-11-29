@@ -226,12 +226,13 @@ func notScannedLine(v *view.Renderer, line string) {
 func (e *env) update(ctx context.Context, dbBefore string, args []string) error {
 	fs := e.flags("update")
 	db := dbFlag(fs, dbBefore)
-	dry := fs.Bool("dry-run", false, "")
+	dry := dryRunFlag(fs)
 	yes := yesFlag(fs)
 	pos, err := e.parse(fs, "update", args)
 	if err != nil {
 		return err
 	}
+	e.dryRun = *dry
 	if len(pos) != 1 {
 		return usageError{"update takes exactly one FILE"}
 	}

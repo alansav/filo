@@ -28,12 +28,13 @@ func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error
 	ret := fs.String("retention", "", "")
 	noRetention := fs.Bool("no-retention", false, "")
 	dups := fs.String("duplicates", "", "")
-	dry := fs.Bool("dry-run", false, "")
+	dry := dryRunFlag(fs)
 	yes := yesFlag(fs)
 	pos, err := e.parse(fs, "file", args)
 	if err != nil {
 		return err
 	}
+	e.dryRun = *dry
 	v, err := setValues(fs, *fileDate, *noFileDate, *ret, *noRetention, *dups)
 	if err != nil {
 		return err

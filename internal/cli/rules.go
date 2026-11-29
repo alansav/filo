@@ -30,7 +30,7 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 	sub, rest := rootsSub(args)
 	fl := e.flags("rules")
 	db := dbFlag(fl, dbBefore)
-	dry := fl.Bool("dry-run", false, "")
+	dry := dryRunFlag(fl)
 	dir := fl.String("directory", "", "")
 	pattern := fl.String("name", "", "")
 	policy := fl.String("retention", "", "")
@@ -38,6 +38,7 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 	if err != nil {
 		return err
 	}
+	e.dryRun = *dry
 	given := map[string]bool{}
 	fl.Visit(func(f *flag.Flag) { given[f.Name] = true })
 	// add, set and remove name a rule by flags (docs/design.md, Directory rules, "filo rules"); the others take
