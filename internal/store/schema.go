@@ -290,6 +290,9 @@ UPDATE journals SET
     vouched_by = (SELECT d.vouched_by FROM devices d WHERE d.dev = journals.dev),
     retired_utc = (SELECT d.retired_utc FROM devices d WHERE d.dev = journals.dev),
     retired_by = (SELECT d.retired_by FROM devices d WHERE d.dev = journals.dev);
+INSERT INTO journals (synced_id, dev, trusted_utc, vouched_by)
+    SELECT DISTINCT v.synced_id, d.dev, d.trusted_utc, d.vouched_by FROM devices d JOIN journals v ON v.dev = d.vouched_by
+    WHERE d.trusted_utc IS NOT NULL AND NOT EXISTS (SELECT 1 FROM journals k WHERE k.dev = d.dev AND k.synced_id = v.synced_id);
 `
 
 // removedBySQL is what schema version 21 makes of tag_indexes.writer (schema 17), the one device that wrote a synced
