@@ -68,9 +68,9 @@ func (e *env) listTags(ctx context.Context, db string) error {
 	return nil
 }
 
-// renameTag is filo tags rename OLD NEW, across every file that has OLD.
-// renameTag is filo tags rename OLD NEW: it asks first when NEW is a tag (or key) some file has already, since the
-// two then merge and cannot be told apart again (docs/design.md, Tags, "filo tags rename").
+// renameTag is filo tags rename OLD NEW, across every file that has OLD: it asks first when NEW is a tag (or key)
+// some file has already, since the two then merge and cannot be told apart again (docs/design.md, Tags, "filo tags
+// rename").
 func (e *env) renameTag(ctx context.Context, db, oldArg, newArg string, yes bool) error {
 	old, err := tags.ParseRemoval(oldArg)
 	if err != nil {
@@ -95,7 +95,8 @@ func (e *env) renameTag(ctx context.Context, db, oldArg, newArg string, yes bool
 	confirm := func(res store.Renamed) (bool, error) {
 		if res.Existing == 0 {
 			if e.dryRun {
-				r.Outcome("Dry run", renamedFacts(old, to, res)...)
+				r.Heading("Rename "+old.String(), view.Where{}, "to "+to.String(),
+					report.Plural(int64(res.Files+res.Respelled), "file", "files"))
 				r.Blank()
 				r.Next("Dry run: nothing changed.")
 				return false, nil

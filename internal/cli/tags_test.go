@@ -75,7 +75,7 @@ func TestTagsRenameAsksBeforeMerging(t *testing.T) {
 		t.Errorf("tags changed without a yes:\n%s\nwant\n%s", after, before)
 	}
 	ct.contains("dry run of a plain rename", filo(ExitOK, "", false, "tags", "rename", "type:invoice", "type:new",
-		"--dry-run").stdout, "Dry run   renamed type:invoice to type:new . 1 file", "Dry run: nothing changed.")
+		"--dry-run").stdout, "Rename type:invoice   to type:new . 1 file", "Dry run: nothing changed.")
 	ct.contains("-y", filo(ExitOK, "", false, "tags", "rename", "type:invoice", "type:bill", "-y").stdout,
 		"Done   renamed type:invoice to type:bill . 1 file")
 	ct.contains("merged", tagsNow(), "type:bill   2 files")
