@@ -105,6 +105,9 @@ type completer struct {
 	s                 *store.Store
 	opened            bool
 	roots             []store.Root
+	// given are the values of the flags given before the word being completed, by name without dashes
+	// (rules set --directory DIR --name <Tab> completes DIR's patterns).
+	given map[string]string
 }
 
 // store opens the register read only, once; nil if it cannot be read (completion then works from the disk alone).
@@ -233,6 +236,7 @@ func (c *completer) command(cmd string, h commandHelp, rest []string) (string, [
 	var pos []string
 	var pending *complete.Flag
 	ended := false
+	c.given = map[string]string{}
 	for j := 0; j < len(rest); j++ {
 		w := rest[j]
 		switch {
@@ -244,12 +248,15 @@ func (c *completer) command(cmd string, h commandHelp, rest []string) (string, [
 			switch {
 			case name == "db" && inline:
 				c.db, c.dbAsIs = value, true
-			case takes && !inline && j+1 == len(rest):
+			case takes && inline:
+				c.given[name] = value
+			case takes && j+1 == len(rest):
 				pending = &f
-			case takes && !inline:
+			case takes:
 				if name == "db" {
 					c.db, c.dbAsIs = rest[j+1], false
 				}
+				c.given[name] = rest[j+1]
 				j++
 			}
 		default:
@@ -405,8 +412,8 @@ const (
 	srcRoots                          // the roots (roots set)
 	srcIndexDirs                      // directories with an index (indexes remove, refresh)
 	srcIndexNames                     // the names of a directory's indexes (indexes --name)
-	srcRuleDirs                       // directories with rules (rules set, remove, move, copy)
-	srcRulePatterns                   // the patterns of a directory's rules
+	srcRuleDirs                       // directories with rules (rules set and remove --directory, move, copy)
+	srcRulePatterns                   // the patterns of a directory's rules (rules set and remove --name)
 	srcNotCounted                     // what filo duplicates lists (duplicates include)
 	srcPolicies                       // policy names
 	srcDevices                        // the names of the devices met in a journal
@@ -427,14 +434,10 @@ func argSource(cmd, sub, name string) srcKind {
 		return srcCSVPaths
 	case "indexes remove DIR", "indexes refresh DIR":
 		return srcIndexDirs
-	case "rules set DIR", "rules remove DIR", "rules move OLD", "rules copy OLD":
+	case "rules move OLD", "rules copy OLD":
 		return srcRuleDirs
-	case "rules set PATTERN", "rules remove PATTERN":
-		return srcRulePatterns
 	case "rules move NEW", "rules copy NEW":
 		return srcRootDirs
-	case "rules add PATTERN":
-		return srcNothing
 	case "duplicates include PATH":
 		return srcNotCounted
 	case "devices trust DEVICE", "devices retire DEVICE", "devices restore DEVICE":
@@ -473,6 +476,12 @@ func flagSource(cmd, sub string, f complete.Flag) srcKind {
 		return srcPolicies
 	case f.Name == "--duplicates":
 		return srcDecisions
+	case cmd == "rules" && f.Name == "--directory" && sub != "add":
+		return srcRuleDirs
+	case cmd == "rules" && f.Name == "--directory":
+		return srcRootDirs
+	case cmd == "rules" && f.Name == "--name" && sub != "add":
+		return srcRulePatterns
 	case cmd == "indexes" && f.Name == "--name" && sub != "add":
 		return srcIndexNames
 	case cmd == "indexes" && f.Name == "--name", f.Name == "--name" && f.Value == "PATTERN", f.Name == "--ignore",
@@ -507,7 +516,7 @@ func (c *completer) fetch(k srcKind, typed string, args []string) (string, []can
 	case srcIndexNames:
 		return wordsMode, c.indexNames(args)
 	case srcRulePatterns:
-		return wordsMode, c.rulePatterns(args)
+		return wordsMode, c.rulePatterns()
 	case srcPolicies:
 		return wordsMode, c.policyCands()
 	case srcDevices:
@@ -818,11 +827,11 @@ func (c *completer) ruleDirs() []string {
 }
 
 // rulePatterns are the patterns of the rules at the directory given (args[0]).
-func (c *completer) rulePatterns(args []string) []cand {
-	if len(args) == 0 || c.store() == nil {
+func (c *completer) rulePatterns() []cand {
+	if c.given["directory"] == "" || c.store() == nil {
 		return nil
 	}
-	root, rel, ok := c.locate(c.expand(args[0]))
+	root, rel, ok := c.locate(c.expand(c.given["directory"]))
 	if !ok {
 		return nil
 	}

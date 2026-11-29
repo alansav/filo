@@ -286,7 +286,7 @@ func TestRulesAboveASyncedDirectory(t *testing.T) {
 	a.write("other.txt", "o")
 	a.filo(0, "", false, "roots", "add", a.root)
 	a.filo(0, "", false, "retention", "add", "keep", "forever")
-	a.filo(0, "", false, "rules", "add", a.root, "*.pdf", "keep")
+	a.filo(0, "", false, rule("add", a.root, "*.pdf", "keep")...)
 	out := a.filo(0, "c\n", true, "synced", "add", a.in("Sync")).stdout
 	a.contains("mark", out, "Rules above", "*.pdf", "outside it, which a move takes it from",
 		"Copy it to the synced directory, move it there, or leave it?",
@@ -295,7 +295,7 @@ func TestRulesAboveASyncedDirectory(t *testing.T) {
 	a.contains("rules", out, "covers synced directory", "Sync")
 	// A rule added above it later: asked about too; -y-less without a terminal it is left, and said so.
 	a.filo(0, "", false, "retention", "add", "short", "1y")
-	out = a.filo(0, "", false, "rules", "add", a.root, "*.txt", "short").stdout
+	out = a.filo(0, "", false, rule("add", a.root, "*.txt", "short")...).stdout
 	a.contains("rules add above", out, "Rules above", "*.txt", "Left as they are")
 }
 

@@ -14,6 +14,19 @@ import (
 // ruleTest is a tree of bank statements, a 2024 directory and an electric bill, registered and scanned.
 type ruleTest struct{ *cliTest }
 
+// rule is the arguments of filo rules add, set or remove (sub) for a rule on dir: its pattern and its policy as
+// flags, each left out when "", then extra (--dry-run).
+func rule(sub, dir, pattern, policy string, extra ...string) []string {
+	args := []string{"rules", sub, "--directory", dir}
+	if pattern != "" {
+		args = append(args, "--name", pattern)
+	}
+	if policy != "" {
+		args = append(args, "--retention", policy)
+	}
+	return append(args, extra...)
+}
+
 func newRuleTest(t *testing.T) ruleTest {
 	t.Helper()
 	ct := newCLITest(t)
@@ -38,24 +51,24 @@ func TestRulesGolden(t *testing.T) {
 		out.WriteString("$ filo rules " + strings.Join(args, " ") + "\n" + r.stdout + r.stderr + "\n")
 	}
 	run(ExitOK)
-	run(ExitOK, "add", rt.in("bank"), "*Statement*", "statements", "--dry-run")
-	run(ExitOK, "add", rt.in("bank"), "*Statement*", "statements")
-	run(ExitOK, "add", rt.in("bank"), "*bank*", "banking")
-	run(ExitOK, "add", rt.in("bank/2024"), "tax")
-	run(ExitOK, "add", rt.in("bank"), "*2024*", "tax")
+	run(ExitOK, rule("add", rt.in("bank"), "*Statement*", "statements", "--dry-run")[1:]...)
+	run(ExitOK, rule("add", rt.in("bank"), "*Statement*", "statements")[1:]...)
+	run(ExitOK, rule("add", rt.in("bank"), "*bank*", "banking")[1:]...)
+	run(ExitOK, rule("add", rt.in("bank/2024"), "", "tax")[1:]...)
+	run(ExitOK, rule("add", rt.in("bank"), "*2024*", "tax")[1:]...)
 	rt.write("bank/new-2024-bank.pdf", "new") // after the rules: *bank* and *2024* tie on it
 	rt.filo(ExitOK, "", false, "scan")
 	if err := os.MkdirAll(rt.in("scans/old"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	run(ExitOK, "add", rt.in("scans/old"), "statements")
+	run(ExitOK, rule("add", rt.in("scans/old"), "", "statements")[1:]...)
 	if err := os.Remove(rt.in("scans/old")); err != nil {
 		t.Fatal(err)
 	}
 	run(ExitOK)
-	run(ExitOK, "set", rt.in("bank"), "*statement*", "financial")
-	run(ExitOK, "remove", rt.in("bank"), "*bank*")
-	run(ExitOK, "remove", rt.in("scans/old"))
+	run(ExitOK, rule("set", rt.in("bank"), "*statement*", "financial")[1:]...)
+	run(ExitOK, rule("remove", rt.in("bank"), "*bank*", "")[1:]...)
+	run(ExitOK, rule("remove", rt.in("scans/old"), "", "")[1:]...)
 	run(ExitOK, rt.in("bank"))
 	golden(t, "rules.txt", rt.root, out.String())
 }
@@ -66,37 +79,46 @@ func TestRulesAdd(t *testing.T) {
 	bank := rt.in("bank")
 
 	// A1: a dry run changes nothing and shows the files; add dates them and says how many, terminal or not.
-	dry := rt.filo(ExitOK, "", false, "rules", "add", bank, "*Statement*", "statements", "--dry-run").stdout
+	dry := rt.filo(ExitOK, "", false, rule("add", bank, "*Statement*", "statements", "--dry-run")...).stdout
 	rt.contains("dry run", dry, "Dry run   bank . *Statement* -> statements (7y) . policy would be set on 3 files . 3 need a "+
 		"file_date", "needs a file_date   bank/QuarterlyStatement-Q1.pdf", "Dry run: nothing was changed.")
 	rt.contains("nothing added", rt.filo(ExitOK, "", false, "rules").stdout, "Rules   none yet")
-	rt.contains("add in a terminal", rt.filo(ExitOK, "", true, "rules", "add", bank, "*Statement*",
-		"statements").stdout, "policy set on 3 files", "3 need a file_date",
+	rt.contains("add in a terminal", rt.filo(ExitOK, "", true, rule("add", bank, "*Statement*", "statements")...).stdout, "policy set on 3 files", "3 need a file_date",
 		"Next: filo export "+bank+" -o FILE, fill in file_date, then filo update FILE")
-	rt.contains("add, not a terminal", rt.filo(ExitOK, "", false, "rules", "add", rt.in("personal"), "bills").stdout,
+	rt.contains("add, not a terminal", rt.filo(ExitOK, "", false, rule("add", rt.in("personal"), "", "bills")...).stdout,
 		"Done   personal . * -> bills . policy set on 1 file")
 
 	// A2: a policy that does not exist is created with no value, and said so.
 	rt.contains("new policy", rt.filo(ExitOK, "", false, "retention").stdout, "bills", "no value")
 	// A3: a pattern the directory has, in another case.
-	rt.contains("exists", rt.filo(ExitError, "", false, "rules", "add", bank, "*statement*", "x").stderr,
+	rt.contains("exists", rt.filo(ExitError, "", false, rule("add", bank, "*statement*", "x")...).stderr,
 		"filo: bank: already has the rule *statement* (filo rules set changes its policy)")
 	rt.lacks("no policy x", rt.filo(ExitOK, "", false, "retention").stdout, "\n  x ")
 	// A4: the wrong number of arguments, a directory outside every root, a file, a bad pattern, a bad policy.
-	for _, args := range [][]string{{"add", bank}, {"add", bank, "a", "b", "c"}, {"remove"}, {"set", bank}} {
-		rt.contains("usage "+strings.Join(args, " "), rt.filo(ExitUsage, "", false,
-			append([]string{"rules"}, args...)...).stderr, "quote a pattern with * or spaces")
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"add", bank, "statements"}, "rules add takes no arguments, only flags"},
+		{[]string{"add", "--directory", bank}, "rules add needs --retention POLICY"},
+		{[]string{"set", "--name", "*.pdf", "--retention", "x"}, "rules set needs --directory DIR"},
+		{[]string{"remove"}, "rules remove needs --directory DIR"},
+		{[]string{"remove", "--directory", bank, "--retention", "x"}, "rules remove takes no --retention"},
+		{[]string{"move", bank, bank, "--directory", bank}, "--directory, --name and --retention are for rules add, set and remove"},
+	} {
+		rt.contains("usage "+strings.Join(c.args, " "), rt.filo(ExitUsage, "", false,
+			append([]string{"rules"}, c.args...)...).stderr, c.want)
 	}
-	rt.contains("outside", rt.filo(ExitError, "", false, "rules", "add", rt.work, "x").stderr, "not inside any root")
-	rt.contains("a file", rt.filo(ExitError, "", false, "rules", "add", rt.in("notes.txt"), "x").stderr,
+	rt.contains("outside", rt.filo(ExitError, "", false, rule("add", rt.work, "", "x")...).stderr, "not inside any root")
+	rt.contains("a file", rt.filo(ExitError, "", false, rule("add", rt.in("notes.txt"), "", "x")...).stderr,
 		"is not a directory: a rule is for a directory's files")
-	rt.contains("a pattern with /", rt.filo(ExitError, "", false, "rules", "add", bank, "a/b", "x").stderr,
+	rt.contains("a pattern with /", rt.filo(ExitError, "", false, rule("add", bank, "a/b", "x")...).stderr,
 		`"a/b": a pattern is a file name, without / or a backslash`)
-	rt.contains("a pattern with \\", rt.filo(ExitError, "", false, "rules", "add", bank, `a\b`, "x").stderr,
+	rt.contains("a pattern with \\", rt.filo(ExitError, "", false, rule("add", bank, `a\b`, "x")...).stderr,
 		`"a\\b": a pattern is a file name, without / or a backslash`) // escaped once, by the error line
-	rt.contains("a bad policy", rt.filo(ExitError, "", false, "rules", "add", bank, "*.pdf", "7y").stderr,
+	rt.contains("a bad policy", rt.filo(ExitError, "", false, rule("add", bank, "*.pdf", "7y")...).stderr,
 		"starting with a letter")
-	rt.contains("dry run elsewhere", rt.filo(ExitUsage, "", false, "rules", "remove", bank, "--dry-run").stderr,
+	rt.contains("dry run elsewhere", rt.filo(ExitUsage, "", false, rule("remove", bank, "", "", "--dry-run")...).stderr,
 		"--dry-run is for rules add, move and copy")
 	rt.contains("unknown", rt.filo(ExitUsage, "", false, "rules", "ad", bank, "x").stderr,
 		`unknown rules command "ad"`)
@@ -106,43 +128,42 @@ func TestRulesAdd(t *testing.T) {
 func TestRulesSetRemove(t *testing.T) {
 	rt := newRuleTest(t)
 	bank := rt.in("bank")
-	rt.filo(ExitOK, "", false, "rules", "add", bank, "statements")
+	rt.filo(ExitOK, "", false, rule("add", bank, "", "statements")...)
 
 	// D1: set is for new files; the files dated keep their policy.
-	rt.contains("set", rt.filo(ExitOK, "", false, "rules", "set", bank, "statements").stdout,
+	rt.contains("set", rt.filo(ExitOK, "", false, rule("set", bank, "", "statements")...).stdout,
 		"Unchanged   bank . * -> statements already")
-	rt.contains("set", rt.filo(ExitOK, "", false, "rules", "set", bank, "*", "Financial").stdout,
+	rt.contains("set", rt.filo(ExitOK, "", false, rule("set", bank, "*", "Financial")...).stdout,
 		"Done   bank . * -> financial (was statements)",
 		"- 5 files keep the policy it set: the change is for new files",
 		"- policy financial was created with no value", "Next: filo retention set financial VALUE")
 	// D2: set and remove name the pattern exactly.
 	for _, sub := range []string{"set", "remove"} {
-		args := []string{"rules", sub, bank, "*.pdf"}
+		policy := ""
 		if sub == "set" {
-			args = append(args, "x")
+			policy = "x"
 		}
-		rt.contains(sub+" a pattern not stored", rt.filo(ExitError, "", false, args...).stderr,
+		rt.contains(sub+" a pattern not stored", rt.filo(ExitError, "", false, rule(sub, bank, "*.pdf", policy)...).stderr,
 			"filo: bank: no rule *.pdf there (filo rules lists them)")
 	}
-	rt.contains("remove", rt.filo(ExitOK, "", false, "rules", "remove", bank).stdout,
+	rt.contains("remove", rt.filo(ExitOK, "", false, rule("remove", bank, "", "")...).stdout,
 		"Removed   bank . * -> financial", "- 5 files keep the policy it set")
 
 	// F1: a rule whose directory went is flagged, and can still be listed, changed and removed by its path.
 	if err := os.MkdirAll(rt.in("old/scans"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	rt.filo(ExitOK, "", false, "rules", "add", rt.in("old/scans"), "statements")
+	rt.filo(ExitOK, "", false, rule("add", rt.in("old/scans"), "", "statements")...)
 	if err := os.RemoveAll(rt.in("old")); err != nil {
 		t.Fatal(err)
 	}
 	rt.contains("gone", rt.filo(ExitOK, "", false, "rules").stdout,
 		"Rules   1 . 1 directory . 1 needs attention", "  old/scans", "[!] no such directory")
 	rt.contains("listed by its path", rt.filo(ExitOK, "", false, "rules", rt.in("old")).stdout, "  old/scans")
-	rt.contains("set by its path", rt.filo(ExitOK, "", false, "rules", "set", rt.in("old/scans"), "x").stdout,
+	rt.contains("set by its path", rt.filo(ExitOK, "", false, rule("set", rt.in("old/scans"), "", "x")...).stdout,
 		"Done   old/scans . * -> x (was statements)")
-	rt.contains("add there", rt.filo(ExitError, "", false, "rules", "add", rt.in("old/scans"), "*.pdf",
-		"x").stderr, "old/scans")
-	rt.contains("removed by its path", rt.filo(ExitOK, "", false, "rules", "remove", rt.in("old/scans")).stdout,
+	rt.contains("add there", rt.filo(ExitError, "", false, rule("add", rt.in("old/scans"), "*.pdf", "x")...).stderr, "old/scans")
+	rt.contains("removed by its path", rt.filo(ExitOK, "", false, rule("remove", rt.in("old/scans"), "", "")...).stdout,
 		"Removed   old/scans . * -> x")
 }
 
@@ -150,9 +171,9 @@ func TestRulesSetRemove(t *testing.T) {
 // each.
 func TestRulesListScope(t *testing.T) {
 	rt := newRuleTest(t)
-	rt.filo(ExitOK, "", false, "rules", "add", rt.in("bank"), "statements")
-	rt.filo(ExitOK, "", false, "rules", "add", rt.in("bank/2024"), "*Daily*", "statements")
-	rt.filo(ExitOK, "", false, "rules", "add", rt.in("personal"), "statements")
+	rt.filo(ExitOK, "", false, rule("add", rt.in("bank"), "", "statements")...)
+	rt.filo(ExitOK, "", false, rule("add", rt.in("bank/2024"), "*Daily*", "statements")...)
+	rt.filo(ExitOK, "", false, rule("add", rt.in("personal"), "", "statements")...)
 	out := strings.ReplaceAll(rt.filo(ExitOK, "", false, "rules", rt.in("bank/2024")).stdout, rt.root, "<root>")
 	rt.contains("scoped", out, "Rules   1 . 1 directory . <root>, under bank/2024/", "  bank/2024", "*Daily*")
 	rt.lacks("scoped", out, "  personal", "  bank\n")
@@ -162,7 +183,7 @@ func TestRulesListScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt.filo(ExitOK, "", false, "roots", "add", other)
-	rt.filo(ExitOK, "", false, "rules", "add", other, "*.eml", "statements")
+	rt.filo(ExitOK, "", false, rule("add", other, "*.eml", "statements")...)
 	out = rt.filo(ExitOK, "", false, "rules").stdout
 	rt.contains("two roots", strings.ReplaceAll(out, rt.root, "<root>"), "Rules   4 . 4 directories . 2 roots",
 		"<root>\n", "other\n", "  .\n    *.eml")
@@ -172,7 +193,7 @@ func TestRulesListScope(t *testing.T) {
 func TestRulesReviewFindings(t *testing.T) {
 	rt := newRuleTest(t)
 	bank := rt.in("bank")
-	rt.filo(ExitOK, "", false, "rules", "add", bank, "statements")
+	rt.filo(ExitOK, "", false, rule("add", bank, "", "statements")...)
 
 	// set naming the policy a rule has changes nothing, so it leaves no snapshot.
 	snaps := func() int {
@@ -183,7 +204,7 @@ func TestRulesReviewFindings(t *testing.T) {
 		return len(es)
 	}
 	before := snaps()
-	rt.contains("unchanged", rt.filo(ExitOK, "", false, "rules", "set", bank, "Statements").stdout, "Unchanged")
+	rt.contains("unchanged", rt.filo(ExitOK, "", false, rule("set", bank, "", "Statements")...).stdout, "Unchanged")
 	if after := snaps(); after != before {
 		t.Errorf("a set that changed nothing left a snapshot: %d, was %d", after, before)
 	}
@@ -198,9 +219,9 @@ func TestRulesReviewFindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt.filo(ExitOK, "", false, "scan")
-	rt.contains("first link", rt.filo(ExitOK, "", false, "rules", "add", rt.in("docs"), "statements").stdout,
+	rt.contains("first link", rt.filo(ExitOK, "", false, rule("add", rt.in("docs"), "", "statements")...).stdout,
 		"policy set on 1 file")
-	rt.contains("other link", rt.filo(ExitOK, "", false, "rules", "add", rt.in("private"), "private").stdout,
+	rt.contains("other link", rt.filo(ExitOK, "", false, rule("add", rt.in("private"), "", "private")...).stdout,
 		"policy set on 1 file")
 	rt.contains("each on its own policy", rt.filo(ExitOK, "", false, "rules").stdout,
 		"  docs\n    *   statements", "  private\n    *   private")
@@ -215,10 +236,10 @@ func TestRulesReviewFindings(t *testing.T) {
 func TestScanRulesGolden(t *testing.T) {
 	rt := newRuleTest(t)
 	bank := rt.in("bank")
-	rt.filo(ExitOK, "", false, "rules", "add", bank, "*DailyStatement*", "statements")
-	rt.filo(ExitOK, "", false, "rules", "add", bank, "*2024*", "tax")
-	rt.filo(ExitOK, "", false, "rules", "add", bank, "*bank*", "banking")
-	rt.filo(ExitOK, "", false, "rules", "add", rt.in("personal/home/electric"), "bills")
+	rt.filo(ExitOK, "", false, rule("add", bank, "*DailyStatement*", "statements")...)
+	rt.filo(ExitOK, "", false, rule("add", bank, "*2024*", "tax")...)
+	rt.filo(ExitOK, "", false, rule("add", bank, "*bank*", "banking")...)
+	rt.filo(ExitOK, "", false, rule("add", rt.in("personal/home/electric"), "", "bills")...)
 	rt.write("bank/DailyStatement-2020-01.pdf", "1")
 	rt.write("bank/DailyStatement-2020-02.pdf", "2")
 	rt.write("personal/home/electric/2024-02.pdf", "3")
@@ -235,13 +256,13 @@ func TestScanRulesGolden(t *testing.T) {
 func TestReportRules(t *testing.T) {
 	rt := newRuleTest(t)
 	bank := rt.in("bank")
-	rt.filo(ExitOK, "", false, "rules", "add", bank, "*Statement*", "statements")
-	rt.filo(ExitOK, "", false, "rules", "add", bank, "*2024*", "tax")
-	rt.filo(ExitOK, "", false, "rules", "add", bank, "*bank*", "banking")
+	rt.filo(ExitOK, "", false, rule("add", bank, "*Statement*", "statements")...)
+	rt.filo(ExitOK, "", false, rule("add", bank, "*2024*", "tax")...)
+	rt.filo(ExitOK, "", false, rule("add", bank, "*bank*", "banking")...)
 	rt.write("bank/new-2024-bank.pdf", "4")
 	rt.filo(ExitOK, "", false, "scan")
 	out := strings.ReplaceAll(rt.filo(ExitOK, "", false, "report").stdout, rt.root, "<root>")
 	rt.contains("report", out, "  - 4 with a policy set by directory rules (filo rules)",
 		"  [!] 1 not given a policy: two rules match it equally\n    bank/new-2024-bank.pdf   rules of bank: *2024*, *bank*",
-		"Next: filo export [DIR] -o FILE, then filo update FILE, or filo rules add DIR POLICY")
+		"Next: filo export [DIR] -o FILE, then filo update FILE, or filo rules add --directory DIR --retention POLICY")
 }

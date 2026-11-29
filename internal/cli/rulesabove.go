@@ -111,7 +111,8 @@ func (e *env) askRulesAbove(ctx context.Context, s *store.Store, sd store.Synced
 		}
 	}
 	if !ask {
-		r.Next("Left as they are: copy one with filo rules add " + shellQuote(sd.Abs()) + " PATTERN POLICY")
+		r.Next("Left as they are: copy one with filo rules add --directory " + shellQuote(sd.Abs()) +
+			" --name PATTERN --retention POLICY")
 	}
 	return nil
 }

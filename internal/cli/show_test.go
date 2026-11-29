@@ -155,7 +155,7 @@ func TestShowWritesNothing(t *testing.T) {
 func TestShowDirGolden(t *testing.T) {
 	ct := newShowTest(t)
 	ct.write("bills/2023/2023-01 Gas.pdf", "gas 2023")
-	ct.filo(ExitOK, "", false, "rules", "add", ct.in("bills/2023"), "bills")
+	ct.filo(ExitOK, "", false, rule("add", ct.in("bills/2023"), "", "bills")...)
 	ct.filo(ExitOK, "", false, "scan")
 	var out string
 	for _, args := range [][]string{{"show", ct.in("bills")}, {"show", "-r", ct.root}} {

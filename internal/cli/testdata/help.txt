@@ -34,12 +34,12 @@ Commands
   retention remove NAME    remove a policy no file uses
   retention info NAME      a policy's value and its files
   rules [DIR]              list the directory rules, at DIR and below
-  rules add DIR [PATTERN] POLICY
+  rules add --directory DIR [--name PATTERN] --retention POLICY
                            give POLICY to the files under DIR with no retention,
                            now and as they arrive
-  rules set DIR [PATTERN] POLICY
+  rules set --directory DIR [--name PATTERN] --retention POLICY
                            change the policy a rule gives new files
-  rules remove DIR [PATTERN]
+  rules remove --directory DIR [--name PATTERN]
                            remove a rule; the files it set a policy on keep it
   rules move OLD NEW       move the rules at OLD and below it to NEW (a rename)
   rules copy OLD NEW       copy the rules at OLD and below it to NEW

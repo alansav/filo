@@ -41,10 +41,12 @@ var overview = struct {
 		{Name: "retention remove NAME", Text: "remove a policy no file uses"},
 		{Name: "retention info NAME", Text: "a policy's value and its files"},
 		{Name: "rules [DIR]", Text: "list the directory rules, at DIR and below"},
-		{Name: "rules add DIR [PATTERN] POLICY",
+		{Name: "rules add --directory DIR [--name PATTERN] --retention POLICY",
 			Text: "give POLICY to the files under DIR with no retention, now and as they arrive"},
-		{Name: "rules set DIR [PATTERN] POLICY", Text: "change the policy a rule gives new files"},
-		{Name: "rules remove DIR [PATTERN]", Text: "remove a rule; the files it set a policy on keep it"},
+		{Name: "rules set --directory DIR [--name PATTERN] --retention POLICY",
+			Text: "change the policy a rule gives new files"},
+		{Name: "rules remove --directory DIR [--name PATTERN]",
+			Text: "remove a rule; the files it set a policy on keep it"},
 		{Name: "rules move OLD NEW", Text: "move the rules at OLD and below it to NEW (a rename)"},
 		{Name: "rules copy OLD NEW", Text: "copy the rules at OLD and below it to NEW"},
 		{Name: "show PATH...", Text: "everything filo holds about a file or directory: retention, history, copies"},
@@ -526,16 +528,17 @@ var commandHelps = map[string]commandHelp{
 	"rules": {
 		usage: []string{
 			"filo rules [DIR]",
-			"filo rules add DIR [PATTERN] POLICY [--dry-run]",
-			"filo rules set DIR [PATTERN] POLICY",
-			"filo rules remove DIR [PATTERN]",
+			"filo rules add --directory DIR [--name PATTERN] --retention POLICY [--dry-run]",
+			"filo rules set --directory DIR [--name PATTERN] --retention POLICY",
+			"filo rules remove --directory DIR [--name PATTERN]",
 			"filo rules move OLD NEW [--dry-run]",
 			"filo rules copy OLD NEW [--dry-run]",
 		},
 		before: []string{
-			"A rule names a policy for the files under a directory, at any depth, or only those whose name " +
-				"matches PATTERN: * is any run of characters, ? one character, in any case. Without a pattern it is " +
-				"*. Quote a pattern with * or spaces ('*Statement*'), or the shell replaces it with file names.",
+			"A rule names a policy (--retention) for the files under a directory (--directory), at any depth, or " +
+				"only those whose name matches a pattern (--name, as for filo find): * is any run of characters, ? " +
+				"one character, in any case. Without --name it is *. Quote a pattern with * or spaces " +
+				"('*Statement*'), or the shell replaces it with file names.",
 			"A rule sets the policy of a file only if it has no retention at all, and only once: a file with a " +
 				"date, forever or a policy (even one with no value) is never touched, nor one whose retention you cleared after " +
 				"a rule set it. For a file, the rules of its own directory are tried first, then those of each " +
@@ -545,15 +548,20 @@ var commandHelps = map[string]commandHelp{
 				"flags a directory that is gone and a policy with no value. add adds a rule and sets the policy of " +
 				"the files it decides now, and says how many; a policy that does not exist is created with no value. set changes the " +
 				"policy a rule gives from now on: the files it set one on keep theirs. remove removes a rule: the " +
-				"files it set a policy on keep it. set and remove name the pattern exactly as the rule has it.",
+				"files it set a policy on keep it. set and remove name the rule by its directory and its pattern " +
+				"exactly as the rule has it.",
 			"move puts the rules at OLD and the directories below it in the same places under NEW (bank/2024 " +
 				"goes to banking/2024), as after renaming a directory; copy does the same and keeps them at OLD " +
 				"(copy bank/2024 bank/2025 for a new year). Both set the policy of the files under NEW they now " +
 				"decide, as add does. Rules are never merged: both are refused if NEW or a directory below it has " +
 				"rules already. NEW may be in another root.",
 		},
-		flags: []view.Term{{Name: "--dry-run",
-			Text: "add, move and copy: show the files they would set a policy on, and change nothing"}},
+		flags: []view.Term{
+			{Name: "--directory DIR", Text: "add, set and remove: the rule's directory, a root or inside one"},
+			{Name: "--name PATTERN", Text: "add, set and remove: the rule's pattern on file names (default *)"},
+			{Name: "--retention POLICY", Text: "add and set: the policy the rule gives"},
+			{Name: "--dry-run", Text: "add, move and copy: show the files they would set a policy on, and change nothing"},
+		},
 		after: []string{
 			"Every scan applies the rules to the files it sees with no retention, and says what they did; filo " +
 				"report counts the files with a policy set by rules.",

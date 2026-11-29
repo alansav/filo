@@ -6,7 +6,7 @@ Rules   2 . 2 directories . 3 need attention . <root>
   bank/2024                                         [!] no such directory
     *             tax          no value   0 files   [!] needs a retention
 
-Next: filo rules add DIR [PATTERN] POLICY, filo rules remove DIR [PATTERN]
+Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove --directory DIR [--name PATTERN]
 
 $ filo rules move <root>/bank <root>/banking --dry-run
 Dry run   would move 2 rules from bank to banking . policy would be set on 1 file . 1 needs a file_date . <root>
@@ -45,5 +45,5 @@ Rules   4 . 4 directories . 3 need attention . <root>
   personal/home
     *.pdf         bills        no value    1 file   [!] needs a retention
 
-Next: filo rules add DIR [PATTERN] POLICY, filo rules remove DIR [PATTERN]
+Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove --directory DIR [--name PATTERN]
 

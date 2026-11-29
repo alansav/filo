@@ -18,7 +18,7 @@ func newSetTest(t *testing.T) *cliTest {
 	ct.write("old/2015 phone.pdf", "phone")
 	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
 	ct.filo(ExitOK, "", false, "retention", "add", "bills", "7y")
-	ct.filo(ExitOK, "", false, "rules", "add", ct.in("receipts"), "*lunch*", "bills")
+	ct.filo(ExitOK, "", false, rule("add", ct.in("receipts"), "*lunch*", "bills")...)
 	return ct
 }
 
