@@ -118,6 +118,7 @@ func TestIgnores(t *testing.T) {
 		{"", []string{"*"}, false},
 		{"a", []string{"*"}, true},
 		{"a/b", []string{"/bad", "b"}, true},
+		{"x/a\tb/c", []string{"a\tb"}, true}, // a name saved before schema 23 may hold a control character
 	}
 	for _, tt := range tests {
 		if got := Ignores(tt.rel, tt.ignore); got != tt.want {

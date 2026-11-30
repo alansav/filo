@@ -20,10 +20,15 @@ type entry struct {
 // CheckEntry says why e cannot be an ignore list entry: empty, starting with '/', a part that is empty, "." or "..",
 // a control character, or a malformed wildcard. nil if it can.
 func CheckEntry(e string) error {
+	if strings.ContainsFunc(e, unicode.IsControl) {
+		return fmt.Errorf("ignore %q: holds a control character (a tab, a line break or the like)", e)
+	}
 	_, err := parseEntry(e)
 	return err
 }
 
+// parseEntry reads e as CheckEntry does, except that a control character is allowed: a name saved before schema 23
+// may hold one (docs/design/roots.md, "The ignore list"), and is matched as that plain name.
 func parseEntry(e string) (entry, error) {
 	bad := func(why string) (entry, error) { return entry{}, fmt.Errorf("ignore %q: %s", e, why) }
 	switch {
@@ -31,8 +36,6 @@ func parseEntry(e string) (entry, error) {
 		return bad("an entry cannot be empty")
 	case strings.HasPrefix(e, "/"):
 		return bad("a path is relative to the root, so it cannot start with /")
-	case strings.ContainsFunc(e, unicode.IsControl):
-		return bad("holds a control character (a tab, a line break or the like)")
 	}
 	isPath := strings.Contains(e, "/")
 	parts := strings.Split(strings.TrimSuffix(e, "/"), "/")
