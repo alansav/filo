@@ -1231,6 +1231,43 @@ session:
 - **Review**: none, by the person's choice: documents and comments only, with the checks green on every commit.
 - **Also on the branch**: item 47 (retention until an event) noted on the roadmap, not designed.
 
+## The ignore list: how item 48 was built
+
+Asked for by the person on 2026-11-30 from real use: `--ignore` took only names, so skipping one directory skipped
+every directory of that name, and the files of a directory ignored later stayed in the register, frozen (never
+checked, never marked missing). Designed with them the same day, one topic at a time: one list per root, a name
+without `/` matching anywhere and an entry with `/` a path relative to the root, wildcards one part at a time
+(`path.Match`, no `**`); `filo roots ignore ROOT ENTRY` removing the registered files the entry newly covers and
+asking only when work would be lost; `filo roots include ROOT ENTRY` bringing the files back as new; `--ignore` gone
+from `roots add` and `roots set`; overlapping entries allowed with a note; an entry over a tag index's directory
+refused. Bash completion of ENTRY was added by Claude in the design commit.
+
+Built on branch `ignore-dirs` the same day, one slice per session, reviewed once at the end (medium):
+
+- **Slice 0, the design**, in `docs/design/roots.md` ("The ignore list") and the subjects that cited `--ignore`.
+- **Slice 1, the walk**: entries parsed and checked (`walk.CheckEntry`), names and paths matched one part at a time.
+- **Slice 2, the store**: `walk.Ignores` (what the list alone covers); `PreviewIgnore` and `AddIgnore` (the same
+  code, the preview rolled back) counting files, retentions, file dates, tags, rules, duplicates decisions and synced
+  directories; `RemoveIgnore`; an absorbed root's path entries carried over under its directory.
+- **Slice 3, the output**: the warning (the shape of `roots remove`'s, marked, rather than the design sketch's
+  unmarked block), the question, `Ignored` and `Included` lines and the overlap notes.
+- **Slice 4, the commands**: `walk.EntryCovers` for the notes; a dry run with no work lost (not in the sketch);
+  `roots ignore` and `roots include` with help, completion and a golden test; `--ignore` removed. `include` leaves
+  out its `Next` line while another entry still covers the path (the design said always; changed by the review).
+- **Review findings**, fixed: the names saved before became patterns, so `old[1` failed every scan and `a*` skipped
+  far more (schema 23 escapes them; a stored entry with a control character is matched as a plain name); an absorbed
+  root whose directory name holds a control character carried over an entry no scan accepted (the add is refused); a
+  scan of an ignored or hidden directory registered files no ignore could forget (refused); the work could grow
+  between the preview and the removal (refused, "run it again"); "Remove 0 files" when only rules, decisions or synced
+  directories were covered; `Included` saying "scanned again" next to "still ignored by"; hints naming `roots set`
+  for the ignore list; a rename refusal calling a path entry "an ignored name"; `roots add` noting the carried path
+  entries as lost settings.
+- **Tests**: entry checks and matching (names, paths, wildcards, escapes); the preview against the removal and every
+  kind of work counted; overlaps; the tag index refusal; the schema 23 upgrade; the absorb refusal; a scan refused in
+  an ignored, a name-ignored and a hidden directory; the warning and question wordings; golden output of `roots
+  ignore`, `roots include` and `roots add` taking in roots. Not tested: a change between the preview and the removal
+  by another process (tested in the store with a smaller "shown").
+
 ## Notes on decisions
 
 Short notes taken out of `design.md` on 2026-11-17, by the section they were in.
