@@ -4,10 +4,91 @@
   letting `filo scan DIR` add DIR as a root when it is in none. Rejected, because a root carries settings that every
   later scan relies on, so setting one up should be a deliberate act; a scan of a directory under no root is refused
   with a hint to add it.
-- **A root owns its scan settings** (decided 2026-11-12): whether hidden entries are scanned (`include_hidden`) and the
-  extra names to ignore (`ignores`). They are given on `filo roots add DIR [--include-hidden] [--ignore NAME]...` and
-  replaced as a whole by `filo roots set DIR [--include-hidden | --skip-hidden] [--ignore NAME]...`. Every scan of
-  the root, whole or partial, uses them, so a timer's `filo scan` and a manual scan always cover the same files.
+- **A root owns its scan settings** (decided 2026-11-12): whether hidden entries are scanned (`include_hidden`),
+  given on `filo roots add DIR [--include-hidden]` and changed by `filo roots set DIR [--include-hidden |
+  --skip-hidden]`, and its **ignore list** (`ignores`, below), changed one entry at a time by `filo roots ignore` and
+  `filo roots include`. Every scan of the root, whole or partial, uses them, so a timer's `filo scan` and a manual
+  scan always cover the same files.
+- **The ignore list** (2026-11-30, roadmap 48, replacing `--ignore NAME` on `roots add` and `roots set`). One list
+  per root, of names and paths the scan skips. An entry **without a `/` is a name skipped anywhere in the root; with
+  a `/` it is one path, relative to the root** (a trailing `/` makes a top-level name a path). Both may hold the
+  wildcards `*`, `?` and `[...]`, matched one path part at a time (Go's `path.Match`: a `*` never crosses a `/`;
+  there is no `**`, since a name already matches at any depth). An entry may name a file or a directory; a directory
+  skips everything under it.
+
+  | Entry | Skips |
+  |---|---|
+  | `bin` | every file or directory named `bin` anywhere in the root |
+  | `*.bak` | every name ending `.bak`, anywhere |
+  | `Projects/old-vm` | only that directory |
+  | `old-vm/` | only `old-vm` at the top of the root |
+  | `Projects/*/build` | `build` one level below each directory in `Projects` |
+  | `Photos/20[01]?` | `Photos/2000` to `Photos/2019` |
+
+  An entry is refused when it is empty, `.` or `..` (or holds either as a part), starts with `/`, holds a control
+  character or a malformed wildcard. An entry may match nothing yet: what appears later
+  is skipped. The names that were a root's `--ignore` before became entries unchanged (a name has no `/`, so it
+  still matches anywhere).
+- **`filo roots ignore ROOT ENTRY [-y] [--dry-run]`** adds an entry. ROOT must be a root. **The registered files the
+  entry newly covers are removed from the register**, as `roots remove` forgets a root's files (what goes: the files'
+  rows and paths, their events, retentions, file dates, tags, export rows and review history; the directory rules on
+  or under a covered directory; the duplicates decisions about those files: records, and excluded directories under
+  a covered one). No file on disk is touched. Files an existing entry already covered were removed when that entry
+  was added, so only the new ones count.
+  - **It asks only when work would be lost**: a file with a retention, a tag, or a file date the person set (a file
+    date Filo derived comes back at the next scan, so it does not count); a directory rule; a duplicates decision; or
+    a synced directory this device would leave. Then a warning block comes first, with each line only when it has
+    something, the tags as the 3 with the most files and then how many more, and the question names the files:
+
+    ```
+    Ignore Projects/old-vm in <root>
+      783 files will be removed from Filo, with your work on them:
+        345 with a retention
+        123 with tags: bills/gas 412 · car 12 · household 9 · and 5 more tags
+        40 with a file date you set
+        2 directory rules
+      This cannot be undone from Filo; the register as it is now is kept as a snapshot.
+    Remove 783 files and your work on them from Filo? [y/N]
+    ```
+
+    The warning is printed with `-y` too, so a log shows what was lost; `--dry-run` shows it all and stops. With no
+    work to lose there is no question: `Ignored   Projects/old-vm · 783 files removed from Filo · <root>`, or no
+    count when nothing was registered under it.
+  - **Overlapping entries are allowed**, with a note naming the other entry: ignoring a directory inside one already
+    ignored (to ignore it first, before including the parent again), a parent of an ignored directory, or a path a
+    name entry also matches. An entry already in the list, character for character, is `Already in the ignore list`,
+    exit 0, nothing written.
+
+    | Existing | Added | Result |
+    |---|---|---|
+    | `Projects/old-vm` | `Projects/old-vm/sub` | added; note "inside Projects/old-vm, already ignored"; 0 files removed |
+    | `Projects/old-vm/sub` | `Projects/old-vm` | added; note "covers Projects/old-vm/sub"; removes the rest of `old-vm` |
+    | `bin` | `Projects/x/bin` | added; note "also matched by bin" |
+    | `Projects/old-vm` | `Projects/old-vm` | `Already in the ignore list`, nothing written |
+
+  - **A synced directory** the entry covers: this device leaves it, as `filo journal remove` does, and **writes no
+    journal line**: another device may not ignore it, and keeps its tags and retentions. The warning has a line for
+    it, and it counts as work lost (so it asks). The journals and the mark on disk are left alone.
+  - **Refused when the entry covers a tag index's directory** (its `NAME.html` would no longer be under a scanned
+    directory), naming the index and `filo indexes remove DIR` to run first, since only that command removes an
+    index's pages (hard rules). An entry below an index's directory is allowed: the index loses those files and its
+    pages are refreshed by the run, as after any change to the register.
+  - Refused also: ROOT not a root (naming the root it is in, if any), and an entry that is not valid (above).
+- **`filo roots include ROOT ENTRY`** removes one entry, character for character, without asking: nothing is
+  removed, and its files are scanned again from the next scan, **as new files**. The work the ignore removed is not
+  brought back; it is only in the snapshot from before the ignore (roadmap 43, restoring a snapshot). When another
+  entry still covers the path, a note says so ("still ignored by Projects"). An entry not in the list: `Not in the
+  ignore list`, exit 0, nothing written. `Next: filo scan ROOT/PATH` for a path entry (`filo scan ROOT` for a name).
+
+  ```
+  Included   Projects/old-vm · <root>
+    · its files are scanned again from the next scan, as new files
+    · work removed by the ignore is only in the snapshot from before it
+
+  Next: filo scan <root>/Projects/old-vm
+  ```
+
+- `filo roots` lists each root's ignore list on its settings line (`ignoring bin, Projects/old-vm`).
 - `filo roots add` scans the new root straight away; `--no-scan` only registers it (for example to run the first
   scan later). Ctrl-C during that scan keeps the root and writes nothing from the scan.
 - **No aliases.** A new root is refused if it is the same directory as an existing root, by path or by identity
@@ -22,9 +103,12 @@
   that directory, their event paths are prefixed (except a returned file's `other_path`, which is relative to the root
   named in the event's detail), and the old root rows are deleted. Files keep their IDs, so history and keep-until
   dates are kept, and the first scan of `~` finds those files unchanged. Nothing on disk changes. The new root's
-  settings apply to everything it absorbs. `roots add` says which roots it absorbed, notes any whose settings differed,
+  settings apply to everything it absorbs, with one exception: an absorbed root's **path** entries in its ignore list
+  are carried over with its directory in front (`old-vm/` of `~/Documents` becomes `Documents/old-vm/`), so they
+  still skip the same directories; its **name** entries are not (taken into `~` they would apply far wider than
+  meant) and are noted. `roots add` says which roots it absorbed, notes any whose settings differed,
   and any that the new root's settings skip (a hidden or ignored directory: their files are then neither verified nor
-  marked missing until `filo roots set` includes them). Refused instead: absorbing a
+  marked missing until `filo roots set` or `filo roots include` includes them). Refused instead: absorbing a
   root that cannot be checked now (not reachable or its disk not mounted), since Filo cannot tell whether it is on the
   same filesystem; and the reverse, a directory inside an existing root on the same filesystem, which is already
   covered (the message suggests `filo scan` on it). Roots inside the new one on other filesystems stay roots.

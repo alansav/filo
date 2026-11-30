@@ -183,7 +183,7 @@ so files can be found by tag; a project is a tag (`project:house sale`).
     | `.notes` → `notes`, or `.bashrc.bak` → `.bashrc.old` (a hidden file, in a root that includes hidden files) | refused: a hidden file is never renamed or moved |
     | `bill.pdf` → `.bill.pdf` | refused: a rename never hides a file |
     | a name starting `.filo-delete-`, or the path of one of Filo's own files there (a tag index's `NAME.html` or `.NAME`, the database and its companions), which no scan records | refused: Filo's own |
-    | a name the root ignores (`--ignore`) | refused: the next scan would lose it |
+    | a name or path in the root's ignore list (`filo roots ignore`) | refused: the next scan would lose it |
     | a control character (tab, newline, escape) in it | refused |
     | more than 255 bytes | refused (the filesystem's limit) |
     | an old name that is not valid UTF-8 (exported with U+FFFD), its cell changed | refused: its real name cannot be written back |

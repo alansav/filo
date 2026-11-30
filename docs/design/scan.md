@@ -1,9 +1,9 @@
 # Scan
 - Skips hidden entries unless the root includes them, plus noise: `node_modules`, `__pycache__`, `.filo` and the
-  root's ignore names. No other directory is special, so a root holding a .NET project registers its build
-  directories. Adding `--ignore bin --ignore obj` to the root's settings skips them, and every other file or
-  directory of those names in the root; `filo roots set` replaces all of a root's settings, so its other settings are
-  given again.
+  root's ignore list (names, paths and wildcards; see [Roots](roots.md), "The ignore list"). No other directory is
+  special, so a root holding a .NET project registers its build directories. `filo roots ignore ROOT bin` and `filo
+  roots ignore ROOT obj` skip them, and every other file or directory of those names in the root; `filo roots ignore
+  ROOT Projects/app/bin` skips only that one.
 - **A `.filo-delete-*` directory is reported, never walked** (issue #21), whatever the root's settings: it is the
   private directory a deletion moves a file into (`filo dispose`, `filo duplicates apply`) (see
   [Disposal](disposal.md)), left behind only if the run was interrupted or the file could not be put back. It is an
@@ -26,7 +26,7 @@
 - Only regular files and symlinks are recorded. FIFOs, sockets and devices are skipped silently. A file that vanishes
   between the listing and its lstat is simply not seen.
 - **A file can only be marked missing if this scan would have visited it.** Entries outside the scan's scope, entries
-  excluded by this scan's hidden or ignore rules, entries under a directory that failed to list (even partly), on
+  excluded by this scan's hidden setting or ignore list, entries under a directory that failed to list (even partly), on
   another filesystem or revisited, and entries whose lstat failed are left untouched. The walker answers this from what
   it actually did: a path is covered only if every directory from the scope down to its parent was listed, or one of
   them has gone (or is no longer a directory) inside a listed parent that did not skip it.
