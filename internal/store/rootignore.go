@@ -15,6 +15,10 @@ import (
 // newly covers, as removing a root forgets its files; removing one only takes it off the list. No file on disk is
 // touched, and no journal line is written, so another device keeps every decision.
 
+// ErrIgnoreChanged refuses an ignore whose register changed since the person was shown what it would forget, so
+// that it would now forget work not shown.
+var ErrIgnoreChanged = errors.New("the register changed since what the ignore removes was shown; run it again")
+
 // ErrIgnoreCoversIndex refuses an ignore list entry that covers a tag index's directory: its pages would no longer
 // be under a scanned directory, and only filo indexes remove removes them (hard rules).
 var ErrIgnoreCoversIndex = errors.New("a tag index has its pages there")
@@ -58,8 +62,9 @@ func (s *Store) PreviewIgnore(ctx context.Context, rootID int64, entry string) (
 // policy, no longer counted as the rule's), the directories excluded from duplicates and the marks found there, and
 // the synced directories there (this device leaves them, as RemoveSynced does). An entry already in the list writes
 // nothing (Already). Refused with ErrIgnoreCoversIndex when the entry covers a tag index's directory, and with the
-// reason when the entry is not valid (walk.CheckEntry).
-func (s *Store) AddIgnore(ctx context.Context, rootID int64, entry string) (IgnoreRemoval, error) {
+// reason when the entry is not valid (walk.CheckEntry). shown is what the person was shown (PreviewIgnore): if the
+// register changed since so that more work would be forgotten, it is refused with ErrIgnoreChanged and writes nothing.
+func (s *Store) AddIgnore(ctx context.Context, rootID int64, entry string, shown IgnoreRemoval) (IgnoreRemoval, error) {
 	res, tx, err := s.ignore(ctx, rootID, entry, true)
 	if tx == nil {
 		return res, err
@@ -68,7 +73,16 @@ func (s *Store) AddIgnore(ctx context.Context, rootID int64, entry string) (Igno
 	if err != nil {
 		return res, err
 	}
+	if res.moreWorkThan(shown) {
+		return res, ErrIgnoreChanged
+	}
 	return res, s.commit(tx)
+}
+
+// moreWorkThan reports whether r would forget work that shown did not count: more of any kind of work.
+func (r IgnoreRemoval) moreWorkThan(shown IgnoreRemoval) bool {
+	return r.Retentions > shown.Retentions || r.FileDates > shown.FileDates || r.Tagged > shown.Tagged ||
+		r.Rules > shown.Rules || r.Duplicates > shown.Duplicates || len(r.Synced) > len(shown.Synced)
 }
 
 // ignore counts what adding entry to root rootID's ignore list forgets and, if apply, forgets it and adds the entry,

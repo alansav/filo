@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -422,6 +423,11 @@ func migrate(ctx context.Context, db *sql.DB, v int) (string, error) {
 			return fail(err)
 		}
 	}
+	if v == 22 {
+		if err := escapeOldIgnores(ctx, tx); err != nil {
+			return fail(err)
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE meta SET value = ? WHERE key = ?`, strconv.Itoa(v+1),
 		metaSchemaVersion); err != nil {
 		return fail(err)
@@ -430,6 +436,56 @@ func migrate(ctx context.Context, db *sql.DB, v int) (string, error) {
 		return fail(err)
 	}
 	return note, nil
+}
+
+// escapeOldIgnores escapes the wildcard characters in each root's ignore names, saved before schema 23 made them
+// patterns: a name held no '/' or '\' then, so escaping *, ? and [ keeps it matching only itself.
+func escapeOldIgnores(ctx context.Context, tx *sql.Tx) error {
+	type row struct {
+		id      int64
+		ignores string
+	}
+	var rows []row
+	rs, err := tx.QueryContext(ctx, `SELECT id, ignores FROM roots`)
+	if err != nil {
+		return err
+	}
+	for rs.Next() {
+		var r row
+		if err := rs.Scan(&r.id, &r.ignores); err != nil {
+			rs.Close()
+			return err
+		}
+		rows = append(rows, r)
+	}
+	rs.Close()
+	if err := rs.Err(); err != nil {
+		return err
+	}
+	esc := strings.NewReplacer("*", `\*`, "?", `\?`, "[", `\[`)
+	for _, r := range rows {
+		var names []string
+		if err := json.Unmarshal([]byte(r.ignores), &names); err != nil {
+			return fmt.Errorf("root %d: ignore names: %w", r.id, err)
+		}
+		changed := false
+		for i, n := range names {
+			if e := esc.Replace(n); e != n {
+				names[i], changed = e, true
+			}
+		}
+		if !changed {
+			continue
+		}
+		b, err := json.Marshal(names)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE roots SET ignores = ? WHERE id = ?`, string(b), r.id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // upgradeNote7 counts, before the upgrade to schema 8 drops them, the duplicate decisions not carried out (marks on

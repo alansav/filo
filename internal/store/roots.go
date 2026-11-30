@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/alansav/filo/internal/fsid"
+	"github.com/alansav/filo/internal/walk"
 )
 
 var (
@@ -137,7 +138,12 @@ func (s *Store) AddRootAbsorb(ctx context.Context, path string, set Settings) (R
 	for _, t := range takes {
 		for _, e := range t.e.Ignore {
 			if strings.Contains(e, "/") {
-				set.Ignore = append(set.Ignore, underPrefix(t.prefix, e))
+				carried := underPrefix(t.prefix, e)
+				if err := walk.CheckEntry(carried); err != nil {
+					return Root{}, nil, fmt.Errorf("%w: root %s inside it cannot be absorbed, since its ignore list "+
+						"entry %s cannot be carried over under its directory: %w", ErrRootOverlap, t.e.Path, e, err)
+				}
+				set.Ignore = append(set.Ignore, carried)
 			}
 		}
 	}

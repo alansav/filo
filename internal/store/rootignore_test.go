@@ -81,7 +81,16 @@ func TestAddIgnore(t *testing.T) {
 		t.Errorf("files after the preview: %d, want 6 (nothing written)", got)
 	}
 
-	res, err := e.s.AddIgnore(e.ctx, e.root.ID, "Projects/old-vm")
+	// Shown less work than it would now forget (changed since, by another run): refused, nothing written.
+	if _, err := e.s.AddIgnore(e.ctx, e.root.ID, "Projects/old-vm", IgnoreRemoval{Files: p.Files}); !errors.Is(err,
+		ErrIgnoreChanged) {
+		t.Errorf("AddIgnore shown no work = %v, want ErrIgnoreChanged", err)
+	}
+	if got := count(`SELECT count(*) FROM files`); got != 6 {
+		t.Errorf("files after the refused ignore: %d, want 6 (nothing written)", got)
+	}
+
+	res, err := addIgnore(e, "Projects/old-vm")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +145,7 @@ func TestAddIgnoreCounts(t *testing.T) {
 	}
 	add := func(entry string) IgnoreRemoval {
 		t.Helper()
-		res, err := e.s.AddIgnore(e.ctx, e.root.ID, entry)
+		res, err := addIgnore(e, entry)
 		if err != nil {
 			t.Fatalf("AddIgnore(%q): %v", entry, err)
 		}
@@ -165,11 +174,11 @@ func TestAddIgnoreCounts(t *testing.T) {
 		if err != nil || len(p.Indexes) != 1 {
 			t.Errorf("preview %q: %+v, %v: want the index named", entry, p, err)
 		}
-		if _, err := e.s.AddIgnore(e.ctx, e.root.ID, entry); !errors.Is(err, ErrIgnoreCoversIndex) {
+		if _, err := addIgnore(e, entry); !errors.Is(err, ErrIgnoreCoversIndex) {
 			t.Errorf("AddIgnore(%q) = %v, want ErrIgnoreCoversIndex", entry, err)
 		}
 	}
-	if _, err := e.s.AddIgnore(e.ctx, e.root.ID, "/abs"); err == nil {
+	if _, err := addIgnore(e, "/abs"); err == nil {
 		t.Error("AddIgnore(/abs): want refused")
 	}
 	roots, err := e.s.Roots(e.ctx)
@@ -190,7 +199,7 @@ func TestAddIgnoreCounts(t *testing.T) {
 func TestRemoveIgnore(t *testing.T) {
 	e := newReviewEnv(t)
 	for _, entry := range []string{"bin", "Projects/old-vm", "*.bak"} {
-		if _, err := e.s.AddIgnore(e.ctx, e.root.ID, entry); err != nil {
+		if _, err := addIgnore(e, entry); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -246,4 +255,42 @@ func TestUnderPrefix(t *testing.T) {
 			t.Errorf("%q: skips %q %v, want only it", got, in, walk.Ignores(in, []string{got}))
 		}
 	}
+}
+
+// TestMigrateFromV22EscapesOldNames: a name saved before the entries took wildcards keeps matching only itself.
+func TestMigrateFromV22EscapesOldNames(t *testing.T) {
+	db := tempDB(t)
+	mustClose(t, mustOpen(t, Options{DBPath: db}))
+	rawExec(t, db,
+		`INSERT INTO roots (path, added_utc, include_hidden, ignores) VALUES ('/r1', '2026-01-01T00:00:00Z', 0, `+
+			`'["bin","old[1","a*","why?","tab\tname"]')`, // a JSON \t: names could hold a tab
+		`INSERT INTO roots (path, added_utc, include_hidden, ignores) VALUES ('/r2', '2026-01-01T00:00:00Z', 0, '[]')`,
+		`UPDATE meta SET value = '22' WHERE key = 'schema_version'`)
+	s := mustOpen(t, Options{DBPath: db})
+	defer mustClose(t, s)
+	roots, err := s.Roots(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"/r1": `bin|old\[1|a\*|why\?|tab` + "\t" + `name`, "/r2": ""}
+	for _, r := range roots {
+		if got := strings.Join(r.Ignore, "|"); got != want[r.Path] {
+			t.Errorf("%s ignores %q, want %q", r.Path, got, want[r.Path])
+		}
+		for _, n := range r.Ignore {
+			name := strings.ReplaceAll(n, `\`, "")
+			if !walk.Ignores("x/"+name, r.Ignore) || walk.Ignores("x/"+name+"z", r.Ignore) {
+				t.Errorf("%q after the upgrade does not match only %q", n, name)
+			}
+		}
+	}
+}
+
+// addIgnore adds entry as the CLI does: what PreviewIgnore counts is what was shown.
+func addIgnore(e *reviewEnv, entry string) (IgnoreRemoval, error) {
+	shown, err := e.s.PreviewIgnore(e.ctx, e.root.ID, entry)
+	if err != nil {
+		return shown, err
+	}
+	return e.s.AddIgnore(e.ctx, e.root.ID, entry, shown)
 }

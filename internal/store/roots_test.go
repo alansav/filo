@@ -605,3 +605,28 @@ func TestAbsorbRefusesAnUnreachableRoot(t *testing.T) {
 		t.Errorf("roots = %+v: a refused add must change nothing", roots)
 	}
 }
+
+// TestAbsorbRefusesAnEntryThatCannotBeCarried: a path entry under a directory whose name holds a control character
+// would not be a valid entry of the new root, so the add is refused rather than the entry dropped.
+func TestAbsorbRefusesAnEntryThatCannotBeCarried(t *testing.T) {
+	skipNonUnix(t)
+	ctx := context.Background()
+	s := mustOpen(t, Options{DBPath: tempDB(t)})
+	defer mustClose(t, s)
+	base := tree(t, "home/a\tb")
+	inner := filepath.Join(base, "home", "a\tb")
+	if _, _, err := s.AddRootAbsorb(ctx, inner, Settings{Ignore: []string{"old/"}}); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := s.AddRootAbsorb(ctx, filepath.Join(base, "home"), Settings{})
+	if !errors.Is(err, ErrRootOverlap) || !strings.Contains(err.Error(), "cannot be carried over") {
+		t.Fatalf("err = %v, want a refusal naming the entry", err)
+	}
+	roots, err := s.Roots(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(roots) != 1 || roots[0].Path != inner {
+		t.Errorf("roots = %+v: a refused add must change nothing", roots)
+	}
+}

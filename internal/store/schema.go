@@ -3,7 +3,7 @@ package store
 // SchemaVersion is the schema this build reads and writes. It is stored in meta.schema_version when a database is
 // created. An older database with a migration in migrations is upgraded when it is opened; any other version is
 // refused.
-const SchemaVersion = 22
+const SchemaVersion = 23
 
 // Meta keys.
 const (
@@ -271,6 +271,9 @@ ALTER TABLE export_rows ADD COLUMN name TEXT;
 	// device's standing moves onto its journal rows, copied from devices, so nothing changes until the person
 	// untrusts a device somewhere.
 	21: journalTrustSQL,
+	// 22 -> 23: the ignore list's entries take wildcards (docs/design/roots.md, "The ignore list"): the names saved
+	// before have their *, ? and [ escaped by migrate, so each still matches only the name it was. No SQL.
+	22: ``,
 }
 
 // journalTrustSQL is trust per journal, added in schema version 22: whether a device is trusted, untrusted on purpose

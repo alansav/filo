@@ -71,7 +71,7 @@ func (e *env) rootsIgnore(ctx context.Context, dbBefore string, args []string) e
 		r.Next("Dry run: nothing changed.")
 		return nil
 	}
-	res, err := s.AddIgnore(ctx, root.ID, entry)
+	res, err := s.AddIgnore(ctx, root.ID, entry, p)
 	if errors.Is(err, store.ErrIgnoreCoversIndex) && len(res.Indexes) > 0 { // one added since the preview
 		return indexCovered(entry, res.Indexes[0])
 	}
