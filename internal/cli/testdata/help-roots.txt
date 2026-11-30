@@ -3,6 +3,8 @@ filo roots add DIR [--include-hidden] [--ignore NAME]... [--no-scan]
           [--workers N]
 filo roots set DIR [--include-hidden | --skip-hidden] [--ignore NAME]...
 filo roots remove DIR [-y] [--dry-run]
+filo roots ignore ROOT ENTRY [-y] [--dry-run]
+filo roots include ROOT ENTRY
 
   A root's settings apply to every scan of it, whole or partial.
 
@@ -16,9 +18,9 @@ Flags
   --no-scan                roots add only: register the root without scanning it
   --workers N              roots add only, for its scan: files hashed in
                            parallel, 1-64 (default 4; use 1 on a spinning disk)
-  -y, --yes                roots remove only: forget the root without asking
-  --dry-run                roots remove only: show what it would forget, and
-                           forget nothing
+  -y, --yes                roots remove and ignore: go ahead without asking
+  --dry-run                roots remove and ignore: show what they would remove,
+                           and remove nothing
 
   roots add scans the new root straight away; --no-scan only registers it. roots
   set replaces the whole set, so name every --ignore you want to keep.
@@ -37,3 +39,16 @@ Flags
   It shows what it will forget and asks; when decisions would be lost, a warning
   says how many: the register as it was is kept as a snapshot, the only way
   back.
+
+  roots ignore adds ENTRY to the root's ignore list: a name without a / is
+  skipped anywhere in the root (bin, *.bak), one with a / is a path relative to
+  the root (Projects/old-vm, old-vm/ at the top). The wildcards *, ? and [...]
+  match within one part of a path. The registered files the entry newly covers
+  are removed from filo, with their retentions, tags and file dates, and the
+  directory rules under it; no file on disk is touched. It asks only when such
+  work would be lost, after a warning. It is refused while a tag index has its
+  pages under the entry (filo indexes remove first).
+
+  roots include takes ENTRY, exactly as listed by filo roots, off the ignore
+  list: its files are found again by the next scan, as new files; the work the
+  ignore removed is only in the snapshot from before it.

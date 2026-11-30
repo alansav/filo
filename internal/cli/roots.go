@@ -51,6 +51,10 @@ func (e *env) roots(ctx context.Context, dbBefore string, args []string) error {
 		return e.rootsSet(ctx, dbBefore, rest)
 	case "remove":
 		return e.rootsRemove(ctx, dbBefore, rest)
+	case "ignore":
+		return e.rootsIgnore(ctx, dbBefore, rest)
+	case "include":
+		return e.rootsInclude(ctx, dbBefore, rest)
 	}
 	return usageError{fmt.Sprintf("unknown roots command %q", sub)}
 }
@@ -372,7 +376,7 @@ func (e *env) rootsRemove(ctx context.Context, dbBefore string, args []string) e
 		return err
 	}
 	defer e.closeStore(s)
-	root, err := rootNamed(ctx, s, pos[0])
+	root, err := rootNamed(ctx, s, pos[0], "roots remove")
 	if err != nil {
 		return err
 	}
@@ -441,14 +445,15 @@ func (e *env) rootsRemove(ctx context.Context, dbBefore string, args []string) e
 }
 
 // rootNamed finds the root a typed DIR names: as filo roots set does, or, when the directory cannot be read (its disk
-// not mounted, or gone), by its path as typed, so a root that is not reachable can still be removed.
-func rootNamed(ctx context.Context, s *store.Store, arg string) (store.Root, error) {
+// not mounted, or gone), by its path as typed, so a root that is not reachable can still be removed or have its
+// ignore list changed. cmd names the command in the refusal of a directory inside a root.
+func rootNamed(ctx context.Context, s *store.Store, arg, cmd string) (store.Root, error) {
 	root, err := s.RootAt(ctx, arg)
 	if errors.Is(err, store.ErrNoRoot) {
 		// A directory inside a root names the root it is in (docs/design/roots.md, "Removing a root").
 		if in, rel, rerr := s.Resolve(ctx, arg); rerr == nil && rel != "" {
-			return store.Root{}, fmt.Errorf("%s is inside the root %s, not a root itself: filo roots remove takes a "+
-				"root (filo roots lists them)", store.AbsPath(in.Path, rel), in.Path)
+			return store.Root{}, fmt.Errorf("%s is inside the root %s, not a root itself: filo %s takes a root "+
+				"(filo roots lists them)", store.AbsPath(in.Path, rel), in.Path, cmd)
 		}
 	}
 	if err == nil || errors.Is(err, store.ErrNoRoot) {

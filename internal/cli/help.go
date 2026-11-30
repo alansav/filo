@@ -25,6 +25,8 @@ var overview = struct {
 			{Name: "roots add DIR [flags]", Text: "register a directory as a root, then scan it"},
 			{Name: "roots set DIR [flags]", Text: "replace a root's settings"},
 			{Name: "roots remove DIR [-y]", Text: "forget a root and every decision about its files (no file is touched)"},
+			{Name: "roots ignore ROOT ENTRY", Text: "skip a name or path in a root, removing its files from filo"},
+			{Name: "roots include ROOT ENTRY", Text: "take an entry off a root's ignore list"},
 			{Name: "scan [DIR]", Text: "scan every root, or DIR inside a root"},
 			{Name: "report [--top N]", Text: "totals, files needing a retention, largest files, duplicates, events"},
 		}},
@@ -141,6 +143,8 @@ var commandHelps = map[string]commandHelp{
 			"          [--workers N]",
 			"filo roots set DIR [--include-hidden | --skip-hidden] [--ignore NAME]...",
 			"filo roots remove DIR [-y] [--dry-run]",
+			"filo roots ignore ROOT ENTRY [-y] [--dry-run]",
+			"filo roots include ROOT ENTRY",
 		},
 		before: []string{"A root's settings apply to every scan of it, whole or partial."},
 		flags: []view.Term{
@@ -151,8 +155,8 @@ var commandHelps = map[string]commandHelp{
 			{Name: "--no-scan", Text: "roots add only: register the root without scanning it"},
 			{Name: "--workers N", Text: "roots add only, for its scan: files hashed in parallel, 1-64 (default 4; " +
 				"use 1 on a spinning disk)"},
-			{Name: "-y, --yes", Text: "roots remove only: forget the root without asking"},
-			{Name: "--dry-run", Text: "roots remove only: show what it would forget, and forget nothing"},
+			{Name: "-y, --yes", Text: "roots remove and ignore: go ahead without asking"},
+			{Name: "--dry-run", Text: "roots remove and ignore: show what they would remove, and remove nothing"},
 		},
 		after: []string{
 			"roots add scans the new root straight away; --no-scan only registers it. roots set replaces the whole " +
@@ -167,6 +171,15 @@ var commandHelps = map[string]commandHelp{
 				"while a tag index has its pages in it (filo indexes remove first). It shows what it will forget " +
 				"and asks; when decisions would be lost, a warning says how many: the register as it was is kept " +
 				"as a snapshot, the only way back.",
+			"roots ignore adds ENTRY to the root's ignore list: a name without a / is skipped anywhere in the root " +
+				"(bin, *.bak), one with a / is a path relative to the root (Projects/old-vm, old-vm/ at the top). " +
+				"The wildcards *, ? and [...] match within one part of a path. The registered files the entry newly " +
+				"covers are removed from filo, with their retentions, tags and file dates, and the directory rules " +
+				"under it; no file on disk is touched. It asks only when such work would be lost, after a warning. " +
+				"It is refused while a tag index has its pages under the entry (filo indexes remove first).",
+			"roots include takes ENTRY, exactly as listed by filo roots, off the ignore list: its files are found " +
+				"again by the next scan, as new files; the work the ignore removed is only in the snapshot from " +
+				"before it.",
 		},
 	},
 	"scan": {

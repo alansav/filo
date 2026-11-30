@@ -6,6 +6,10 @@ Register
   roots set DIR [flags]    replace a root's settings
   roots remove DIR [-y]    forget a root and every decision about its files (no
                            file is touched)
+  roots ignore ROOT ENTRY  skip a name or path in a root, removing its files
+                           from filo
+  roots include ROOT ENTRY
+                           take an entry off a root's ignore list
   scan [DIR]               scan every root, or DIR inside a root
   report [--top N]         totals, files needing a retention, largest files,
                            duplicates, events

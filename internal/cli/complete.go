@@ -434,6 +434,8 @@ const (
 	srcTags                           // tags in use
 	srcTagsAndKeys                    // tags in use, and key: for each key (tags rename OLD)
 	srcDecisions                      // always, records, counted (set --duplicates)
+	srcRootRelDirs                    // directories inside the root given, relative to it (roots ignore ENTRY)
+	srcIgnoreEntries                  // the ignore list of the root given (roots include ENTRY)
 )
 
 // argSource is where an argument of a usage line completes from (docs/design/bash-completion.md, "What each
@@ -442,8 +444,12 @@ func argSource(cmd, sub, name string) srcKind {
 	switch cmd + " " + sub + " " + name {
 	case "roots add DIR":
 		return srcAnyDirs
-	case "roots set DIR", "roots remove DIR":
+	case "roots set DIR", "roots remove DIR", "roots ignore ROOT", "roots include ROOT":
 		return srcRoots
+	case "roots ignore ENTRY":
+		return srcRootRelDirs
+	case "roots include ENTRY":
+		return srcIgnoreEntries
 	case "update  FILE", "duplicates apply FILE":
 		return srcCSVPaths
 	case "indexes remove DIR", "indexes refresh DIR":
@@ -541,6 +547,10 @@ func (c *completer) fetch(k srcKind, typed string, args []string) (string, []can
 		return wordsMode, c.tagCandsFor(typed, true)
 	case srcDecisions:
 		return wordsMode, []cand{{text: "always", done: true}, {text: "records", done: true}, {text: "counted", done: true}}
+	case srcRootRelDirs:
+		return wordsMode, c.rootRelDirs(typed, args)
+	case srcIgnoreEntries:
+		return wordsMode, c.ignoreEntries(args)
 	}
 	return wordsMode, nil
 }
@@ -836,6 +846,56 @@ func (c *completer) ruleDirs() []string {
 	var out []string
 	for _, r := range rs {
 		out = append(out, filepath.Join(r.RootPath, filepath.FromSlash(r.Dir)))
+	}
+	return out
+}
+
+// givenRoot is the root args[0] names, if it is one.
+func (c *completer) givenRoot(args []string) (store.Root, bool) {
+	if len(args) == 0 || c.store() == nil {
+		return store.Root{}, false
+	}
+	p := real(c.expand(args[0]))
+	for _, r := range c.roots {
+		if r.Path == p {
+			return r, true
+		}
+	}
+	return store.Root{}, false
+}
+
+// rootRelDirs completes typed as a directory inside the root given (args[0]), relative to it, one level at a time; a
+// hidden one only once the name typed starts with '.'.
+func (c *completer) rootRelDirs(typed string, args []string) []cand {
+	root, ok := c.givenRoot(args)
+	if !ok || strings.HasPrefix(typed, "/") {
+		return nil
+	}
+	dirPart, prefix := "", typed
+	if k := strings.LastIndexByte(typed, '/'); k >= 0 {
+		dirPart, prefix = typed[:k+1], typed[k+1:]
+	}
+	entries, _ := os.ReadDir(filepath.Join(root.Path, filepath.FromSlash(dirPart)))
+	var out []cand
+	for _, e := range entries {
+		name := e.Name()
+		if !e.IsDir() || !strings.HasPrefix(name, prefix) || (strings.HasPrefix(name, ".") && !strings.HasPrefix(prefix, ".")) {
+			continue
+		}
+		out = append(out, cand{text: dirPart + name + "/"})
+	}
+	return out
+}
+
+// ignoreEntries is the ignore list of the root given (args[0]).
+func (c *completer) ignoreEntries(args []string) []cand {
+	root, ok := c.givenRoot(args)
+	if !ok {
+		return nil
+	}
+	var out []cand
+	for _, e := range root.Ignore {
+		out = append(out, cand{text: e, done: true})
 	}
 	return out
 }
