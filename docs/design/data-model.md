@@ -1,4 +1,4 @@
-# Data model (schema version 22)
+# Data model (schema version 24)
 
 The register as `internal/store/schema.go` creates it (`schemaSQL`), with the meaning of each column. Keep the
 interval history and the partial unique index.
@@ -89,6 +89,9 @@ CREATE TABLE export_rows (
     tags TEXT,                          -- combined exports: the tags cell as exported
     name TEXT,                          -- combined exports: the name cell as exported (schema 13)
     PRIMARY KEY (export_id, file_id));
+CREATE INDEX ix_export_rows_file ON export_rows(file_id);   -- schema 24, with the two below: every column
+CREATE INDEX ix_export_rows_path ON export_rows(path_id);   -- that points at files or paths is indexed, since
+                                                            -- forgetting files looks each deleted row up in them
 CREATE TABLE review_batches (
     id INTEGER PRIMARY KEY, created_utc TEXT NOT NULL,
     command TEXT NOT NULL,              -- 'update'; 'delete' for a retention typed at filo dispose's prompt;
@@ -229,6 +232,7 @@ CREATE TABLE shared_files (             -- a file's shared ID in a synced direct
     synced_id INTEGER NOT NULL REFERENCES synced_dirs(id), fid TEXT NOT NULL,
     file_id INTEGER REFERENCES files(id),  -- NULL = not matched here yet
     PRIMARY KEY (synced_id, fid));      -- and unique (synced_id, file_id) where file_id is set
+CREATE INDEX ix_shared_files_file ON shared_files(file_id);  -- schema 24
 
 CREATE TABLE decisions (                -- every file decision line, read or written, by what it decides
     synced_id INTEGER NOT NULL REFERENCES synced_dirs(id), dev TEXT NOT NULL, seq INTEGER NOT NULL,

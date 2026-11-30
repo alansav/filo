@@ -3,7 +3,7 @@ package store
 // SchemaVersion is the schema this build reads and writes. It is stored in meta.schema_version when a database is
 // created. An older database with a migration in migrations is upgraded when it is opened; any other version is
 // refused.
-const SchemaVersion = 23
+const SchemaVersion = 24
 
 // Meta keys.
 const (
@@ -91,7 +91,7 @@ CREATE TABLE events (
     detail TEXT
 );
 ` + reviewSQL + duplicatesSQL + policiesSQL + rulesSQL + tagsSQL + tagIndexSQL + syncedSQL + decisionsSQL + writersSQL + seenSQL + dirCursorsSQL +
-	removedBySQL + journalTrustSQL
+	removedBySQL + journalTrustSQL + forgetIndexesSQL
 
 // reviewSQL is the export and review tables, as of schema version 13.
 const reviewSQL = `
@@ -274,7 +274,20 @@ ALTER TABLE export_rows ADD COLUMN name TEXT;
 	// 22 -> 23: the ignore list's entries take wildcards (docs/design/roots.md, "The ignore list"): the names saved
 	// before have their *, ? and [ escaped by migrate, so each still matches only the name it was. No SQL.
 	22: ``,
+	// 23 -> 24: indexes on the columns that point at files and paths and had none, so forgetting files (filo roots
+	// ignore, filo roots remove) no longer reads those tables once per row it deletes. Indexes only.
+	23: forgetIndexesSQL,
 }
+
+// forgetIndexesSQL is the indexes added in schema version 24: one on every column that points at files or paths and
+// had none. With foreign keys on, SQLite looks up each deleted files or paths row in these columns; without an index
+// that reads the whole table once per row, and export_rows grows by a row per file with every export. IF NOT EXISTS
+// lets the upgrade tests replay it on a register created with them.
+const forgetIndexesSQL = `
+CREATE INDEX IF NOT EXISTS ix_export_rows_file ON export_rows(file_id);
+CREATE INDEX IF NOT EXISTS ix_export_rows_path ON export_rows(path_id);
+CREATE INDEX IF NOT EXISTS ix_shared_files_file ON shared_files(file_id);
+`
 
 // journalTrustSQL is trust per journal, added in schema version 22: whether a device is trusted, untrusted on purpose
 // or retired in each synced directory's journal, and who vouched for it there. A device trusted before is trusted in

@@ -18,7 +18,7 @@ nothing of it is left in `roadmap.md`, and its build notes (dates, slices, revie
 
 ## Current state
 
-Everything the design describes is built (schema 23; item 48, the ignore list, on branch `ignore-dirs` until merged; item 45, the command review, on branch
+Everything the design describes is built (schema 24; item 48, the ignore list, on branch `ignore-dirs` until merged; item 45, the command review, on branch
 `improve-commands` until merged): scan, register and report; retention through the CSV (`filo export`, `filo update`); `filo dispose [DIR] [-y]`,
 which deletes a file only after it is re-read and found unchanged; register snapshots; duplicates (`filo duplicates
 export`, `filo duplicates apply FILE.csv`, `filo duplicates`); the terminal output (every command prints through
