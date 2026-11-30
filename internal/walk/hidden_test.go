@@ -94,3 +94,34 @@ func TestCheckEntry(t *testing.T) {
 		}
 	}
 }
+
+// TestIgnores: only the list's entries count, at rel or a directory above it; hidden names and noise do not.
+func TestIgnores(t *testing.T) {
+	tests := []struct {
+		rel    string
+		ignore []string
+		want   bool
+	}{
+		{"Projects/old-vm/disk.img", []string{"Projects/old-vm"}, true},
+		{"Projects/old-vm", []string{"Projects/old-vm"}, true},
+		{"Projects", []string{"Projects/old-vm"}, false},
+		{"Projects/old-vm2/a", []string{"Projects/old-vm"}, false},
+		{"a/bin/x", []string{"bin"}, true},
+		{"bin", []string{"bin"}, true},
+		{"old-vm/a", []string{"old-vm/"}, true},
+		{"x/old-vm/a", []string{"old-vm/"}, false},
+		{"Projects/a/build/o", []string{"Projects/*/build"}, true},
+		{"Projects/a/b/build", []string{"Projects/*/build"}, false},
+		{".hidden/a", nil, false},
+		{"node_modules/a", nil, false},
+		{"node_modules/a", []string{"other"}, false},
+		{"", []string{"*"}, false},
+		{"a", []string{"*"}, true},
+		{"a/b", []string{"/bad", "b"}, true},
+	}
+	for _, tt := range tests {
+		if got := Ignores(tt.rel, tt.ignore); got != tt.want {
+			t.Errorf("Ignores(%q, %q) = %v, want %v", tt.rel, tt.ignore, got, tt.want)
+		}
+	}
+}

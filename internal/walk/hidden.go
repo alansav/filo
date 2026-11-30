@@ -18,6 +18,23 @@ func Skips(name string, includeHidden bool, ignore []string) bool {
 	return mustParseIgnore(ignore).skipsName(name)
 }
 
+// Ignores reports whether the ignore list alone skips the file or directory at rel ('/'-separated, relative to the
+// root) or a directory above it, whatever the hidden setting and the built-in noise: what the list's entries cover.
+// The root itself ("") is never covered.
+func Ignores(rel string, ignore []string) bool {
+	if rel == "" {
+		return false
+	}
+	list := mustParseIgnore(ignore)
+	parts := strings.Split(rel, "/")
+	for i := range parts {
+		if list.skipsLast(parts[:i+1]) {
+			return true
+		}
+	}
+	return false
+}
+
 // SkipsPath reports whether a walk of a root with these settings never records the file at rel ('/'-separated,
 // relative to the root): a name on the way that a walk skips (noise, hidden, the ignore list's names), a path on the
 // way that the ignore list skips, or a directory a filo deletion left behind (DeletingPrefix).
