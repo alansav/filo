@@ -504,7 +504,7 @@ func flagSource(cmd, sub string, f complete.Flag) srcKind {
 		return srcRulePatterns
 	case cmd == "indexes" && f.Name == "--page" && sub != "add":
 		return srcIndexNames
-	case cmd == "indexes" && f.Name == "--page", f.Name == "--name" && f.Value == "PATTERN", f.Name == "--ignore",
+	case cmd == "indexes" && f.Name == "--page", f.Name == "--name" && f.Value == "PATTERN",
 		f.Value == "N", f.Value == "DATE":
 		return srcNothing
 	}

@@ -3,7 +3,7 @@ filo   keeps a register of your files, where they live, and how long to keep the
 Register
   roots                    list roots and their settings
   roots add DIR [flags]    register a directory as a root, then scan it
-  roots set DIR [flags]    replace a root's settings
+  roots set DIR [flags]    include or skip a root's hidden files
   roots remove DIR [-y]    forget a root and every decision about its files (no
                            file is touched)
   roots ignore ROOT ENTRY  skip a name or path in a root, removing its files

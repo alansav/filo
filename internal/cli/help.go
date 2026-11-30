@@ -23,7 +23,7 @@ var overview = struct {
 		{"Register", []view.Term{
 			{Name: "roots", Text: "list roots and their settings"},
 			{Name: "roots add DIR [flags]", Text: "register a directory as a root, then scan it"},
-			{Name: "roots set DIR [flags]", Text: "replace a root's settings"},
+			{Name: "roots set DIR [flags]", Text: "include or skip a root's hidden files"},
 			{Name: "roots remove DIR [-y]", Text: "forget a root and every decision about its files (no file is touched)"},
 			{Name: "roots ignore ROOT ENTRY", Text: "skip a name or path in a root, removing its files from filo"},
 			{Name: "roots include ROOT ENTRY", Text: "take an entry off a root's ignore list"},
@@ -139,9 +139,8 @@ var commandHelps = map[string]commandHelp{
 	"roots": {
 		usage: []string{
 			"filo roots",
-			"filo roots add DIR [--include-hidden] [--ignore NAME]... [--no-scan]",
-			"          [--workers N]",
-			"filo roots set DIR [--include-hidden | --skip-hidden] [--ignore NAME]...",
+			"filo roots add DIR [--include-hidden] [--no-scan] [--workers N]",
+			"filo roots set DIR [--include-hidden | --skip-hidden]",
 			"filo roots remove DIR [-y] [--dry-run]",
 			"filo roots ignore ROOT ENTRY [-y] [--dry-run]",
 			"filo roots include ROOT ENTRY",
@@ -150,8 +149,6 @@ var commandHelps = map[string]commandHelp{
 		flags: []view.Term{
 			{Name: "--include-hidden", Text: "also scan hidden files and directories (names starting with .)"},
 			{Name: "--skip-hidden", Text: "skip them again (roots set only; the default)"},
-			{Name: "--ignore NAME", Text: "skip entries with this name, at any depth (repeatable); node_modules, " +
-				"__pycache__ and .filo are always skipped"},
 			{Name: "--no-scan", Text: "roots add only: register the root without scanning it"},
 			{Name: "--workers N", Text: "roots add only, for its scan: files hashed in parallel, 1-64 (default 4; " +
 				"use 1 on a spinning disk)"},
@@ -159,8 +156,8 @@ var commandHelps = map[string]commandHelp{
 			{Name: "--dry-run", Text: "roots remove and ignore: show what they would remove, and remove nothing"},
 		},
 		after: []string{
-			"roots add scans the new root straight away; --no-scan only registers it. roots set replaces the whole " +
-				"set, so name every --ignore you want to keep.",
+			"roots add scans the new root straight away; --no-scan only registers it. node_modules, __pycache__ " +
+				"and .filo are always skipped; roots ignore skips more.",
 			"A root that contains existing roots on the same filesystem takes them in, keeping their files' history " +
 				"and retentions; its settings then apply to all of it. A directory inside an existing root is " +
 				"already covered: scan it with filo scan DIR.",

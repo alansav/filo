@@ -1,7 +1,6 @@
 filo roots
-filo roots add DIR [--include-hidden] [--ignore NAME]... [--no-scan]
-          [--workers N]
-filo roots set DIR [--include-hidden | --skip-hidden] [--ignore NAME]...
+filo roots add DIR [--include-hidden] [--no-scan] [--workers N]
+filo roots set DIR [--include-hidden | --skip-hidden]
 filo roots remove DIR [-y] [--dry-run]
 filo roots ignore ROOT ENTRY [-y] [--dry-run]
 filo roots include ROOT ENTRY
@@ -12,9 +11,6 @@ Flags
   --include-hidden         also scan hidden files and directories (names
                            starting with .)
   --skip-hidden            skip them again (roots set only; the default)
-  --ignore NAME            skip entries with this name, at any depth
-                           (repeatable); node_modules, __pycache__ and .filo are
-                           always skipped
   --no-scan                roots add only: register the root without scanning it
   --workers N              roots add only, for its scan: files hashed in
                            parallel, 1-64 (default 4; use 1 on a spinning disk)
@@ -22,8 +18,9 @@ Flags
   --dry-run                roots remove and ignore: show what they would remove,
                            and remove nothing
 
-  roots add scans the new root straight away; --no-scan only registers it. roots
-  set replaces the whole set, so name every --ignore you want to keep.
+  roots add scans the new root straight away; --no-scan only registers it.
+  node_modules, __pycache__ and .filo are always skipped; roots ignore skips
+  more.
 
   A root that contains existing roots on the same filesystem takes them in,
   keeping their files' history and retentions; its settings then apply to all of

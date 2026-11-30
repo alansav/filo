@@ -33,12 +33,13 @@ func TestRootsGolden(t *testing.T) {
 
 	step("roots (none yet)", ExitOK, "roots")
 	step("roots add Documents --no-scan", ExitOK, "roots", "add", in("Documents"), "--no-scan")
-	filo(ExitOK, "", false, "roots", "add", in("Pictures"), "--ignore", "raw")
+	filo(ExitOK, "", false, "roots", "add", in("Pictures"))
+	filo(ExitOK, "", false, "roots", "ignore", in("Pictures"), "raw")
 	filo(ExitOK, "", false, "roots", "add", in(".config"))
 	filo(ExitOK, "", false, "roots", "add", in("my docs"), "--include-hidden")
 	// Taking in four roots: .config is now skipped (hidden), the others had other settings, so the Next line names
-	// the roots set command, with build kept, that would scan .config again.
-	step("roots add home --ignore build", ExitOK, "roots", "add", ct.root, "--ignore", "build")
+	// the roots set command that would scan .config again.
+	step("roots add home", ExitOK, "roots", "add", ct.root)
 
 	// A root on a filesystem of its own: the mount point is noted when it is added and in the list.
 	disk := filepath.Join(ct.work, "disk")
@@ -50,13 +51,10 @@ func TestRootsGolden(t *testing.T) {
 	step("roots", ExitOK, "roots")
 	sameDevice(t, nil)
 
-	step("roots set home --include-hidden --ignore build (covers more)", ExitOK,
-		"roots", "set", ct.root, "--include-hidden", "--ignore", "build")
-	step("roots set home --include-hidden --ignore build (again)", ExitOK,
-		"roots", "set", ct.root, "--include-hidden", "--ignore", "build")
+	step("roots set home --include-hidden (covers more)", ExitOK, "roots", "set", ct.root, "--include-hidden")
+	step("roots set home --include-hidden (again)", ExitOK, "roots", "set", ct.root, "--include-hidden")
 	filo(ExitOK, "", false, "scan", ct.root) // registers the hidden files
-	step("roots set home --ignore build --ignore Pictures (skips more)", ExitOK,
-		"roots", "set", ct.root, "--ignore", "build", "--ignore", "Pictures")
+	step("roots set home --skip-hidden (skips more)", ExitOK, "roots", "set", ct.root, "--skip-hidden")
 
 	got := took.ReplaceAllString(out.String(), "<took>")
 	got = regexp.MustCompile(`\d{4}-\d\d-\d\d \d\d:\d\d`).ReplaceAllString(got, "<time>")
@@ -106,17 +104,17 @@ func TestRootsAddInterrupted(t *testing.T) {
 	}
 }
 
-// TestRootsAddNextKeepsIgnores: the suggested roots set command keeps every --ignore the root has, even when a root
-// it took in is hidden only by a name filo always skips (node_modules), which no setting changes.
-func TestRootsAddNextKeepsIgnores(t *testing.T) {
+// TestRootsAddNextIncludesHidden: the suggested roots set command includes hidden files for a hidden root it took
+// in, and is not suggested for one hidden only by a name filo always skips (node_modules), which no setting changes.
+func TestRootsAddNextIncludesHidden(t *testing.T) {
 	ct := newCLITest(t)
 	ct.write("node_modules/build/x.js", "x")
 	ct.write(".config/app.conf", "conf")
 	ct.filo(ExitOK, "", false, "roots", "add", ct.in("node_modules/build"), "--no-scan")
 	ct.filo(ExitOK, "", false, "roots", "add", ct.in(".config"), "--no-scan")
-	out := ct.filo(ExitOK, "", false, "roots", "add", ct.root, "--ignore", "build", "--no-scan").stdout
+	out := ct.filo(ExitOK, "", false, "roots", "add", ct.root, "--no-scan").stdout
 	ct.contains("roots add", out, "Took in 2 roots, with their history and retentions\n",
-		"Next: filo roots set "+ct.root+" --include-hidden --ignore build, to scan .config again\n")
+		"Next: filo roots set "+ct.root+" --include-hidden, to scan .config again\n")
 	ct.lacks("roots add", out, "to scan node_modules")
 	one := newCLITest(t)
 	one.write("a/x", "x")
@@ -133,9 +131,9 @@ func TestRootsSub(t *testing.T) {
 	}{
 		{[]string{"add", "DIR"}, "add"},
 		{[]string{"--db", "x.db", "add", "DIR"}, "add"},
-		{[]string{"--ignore", "build", "add", "DIR"}, "add"},
+		{[]string{"--name", "build", "add", "DIR"}, "add"},
 		{[]string{"--workers", "2", "set", "DIR"}, "set"},
-		{[]string{"--ignore=build", "add", "DIR"}, "add"},
+		{[]string{"--name=build", "add", "DIR"}, "add"},
 		{[]string{"--include-hidden", "add", "DIR"}, "add"},
 		{nil, ""},
 	}

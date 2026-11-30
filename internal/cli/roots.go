@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -16,9 +15,9 @@ import (
 	"github.com/alansav/filo/internal/walk"
 )
 
-// valueFlags are the flags of the commands with subcommands that take a value: given as the next argument (--ignore
-// build), that value is not a subcommand.
-var valueFlags = map[string]bool{"db": true, "ignore": true, "workers": true, "name": true, "page": true,
+// valueFlags are the flags of the commands with subcommands that take a value: given as the next argument (--workers
+// 2), that value is not a subcommand.
+var valueFlags = map[string]bool{"db": true, "workers": true, "name": true, "page": true,
 	"directory": true, "retention": true, "o": true, "output": true, "file-date": true, "duplicates": true}
 
 // rootsSub finds a roots subcommand among args, so it may follow a flag (filo roots --db X add DIR), and returns it
@@ -98,34 +97,10 @@ func (e *env) rootsList(ctx context.Context, dbBefore string, args []string) err
 	return nil
 }
 
-// settingsFlags adds the root settings flags to fs. skip adds --skip-hidden too (roots set).
-func settingsFlags(fs *flag.FlagSet, skip bool) (include, skipHidden *bool, ignore *stringList) {
-	include = fs.Bool("include-hidden", false, "")
-	if skip {
-		skipHidden = fs.Bool("skip-hidden", false, "")
-	}
-	ignore = &stringList{}
-	fs.Var(ignore, "ignore", "")
-	return include, skipHidden, ignore
-}
-
-func checkIgnores(names []string) error {
-	for _, n := range names {
-		if strings.Contains(n, "/") {
-			// Paths come with filo roots ignore; until then --ignore keeps to names.
-			return usageError{fmt.Sprintf("--ignore %q: must be a plain file or directory name", n)}
-		}
-		if err := walk.CheckEntry(n); err != nil {
-			return usageError{"--" + err.Error()}
-		}
-	}
-	return nil
-}
-
 func (e *env) rootsAdd(ctx context.Context, dbBefore string, args []string) error {
 	fs := e.flags("roots add")
 	db := dbFlag(fs, dbBefore)
-	include, _, ignore := settingsFlags(fs, false)
+	include := fs.Bool("include-hidden", false, "")
 	noScan := fs.Bool("no-scan", false, "")
 	workers := fs.Int("workers", reconcile.DefaultWorkers, "")
 	pos, err := e.parse(fs, "roots", args)
@@ -138,13 +113,10 @@ func (e *env) rootsAdd(ctx context.Context, dbBefore string, args []string) erro
 	if err := checkTilde("DIR", pos[0]); err != nil {
 		return err
 	}
-	if err := checkIgnores(*ignore); err != nil {
-		return err
-	}
 	if err := checkWorkers(fs, *workers, *noScan); err != nil {
 		return err
 	}
-	set := store.Settings{IncludeHidden: *include, Ignore: *ignore}
+	set := store.Settings{IncludeHidden: *include}
 	s, err := e.open(ctx, *db)
 	if err != nil {
 		return err
@@ -188,8 +160,6 @@ func renderAdded(v *view.Renderer, r store.Root, absorbed []store.Absorbed) (sug
 	v.Blank()
 	v.Section(fmt.Sprintf("Took in %s, with %s history and retentions",
 		report.Plural(int64(len(absorbed)), "root", "roots"), pluralWord(len(absorbed), "its", "their")))
-	fix := r.Settings
-	fix.Ignore = slices.Clone(r.Settings.Ignore)
 	var skipped []string
 	for _, a := range absorbed {
 		where := v.Path(r.Path, a.Prefix)
@@ -197,10 +167,9 @@ func renderAdded(v *view.Renderer, r store.Root, absorbed []store.Absorbed) (sug
 		case skippedBy(a.Prefix, r.Settings):
 			v.CountName(view.Attention, "", where,
 				"   skipped by these settings: its files are neither checked nor marked missing")
-			try := fix
-			try.Ignore = slices.Clone(fix.Ignore)
-			if unskip(&try, a.Prefix) { // a root only an always-skipped name hides leaves the settings alone
-				fix = try
+			try := r.Settings
+			try.IncludeHidden = true
+			if !skippedBy(a.Prefix, try) { // hidden: a root only an always-skipped name hides needs no setting
 				skipped = append(skipped, where)
 			}
 		case !a.Settings.Equal(r.Settings):
@@ -211,43 +180,16 @@ func renderAdded(v *view.Renderer, r store.Root, absorbed []store.Absorbed) (sug
 		}
 	}
 	if len(skipped) > 0 {
-		v.Next("Next: " + setCommand(r.Path, fix) + ", to scan " + joinAnd(skipped) + " again")
+		v.Next("Next: filo roots set " + shellQuote(r.Path) + " --include-hidden, to scan " + joinAnd(skipped) + " again")
 	}
 	return len(skipped) > 0
-}
-
-// unskip changes set so that a scan no longer skips the directory at prefix, if a setting skips it (a hidden directory,
-// an ignored name); it reports false if only a name filo always skips does (node_modules), which no setting changes.
-// It may change set either way: the caller passes a copy and keeps it only on true.
-func unskip(set *store.Settings, prefix string) bool {
-	for _, name := range strings.Split(prefix, "/") {
-		if i := slices.Index(set.Ignore, name); i >= 0 {
-			set.Ignore = slices.Delete(set.Ignore, i, i+1)
-		}
-		if !set.IncludeHidden && walk.Skips(name, false, nil) && !walk.Skips(name, true, nil) {
-			set.IncludeHidden = true
-		}
-	}
-	return !skippedBy(prefix, *set)
-}
-
-// setCommand is the filo roots set command that gives the root at path these settings, whole: roots set replaces
-// them, so every --ignore to keep is named.
-func setCommand(path string, set store.Settings) string {
-	cmd := "filo roots set " + shellQuote(path)
-	if set.IncludeHidden {
-		cmd += " --include-hidden"
-	}
-	for _, name := range set.Ignore {
-		cmd += " --ignore " + shellQuote(name)
-	}
-	return cmd
 }
 
 func (e *env) rootsSet(ctx context.Context, dbBefore string, args []string) error {
 	fs := e.flags("roots set")
 	db := dbFlag(fs, dbBefore)
-	include, skip, ignore := settingsFlags(fs, true)
+	include := fs.Bool("include-hidden", false, "")
+	skip := fs.Bool("skip-hidden", false, "")
 	pos, err := e.parse(fs, "roots", args)
 	if err != nil {
 		return err
@@ -261,20 +203,18 @@ func (e *env) rootsSet(ctx context.Context, dbBefore string, args []string) erro
 	if err := checkTilde("DIR", pos[0]); err != nil {
 		return err
 	}
-	if err := checkIgnores(*ignore); err != nil {
-		return err
-	}
 	s, err := e.open(ctx, *db)
 	if err != nil {
 		return err
 	}
 	defer e.closeStore(s)
-	// Count what the new settings skip before writing them, so a failure here changes nothing.
-	set := store.Settings{IncludeHidden: *include, Ignore: *ignore}
+	// Count what the new settings skip before writing them, so a failure here changes nothing. The ignore list is
+	// kept: roots ignore and include change it.
 	cur, err := s.RootAt(ctx, pos[0])
 	if err != nil {
 		return err
 	}
+	set := store.Settings{IncludeHidden: *include, Ignore: cur.Settings.Ignore}
 	newlySkipped, err := s.CountPaths(ctx, cur.ID, func(p string) bool {
 		return skippedBy(p, set) && !skippedBy(p, cur.Settings)
 	})
@@ -298,41 +238,17 @@ func (e *env) rootsSet(ctx context.Context, dbBefore string, args []string) erro
 		v.Count(view.Attention, report.Plural(newlySkipped, "registered file or symlink is", "registered files and symlinks are")+
 			" now skipped: neither checked nor marked missing")
 	}
-	if more := covered(old.Settings, now.Settings); more != "" {
-		v.Count(view.Neutral, "the next scan also covers "+more+": any not registered yet are new files and will "+
-			"need a retention")
+	if now.Settings.IncludeHidden && !old.Settings.IncludeHidden {
+		v.Count(view.Neutral, "the next scan also covers hidden files: any not registered yet are new files and "+
+			"will need a retention")
 	}
 	v.Next("Next: filo scan " + shellQuote(now.Path))
 	return nil
 }
 
-// covered says what a scan with now covers that one with old skipped: "hidden files", "entries named build", or
-// both; "" if nothing.
-func covered(old, now store.Settings) string {
-	var parts []string
-	if now.IncludeHidden && !old.IncludeHidden {
-		parts = append(parts, "hidden files")
-	}
-	var names []string
-	for _, n := range old.Ignore {
-		if !slices.Contains(now.Ignore, n) {
-			names = append(names, n)
-		}
-	}
-	if len(names) > 0 {
-		parts = append(parts, "entries named "+joinAnd(names))
-	}
-	return joinAnd(parts)
-}
-
 // skippedBy reports whether a scan with set skips something on this '/'-separated path inside a root.
 func skippedBy(prefix string, set store.Settings) bool {
-	for _, name := range strings.Split(prefix, "/") {
-		if walk.Skips(name, set.IncludeHidden, set.Ignore) {
-			return true
-		}
-	}
-	return false
+	return walk.SkipsPath(prefix, set.IncludeHidden, set.Ignore)
 }
 
 // shellQuote writes a path or name in a Next line so it can be pasted into a shell: as it is when it holds only
