@@ -84,16 +84,18 @@
   directory. The CSV export guards against spreadsheet formulas separately.
 - **Prompts only in a terminal** (2026-11-12, replacing "no interactive prompts"). A command asks only where a person
   should look first: `filo dispose`, `filo duplicates apply` and `filo indexes remove` before removing anything;
-  `filo roots remove` before forgetting a root; `filo update` before clearing retentions, removing tags, creating
+  `filo roots remove` before forgetting a root, and `filo roots ignore` before removing files that hold work; `filo update` before clearing retentions, removing tags, creating
   policies, or renaming or moving files; `filo file set` before replacing a stored value; `filo retention set` and
   `rename` before putting files past their retention or leaving them without a `file_date` to count from; `filo tags
   rename` before merging two tags; the `journal` commands and `device new` before changing whom this register
   trusts; and any command before replacing an existing `-o` file. Declining, or having no terminal
   on standard input, is always the safe choice, so Filo still works the same from a script or a timer.
-- `filo roots` lists roots (settings, mount point, files, size, last scan); `filo roots add DIR [--include-hidden]
-  [--ignore NAME]... [--no-scan]` registers one and scans it (absorbing any roots inside it on the same filesystem,
-  see [Roots](roots.md)); `filo roots set DIR [--include-hidden | --skip-hidden] [--ignore NAME]...` replaces its
-  settings; `filo roots remove DIR [-y] [--dry-run]` forgets one (see [Roots](roots.md), "Removing a root").
+- `filo roots` lists roots (settings, ignore list, mount point, files, size, last scan); `filo roots add DIR
+  [--include-hidden] [--no-scan]` registers one and scans it (absorbing any roots inside it on the same filesystem,
+  see [Roots](roots.md)); `filo roots set DIR --include-hidden | --skip-hidden` changes whether it scans hidden
+  entries; `filo roots ignore ROOT ENTRY [-y] [--dry-run]` adds a name or path to its ignore list, removing the
+  registered files it covers, and `filo roots include ROOT ENTRY` removes one (see [Roots](roots.md), "The ignore
+  list"); `filo roots remove DIR [-y] [--dry-run]` forgets one (see [Roots](roots.md), "Removing a root").
 - `filo scan [DIR] [--workers N] [--allow-empty]` scans DIR, which must be inside a registered root (see
   [Roots](roots.md)), with the root's settings; with no DIR, every root in turn, each in its own transaction. A root
   that fails (for example unmounted) is reported in its place on stdout (see [Terminal output](terminal-output.md), Scan

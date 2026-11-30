@@ -65,8 +65,8 @@ on the person's phone opens the file).
     ✓ records/tags.html   3 pages written · 1 removed
   ```
 - **Scans skip them.** The two paths of each index (`NAME.html` and `.NAME/`) are among the register's own paths,
-  which no scan records, whatever the root's hidden setting; not through the root's ignore names, which match a
-  name anywhere in the root and would hide every real `index.html` in it. `filo tag` refuses them as it refuses the
+  which no scan records, whatever the root's hidden setting; not through the root's ignore list, whose names match
+  anywhere in the root and would hide every real `index.html` in it. `filo tag` refuses them as it refuses the
   database.
 - **Filo's own files.** Filo keeps the hash of every file it writes in an index, and replaces or removes one only
   while it is still exactly what Filo wrote, on this device or, in a synced directory, on a trusted device sharing it

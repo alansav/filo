@@ -148,7 +148,7 @@ rules, the listing before the question and the check at the moment of deleting b
     set is about those exact files). Nothing stored: `Not counted as duplicates   none` and a next step to
     `exclude`.
   - `filo duplicates exclude DIR`: `Excluded` with what it means, "still scanned, retentions unchanged" (unlike
-    `roots set --ignore`), the exclusions under DIR it replaces, and the change in duplicate groups (`41 duplicate
+    `roots ignore`), the exclusions under DIR it replaces, and the change in duplicate groups (`41 duplicate
     groups fewer: 256 left`, a sanity check worth computing the groups twice); `Next:` the `include` that undoes it.
     No question first: nothing is deleted and it is undone in one command. DIR may be a whole root; outside every
     root it is refused. Already covered (DIR or a parent excluded): `Already excluded`, nothing written.

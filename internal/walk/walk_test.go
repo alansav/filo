@@ -162,6 +162,49 @@ func TestWalk(t *testing.T) {
 			},
 		},
 		{
+			name: "ignore paths and wildcards",
+			spec: map[string]string{
+				"Projects/old-vm/disk.img": "d", "Projects/new/old-vm/keep": "k", "old-vm/top": "t",
+				"Projects/a/build/x": "x", "Projects/a/b/build/y": "y", "notes.bak": "n", "sub/notes.bak": "n",
+				"Photos/2015/p": "p", "Photos/2020/q": "q", "Photos/1999/r": "r",
+			},
+			opt: func(string) Options {
+				return Options{Ignore: []string{"Projects/old-vm", "Projects/*/build", "*.bak", "Photos/20[01]?/"}}
+			},
+			want: map[string]string{
+				"Projects/new/old-vm/keep": "file", "old-vm/top": "file", "Projects/a/b/build/y": "file",
+				"Photos/2020/q": "file", "Photos/1999/r": "file",
+			},
+			covers: map[string]bool{
+				"Projects/old-vm/disk.img": false, "Projects/old-vm/new/z": false, "Projects/a/build/x": false,
+				"Projects/zz/build/new":    false, // a directory that does not exist yet is still ignored
+				"Projects/new/old-vm/keep": true, "Projects/a/b/build/y": true,
+				"notes.bak": false, "sub/notes.bak": false, "Photos/2015/p": false, "Photos/2020/q": true,
+			},
+		},
+		{
+			name:   "a trailing slash makes a name a path at the top of the root",
+			spec:   map[string]string{"old-vm/a": "a", "x/old-vm/b": "b"},
+			opt:    func(string) Options { return Options{Ignore: []string{"old-vm/"}} },
+			want:   map[string]string{"x/old-vm/b": "file"},
+			covers: map[string]bool{"old-vm/a": false, "x/old-vm/b": true},
+		},
+		{
+			name:   "ignore paths stay relative to the root in a scope",
+			spec:   map[string]string{"d/e/x": "x", "d/f/y": "y"},
+			opt:    func(string) Options { return Options{Scope: "d", Ignore: []string{"d/e", "e/"}} },
+			want:   map[string]string{"d/f/y": "file"},
+			covers: map[string]bool{"d/e/x": false, "d/f/y": true},
+		},
+		{
+			name: "a scope inside an ignored directory is walked, as a scope inside a hidden one",
+			spec: map[string]string{"old/d/x": "x", "old/d/bin/y": "y"},
+			opt:  func(string) Options { return Options{Scope: "old/d", Ignore: []string{"old", "bin"}} },
+			want: map[string]string{"old/d/x": "file"},
+			covers: map[string]bool{"old/d/x": true, "old/d/gone/z": true, "old/d/bin/y": false,
+				"old/d/gone/bin/z": false},
+		},
+		{
 			name: "bin and obj beside a project file are directories like any other",
 			spec: map[string]string{
 				"p/app.csproj": "<P/>", "p/bin/x": "x", "p/obj/y": "y", "p/src/z": "z",
@@ -357,7 +400,8 @@ func TestWalkErrors(t *testing.T) {
 		{name: "relative root", opt: Options{Root: "rel"}},
 		{name: "scope escapes root", opt: Options{Root: base, Scope: "../x"}},
 		{name: "absolute scope", opt: Options{Root: base, Scope: "/etc"}},
-		{name: "ignore with separator", opt: Options{Root: base, Ignore: []string{"a/b"}}},
+		{name: "ignore with an absolute path", opt: Options{Root: base, Ignore: []string{"/a/b"}}},
+		{name: "ignore with a malformed wildcard", opt: Options{Root: base, Ignore: []string{"a/[b"}}},
 		{name: "empty ignore", opt: Options{Root: base, Ignore: []string{""}}},
 		{name: "scope missing", opt: Options{Root: base, Scope: "nope"}, is: ErrNotFound},
 		{name: "scope is a file", opt: Options{Root: base, Scope: "file"}},

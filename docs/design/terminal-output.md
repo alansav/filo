@@ -261,16 +261,16 @@ Roots   5 files . 17 B . 2 roots
 ```
 
 ```
-$ filo roots add home --ignore build
+$ filo roots add home
 Root added   <root>
-  - hidden files skipped . ignoring build
+  - hidden files skipped
 
 Took in 4 roots, with their history and retentions
   [!] .config   skipped by these settings: its files are neither checked nor marked missing
   - Documents   had other settings (hidden files skipped): these apply now
   - Pictures   had other settings (hidden files skipped . ignoring raw): these apply now
   - my docs   had other settings (hidden files included): these apply now
-Next: filo roots set <root> --include-hidden --ignore build, to scan .config again
+Next: filo roots set <root> --include-hidden, to scan .config again
 
 Scan #4   4 files seen . <took> . <root>
   - 2 new
@@ -279,10 +279,10 @@ Next: filo report
 ```
 
 ```
-$ filo roots set home --ignore build --ignore Pictures (skips more)
+$ filo roots set home --skip-hidden (skips more)
 Settings changed   <root>
-  - was   hidden files included . ignoring build
-  [ok] now   hidden files skipped . ignoring build, Pictures
+  - was   hidden files included
+  [ok] now   hidden files skipped
   [!] 3 registered files and symlinks are now skipped: neither checked nor marked missing
 Next: filo scan <root>
 ```

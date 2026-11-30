@@ -19,7 +19,7 @@ CREATE TABLE roots (
     mount_path TEXT,                    -- the mount point the root lives under; NULL = the filesystem of /
     added_utc TEXT NOT NULL,
     include_hidden INTEGER NOT NULL DEFAULT 0,          -- the root's scan settings
-    ignores TEXT NOT NULL DEFAULT '[]');                -- JSON array of names skipped at any depth
+    ignores TEXT NOT NULL DEFAULT '[]');                -- JSON array of the ignore list: names (any depth) and paths
 
 CREATE TABLE scans (
     id INTEGER PRIMARY KEY, started_utc TEXT NOT NULL, finished_utc TEXT,

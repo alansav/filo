@@ -38,7 +38,8 @@ func (p *Pending) Rel() string { return p.rel }
 func PrepareFile(ctx context.Context, s *store.Store, root store.Root, rel string) (*Pending, string, error) {
 	abs := filepath.Join(root.Path, filepath.FromSlash(rel))
 	if walk.SkipsPath(rel, root.IncludeHidden, root.Ignore) {
-		return nil, "its root's settings skip it (hidden or ignored); filo roots set changes them", nil
+		return nil, "its root's settings skip it (hidden or ignored); filo roots include or filo roots set " +
+			"--include-hidden changes them", nil
 	}
 	if own, err := ownPath(ctx, s, abs); err != nil {
 		return nil, "", err

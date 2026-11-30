@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/alansav/filo/internal/fsid"
+	"github.com/alansav/filo/internal/walk"
 )
 
 var (
@@ -40,7 +42,7 @@ type Root struct {
 // Settings are a root's scan settings. Every scan of the root, whole or partial, uses them.
 type Settings struct {
 	IncludeHidden bool     // also scan hidden entries
-	Ignore        []string // entry names skipped at any depth, besides the built-in noise
+	Ignore        []string // the ignore list: names skipped at any depth and paths relative to the root (walk.CheckEntry)
 }
 
 // Equal reports whether two settings scan the same entries.
@@ -95,7 +97,8 @@ func (s *Store) AddRoot(ctx context.Context, path string) (Root, error) {
 // filesystem is absorbed: its paths, scans and events move into the new root under its directory, in the same
 // transaction, so file identities, history and review decisions are kept. A root that cannot be checked now (not
 // reachable, or its disk not mounted) is never absorbed: the add is refused instead. The new root's settings apply to
-// everything it absorbs.
+// everything it absorbs, and an absorbed root's path entries in its ignore list join the new root's, its directory in
+// front.
 func (s *Store) AddRootAbsorb(ctx context.Context, path string, set Settings) (Root, []Absorbed, error) {
 	p, err := canonicalDir(path)
 	if err != nil {
@@ -129,6 +132,21 @@ func (s *Store) AddRootAbsorb(ctx context.Context, path string, set Settings) (R
 		}
 	}
 
+	// An absorbed root's path entries still skip the same paths, under its directory; its name entries would skip
+	// far wider in the new root, so they are left out.
+	set.Ignore = slices.Clone(set.Ignore)
+	for _, t := range takes {
+		for _, e := range t.e.Ignore {
+			if strings.Contains(e, "/") {
+				carried := underPrefix(t.prefix, e)
+				if err := walk.CheckEntry(carried); err != nil {
+					return Root{}, nil, fmt.Errorf("%w: root %s inside it cannot be absorbed, since its ignore list "+
+						"entry %s cannot be carried over under its directory: %w", ErrRootOverlap, t.e.Path, e, err)
+				}
+				set.Ignore = append(set.Ignore, carried)
+			}
+		}
+	}
 	r := Root{Path: p, MountPath: mountPath, AddedUTC: time.Now().UTC().Format(time.RFC3339), Settings: set.normal()}
 	ignores, err := r.ignoresJSON()
 	if err != nil {

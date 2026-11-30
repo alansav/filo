@@ -145,8 +145,6 @@ func TestUsageAndHelp(t *testing.T) {
 			"filo: roots set takes exactly one DIR (see filo help roots)\n"},
 		{"roots set both ways", []string{"--db", db, "roots", "set", "x", "--include-hidden", "--skip-hidden"},
 			ExitUsage, "", "not both"},
-		{"roots add with a bad ignore", []string{"--db", db, "roots", "add", "x", "--ignore", "a/b"}, ExitUsage, "",
-			"plain file or directory name"},
 		{"scan -h", []string{"scan", "-h"}, ExitOK, "--allow-empty", ""},
 		{"unknown command", []string{"bogus"}, ExitUsage, "", "filo: unknown command \"bogus\" (see filo help)\n"},
 		{"no help for", []string{"help", "bogus"}, ExitUsage, "", "filo: no help for \"bogus\" (see filo help)\n"},
@@ -531,7 +529,8 @@ func TestRootsAddAbsorbs(t *testing.T) {
 	in := func(rel string) string { return filepath.Join(home, filepath.FromSlash(rel)) }
 
 	must("roots", "add", in("Documents"))
-	must("roots", "add", in("Pictures"), "--ignore", "raw")
+	must("roots", "add", in("Pictures"))
+	must("roots", "ignore", in("Pictures"), "raw")
 	must("roots", "add", in(".config"))
 
 	// Adding home absorbs the three and scans home with its own settings: only notes.txt is new; Documents and

@@ -1034,3 +1034,31 @@ func TestScanPassesOnFiloDirs(t *testing.T) {
 		t.Fatalf("FiloDirs = %q, new %d", sum.FiloDirs, sum.New)
 	}
 }
+
+// TestScanRefusesASkippedScope: a scan of a directory the root's settings skip would register files no scan of the
+// root keeps up to date and no ignore forgets, so it is refused and writes nothing.
+func TestScanRefusesASkippedScope(t *testing.T) {
+	e := newEnv(t, nil)
+	ctx := context.Background()
+	for _, f := range []string{"Projects/old-vm/a", "Projects/b", ".cache/c", "x/bin/d"} {
+		e.write(f, f)
+	}
+	if _, _, err := e.s.SetSettings(ctx, e.base, store.Settings{Ignore: []string{"Projects/old-vm", "bin"}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"Projects/old-vm", "x/bin", ".cache"} {
+		if _, err := Scan(ctx, e.s, Options{Target: e.abs(dir)}); !errors.Is(err, ErrScopeSkipped) {
+			t.Errorf("scan %s: err = %v, want ErrScopeSkipped", dir, err)
+		}
+	}
+	known, err := e.s.Known(ctx, e.root.ID)
+	if err != nil || len(known) != 0 {
+		t.Fatalf("known = %+v, %v: a refused scan writes nothing", known, err)
+	}
+	if sum, err := Scan(ctx, e.s, Options{Target: e.abs("Projects")}); err != nil || sum.New != 1 {
+		t.Errorf("scan Projects: %+v, %v, want b alone", sum, err)
+	}
+	if sum, err := Scan(ctx, e.s, Options{Target: e.base}); err != nil || sum.New != 0 {
+		t.Errorf("scan the root: %+v, %v, want nothing new", sum, err)
+	}
+}

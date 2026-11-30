@@ -1,0 +1,80 @@
+$ filo roots ignore ROOT Projects/old-vm (no terminal)
+Ignore   Projects/old-vm . <root>
+
+[!] WARNING: 3 files will be removed from Filo, with your work on them:
+    1 with a retention
+    2 with tags: vm 2 . big 1
+    1 with a file date you set
+    This cannot be undone from Filo; the register as it is now is kept as a snapshot.
+
+Nothing changed: there is no terminal to ask in. Run it in a terminal, or pass -y.
+
+$ filo roots ignore ROOT Projects/old-vm --dry-run
+Ignore   Projects/old-vm . <root>
+
+[!] WARNING: 3 files will be removed from Filo, with your work on them:
+    1 with a retention
+    2 with tags: vm 2 . big 1
+    1 with a file date you set
+    This cannot be undone from Filo; the register as it is now is kept as a snapshot.
+
+Dry run: nothing changed. The question would be: Remove 3 files and your work on them from Filo?
+
+$ filo roots ignore ROOT Projects/old-vm (declined)
+Ignore   Projects/old-vm . <root>
+
+[!] WARNING: 3 files will be removed from Filo, with your work on them:
+    1 with a retention
+    2 with tags: vm 2 . big 1
+    1 with a file date you set
+    This cannot be undone from Filo; the register as it is now is kept as a snapshot.
+
+Remove 3 files and your work on them from Filo? [y/N] 
+Nothing changed.
+
+$ filo roots ignore ROOT Projects/old-vm (yes)
+Ignore   Projects/old-vm . <root>
+
+[!] WARNING: 3 files will be removed from Filo, with your work on them:
+    1 with a retention
+    2 with tags: vm 2 . big 1
+    1 with a file date you set
+    This cannot be undone from Filo; the register as it is now is kept as a snapshot.
+
+Remove 3 files and your work on them from Filo? [y/N] 
+Ignored   Projects/old-vm . 3 files removed from Filo . <root>
+
+$ filo roots ignore ROOT Projects/old-vm/sub (inside)
+Ignored   Projects/old-vm/sub . <root>
+  - inside Projects/old-vm, already ignored
+
+$ filo roots ignore ROOT Projects/old-vm (already)
+Already in the ignore list   Projects/old-vm . <root>
+
+$ filo roots ignore ROOT Projects/x/bin (no work)
+Ignored   Projects/x/bin . 1 file removed from Filo . <root>
+
+$ filo roots ignore ROOT bin --dry-run (no work)
+Ignore   bin . 1 file will be removed from Filo . <root>
+  - covers Projects/x/bin
+
+Dry run: nothing changed.
+
+$ filo roots ignore ROOT bin (covers)
+Ignored   bin . 1 file removed from Filo . <root>
+  - covers Projects/x/bin
+
+$ filo roots include ROOT Projects/old-vm/sub (still ignored)
+Included   Projects/old-vm/sub . <root>
+  - still ignored by Projects/old-vm
+  - work removed by the ignore is only in the snapshot from before it
+
+$ filo roots include ROOT Projects/old-vm
+Included   Projects/old-vm . <root>
+  - its files are scanned again from the next scan, as new files
+  - work removed by the ignore is only in the snapshot from before it
+Next: filo scan <root>/Projects/old-vm
+
+$ filo roots include ROOT nothing (not in the list)
+Not in the ignore list   nothing . <root>
+

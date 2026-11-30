@@ -46,6 +46,10 @@ const SampleSize = 10
 // ErrEmptyWalk means a root on a mounted filesystem walked empty while the register knows files there.
 var ErrEmptyWalk = errors.New("scan found no files")
 
+// ErrScopeSkipped refuses a scan of a directory its root's settings skip (hidden, or covered by the ignore list): it
+// would register files that no scan of the root keeps up to date and no ignore forgets (docs/design/roots.md).
+var ErrScopeSkipped = errors.New("its root's settings skip that directory (hidden or ignored)")
+
 // Options control one scan.
 type Options struct {
 	Target     string    // directory to scan; must be inside a root, whose settings (hidden, ignore) the scan uses
@@ -131,6 +135,10 @@ func Scan(ctx context.Context, s *store.Store, opt Options) (Summary, error) {
 	root, scope, err := s.Resolve(ctx, opt.Target)
 	if err != nil {
 		return Summary{}, err
+	}
+	if scope != "" && walk.SkipsPath(scope, root.IncludeHidden, root.Ignore) {
+		return Summary{}, fmt.Errorf("%w: %s; filo roots include or filo roots set --include-hidden changes that",
+			ErrScopeSkipped, store.AbsPath(root.Path, scope))
 	}
 	knownList, err := s.Known(ctx, root.ID)
 	if err != nil {

@@ -90,11 +90,10 @@ func TestCompleteCommandsAndFlags(t *testing.T) {
 	wantCompletion(t, ct, "filo --db x ro", "words", "roots ")
 	wantCompletion(t, ct, "filo -", "words", "--db ")
 	wantCompletion(t, ct, "filo help ta", "words", "tag ", "tags ")
-	wantCompletion(t, ct, "filo roots ", "words", "add ", "remove ", "set ")
+	wantCompletion(t, ct, "filo roots ", "words", "add ", "ignore ", "include ", "remove ", "set ")
 	wantCompletion(t, ct, "filo indexes r", "words", "remove ", "refresh ")
-	wantCompletion(t, ct, "filo roots add x --", "words", "--db ", "--include-hidden ", "--ignore ", "--no-scan ",
-		"--workers ")
-	wantCompletion(t, ct, "filo roots set x --", "words", "--db ", "--include-hidden ", "--skip-hidden ", "--ignore ")
+	wantCompletion(t, ct, "filo roots add x --", "words", "--db ", "--include-hidden ", "--no-scan ", "--workers ")
+	wantCompletion(t, ct, "filo roots set x --", "words", "--db ", "--include-hidden ", "--skip-hidden ")
 	wantCompletion(t, ct, "filo file set x --no", "words", "--no-file-date ", "--no-retention ")
 	wantCompletion(t, ct, "filo file --db "+ct.db+" set x --no", "words", "--no-file-date ", "--no-retention ")
 	wantCompletion(t, ct, "filo file get x --s", "words", "--status ", "--size ", "--sha256 ")
@@ -177,6 +176,20 @@ func TestCompleteRegistered(t *testing.T) {
 	wantCompletion(t, ct, "filo file set x --retention b", "words", "bills ")
 	ct.env["HOME"] = ct.work
 	wantCompletion(t, ct, "filo roots set ~/", "files", "~/home")
+}
+
+// TestCompleteIgnoreEntries: roots ignore and include complete ROOT from the roots, then ENTRY as a directory inside
+// that root, relative to it, for ignore, and as the root's ignore list for include.
+func TestCompleteIgnoreEntries(t *testing.T) {
+	ct := completionTree(t)
+	wantCompletion(t, ct, "filo roots ignore "+ct.work, "files", ct.root)
+	wantCompletion(t, ct, "filo roots include "+ct.work, "files", ct.root)
+	wantCompletion(t, ct, "filo roots ignore "+ct.root+" d", "words", "docs/")
+	wantCompletion(t, ct, "filo roots ignore "+ct.root+" docs/b", "words", `docs/bills\ 2026/`)
+	wantCompletion(t, ct, "filo roots ignore "+ct.work+" d", "words") // not a root
+	wantCompletion(t, ct, "filo roots include "+ct.root+" ", "words")
+	ct.filo(ExitOK, "", false, "roots", "ignore", ct.root, "*.tmp")
+	wantCompletion(t, ct, "filo roots include "+ct.root+" ", "words", `\*.tmp `)
 }
 
 // TestCompleteWithoutARegister: with no register, completion works from the disk, makes nothing, and says nothing.
