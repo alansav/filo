@@ -96,6 +96,18 @@ func IgnoreQuestion(g Ignore) string {
 	return "Remove " + Plural(g.Files, "file", "files") + " and your work on them from Filo?"
 }
 
+// IgnorePreview writes what an ignore that loses no work would do, for --dry-run (with work, IgnoreWarning shows
+// it): "Ignore   Projects/old-vm · 783 files will be removed from Filo · ~/Documents", with no count when nothing
+// registered is under it, then the notes.
+func (r *Renderer) IgnorePreview(g Ignore) {
+	facts := []string{g.Entry}
+	if g.Files > 0 {
+		facts = append(facts, Plural(g.Files, "file", "files")+" will be removed from Filo")
+	}
+	r.Heading("Ignore", Where{Roots: []string{g.Root}}, facts...)
+	r.notes(g.Notes)
+}
+
 // Ignored writes what an ignore did: "Ignored   Projects/old-vm · 783 files removed from Filo · ~/Documents", with
 // no count when nothing registered was under it, or "Already in the ignore list" for an entry it held already; then
 // the notes about the entries it overlaps (left out after the warning, which had them).

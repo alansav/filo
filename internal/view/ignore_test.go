@@ -86,6 +86,31 @@ func TestIgnored(t *testing.T) {
 	}
 }
 
+// TestIgnorePreview: the dry run of an ignore with no work lost: the heading with the files that would go, without a
+// count when there are none, then the notes.
+func TestIgnorePreview(t *testing.T) {
+	tests := []struct {
+		name string
+		g    Ignore
+		want string
+	}{
+		{"files", Ignore{Root: "/home/u/D", Entry: "Projects/old-vm", Files: 783},
+			"Ignore   Projects/old-vm . 783 files will be removed from Filo . ~/D\n"},
+		{"none, notes", Ignore{Root: "/r", Entry: "x/bin", Notes: []Overlap{{AlsoMatch, "bin"}}},
+			"Ignore   x/bin . /r\n" +
+				"  - also matched by bin\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r, b := plainView()
+			r.IgnorePreview(tt.g)
+			if b.String() != tt.want {
+				t.Errorf("got\n%q\nwant\n%q", b.String(), tt.want)
+			}
+		})
+	}
+}
+
 // TestIncluded: the outcome, the notes, and what comes back and what does not; or not in the list.
 func TestIncluded(t *testing.T) {
 	r, b := plainView()
