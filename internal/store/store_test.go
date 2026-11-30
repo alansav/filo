@@ -659,8 +659,12 @@ func TestMigrateFromV3(t *testing.T) {
 const dropSynced = dropDecisions + `DROP TABLE journal_lines; DROP TABLE journals; DROP TABLE devices;
 DROP TABLE found_marks; DROP TABLE synced_dirs;`
 
-// dropWriters removes what schema 17 added, for a test that rebuilds an older one.
-const dropWriters = `DROP TABLE dir_cursors; DROP TABLE settings_seen; ALTER TABLE tag_indexes DROP COLUMN removed_by; ALTER TABLE policy_changes DROP COLUMN command;
+// dropForgetIndexes removes the indexes of schema 24, for a test that rebuilds an older one (a column an index uses
+// cannot be dropped).
+const dropForgetIndexes = `DROP INDEX ix_export_rows_file; DROP INDEX ix_export_rows_path; DROP INDEX ix_shared_files_file;`
+
+// dropWriters removes what schema 17 added (and the indexes of 24), for a test that rebuilds an older one.
+const dropWriters = dropForgetIndexes + `DROP TABLE dir_cursors; DROP TABLE settings_seen; ALTER TABLE tag_indexes DROP COLUMN removed_by; ALTER TABLE policy_changes DROP COLUMN command;
 DELETE FROM meta WHERE key IN ('publish_policy_changes_id', 'publish_events_id');`
 
 // dropDecisions removes the shared file decisions of schema 16 (and what came after), for a test that rebuilds an
