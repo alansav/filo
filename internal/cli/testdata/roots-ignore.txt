@@ -67,7 +67,6 @@ Ignored   bin . 1 file removed from Filo . <root>
 $ filo roots include ROOT Projects/old-vm/sub (still ignored)
 Included   Projects/old-vm/sub . <root>
   - still ignored by Projects/old-vm
-  - its files are scanned again from the next scan, as new files
   - work removed by the ignore is only in the snapshot from before it
 
 $ filo roots include ROOT Projects/old-vm

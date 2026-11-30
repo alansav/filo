@@ -1,5 +1,10 @@
 package view
 
+import (
+	"slices"
+	"strings"
+)
+
 // The output of a root's ignore list (docs/design/roots.md, "The ignore list"): the warning before an ignore that
 // would lose the person's work, the line saying what an ignore or an include did, and the notes about entries that
 // overlap.
@@ -88,12 +93,36 @@ func (r *Renderer) IgnoreWarning(g Ignore) {
 			"journal, so the other devices keep their decisions")
 	}
 	lines = append(lines, "This cannot be undone from Filo; the register as it is now is kept as a snapshot.")
+	if g.Files == 0 { // only work not on a file: a directory rule, a duplicates decision, a synced directory
+		r.Warning("Your work there will be removed from Filo:", lines...)
+		return
+	}
 	r.Warning(Plural(g.Files, "file", "files")+" will be removed from Filo, with your work on them:", lines...)
 }
 
-// IgnoreQuestion is the question after the warning: "Remove 783 files and your work on them from Filo?".
+// IgnoreQuestion is the question after the warning: "Remove 783 files and your work on them from Filo?", or, when no
+// file is covered, the work it names: "Remove 2 directory rules and 1 synced directory from Filo?".
 func IgnoreQuestion(g Ignore) string {
-	return "Remove " + Plural(g.Files, "file", "files") + " and your work on them from Filo?"
+	if g.Files > 0 {
+		return "Remove " + Plural(g.Files, "file", "files") + " and your work on them from Filo?"
+	}
+	var work []string
+	if g.Rules > 0 {
+		work = append(work, Plural(g.Rules, "directory rule", "directory rules"))
+	}
+	if g.Duplicates > 0 {
+		work = append(work, Plural(g.Duplicates, "duplicates decision", "duplicates decisions"))
+	}
+	if n := int64(len(g.Synced)); n > 0 {
+		work = append(work, Plural(n, "synced directory", "synced directories"))
+	}
+	switch len(work) {
+	case 0:
+		return "Remove your work there from Filo?"
+	case 1:
+		return "Remove " + work[0] + " from Filo?"
+	}
+	return "Remove " + strings.Join(work[:len(work)-1], ", ") + " and " + work[len(work)-1] + " from Filo?"
 }
 
 // IgnorePreview writes what an ignore that loses no work would do, for --dry-run (with work, IgnoreWarning shows
@@ -126,9 +155,9 @@ func (r *Renderer) Ignored(g Ignore, notes bool) {
 	}
 }
 
-// Included writes what an include did: "Included   Projects/old-vm · ~/Documents", then that its files are scanned
-// again as new and that the work the ignore removed is only in the snapshot, and the notes; or "Not in the ignore
-// list" when the entry was not in it.
+// Included writes what an include did: "Included   Projects/old-vm · ~/Documents", then the notes, that its files
+// are scanned again as new (left out while another entry still ignores them) and that the work the ignore removed is
+// only in the snapshot; or "Not in the ignore list" when the entry was not in it.
 func (r *Renderer) Included(root, entry string, found bool, notes []Overlap) {
 	if !found {
 		r.Outcome("Not in the ignore list", entry, r.Tilde(root))
@@ -136,7 +165,9 @@ func (r *Renderer) Included(root, entry string, found bool, notes []Overlap) {
 	}
 	r.Outcome("Included", entry, r.Tilde(root))
 	r.notes(notes)
-	r.Count(Neutral, "its files are scanned again from the next scan, as new files")
+	if !slices.ContainsFunc(notes, func(o Overlap) bool { return o.Kind == StillBy }) { // still ignored: not scanned
+		r.Count(Neutral, "its files are scanned again from the next scan, as new files")
+	}
 	r.Count(Neutral, "work removed by the ignore is only in the snapshot from before it")
 }
 

@@ -33,6 +33,12 @@ func TestIgnoreWarning(t *testing.T) {
 				"[!] WARNING: 1 file will be removed from Filo, with your work on them:\n" +
 				"    1 with tags: bills/gas 1,412 . car 12 . household 9 . and 1 more tag\n" +
 				"    This cannot be undone from Filo; the register as it is now is kept as a snapshot.\n"},
+		{"no file, only other work", Ignore{Root: "/r", Entry: "empty", Rules: 2},
+			"Ignore   empty . /r\n" +
+				"\n" +
+				"[!] WARNING: Your work there will be removed from Filo:\n" +
+				"    2 directory rules\n" +
+				"    This cannot be undone from Filo; the register as it is now is kept as a snapshot.\n"},
 		{"escaped", Ignore{Root: "/r", Entry: "a\x1b[2J", Files: 2, Tagged: 2, Tags: []TagFiles{{"x\ty", 2}}},
 			"Ignore   a\\x1b[2J . /r\n" +
 				"\n" +
@@ -49,8 +55,18 @@ func TestIgnoreWarning(t *testing.T) {
 			}
 		})
 	}
-	if got := IgnoreQuestion(Ignore{Files: 783}); got != "Remove 783 files and your work on them from Filo?" {
-		t.Errorf("question %q", got)
+	for _, q := range []struct {
+		g    Ignore
+		want string
+	}{
+		{Ignore{Files: 783, Rules: 2}, "Remove 783 files and your work on them from Filo?"},
+		{Ignore{Rules: 2}, "Remove 2 directory rules from Filo?"},
+		{Ignore{Rules: 1, Duplicates: 3, Synced: []string{"/r/s"}},
+			"Remove 1 directory rule, 3 duplicates decisions and 1 synced directory from Filo?"},
+	} {
+		if got := IgnoreQuestion(q.g); got != q.want {
+			t.Errorf("IgnoreQuestion(%+v) = %q, want %q", q.g, got, q.want)
+		}
 	}
 }
 
@@ -115,8 +131,15 @@ func TestIgnorePreview(t *testing.T) {
 func TestIncluded(t *testing.T) {
 	r, b := plainView()
 	r.Included("/home/u/D", "Projects/old-vm", true, []Overlap{{StillBy, "Projects"}})
-	want := "Included   Projects/old-vm . ~/D\n" +
+	want := "Included   Projects/old-vm . ~/D\n" + // still ignored, so not scanned again
 		"  - still ignored by Projects\n" +
+		"  - work removed by the ignore is only in the snapshot from before it\n"
+	if b.String() != want {
+		t.Errorf("got\n%q\nwant\n%q", b.String(), want)
+	}
+	r, b = plainView()
+	r.Included("/home/u/D", "Projects/old-vm", true, nil)
+	want = "Included   Projects/old-vm . ~/D\n" +
 		"  - its files are scanned again from the next scan, as new files\n" +
 		"  - work removed by the ignore is only in the snapshot from before it\n"
 	if b.String() != want {
