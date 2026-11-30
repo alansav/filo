@@ -113,7 +113,7 @@ func (e *env) indexAdd(ctx context.Context, s *store.Store, arg, name string) er
 	}
 	if dir != "" && walk.SkipsPath(dir, root.IncludeHidden, root.Ignore) {
 		return fmt.Errorf("%s is skipped by its root's settings (hidden or ignored), so its files are not in the "+
-			"register; filo roots set changes them", store.AbsPath(root.Path, dir))
+			"register; filo roots include or filo roots set --include-hidden changes them", store.AbsPath(root.Path, dir))
 	}
 	ix := store.TagIndex{RootPath: root.Path, Dir: dir, Name: name}
 	// One removed on another device while pages this device wrote are left is kept again, its pages written over.

@@ -172,9 +172,11 @@ func renderAdded(v *view.Renderer, r store.Root, absorbed []store.Absorbed) (sug
 			if !skippedBy(a.Prefix, try) { // hidden: a root only an always-skipped name hides needs no setting
 				skipped = append(skipped, where)
 			}
-		case !a.Settings.Equal(r.Settings):
+		case a.Settings.IncludeHidden != r.IncludeHidden || len(nameEntries(a.Settings.Ignore)) > 0:
+			// Its path entries were carried over, so only its hidden setting and its name entries are lost.
+			lost := store.Settings{IncludeHidden: a.Settings.IncludeHidden, Ignore: nameEntries(a.Settings.Ignore)}
 			v.CountName(view.Neutral, "", where, "   had other settings ("+
-				v.Join(report.SettingsParts(a.Settings)...)+"): these apply now")
+				v.Join(report.SettingsParts(lost)...)+"): these apply now")
 		default:
 			v.CountName(view.Neutral, "", where, "")
 		}
@@ -183,6 +185,18 @@ func renderAdded(v *view.Renderer, r store.Root, absorbed []store.Absorbed) (sug
 		v.Next("Next: filo roots set " + shellQuote(r.Path) + " --include-hidden, to scan " + joinAnd(skipped) + " again")
 	}
 	return len(skipped) > 0
+}
+
+// nameEntries is the ignore list's name entries (no '/'): those an absorbed root's list loses, its path entries
+// being carried over under its directory.
+func nameEntries(ignore []string) []string {
+	var names []string
+	for _, e := range ignore {
+		if !strings.Contains(e, "/") {
+			names = append(names, e)
+		}
+	}
+	return names
 }
 
 func (e *env) rootsSet(ctx context.Context, dbBefore string, args []string) error {

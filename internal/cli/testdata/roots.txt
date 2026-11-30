@@ -9,7 +9,7 @@ Next: filo scan <root>/Documents
 
 $ filo roots add home
 Root added   <root>
-  - hidden files skipped
+  - hidden files skipped . ignoring Documents/old/
 
 Took in 4 roots, with their history and retentions
   [!] .config   skipped by these settings: its files are neither checked nor marked missing
@@ -37,24 +37,24 @@ Roots   5 files . 17 B . 2 roots
     on the filesystem mounted at <work>/disk
     never scanned
   <root>   5 files . 17 B
-    hidden files skipped
+    hidden files skipped . ignoring Documents/old/
     last scan #4, <time>, whole root: 4 seen, new 2, changed 0, moved 0, missing 0, errors 0
 
 $ filo roots set home --include-hidden (covers more)
 Settings changed   <root>
-  - was   hidden files skipped
-  [ok] now   hidden files included
+  - was   hidden files skipped . ignoring Documents/old/
+  [ok] now   hidden files included . ignoring Documents/old/
   - the next scan also covers hidden files: any not registered yet are new files and will need a retention
 Next: filo scan <root>
 
 $ filo roots set home --include-hidden (again)
 Settings unchanged   <root>
-  - hidden files included
+  - hidden files included . ignoring Documents/old/
 
 $ filo roots set home --skip-hidden (skips more)
 Settings changed   <root>
-  - was   hidden files included
-  [ok] now   hidden files skipped
+  - was   hidden files included . ignoring Documents/old/
+  [ok] now   hidden files skipped . ignoring Documents/old/
   [!] 2 registered files and symlinks are now skipped: neither checked nor marked missing
 Next: filo scan <root>
 

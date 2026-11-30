@@ -35,9 +35,11 @@ func TestRootsGolden(t *testing.T) {
 	step("roots add Documents --no-scan", ExitOK, "roots", "add", in("Documents"), "--no-scan")
 	filo(ExitOK, "", false, "roots", "add", in("Pictures"))
 	filo(ExitOK, "", false, "roots", "ignore", in("Pictures"), "raw")
+	filo(ExitOK, "", false, "roots", "ignore", in("Documents"), "old/") // carried over: Documents has no note
 	filo(ExitOK, "", false, "roots", "add", in(".config"))
 	filo(ExitOK, "", false, "roots", "add", in("my docs"), "--include-hidden")
-	// Taking in four roots: .config is now skipped (hidden), the others had other settings, so the Next line names
+	// Taking in four roots: .config is now skipped (hidden), Pictures and my docs had other settings (Documents' path
+	// entry is carried over, so it had none), so the Next line names
 	// the roots set command that would scan .config again.
 	step("roots add home", ExitOK, "roots", "add", ct.root)
 
