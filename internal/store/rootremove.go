@@ -40,7 +40,10 @@ func (r RootRemoval) Decisions() int64 { return r.Retentions + r.FileDates + r.T
 
 // forgetFiles selects the files of root ?1: those whose most recent path row is in it and that have no current path
 // in another root (a file with one there is that root's, and keeps its record).
-const forgetFiles = `SELECT p.file_id FROM paths p
+const forgetFiles = `SELECT p.file_id ` + lastPathIn
+
+// lastPathIn is the FROM and WHERE of forgetFiles: p is each such file's most recent path row.
+const lastPathIn = `FROM paths p
 	WHERE p.root_id = ?1 AND p.id = (SELECT max(q.id) FROM paths q WHERE q.file_id = p.file_id)
 	AND NOT EXISTS (SELECT 1 FROM paths o WHERE o.file_id = p.file_id AND o.root_id <> ?1 AND o.valid_to_scan IS NULL)`
 
@@ -134,31 +137,18 @@ func (s *Store) RemoveRoot(ctx context.Context, rootID int64) error {
 		`CREATE TEMP TABLE rm_paths AS SELECT id FROM paths WHERE root_id = ?1 OR file_id IN (SELECT file_id FROM rm_files)`,
 		// The synced directories in it: this device leaves each (RemoveSynced), writing nothing to a journal.
 		`CREATE TEMP TABLE rm_synced AS SELECT id FROM synced_dirs WHERE root_id = ?1`,
-		`DELETE FROM journal_lines WHERE synced_id IN rm_synced`,
-		`DELETE FROM journals WHERE synced_id IN rm_synced`,
-		`DELETE FROM decisions WHERE synced_id IN rm_synced`,
-		`DELETE FROM replaced WHERE synced_id IN rm_synced`,
-		`DELETE FROM shared_files WHERE synced_id IN rm_synced`,
-		`DELETE FROM settings_seen WHERE synced_id IN rm_synced`,
-		`DELETE FROM dir_cursors WHERE synced_id IN rm_synced`,
-		`DELETE FROM synced_dirs WHERE id IN rm_synced`,
+	}
+	steps = append(steps, leaveSynced("rm_synced")...)
+	steps = append(steps,
 		`DELETE FROM found_marks WHERE root_id = ?1`,
 		`DELETE FROM excluded_dirs WHERE root_id = ?1`,
 		// Its rules: a file elsewhere that one dated keeps its policy, no longer counted as the rule's.
 		`UPDATE files SET rule_id = NULL WHERE rule_id IN (SELECT id FROM rules WHERE root_id = ?1)`,
 		`DELETE FROM rules WHERE root_id = ?1`,
-		// Its files, with everything recorded about them.
-		`DELETE FROM tags WHERE file_id IN rm_files`,
-		`DELETE FROM tag_changes WHERE file_id IN rm_files`,
-		`DELETE FROM reviews WHERE file_id IN rm_files`,
-		`DELETE FROM export_rows WHERE file_id IN rm_files`,
-		`DELETE FROM duplicate_records WHERE file_id IN rm_files`,
-		`UPDATE shared_files SET file_id = NULL WHERE file_id IN rm_files`,
-		`UPDATE export_rows SET path_id = NULL WHERE path_id IN rm_paths`,
-		`DELETE FROM paths WHERE id IN rm_paths`,
-		`DELETE FROM files WHERE id IN rm_files`,
-		`DELETE FROM events WHERE scan_id IN rm_scans OR file_id IN rm_files`,
-	}
+	)
+	// Its files, with everything recorded about them, and its scans' events.
+	steps = append(steps, forgetFileRows("rm_files", "rm_paths")...)
+	steps = append(steps, `DELETE FROM events WHERE scan_id IN rm_scans`)
 	// What stays and names one of its scans names the nearest that stays. A path's start, and when a file was first
 	// seen, move to the first one at or after it (never claiming the file was there before it was seen); when a file
 	// was reviewed, exported after or unreadable since move to the last one at or before it (a review never comes
@@ -182,17 +172,7 @@ func (s *Store) RemoveRoot(ctx context.Context, rootID int64) error {
 		steps = append(steps, `UPDATE `+c.table+` SET `+c.col+` = `+c.nearest(c.col)+
 			` WHERE `+c.col+` IN rm_scans`)
 	}
-	// SQLite gives a new row the highest id left plus one, so ids of the rows removed come back: the cursors of what
-	// has been written to the journals are lowered to the highest id left, so a new row is still written.
-	for _, c := range []struct{ meta, column, table string }{
-		{metaPublishReviews, "reviews", "reviews"}, {metaPublishTags, "tag_changes", "tag_changes"},
-		{metaPublishEvents, "events", "events"},
-	} {
-		top := `(SELECT coalesce(max(id), 0) FROM ` + c.table + `)`
-		steps = append(steps,
-			`UPDATE meta SET value = CAST(min(CAST(value AS INTEGER), `+top+`) AS TEXT) WHERE key = '`+c.meta+`'`,
-			`UPDATE dir_cursors SET `+c.column+` = min(`+c.column+`, `+top+`)`)
-	}
+	steps = append(steps, lowerCursors()...)
 	steps = append(steps,
 		`DELETE FROM scans WHERE id IN rm_scans`,
 		`DELETE FROM roots WHERE id = ?1`,
@@ -229,4 +209,50 @@ func noOtherScan(ctx context.Context, tx *sql.Tx, rootID int64) error {
 		return ErrNoOtherScan
 	}
 	return nil
+}
+
+// leaveSynced is the statements by which this device leaves the synced directories whose ids are in table, as
+// RemoveSynced does, writing nothing to a journal.
+func leaveSynced(table string) []string {
+	var out []string
+	for _, t := range []string{"journal_lines", "journals", "decisions", "replaced", "shared_files", "settings_seen",
+		"dir_cursors"} {
+		out = append(out, `DELETE FROM `+t+` WHERE synced_id IN `+table)
+	}
+	return append(out, `DELETE FROM synced_dirs WHERE id IN `+table)
+}
+
+// forgetFileRows is the statements that forget the files whose ids are in table files with everything recorded about
+// them (tags, tag changes, reviews, export rows, duplicates records, events), and the path rows in table paths, which
+// must hold every path of those files.
+func forgetFileRows(files, paths string) []string {
+	return []string{
+		`DELETE FROM tags WHERE file_id IN ` + files,
+		`DELETE FROM tag_changes WHERE file_id IN ` + files,
+		`DELETE FROM reviews WHERE file_id IN ` + files,
+		`DELETE FROM export_rows WHERE file_id IN ` + files,
+		`DELETE FROM duplicate_records WHERE file_id IN ` + files,
+		`UPDATE shared_files SET file_id = NULL WHERE file_id IN ` + files,
+		`UPDATE export_rows SET path_id = NULL WHERE path_id IN ` + paths,
+		`DELETE FROM paths WHERE id IN ` + paths,
+		`DELETE FROM files WHERE id IN ` + files,
+		`DELETE FROM events WHERE file_id IN ` + files,
+	}
+}
+
+// lowerCursors is the statements that lower the cursors of what has been written to the journals to the highest id
+// left, after rows were removed: SQLite gives a new row the highest id left plus one, so the ids removed come back,
+// and a new row must still be written.
+func lowerCursors() []string {
+	var out []string
+	for _, c := range []struct{ meta, column, table string }{
+		{metaPublishReviews, "reviews", "reviews"}, {metaPublishTags, "tag_changes", "tag_changes"},
+		{metaPublishEvents, "events", "events"},
+	} {
+		top := `(SELECT coalesce(max(id), 0) FROM ` + c.table + `)`
+		out = append(out,
+			`UPDATE meta SET value = CAST(min(CAST(value AS INTEGER), `+top+`) AS TEXT) WHERE key = '`+c.meta+`'`,
+			`UPDATE dir_cursors SET `+c.column+` = min(`+c.column+`, `+top+`)`)
+	}
+	return out
 }

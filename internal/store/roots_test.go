@@ -450,7 +450,7 @@ func TestAbsorbKeepsHistoryAndReviews(t *testing.T) {
 		FilesUpdateOptions{}); err != nil || res.Set != 1 {
 		t.Fatalf("update: %+v, %v", res, err)
 	}
-	if _, _, err := s.SetSettings(ctx, abs("home/Pictures"), Settings{Ignore: []string{"raw"}}); err != nil {
+	if _, _, err := s.SetSettings(ctx, abs("home/Pictures"), Settings{Ignore: []string{"raw", "old/"}}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -479,7 +479,7 @@ func TestAbsorbKeepsHistoryAndReviews(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Absorbed{{Path: abs("home/Documents"), Prefix: "Documents"},
-		{Path: abs("home/Pictures"), Prefix: "Pictures", Settings: Settings{Ignore: []string{"raw"}}}}
+		{Path: abs("home/Pictures"), Prefix: "Pictures", Settings: Settings{Ignore: []string{"raw", "old/"}}}}
 	if len(absorbed) != len(want) {
 		t.Fatalf("absorbed = %+v, want %+v", absorbed, want)
 	}
@@ -489,8 +489,9 @@ func TestAbsorbKeepsHistoryAndReviews(t *testing.T) {
 			t.Errorf("absorbed[%d] = %+v, want %+v", i, absorbed[i], want[i])
 		}
 	}
-	if !home.Settings.Equal(Settings{IncludeHidden: true, Ignore: []string{"tmp"}}) {
-		t.Errorf("new root settings = %+v, want hidden included, tmp ignored once", home.Settings)
+	// Pictures' path entry is carried over under its directory; its name entry is not.
+	if !home.Settings.Equal(Settings{IncludeHidden: true, Ignore: []string{"tmp", "Pictures/old/"}}) {
+		t.Errorf("new root settings = %+v, want hidden included, tmp ignored once, Pictures/old/", home.Settings)
 	}
 	roots, err := s.Roots(ctx)
 	if err != nil {
