@@ -87,7 +87,8 @@ func CheckPath(oldRel, newRel string, includeHidden bool, ignore []string) strin
 		}
 	}
 	if walk.SkipsPath(newRel, includeHidden, ignore) {
-		return "the root's scan skips a directory on the new path (an ignored name), so the next scan would lose the file"
+		return "the root's scan skips the new path (its ignore list, or a directory filo never scans), so the next " +
+			"scan would lose the file"
 	}
 	return ""
 }

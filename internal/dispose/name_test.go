@@ -39,7 +39,7 @@ func TestCheckName(t *testing.T) {
 }
 
 func TestCheckPath(t *testing.T) {
-	ignore := []string{"build"}
+	ignore := []string{"build", "docs/b.pdf", "Projects/old-vm"}
 	for _, tc := range []struct {
 		old, new      string
 		includeHidden bool
@@ -60,9 +60,12 @@ func TestCheckPath(t *testing.T) {
 		{"inbox/authorized_keys", ".ssh/authorized_keys", true, "never hides"},
 		{"bill.pdf", ".bill.pdf", true, "never hides"},
 		{"inbox/bill.pdf", ".archive/bill.pdf", false, "never hides"},
-		{"inbox/bill.pdf", "x/build/bill.pdf", false, "skips a directory"},
-		{"inbox/bill.pdf", "x/node_modules/bill.pdf", false, "skips a directory"},
-		{"inbox/bill.pdf", "x/bin/bill.pdf", false, ""}, // no special case for bin and obj
+		{"inbox/bill.pdf", "x/build/bill.pdf", false, "skips the new path"},
+		{"inbox/bill.pdf", "x/node_modules/bill.pdf", false, "skips the new path"},
+		{"inbox/bill.pdf", "x/bin/bill.pdf", false, ""},                       // no special case for bin and obj
+		{"docs/a.pdf", "docs/b.pdf", false, "skips the new path"},             // a path entry naming the file itself
+		{"inbox/a.pdf", "Projects/old-vm/a.pdf", false, "skips the new path"}, // a path entry above it
+		{"inbox/a.pdf", "x/Projects/old-vm/a.pdf", false, ""},                 // a path entry is not a name
 		{"inbox/bill.pdf", "x\ty/bill.pdf", false, "control character"},
 		{"inbox/bill.pdf", strings.Repeat("d", 256) + "/bill.pdf", false, "256 bytes"},
 		{"inbox/bill.pdf", ".filo-delete-1/bill.pdf", true, "never hides"},
