@@ -121,3 +121,19 @@ func match(pattern, name string) bool {
 	ok, _ := path.Match(pattern, name)
 	return ok
 }
+
+// EntryCovers reports whether ignore list entry a skips everything entry b does, judged on b's text read as a path
+// (b's wildcards taken as plain characters, so this is for notes, never for deciding what a scan skips): a path entry
+// covers itself and the paths under it, a name entry the paths with a part it matches; a path entry never covers a
+// name entry, which matches anywhere. False when either is not a valid entry.
+func EntryCovers(a, b string) bool {
+	ea, err := parseEntry(a)
+	if err != nil {
+		return false
+	}
+	eb, err := parseEntry(b)
+	if err != nil || (ea.path && !eb.path) {
+		return false
+	}
+	return Ignores(strings.Join(eb.parts, "/"), []string{a})
+}

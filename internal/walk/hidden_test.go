@@ -125,3 +125,35 @@ func TestIgnores(t *testing.T) {
 		}
 	}
 }
+
+// TestEntryCovers: a path entry covers itself and what is under it, a name the paths with a part it matches; a path
+// never covers a name; wildcards in the covered entry are read as plain characters.
+func TestEntryCovers(t *testing.T) {
+	tests := []struct {
+		a, b string
+		want bool
+	}{
+		{"Projects/old-vm", "Projects/old-vm/sub", true},
+		{"Projects/old-vm/sub", "Projects/old-vm", false},
+		{"Projects/old-vm", "Projects/old-vm/", true},
+		{"bin", "Projects/x/bin", true},
+		{"bin", "Projects/bin/x", true},
+		{"Projects/x/bin", "bin", false},
+		{"bin/", "bin", false},
+		{"bin", "bin/", true},
+		{"*.bak", "a.bak", true},
+		{"a.bak", "*.bak", false},
+		{"Photos/*", "Photos/20??", true},
+		{"Photos/2000", "Photos/*", false},
+		{"Photos/*", "Photos/2000", true},
+		{"Projects/*/build", "Projects/a/build/o", true},
+		{"build", "Projects", false},
+		{"/bad", "x", false},
+		{"x", "", false},
+	}
+	for _, tt := range tests {
+		if got := EntryCovers(tt.a, tt.b); got != tt.want {
+			t.Errorf("EntryCovers(%q, %q) = %v, want %v", tt.a, tt.b, got, tt.want)
+		}
+	}
+}
