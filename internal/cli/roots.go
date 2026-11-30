@@ -107,7 +107,11 @@ func settingsFlags(fs *flag.FlagSet, skip bool) (include, skipHidden *bool, igno
 
 func checkIgnores(names []string) error {
 	for _, n := range names {
-		if err := walk.CheckIgnore(n); err != nil {
+		if strings.Contains(n, "/") {
+			// Paths come with filo roots ignore; until then --ignore keeps to names.
+			return usageError{fmt.Sprintf("--ignore %q: must be a plain file or directory name", n)}
+		}
+		if err := walk.CheckEntry(n); err != nil {
 			return usageError{"--" + err.Error()}
 		}
 	}

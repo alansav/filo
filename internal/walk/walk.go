@@ -52,7 +52,7 @@ type Options struct {
 	Root          string        // absolute root, symlinks resolved
 	Scope         string        // relative, '/'-separated; "" = the whole root
 	IncludeHidden bool          // walk hidden entries too
-	Ignore        []string      // entry names skipped at any depth
+	Ignore        []string      // the root's ignore list: names skipped at any depth, paths relative to the root
 	Exclude       []string      // absolute paths never recorded (the database and its companion files)
 	Seen          *atomic.Int64 // optional: incremented by the number of entries in each listed directory
 }
@@ -69,9 +69,10 @@ type Result struct {
 	FiloDirs []string
 
 	scope   string
-	listed  map[string]bool // directories listed completely
-	failed  map[string]bool // directories whose listing failed, even partly
-	skipped map[string]bool // entries not walked or not recorded: rules, other filesystem, revisits, lstat errors
+	rules   func(rel string) bool // whether the walk's rules skip rel, or a directory above it below the scope
+	listed  map[string]bool       // directories listed completely
+	failed  map[string]bool       // directories whose listing failed, even partly
+	skipped map[string]bool       // entries not walked or not recorded: rules, other filesystem, revisits, lstat errors
 }
 
 // DeletingPrefix starts the name of the private directory filo dispose and filo duplicates apply move a file into to delete it (package
@@ -106,12 +107,9 @@ func Walk(ctx context.Context, opt Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	ignore := map[string]bool{}
-	for _, n := range opt.Ignore {
-		if err := CheckIgnore(n); err != nil {
-			return nil, err
-		}
-		ignore[n] = true
+	ignore, err := parseIgnore(opt.Ignore)
+	if err != nil {
+		return nil, err
 	}
 
 	rootID, err := statID(opt.Root)
@@ -148,7 +146,20 @@ func Walk(ctx context.Context, opt Options) (*Result, error) {
 		dev:     rootID.Dev,
 		visited: map[fsid.ID]bool{startID: true},
 		res: &Result{
-			scope:   scope,
+			scope: scope,
+			rules: func(rel string) bool {
+				parts := strings.Split(rel, "/")
+				below := 0 // the parts of the scope itself are walked whatever the rules, as the walk does
+				if scope != "" {
+					below = strings.Count(scope, "/") + 1
+				}
+				for i := below; i < len(parts); i++ {
+					if skipsRule(parts[i], parts[:i+1], opt.IncludeHidden, ignore) {
+						return true
+					}
+				}
+				return false
+			},
 			listed:  map[string]bool{},
 			failed:  map[string]bool{},
 			skipped: map[string]bool{},
@@ -229,7 +240,7 @@ func openSub(parent *os.Root, name string, fi fs.FileInfo) (*os.Root, error) {
 
 type walker struct {
 	opt     Options
-	ignore  map[string]bool
+	ignore  ignoreList
 	exclude map[string]bool
 	dev     uint64
 	visited map[fsid.ID]bool
@@ -273,7 +284,7 @@ func (w *walker) dir(ctx context.Context, rel, abs string, d *os.Root) error {
 		if name == filoDir && de.IsDir() && !w.exclude[childAbs] {
 			w.res.FiloDirs = append(w.res.FiloDirs, rel)
 		}
-		if w.skipName(name) || w.exclude[childAbs] {
+		if w.skips(childRel, name) || w.exclude[childAbs] {
 			w.res.skipped[childRel] = true
 			continue
 		}
@@ -395,13 +406,22 @@ func (w *walker) symlink(rel, abs string, d *os.Root, name string, info fs.FileI
 	})
 }
 
-func (w *walker) skipName(name string) bool {
-	return noise[name] || w.ignore[name] || (!w.opt.IncludeHidden && isHidden(name))
+// skips reports whether the walk skips the entry name at rel by a rule: noise, hidden, or the ignore list. The
+// directories above rel were not skipped, or it would not be looked at.
+func (w *walker) skips(rel, name string) bool {
+	return skipsRule(name, strings.Split(rel, "/"), w.opt.IncludeHidden, w.ignore)
+}
+
+// skipsRule reports whether a walk skips the entry name, at parts (its path relative to the root, split at '/'), by
+// a rule: noise, hidden unless includeHidden, or the ignore list.
+func skipsRule(name string, parts []string, includeHidden bool, ignore ignoreList) bool {
+	return noise[name] || (!includeHidden && isHidden(name)) || ignore.skipsLast(parts)
 }
 
 // Covers reports whether this walk would have seen the file at rel ('/'-separated, relative to the root) if it
 // existed. Only covered files may be marked missing. It is answered from what the walk actually did: every
 // directory from the scope down to rel's parent must have been listed completely, and rel must not have been skipped.
+// A path the walk's rules skip (hidden, noise, the ignore list) is never covered, even below a directory that is gone.
 // A directory on that chain that was never listed, inside a listed parent that did not skip it, no longer exists as a
 // directory, so everything that was below it is covered.
 func (r *Result) Covers(rel string) bool {
@@ -416,7 +436,7 @@ func (r *Result) Covers(rel string) bool {
 		}
 		rest = strings.TrimPrefix(rel, r.scope+"/")
 	}
-	if !r.listed[r.scope] {
+	if !r.listed[r.scope] || (r.rules != nil && r.rules(rel)) {
 		return false
 	}
 	parts := strings.Split(rest, "/")

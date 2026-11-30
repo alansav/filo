@@ -19,10 +19,78 @@ func TestSkipsPath(t *testing.T) {
 		{"x/.filo-delete-123", true, nil, false}, // a file named so is a file
 		{"app/bin/a.dll", false, nil, false},     // no special case for bin and obj (beside a project file or not)
 		{"app/bin/a.dll", false, []string{"bin"}, true},
+		{"app/bin/a.dll", false, []string{"app/bin"}, true},
+		{"app/bin/a.dll", false, []string{"app/bin/a.dll"}, true},
+		{"x/app/bin/a.dll", false, []string{"app/bin"}, false}, // a path is relative to the root
+		{"x/app/bin/a.dll", false, []string{"*/app"}, true},
+		{"app/a.dll", false, []string{"app/"}, true},
+		{"x/app/a.dll", false, []string{"app/"}, false},
+		{"app/a.dll", false, []string{"app/a"}, false},    // whole parts only
+		{"app/a.dll", false, []string{"*.dll"}, true},     // a name with a wildcard, anywhere
+		{"app/sub/a.dll", false, []string{"app/*"}, true}, // a * matches one part, sub here
+		{"app/a.dll", false, []string{"*/*/*"}, false},    // ... and never crosses a /
+		{"app/bin/a.dll", false, []string{"a/[b"}, false}, // an entry that is not valid matches nothing
 	}
 	for _, tt := range tests {
 		if got := SkipsPath(tt.rel, tt.hidden, tt.ignore); got != tt.want {
 			t.Errorf("SkipsPath(%q, hidden %v, ignore %v) = %v, want %v", tt.rel, tt.hidden, tt.ignore, got, tt.want)
+		}
+	}
+}
+
+func TestSkips(t *testing.T) {
+	tests := []struct {
+		name   string
+		ignore []string
+		want   bool
+	}{
+		{"bin", []string{"bin"}, true},
+		{"a.bak", []string{"*.bak"}, true},
+		{"bin", []string{"app/bin"}, false}, // a path entry is SkipsPath's
+		{"bin", []string{"bin/"}, false},
+		{"bin", nil, false},
+	}
+	for _, tt := range tests {
+		if got := Skips(tt.name, false, tt.ignore); got != tt.want {
+			t.Errorf("Skips(%q, ignore %v) = %v, want %v", tt.name, tt.ignore, got, tt.want)
+		}
+	}
+}
+
+func TestCheckEntry(t *testing.T) {
+	tests := []struct {
+		entry string
+		ok    bool
+	}{
+		{"bin", true},
+		{"*.bak", true},
+		{"Projects/old-vm", true},
+		{"old-vm/", true},
+		{"Projects/*/build", true},
+		{"Photos/20[01]?", true},
+		{"", false},
+		{"/", false},
+		{"/etc", false},
+		{".", false},
+		{"..", false},
+		{"a/./b", false},
+		{"a/../b", false},
+		{"../a", false},
+		{"a//b", false},
+		{"a//", false},
+		{"a\tb", false}, // a control character
+		{"line\nbreak", false},
+		{"a\x7fb", false},
+		{"[b", false},
+		{"a/[b", false},
+		{`a\`, false},       // a \ at the end escapes nothing
+		{`a\*b`, true},      // an escaped *: the name "a*b"
+		{`a\\`, true},       // an escaped \
+		{"Photos/[", false}, // malformed in a later part
+	}
+	for _, tt := range tests {
+		if err := CheckEntry(tt.entry); (err == nil) != tt.ok {
+			t.Errorf("CheckEntry(%q) = %v, want ok %v", tt.entry, err, tt.ok)
 		}
 	}
 }
