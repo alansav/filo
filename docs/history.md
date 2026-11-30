@@ -1268,6 +1268,18 @@ Built on branch `ignore-dirs` the same day, one slice per session, reviewed once
   ignore`, `roots include` and `roots add` taking in roots. Not tested: a change between the preview and the removal
   by another process (tested in the store with a smaller "shown").
 
+## Faster forgetting: schema 24
+
+Noticed by the person on 2026-11-30, the day item 48 was merged: `filo roots ignore ~ dev`, removing about 800 of
+6,500 files, took about 5 seconds. Measured on a test tree of the same size: 0.17 s on a fresh register, 14.3 s
+after 20 whole-root exports. Three columns pointing at `files` or `paths` had no index (`export_rows.file_id`,
+`export_rows.path_id`, `shared_files.file_id`); with foreign keys on, SQLite looked each deleted files or paths row
+up in them by reading the whole table, and `export_rows` gains a row per file with every export. Schema 24 adds the
+three indexes: the same run takes 0.16 s (0.49 s on the run that upgrades). Built on branch `performance-fix`, not a
+roadmap item. Tested: `TestEveryKeyOnFilesAndPathsIsIndexed`, every column pointing at `files` or `paths` leading an
+index in a new register and one upgraded from 23. Left as it was: the columns pointing at `scans` (`files`, `paths`,
+`events`, `exports`) have no index either, which slows only `filo roots remove`, the one command that deletes scans.
+
 ## Notes on decisions
 
 Short notes taken out of `design.md` on 2026-11-17, by the section they were in.
