@@ -154,6 +154,12 @@ it: they read the CSV, correct it, and `filo update` lists every rename and move
   in the inbox.
 - **Inbox ageing.** A report line for files in the inbox longer than N days, from `first_seen_scan`, so the inbox
   does not become a new pile. Needs a root setting that marks a directory as an inbox.
+- **Default and required attributes** (added 2026-12-01; needs 49 first). A rule names `key:value` tags with a default
+  value (`sender:British Gas`), pre-filled in the export for the person to correct, or keys a file must have
+  (`period_from`, `period_to`). A missing required value is a reminder, never a blocker, as "new, needs a date" is:
+  the report counts the files that lack one ("12 files need `period_from`"), the export shows each row's missing
+  keys, and `filo update` refuses a row that clears one. No prompting file by file: the CSV stays where the work
+  is done. Directory rules could carry the same (`club-secretary/` gives `custodian:club`), one mechanism for both.
 
 ### 18b. Project notes and packages, notes and tasks (V5, C9)
 Pull a project's files together. By the direction above, Filo writes the list and a standard tool does the copying
