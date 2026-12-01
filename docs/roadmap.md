@@ -57,6 +57,7 @@ grouped by area, in no order, and the next three are picked again when one is do
 - **Organising files:** 49, 21, 18b, 29
 - **Content integrity:** 7a, 7b, 7c, 8
 - **Scans and visibility:** 23, 24, 28, Later a, Later e
+- **Platforms:** 50
 - **Internals and docs:** 25, 26, 30, 32, 33, 9d
 - **Long term:** Later c
 
@@ -294,6 +295,27 @@ tag is a tag; each key gets a definition:
 - **To settle when picked:** changing a definition, and what happens to values that no longer fit (listed and
   refused, never guessed); identifiers that look like numbers (`00123`, account numbers) must not lose their zeros
   or be deduced as numbers; booleans are left out (a bare tag is already yes or no).
+
+### 50. macOS support (V4, C5)
+Raised 2026-12-01, when the check workflow first ran the tests on macOS (item 22's pull request): they failed, so
+releases and checks are Linux only until this is done (see `design/releases.md`). Filo builds for macOS, but:
+- **Renaming and moving are refused.** `filo update` renames and moves only with a rename that never replaces a file,
+  and only Linux's (`renameat2` with `RENAME_NOREPLACE`) is wired in; macOS has `renamex_np` (or `renameatx_np`)
+  with `RENAME_EXCL`, to be called directly as `renameat2` is, without a new dependency. Disposal's move into a
+  private directory before deleting (`removeVerified`) is Linux only for the same reason.
+- **Bash completion needs bash 4** (`mapfile`); macOS ships bash 3.2. Either a script that works in 3.2 (a `while
+  read` loop, keeping the rule of no word splitting or globbing), or bash 4+ documented as a requirement and the test
+  skipped on an older bash.
+- **Tests that assume Linux:** the temp directory `/var/...` is `/private/var/...` once symlinks are resolved, so
+  comparisons with an opened path fail (`TestPeek`, `TestDBDirSymlinkResolved`, `TestOpenCreates`,
+  `TestAbsorbCarriesSyncedDirs`); APFS ignores case by default, so `TestIndexesRefusals`' `TAGS.html` exists already
+  (the behaviour on a case-insensitive file system wants a look, not only the test); `TestFileGet`'s table is laid
+  out differently on macOS (not investigated).
+- **What passed:** every other package's tests (the walk, hashing, reconcile, the journal, the tag index and the
+  rest); only `internal/cli`, `internal/dispose` and `internal/store` failed. The code marked "Untested: only Linux
+  builds are tested" still needs going through.
+- **When done:** macOS back in `check.yml` and `release.yml`, the darwin builds back in `.goreleaser.yaml`, and the
+  README's Install says macOS again. Only a CI run can check each fix; the dev container cannot run macOS.
 
 ### Docs
 
