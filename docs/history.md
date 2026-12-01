@@ -1280,6 +1280,39 @@ roadmap item. Tested: `TestEveryKeyOnFilesAndPathsIsIndexed`, every column point
 index in a new register and one upgraded from 23. Left as it was: the columns pointing at `scans` (`files`, `paths`,
 `events`, `exports`) have no index either, which slows only `filo roots remove`, the one command that deletes scans.
 
+## Version and releases: how item 22 was built
+
+Filo had no stamped version, and a register's schema version could only be read with `sqlite3`. Designed with the
+person on 2026-12-01: the version from Go's build info rather than ldflags (`(devel)` shown as `dev`); semantic
+versioning on major 0, the first release `v0.1.0`, a minor version per merged item and a patch per fix; releases
+made by hand in the GitHub web UI, with no guard against a documentation-only release; `filo version` and `filo
+--version`, a one-word exception to the commands' rule 2; GoReleaser (approved as a pinned tool in the dev
+container, not a Go dependency) for tarballs, `SHA256SUMS`, and `.deb` and `.rpm` packages, which the person wants
+so other Linux users can try Filo, and perhaps a distribution's repository one day.
+
+Built on branch `version-and-release` the same day, one slice per session, reviewed once at the end (medium):
+
+- **Slice 0, the design**, in `docs/design/releases.md`.
+- **Slice 1, `filo version`**: `store.Peek`, a read-only look at the register (never creates, upgrades or locks it,
+  takes no snapshot) reporting current, will upgrade, no migration, newer, missing or not a register;
+  `internal/version`; `filo version` and `--version`, reusing the view's heading and fields.
+- **Slice 2, releases**: GoReleaser v2.20.3 in the dev container; `.goreleaser.yaml` (checked with `goreleaser
+  check` and a snapshot release, the `.deb`'s contents inspected; the `.rpm` not inspected, no rpm tools in the
+  container); `check.yml` on pull requests and called by `release.yml` on a published release; the actions pinned
+  by commit; the README's Install section.
+- **Review findings**, fixed: a database directory others can write to was reported as "no register yet" when the
+  file did not exist (Open refuses it); a file that is not SQLite failed with an error instead of "not a filo
+  register"; a `--db` starting with `~` printed its error without the build lines; completion offered commands
+  after `--version`; a test expected today's date for a register made a moment before, failing across midnight;
+  the check workflow's path filter left out the files the tests read (the tag index's assets, `testdata/`,
+  `scripts/`; the design changed with it). Left as it was: Peek does not check the register's hash algorithm, which
+  can only differ along with a schema change.
+- **Tests**: each Peek state, the directory unchanged afterwards, a peek beside an open register, the default path
+  never created, the refusals (a missing `--db` directory, a directory others can write to with and without a
+  database, a symlink); the version from build info; `filo version`'s build lines, schema line per state and
+  errors after the build lines; `--version` alone and refusing a command; completion. Not tested: the workflows
+  have never run on GitHub and were not linted (actionlint was not run), and the tests have never run on macOS.
+
 ## Notes on decisions
 
 Short notes taken out of `design.md` on 2026-11-17, by the section they were in.

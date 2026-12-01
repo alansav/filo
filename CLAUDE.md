@@ -28,7 +28,9 @@ file's details (`filo info`, `filo file set`, `filo file get`); finding files (`
 since the retention and tags exports were removed), renaming by its `name` cell and moving by its `directory` cell
 (never a hidden file; a move leaves the directories it empties); bash completion (`filo completion bash`, tested with
 bash from `go test`); sharing decisions between devices through synced directories (`filo device`, `filo journal`;
-item 9), each synced tag index written by every device that shares it; the command review (item 45). What is next
+item 9), each synced tag index written by every device that shares it; the command review (item 45); the build's
+version and the register's schema (`filo version`, `filo --version`) and releases (GoReleaser, run by
+`.github/workflows/release.yml` on a release published by hand; `check.yml` on pull requests; item 22). What is next
 is in `docs/roadmap.md`, Next three.
 **`internal/dispose` is the only code allowed to change the user's files**: deleting them only from `filo dispose` and
 `filo duplicates apply`, renaming or moving them within their root only from `filo update` (a changed `name` or `directory` cell in the

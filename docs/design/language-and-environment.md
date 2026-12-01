@@ -10,7 +10,8 @@
   with the host's Go, otherwise `scripts/dev.sh run make build`), copies it to `~/.local/bin/filo` (through a
   temporary name and a rename, so a running copy is not cut off) and adds `command -v filo >/dev/null 2>&1 && source
   <(filo completion bash)` to `~/.bashrc` unless that exact line is there, so it can be run any number of times.
-  `make install` builds, then runs it with `FILO_INSTALL_NO_BUILD=1`. No build version is stamped yet.
+  `make install` builds, then runs it with `FILO_INSTALL_NO_BUILD=1`. The version comes from Go's build info, and
+  releases are built on GitHub (see [Version and releases](releases.md)).
 - Claude Code runs inside the container (`scripts/dev.sh claude`) with normal permission prompts. Its login and
   settings live in a named volume (`filo-claude`). Git commits and pushes happen on the host: the container has no git
   identity and no SSH keys.

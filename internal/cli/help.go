@@ -84,6 +84,7 @@ var overview = struct {
 		{"Shell", []view.Term{
 			{Name: "completion bash", Text: "print the script that makes Tab complete filo's commands, files and tags"},
 			{Name: "help [COMMAND]", Text: "this overview, or a command's flags and rules"},
+			{Name: "version", Text: "filo's version, and the register's schema version"},
 		}},
 	},
 	after: "Every command accepts --db PATH (default: $FILO_DB, then the user data directory).",
@@ -134,6 +135,17 @@ var commandHelps = map[string]commandHelp{
 				"changes commands).",
 			"Completion only reads the register, never changes it, and takes no lock, so it works while another " +
 				"filo runs; with no register it completes from the disk alone.",
+		},
+	},
+	"version": {
+		usage: []string{"filo version"},
+		before: []string{
+			"Shows filo's version and the commit it was built from, then the register any other command would " +
+				"open (--db, then $FILO_DB, then the user data directory): its path, its schema version and when it " +
+				"was created, or what the next command would do to it: create it, upgrade it (keeping a copy " +
+				"first), or refuse it.",
+			"It only reads the register: it never creates or upgrades it, and takes no lock. filo --version " +
+				"prints the version line alone.",
 		},
 	},
 	"roots": {

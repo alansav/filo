@@ -95,6 +95,7 @@ Shell
   completion bash          print the script that makes Tab complete filo's
                            commands, files and tags
   help [COMMAND]           this overview, or a command's flags and rules
+  version                  filo's version, and the register's schema version
 
 Every command accepts --db PATH (default: $FILO_DB, then the user data
 directory).

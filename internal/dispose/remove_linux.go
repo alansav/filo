@@ -15,6 +15,10 @@ import (
 	"github.com/alansav/filo/internal/walk"
 )
 
+// inPrivate, if set by a test, runs after the file is moved into the private directory, before it is looked at there
+// (removeVerified).
+var inPrivate func(path string)
+
 // atRemoveDir is Linux's AT_REMOVEDIR, which the syscall package does not export.
 const atRemoveDir = 0x200
 

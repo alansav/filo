@@ -1,0 +1,52 @@
+# The checks every commit passes (see docs/design/releases.md): gofmt, go vet, staticcheck and the tests, on Linux
+# (macOS waits for roadmap item 50). Run for a pull request that touches the Go sources, the files the tests read
+# (the tag index's assets, testdata, the scripts), the Makefile or the workflows, and by release.yml before it
+# builds a release.
+name: check
+
+on:
+  pull_request:
+    paths:
+      - "**.go"
+      - go.mod
+      - go.sum
+      - internal/**/assets/**
+      - "**/testdata/**"
+      - scripts/**
+      - Makefile
+      - .github/workflows/**
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest] # macos-latest once roadmap item 50 is done
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # The tests run the tag index's find page script with Node: the version the dev container has.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.1
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then echo "$unformatted"; exit 1; fi
+      - name: go vet
+        run: go vet ./...
+      - name: staticcheck
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@2026.2.2
+          "$(go env GOPATH)/bin/staticcheck" ./...
+      - name: go test
+        run: go test ./...

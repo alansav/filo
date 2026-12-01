@@ -126,6 +126,25 @@ func TestDefaultDBPath(t *testing.T) {
 	}
 }
 
+// tempDefaultDB points every OS's default data directory (XDG_DATA_HOME on Linux, the home directory on macOS,
+// %LocalAppData% on Windows) into a temp directory, so no test opens or looks at the real one, and returns the
+// default database path there.
+func tempDefaultDB(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, k := range []string{"XDG_DATA_HOME", "HOME", "LocalAppData"} {
+		t.Setenv(k, dir)
+	}
+	p, err := DefaultDBPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(p, dir+string(filepath.Separator)) {
+		t.Fatalf("the default database %s is outside the temp directory %s", p, dir)
+	}
+	return p
+}
+
 func TestOpenCreates(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -140,10 +159,8 @@ func TestOpenCreates(t *testing.T) {
 			opt := Options{DBPath: tempDB(t)}
 			want := opt.DBPath
 			if tc.useXDG {
-				data := t.TempDir()
-				t.Setenv("XDG_DATA_HOME", data)
 				opt = Options{}
-				want = filepath.Join(data, "filo", DBFileName)
+				want = tempDefaultDB(t)
 			}
 
 			s := mustOpen(t, opt)

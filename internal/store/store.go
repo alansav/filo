@@ -164,6 +164,11 @@ func resolveDBPath(dbPath string) (string, error) {
 		}
 		dbPath = def
 	}
+	return resolveExisting(dbPath)
+}
+
+// resolveExisting is resolveDBPath for a path whose parent directory must exist already: it creates nothing.
+func resolveExisting(dbPath string) (string, error) {
 	abs, err := filepath.Abs(dbPath)
 	if err != nil {
 		return "", fmt.Errorf("database %s: %w", dbPath, err)

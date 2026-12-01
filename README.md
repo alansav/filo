@@ -24,8 +24,25 @@ files, and of Filo's register and its snapshots.
 
 ## Install
 
-Filo is pure Go. It needs Go 1.27.4 or later (or Podman, to build in the dev container) and runs on Linux, macOS and
-the BSDs. Not Windows yet: file locking and inode lookup are not implemented there.
+Filo is built and tested on Linux. It builds for macOS, but is not supported there yet: its tests fail, and renaming
+or moving files through `filo update` is refused. Not Windows yet: file locking and inode lookup are not implemented
+there. `filo version` shows which build you have.
+
+**A package (Linux).** Each [release](https://github.com/alansav/filo/releases) has a `.deb` and an `.rpm` for amd64
+and arm64. They put `filo` in `/usr/bin` and its tab completion where the `bash-completion` package loads it, and
+need nothing else:
+
+```sh
+sudo apt install ./filo_0.1.0_linux_amd64.deb    # Debian, Ubuntu
+sudo dnf install ./filo_0.1.0_linux_amd64.rpm    # Fedora, RHEL
+```
+
+**A tarball (Linux).** Each release also has a `.tar.gz` for amd64 and arm64, holding the `filo` binary, and
+`SHA256SUMS` to check it against (`sha256sum --check --ignore-missing SHA256SUMS`). Copy `filo` to a directory on
+your `PATH`, such as `~/.local/bin`. Nothing is signed.
+
+**From source.** Filo is pure Go. It needs Go 1.27.4 or later, or Podman, which `scripts/install.sh` uses to build
+in the dev container:
 
 ```sh
 git clone https://github.com/alansav/filo.git
@@ -33,7 +50,8 @@ cd filo
 scripts/install.sh    # builds bin/filo, copies it to ~/.local/bin, loads tab completion from ~/.bashrc
 ```
 
-Run it again after every update. Tab completion covers commands, flags, files, tags and policy names; to load it
+Run it again after every update. With Go installed, `go install github.com/alansav/filo/cmd/filo@latest` works too
+(into `~/go/bin` by default, without tab completion). Tab completion covers commands, flags, files, tags and policy names; to load it
 yourself, add `source <(filo completion bash)` to `~/.bashrc`, or save `filo completion bash` once to
 `~/.local/share/bash-completion/completions/filo` (see `filo help completion`).
 
@@ -95,7 +113,8 @@ filo journal                   # on any device: the journals, their devices, and
 synced with another person's device can take their decisions or not, without touching the rest. `filo journal trust
 DEVICE DIR` accepts a device's decisions there (and your other devices follow); `filo journal untrust DEVICE DIR`
 refuses its later ones, and stops it being reported as waiting; `filo journal retire DEVICE DIR` is for a device that
-is gone. Run the same version of Filo on every device that shares a directory. See `filo help journal`.
+is gone. Run the same version of Filo on every device that shares a directory (`filo version` shows it). See
+`filo help journal`.
 
 ## Where the data lives
 
