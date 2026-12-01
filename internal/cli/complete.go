@@ -171,6 +171,9 @@ func (c *completer) answer() (string, []cand) {
 	// The flags before the command: --db (and --version, which takes no command).
 	i := 0
 	for i < len(words) && strings.HasPrefix(words[i], "-") {
+		if words[i] == "--version" {
+			return wordsMode, nil // it takes no command
+		}
 		if v, ok := flagValue(words[i], "db"); ok {
 			c.db, c.dbAsIs = v, true
 		} else if isFlag(words[i], "db") {

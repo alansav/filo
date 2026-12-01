@@ -26,10 +26,6 @@ func (e *env) version(ctx context.Context, dbBefore string, args []string) error
 	if len(pos) > 0 {
 		return usageError{"version takes no arguments"}
 	}
-	path, err := e.dbPath(*db)
-	if err != nil {
-		return err
-	}
 	info := buildVersion()
 	r := e.view
 	e.versionLine(info)
@@ -43,6 +39,12 @@ func (e *env) version(ctx context.Context, dbBefore string, args []string) error
 			f.Attention = "built with uncommitted changes"
 		}
 		fields = append(fields, f)
+	}
+	// The build lines come first, whatever happens to the database.
+	path, err := e.dbPath(*db)
+	if err != nil {
+		r.Fields(0, fields)
+		return err
 	}
 	p, err := store.Peek(ctx, path)
 	if err != nil {

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"database/sql"
 	"os"
 	"path/filepath"
@@ -36,7 +37,7 @@ func TestVersionSchema(t *testing.T) {
 		wants   []string
 	}{
 		{"no register", "", []string{"no register yet; the next command creates it"}},
-		{"current", reads, []string{"schema    " + reads + "   created " + time.Now().Format("2006-01-02")}},
+		{"current", reads, []string{"schema    " + reads + "   created "}},
 		{"older with an upgrade", strconv.Itoa(store.SchemaVersion - 1), []string{"schema    " +
 			strconv.Itoa(store.SchemaVersion-1) + "   [!] the next command will upgrade it to " + reads +
 			" (a copy is kept first)"}},
@@ -57,6 +58,13 @@ func TestVersionSchema(t *testing.T) {
 			out := ct.filo(ExitOK, "", false, "version").stdout
 			ct.contains("filo version", out, append(tc.wants, "filo   dev\n", "database  "+ct.db+"\n")...)
 			ct.lacks("filo version", out, "commit")
+			if tc.version == reads { // the date the register records, which may be yesterday's by now
+				p, err := store.Peek(context.Background(), ct.db)
+				if err != nil {
+					t.Fatal(err)
+				}
+				ct.contains("filo version", out, "created "+p.Created.Local().Format("2006-01-02")+"\n")
+			}
 			if after := dirState(t, ct.work); after != before {
 				t.Errorf("filo version changed %s:\n%s\nto\n%s", ct.work, before, after)
 			}
@@ -146,4 +154,7 @@ func TestVersionArguments(t *testing.T) {
 	r := ct.filo(ExitError, "", false, "version", "--db", filepath.Join(shared, "filo.db"))
 	ct.contains("stdout", r.stdout, "filo   dev\n")
 	ct.contains("stderr", r.stderr, "can be written to by other users")
+	r = ct.filo(ExitError, "", false, "version", "--db", "~/filo.db")
+	ct.contains("stdout", r.stdout, "filo   dev\n")
+	ct.contains("stderr", r.stderr, "~")
 }
