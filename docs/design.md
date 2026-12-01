@@ -62,6 +62,7 @@ Each subject's design is in its own file under `docs/design/`:
 - [Sharing decisions between devices](design/sharing.md)
 - [Commands and scheduling](design/commands.md)
 - [Bash completion](design/bash-completion.md)
+- [Version and releases](design/releases.md)
 - [Terminal output](design/terminal-output.md)
 - [Data model (schema version 22)](design/data-model.md)
 - [Scan and reconcile](design/scan-and-reconcile.md)

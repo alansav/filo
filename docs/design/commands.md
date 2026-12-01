@@ -34,7 +34,8 @@
     `duplicates export`, `indexes refresh`); where every root makes no sense, DIR is required (`indexes add` and
     `remove`, decided 2026-11-29: they used the current directory, so a run from the wrong place put pages there).
   - `filo help` lists the commands by area, in the order they are used: Register, The spreadsheet, Retention,
-    Duplicates, Files and tags, Finding (`find` and `indexes`), Synced directories, Shell; related verbs of a group
+    Duplicates, Files and tags, Finding (`find` and `indexes`), Synced directories, Shell (`completion`, `help`,
+    `version`); related verbs of a group
     share a line (`retention set|rename|remove|info NAME …`), and `filo help COMMAND` gives each in full.
 - **A new command or subcommand follows these rules** (2026-11-29, so the commands stay one experience as they
   grow). Each is checked when the command is designed, and a rule that does not fit is changed here first, with why,
@@ -43,7 +44,9 @@
      could be read as acting on Filo itself (`delete`) or as something Filo does not do (`sync`).
   2. **Its place**: used every day, one word at the top level; set up once or changed rarely, a verb in the group of
      what it acts on (`roots`, `retention`, `rules`, `duplicates`, `file`, `tags`, `indexes`, `journal`, `device`),
-     or a new group of its own when nothing fits. Never more than two words before the arguments.
+     or a new group of its own when nothing fits. Never more than two words before the arguments. One exception:
+     `version` is at the top level although it is not used every day, since it is the name every tool uses and it
+     acts on nothing a group holds (see [Version and releases](releases.md)).
   3. **Its verbs** are the ones in use: a bare group name lists; `add`, `set`, `remove`, `info` (one thing's
      details), `rename`, `move`, `copy`; an undo is its pair (`tag`/`untag`, `trust`/`untrust`). A new verb is
      added only for an act none of these names, and then used the same way everywhere.
