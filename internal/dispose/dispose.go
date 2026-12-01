@@ -52,10 +52,6 @@ func New(rec Recorder, now func() time.Time) *Disposer {
 // removal, after every check.
 var beforeRemove, beforeUnlink func(path string)
 
-// inPrivate, if set by a test, runs on Linux after the file is moved into the private directory, before it is looked
-// at there (removeVerified).
-var inPrivate func(path string)
-
 // changedError means the file was moved to be deleted and was not: it was not the one checked, or (cause not nil) it
 // could not be unlinked. left is where it was left if it could not be put back ("" if it was).
 type changedError struct {
