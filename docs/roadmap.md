@@ -47,7 +47,7 @@ grouped by area, in no order, and the next three are picked again when one is do
 
 1. 22 version and releases
 2. 43 restoring a register snapshot (the way back from `roots remove`)
-3. To be chosen: 5a and 5b, or 17b
+3. 49 tag key definitions (the clutter in `filo tags`)
 
 ## Groups
 
@@ -55,7 +55,7 @@ grouped by area, in no order, and the next three are picked again when one is do
 - **Undo and safety net:** 43, 16, 27a, 27b, 46
 - **File deletes** (privacy, performance and space recovery): 35, 13, 15
 - **Retention policies:** 47, 10, 17a
-- **Organising files:** 21, 18b, 29
+- **Organising files:** 49, 21, 18b, 29
 - **Content integrity:** 7a, 7b, 7c, 8
 - **Scans and visibility:** 23, 24, 28, Later a, Later e
 - **Release and tooling:** 22
@@ -281,6 +281,24 @@ a trigger is a fourth kind of retention policy, beside a date, a duration and `f
 each pending trigger has happened (10 could carry the reminder); a trigger may have an expected date. Once the person
 confirms it happened, the policy's duration runs from that date. While it is pending the file is kept, never
 eligible (fail safe).
+
+### 49. Tag key definitions (V6, C6)
+Raised 2026-12-01: `filo tags` gets cluttered by keys whose values differ from file to file (`period_from`,
+`invoice`), and the clutter makes the person hesitate over what to tag. A `key:value` tag is an attribute and a bare
+tag is a tag; each key gets a definition:
+- **Type:** date, number, string, or a list of allowed values; unknown when it cannot be told. **Once or several
+  times per file**, once by default.
+- **Deduced, never declared first:** a new key takes its type from its first value (a date: date; a number: number;
+  otherwise string), once per file. The upgrade sets each existing key the same way from all its values: a mix is
+  unknown, for the person to clean up, and a key that some file has more than once is several times per file.
+- **What it gives:** `filo tags` shows a date, number or string key as one line (key, type, how many files) and a
+  list key in full; `filo tag` and `filo update` refuse a value that does not fit, or a second value of a
+  once-per-file key, and say why; `filo find` and the tag index's find page search by range
+  (`period_from<=2026-03-31`), with the register's indexes to match.
+- **Shared through the journal**, as policies and rules are.
+- **To settle when picked:** changing a definition, and what happens to values that no longer fit (listed and
+  refused, never guessed); identifiers that look like numbers (`00123`, account numbers) must not lose their zeros
+  or be deduced as numbers; booleans are left out (a bare tag is already yes or no).
 
 ### Docs
 
