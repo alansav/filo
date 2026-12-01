@@ -10,6 +10,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // PeekState is what Peek found at a database path: what the next command that opens it would do.
@@ -60,6 +63,10 @@ func Peek(ctx context.Context, dbPath string) (Peeked, error) {
 		}
 		return Peeked{}, err
 	}
+	// As Open: a directory others can write to is refused even before the database is in it.
+	if err := checkDBDir(filepath.Dir(path)); err != nil {
+		return Peeked{}, err
+	}
 	p := Peeked{Path: path}
 	fi, err := os.Lstat(path)
 	switch {
@@ -68,9 +75,6 @@ func Peek(ctx context.Context, dbPath string) (Peeked, error) {
 		return p, nil
 	case err != nil:
 		return Peeked{}, fmt.Errorf("database file %s: %w", path, err)
-	}
-	if err := checkDBDir(filepath.Dir(path)); err != nil {
-		return Peeked{}, err
 	}
 	if err := checkDBFiles(path); err != nil {
 		return Peeked{}, err
@@ -97,6 +101,12 @@ func (p *Peeked) read(ctx context.Context, db *sql.DB) error {
 	var tables, hasMeta int
 	if err := db.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE name = 'meta') FROM sqlite_master
 		WHERE type = 'table'`).Scan(&tables, &hasMeta); err != nil {
+		// A file that is not SQLite at all is something Peek found, not a failure to read.
+		var serr *sqlite.Error
+		if errors.As(err, &serr) && serr.Code()&0xff == sqlite3.SQLITE_NOTADB {
+			p.State = PeekNotFilo
+			return nil
+		}
 		return err
 	}
 	switch {

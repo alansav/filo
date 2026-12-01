@@ -65,6 +65,11 @@ func TestPeek(t *testing.T) {
 		{"foreign database", func(t *testing.T, db string) {
 			rawExec(t, db, `CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)`)
 		}, PeekNotFilo, 0, false},
+		{"not SQLite", func(t *testing.T, db string) {
+			if err := os.WriteFile(db, []byte("hello\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, PeekNotFilo, 0, false},
 		{"meta without keys", func(t *testing.T, db string) {
 			rawExec(t, db, `CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`)
 		}, PeekNotFilo, 0, false},
@@ -155,6 +160,13 @@ func TestPeekRefuses(t *testing.T) {
 				t.Fatal(err)
 			}
 			return db
+		}},
+		{"directory others can write to, no database yet", func(t *testing.T) string {
+			dir := t.TempDir()
+			if err := os.Chmod(dir, 0o777); err != nil {
+				t.Fatal(err)
+			}
+			return filepath.Join(dir, "filo.db")
 		}},
 		{"symlinked database", func(t *testing.T) string {
 			db := tempDB(t)
