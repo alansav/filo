@@ -60,7 +60,8 @@ GitHub carries binaries and packages built from its tag.
   the web UI and keeps its notes. It checks out the whole history, so the tag is there for the build info. A release
   runs the workflow as it is in the tagged commit.
 - **The check workflow**, `.github/workflows/check.yml`, runs the same checks on Linux and macOS for a pull request
-  that touches `*.go`, `go.mod`, `go.sum`, the `Makefile` or the workflows themselves.
+  that touches `*.go`, `go.mod`, `go.sum`, the files the tests read (the tag index's assets, `testdata/`,
+  `scripts/`), the `Makefile` or the workflows themselves.
 - Both are files in the repo; nothing on GitHub needs setting up beyond merging them to `main` (Actions run for a
   public repository).
 - **What a release holds** (GoReleaser, no ldflags): a `.tar.gz` for each of linux/amd64, linux/arm64, darwin/amd64
