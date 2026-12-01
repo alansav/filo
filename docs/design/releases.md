@@ -55,10 +55,11 @@ GitHub carries binaries and packages built from its tag.
 - **Made by hand** in the GitHub web UI: Draft a new release, a new tag on `main` (`v0.1.0`), generated notes,
   publish. There is no guard against a release with only documentation changes; a release is a choice.
 - **The release workflow**, `.github/workflows/release.yml`, runs on `release: published` with `permissions:
-  contents: write` and no secrets: `gofmt`, `go vet`, `staticcheck` (a pinned version) and `go test ./...` on Linux,
-  then, only if they all pass, GoReleaser (a pinned version), which adds the files to the release made in the web UI
-  and keeps its notes. It checks out the whole history, so the tag is there for the build info. A release runs the
-  workflow as it is in the tagged commit.
+  contents: write` and no secrets. First it stops unless the tag is `vMAJOR.MINOR.PATCH`, with no suffix: Go stamps
+  the build's version only from such a tag, and any other gives a pseudo-version. Then `gofmt`, `go vet`,
+  `staticcheck` (a pinned version) and `go test ./...` on Linux, and, only if they all pass, GoReleaser (a pinned
+  version), which adds the files to the release made in the web UI and keeps its notes. It checks out the whole
+  history, so the tag is there for the build info. A release runs the workflow as it is in the tagged commit.
 - **The check workflow**, `.github/workflows/check.yml`, runs the same checks on Linux for a pull request that touches
   `*.go`, `go.mod`, `go.sum`, the files the tests read (the tag index's assets, `testdata/`, `scripts/`), the
   `Makefile` or the workflows themselves.
