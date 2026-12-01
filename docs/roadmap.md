@@ -8,7 +8,7 @@ Filo does today is in `design.md` and the subject files under `design/`; how it 
 stays here while it is discussed and designed. When work on it starts, its design moves into its subject's file under
 `design/` (the first commit of its branch); when it is complete, nothing of it is left here. Items keep their numbers,
 so gaps in the numbering are work already done, or ideas rejected (see Rejected, at the end: 14 is deleting to the
-trash). Last updated: 2026-11-29.
+trash; 6 and 20 were rejected in the review of 2026-12-01). Last updated: 2026-12-01.
 
 ## Direction
 
@@ -28,7 +28,7 @@ and getting rid of it safely when its time comes. The register is how it does th
 
 ### The goal: finding files by tags, not by directories
 Agreed 2026-11-19/20 (the "virtual file system" of commit f3b092a; not a file system, see above). Received files
-land in one simple, stable structure (`received/YYYY/MM/YYYY-MM-DD British Gas Bill for October 2026.pdf`, 34). The
+land in one simple, stable structure (`received/YYYY/MM/YYYY-MM-DD British Gas Bill for October 2026.pdf`, 17b). The
 person tags files in Filo (`sender:British Gas`, `type:bill`, `project:house sale`) and finds them by tag rather
 than by a directory tree, from the command line or through a list piped to standard tools. A project is a tag, and
 Filo can write a markdown note linking to its files. Tagging happens on any device: after a first pass that tags
@@ -39,42 +39,33 @@ what each device observes (roots, inodes, scan history) stays its own. Tags and 
 on the other device: a retention by content hash (an edited file needs a new decision), a tag by hash and then path
 (an edit keeps it; see 9, and `design/tags.md`).
 
-The pieces, in the order agreed: finding files (`filo find`, item 19, built 2026-11-21), 18a tags (built
-2026-11-22), 38 the tag index
-pages (built 2026-11-22), 36 bash completion (built 2026-11-28), then sharing decisions between devices (9, which
-merged the former 9a, 9b and 9c, built 2026-11-28), then 20 the Filo directory and 18b project notes and packages. 36
-comes after tags so that its completion covers tag names from the start (reordered 2026-11-20).
-Tags come before sync because the journal must start from the decisions that already exist in any case ("seeding": a
-directory can be tagged before it is marked synced, a device can join late), so tags made earlier cost the journal
-nothing extra; meanwhile tags are used on one device.
+## Next three
 
-## Priority
+Agreed in the review of 2026-12-01. A single priority order kept going stale (a need found in use rightly goes ahead
+of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
+grouped by area, in no order, and the next three are picked again when one is done.
 
-Provisional, agreed 2026-11-17, with the first places reordered on 2026-11-20 for the goal above; the value and
-complexity scores (1 to 10, Claude's estimates) are still to be settled with the person. Items 22 to 33, 35, 46
-and 47 are not placed yet.
+1. 22 version and releases
+2. 43 restoring a register snapshot (the way back from `roots remove`)
+3. To be chosen: 5a and 5b, or 17b
 
-Next, agreed 2026-11-27 (friction week, on the `improvements` branch, after the combined CSV, 39 renaming by the
-`name` cell, 41 no `bin`/`obj` special case, 42 moving by the `directory` cell and 40 removing the retention and tags
-exports, all built that day, and 44 the tag index's find page, built the same evening; 36 bash completion built on
-2026-11-28): the list below.
+## Groups
 
-1. 43 restoring a register snapshot (the way back from `roots remove`, item 45, built 2026-11-29)
-2. 20 the Filo directory, 18b project notes and packages
-3. 5a progress line, 5b `--needing-retention`
-4. 13 removing empty directories
-5. 21 script mode, 34 received documents (needs 21 and 9)
-6. 6 one decision for all copies
-7. 16 undoing an update batch, 17 suggested rules
-8. 15 where the space goes
-9. 7a–7c verifying content, 8 backup awareness, 9d snapshots to the backup machine
-10. 10 a summary for scheduled scans
-11. Later a and c–e
+- **Getting through the backlog** (working through the current CSV): 5a, 5b, 17b
+- **Undo and safety net:** 43, 16, 27a, 27b, 46
+- **File deletes** (privacy, performance and space recovery): 35, 13, 15
+- **Retention policies:** 47, 10, 17a
+- **Organising files:** 21, 18b, 29
+- **Content integrity:** 7a, 7b, 7c, 8
+- **Scans and visibility:** 23, 24, 28, Later a, Later e
+- **Release and tooling:** 22
+- **Internals and docs:** 25, 26, 30, 32, 33, 9d
+- **Long term:** Later c
 
 ## Items
 
-Each item: what it is, then its value (V) and complexity (C), then any notes from earlier discussions. Notes are
-starting points for the design, not decisions, unless they say so.
+Each item: what it is, then its value (V) and complexity (C), rough estimates on a scale of 1 to 10, then any notes
+from earlier discussions. Notes are starting points for the design, not decisions, unless they say so.
 
 ### 5a. Progress line in the report (V6, C2)
 A line in `filo report` showing how far dating has got: files with a `file_date`, files with a retention, and per
@@ -83,10 +74,6 @@ directory what is left. The report's "Where most need one" list already covers p
 ### 5b. `filo export --needing-retention` (V6, C2)
 Writes only the files the report counts as needing a retention, so each CSV is shorter and holds only work still to
 do.
-
-### 6. Duplicates: one decision for all copies (V5, C5)
-Retention is about content, so dating one copy could offer the same retention to its undated copies (one
-confirmation). Copies with different retentions are reported, not resolved.
 
 ### 7a. `filo scan --verify` (V5, C3)
 A scan re-hashes only files whose size, mtime, ctime or inode changed, so bytes that rot in place go unnoticed until
@@ -115,11 +102,14 @@ in a backup" date. It may only ever add warnings to `filo dispose` ("in no backu
 Open: reading Borg directly or through Vorta's settings, the cost of listing a large archive, the repository
 passphrase, and that Borg runs on another machine.
 
-### 9d. Snapshots to the backup machine (V4, C3)
-Getting the register snapshots off the machine, so a lost disk does not take the register with it. A snapshot is a
-finished file that nothing opens for writing, so unlike the live database it is safe to sync, for example by a
-one-way sync of the snapshot directory to a machine that is backed up. With the Filo directory (20), each device's
-snapshots could go to `snapshots/<device-id>/` there.
+### 9d. Backing up the snapshots (V4, C1)
+A docs task, no code: a note in `design/register-snapshots.md` on getting the snapshots off the machine, so a lost
+disk does not take the register with it. A snapshot is a finished file that nothing opens for writing, so unlike the
+live database it is safe to copy with standard tools: (a) make the snapshot directory a one-way synced directory to
+a machine that is backed up, or (b) back the snapshot directory up directly. Each device's snapshot directory must
+stay its own: a snapshot's name holds only its time, so in a directory shared by two devices each device's rotation
+would prune the other's snapshots, two snapshots taken at once would collide, and a restore could pick up another
+device's register.
 
 ### 10. A summary for scheduled scans (V3, C2)
 A short line ("4 files past retention, 2 need a decision") a timer can pass to a desktop notification, so candidates
@@ -144,28 +134,44 @@ retention or in duplicates, so the person knows which directory to date first.
 Undo a retention CSV applied by mistake. Every batch is already recorded (`review_batches`, `reviews`), so most of
 what it needs is there.
 
-### 17. Suggested rules (V5, C5)
+### 17a. Suggested directory rules (V3, C5)
 Point out directories where most files already share one policy and offer the `filo rules add` that would cover the
-rest. A suggestion only, never applied on its own.
+rest. A suggestion only, never applied on its own. Worth less since records are filed by date
+(`00-records/YYYY/MM/`), where a directory no longer says what kind of file it holds.
 
-### 18b. Project notes and packages (V5, C5)
+### 17b. File rules (V6, C5)
+Rules on file names rather than directories: a rule matches a name pattern (`BritishGas-*-YYYYMMDD.pdf` in
+`00-inbox`) and pre-fills the export with what it proposes: the `name` (`YYYY-MM-DD British Gas Bill Period.pdf`),
+the `directory` (`00-records/YYYY/MM`), the `file_date`, the retention and tags (also from the deferred improvements:
+rules that tag by name pattern, `*British Gas*` gives `sender:British Gas`). Nothing moves before the person has seen
+it: they read the CSV, correct it, and `filo update` lists every rename and move and asks, as today. Absorbs 34
+(received documents, from 2026-11-19), whose convention it serves:
+- **Inbox.** One directory where everything received lands. Each file is renamed `YYYY-MM-DD sender
+  description.ext` and filed. `file_date` is already read from a date in a name, and directory rules already match
+  name globs at any depth.
+- **Archive.** `received/YYYY/MM/` (now `00-records/YYYY/MM/`), the directory chosen from the date in the name when
+  the file is filed and never changed afterwards, so paths stay stable. A name with no date is not filed and stays
+  in the inbox.
+- **Inbox ageing.** A report line for files in the inbox longer than N days, from `first_seen_scan`, so the inbox
+  does not become a new pile. Needs a root setting that marks a directory as an inbox.
+
+### 18b. Project notes and packages, notes and tasks (V5, C9)
 Pull a project's files together. By the direction above, Filo writes the list and a standard tool does the copying
 (`filo find --tag "project:trip" -0 | tar --null -T - -czf trip.tgz`), or Filo writes a copy script (21). Filo itself
 never copies files into the scanned trees: the copies would come back as new files and new duplicate groups.
 Project notes (proposed 2026-11-19): Filo could also write one markdown note per project, with a link to each
-file, into the Filo directory (20), never into a scanned tree, where each regeneration would show as a changed
-file needing a decision. The output is deterministic (sorted, no timestamps, written only when it changed) so two
+file, never into a scanned tree, where each regeneration would show as a changed file needing a decision. The output is deterministic (sorted, no timestamps, written only when it changed) so two
 devices never make conflict copies. A relative link works on a device only if the note and its targets are in the
 same synced directory. It is Filo's first write beside the register, so it comes after the delete work. The tag
 index pages (built 2026-11-22, `design/tag-index-pages.md`) may make these notes unneeded: a project is a tag, and
 its tag page lists its files; to settle when 18b is picked.
-
-### 20. The Filo directory (V6, C4)
-One directory per device, chosen by the person (for example `~/Sync/Filo`), shared across devices by any sync service,
-which Filo is allowed to write into. It carries snapshots (9d) and project notes (18b). The decision journals moved
-out on 2026-11-19: they live in `.filo/` of each synced directory. Filo never scans it, even inside a root. Each
-device writes only its own files there. Needs a change to the hard rule that Filo writes nothing outside its data
-directory, `--db` and `-o` files: one more place, chosen by the person.
+Notes and tasks (the former Later d, merged 2026-12-01): notes on a file; tasks, some with files and some without;
+possibly a productivity system built on the register (a recurring check on a file, such as an annual look at a
+seven-year record, is a task). A change of scope from "Filo owns lifecycle" that needs its own discussion first; by
+the direction above it may be a separate tool reading the register. Proposed 2026-11-22, not designed: tasks and
+events could live on a CalDAV server (the person's calendar and task lists), each with a link to its files, rather
+than in Filo. (Holds were dropped on 2026-11-12: a file that must be kept gets a later retention or `forever`.)
+A large item: broken down into smaller ones when it is picked.
 
 ### 21. Script mode (V4, C7)
 For the cautious: instead of acting, Filo writes a script that does it, for the person to read and run (`filo dispose
@@ -174,12 +180,14 @@ it fits the hard rules. The checks at the moment of deleting have to travel with
 hash with standard tools before `rm`); file names are untrusted, so quoting them safely is the hard part; and Filo
 records what it planned, so the next scan records a file gone with its hash matching as deleted by the script.
 
-### 22. `filo version` (V4, C2)
+### 22. Version and releases (V5, C3)
 Filo's own version (no build version is stamped yet) and the database in use: its path, schema version and when it
 was created. Today the schema version can only be read with `sqlite3 DB "SELECT key, value FROM meta"`. Showing the
 same in `filo report` was considered as a simpler alternative. The build version would be stamped by `make build`
 with `-ldflags "-X main.version=$(VERSION)"`, `VERSION` from `git describe --tags --always --dirty` (`dev` when that
 fails), into a `var version = "dev"` in `cmd/filo`, so a plain `go build` still gives `dev`.
+Second part, a release process: a git tag makes a release, and GitHub Actions builds the binaries and attaches them
+to it, so the stamped version names a tagged commit.
 
 ### 23. All of a scan's events (V3, C2)
 A scan shows the first 10 events of each kind and `… N more`; the report shows only the latest events overall, so
@@ -228,24 +236,6 @@ Several items lean on regular scans: 10, 27a, 9.
 so copies can be checked with a click. Mainly for duplicates. Whether a spreadsheet makes such a cell clickable is to
 be checked in Calc first; the column is display-only, and file names inside it are untrusted.
 
-### 34. Received documents: inbox and archive (V5, C3)
-A convention for documents that arrive (bills, letters, PDFs), from a design discussion on 2026-11-19; nothing is
-built.
-- **Inbox.** One directory where everything received lands. Each file is renamed `YYYY-MM-DD sender description.ext`
-  (for example `2026-11-19 British Gas Bill for October 2026.pdf`) and filed. The name already feeds Filo:
-  `file_date` is read from the date in a name, and directory rules match name globs (`*British Gas*` under
-  `received` gives `bills`) at any depth, so no delimiter and no parsing of the sender is needed. A delimiter
-  between sender and description would only help a person, or a later search.
-- **Archive.** `received/YYYY/MM/`, the directory chosen from the date in the name when the file is filed and never
-  changed afterwards, so paths stay stable (links from notes, recent-file lists, traffic between devices). A name
-  with no date is not filed and stays in the inbox.
-- **Filing is not done by Filo.** By the direction above Filo writes a list of `mv` lines for the person to read
-  and run (21), or a small separate script does it. A name that already exists in the target gets a numeric
-  suffix, in the script.
-- **Inbox ageing.** A report line for files in the inbox longer than N days, from `first_seen_scan`, so the inbox
-  does not become a new pile. Needs a root setting that marks a directory as an inbox.
-- Open: whether to offer a suggested name from the date alone (never the sender).
-
 ### 35. Forgetting deleted files (V6, C4)
 Raised 2026-11-19, while designing tags. A file Filo deletes keeps its register row forever (`design/disposal.md`:
 "those rows are the history of what Filo deleted"): its name, path, hash, size and retention, its path
@@ -284,10 +274,13 @@ Raised on 2026-11-29 with per-journal trust (45). Show who made a decision, for 
 ("retention set to bills by laptop"), and record it for local decisions too. Shared decisions already carry it:
 every journal line is signed by the device that wrote it.
 
-### 47. Retention until an event (V5, C5)
-Keep a file until an event has happened (until the car is sold), or for a time after it (one year after the car is
-sold), instead of until a date. Proposed by the person on 2026-11-29; not designed yet. Related: Later d (events on
-a calendar).
+### 47. Retention until a trigger (V5, C5)
+Keep a file until something happens (until the car is sold), or for a time after it (one year after the car is sold),
+instead of until a date. Proposed by the person on 2026-11-29, shaped in the review of 2026-12-01, not designed yet:
+a trigger is a fourth kind of retention policy, beside a date, a duration and `forever`. Filo asks regularly whether
+each pending trigger has happened (10 could carry the reminder); a trigger may have an expected date. Once the person
+confirms it happened, the policy's duration runs from that date. While it is pending the file is kept, never
+eligible (fail safe).
 
 ### Docs
 
@@ -323,15 +316,6 @@ only files present now.
 Including viewing and editing the register in place. Everything hangs off the stable file ID, so none of it needs the
 register to change shape. Open: the technology.
 
-### Later d. Notes and tasks (V5, C9)
-Notes on a file; tasks, some with files and some without; possibly a productivity system built on the register (a
-recurring check on a file, such as an annual look at a seven-year record, is a task). A change of scope from "Filo owns
-lifecycle" that needs its own discussion first; by the direction above it may be a separate tool reading the register.
-Linking files to a project is a tag (`design/tags.md`). (Holds were dropped on 2026-11-12: a file that must be kept gets a later
-retention or `forever`.)
-Proposed 2026-11-22, not designed: tasks and events could live on a CalDAV server (the person's calendar and task
-lists), each with a link to its files, rather than in Filo.
-
 ### Later e. A watcher (V3, C8)
 Seeing changes as they happen (`inotify`/`fanotify`) instead of on the next scan. Rejected (below, "A daemon")
 rejects a daemon unless near-real-time change detection is needed; a scheduled scan does the job, and inotify needs
@@ -353,9 +337,6 @@ Smaller improvements to what exists, noted while it was built. Not prioritised.
   nothing, if registers grow large (every run that writes copies the whole register); an atomic no-replace rename
   for snapshots (needs `golang.org/x/sys`), so a program not taking Filo's lock cannot slip a file in under the
   snapshot's name.
-- **Tags:** rules that tag by name pattern (`*British Gas*` under `received` gives `sender:British Gas`), once tags
-  have been used by hand (left from 18a, 2026-11-19); possibly, not agreed, tags as an input to rules that set a
-  policy.
 - **Moves:** pairing across roots whichever root is scanned first (today a file moved to another root is linked only
   when the old root is scanned first); statting the old path of same-hash files outside a scan's scope, so a file
   moved in from outside it keeps its history; pairing moves by inode instead of hash, to avoid hashing moved files.
@@ -410,3 +391,9 @@ contradicts one of them is a discussion when the roadmap is reviewed.
 - **Building search: Filo does not index file contents** (narrowed 2026-11-20). Existing indexers and document
   managers (Paperless-ngx for received documents, desktop indexers) already search inside files. Finding files by
   name and tag over what the register holds (`filo find --name` and `--tag`) is a lookup, not search, and is the goal (see Direction).
+- **Duplicates: one decision for all copies** (item 6, rejected 2026-12-01). Duplicates are reduced to one copy
+  (`filo duplicates`); identical content kept on purpose, such as the same terms and conditions with each yearly
+  renewal, has its own file date for each copy, so one decision shared by all copies would be wrong.
+- **The Filo directory** (item 20, rejected 2026-12-01): one synced directory per device that Filo may write into.
+  Its uses went elsewhere: the decision journals to `.filo/` of each synced directory (9), project pages to the tag
+  index (38), and snapshots off the machine to a sync or backup tool (9d); so Filo needs no extra place to write.

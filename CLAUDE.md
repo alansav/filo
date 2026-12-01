@@ -18,8 +18,7 @@ nothing of it is left in `roadmap.md`, and its build notes (dates, slices, revie
 
 ## Current state
 
-Everything the design describes is built (schema 24; item 48, the ignore list, on branch `ignore-dirs` until merged; item 45, the command review, on branch
-`improve-commands` until merged): scan, register and report; retention through the CSV (`filo export`, `filo update`); `filo dispose [DIR] [-y]`,
+Everything the design describes is built (schema 24): scan, register and report (with each root's ignore list); retention through the CSV (`filo export`, `filo update`); `filo dispose [DIR] [-y]`,
 which deletes a file only after it is re-read and found unchanged; register snapshots; duplicates (`filo duplicates
 export`, `filo duplicates apply FILE.csv`, `filo duplicates`); the terminal output (every command prints through
 `internal/view`); named retention policies (`filo retention`); directory rules (`filo rules`); showing and setting a
@@ -29,8 +28,8 @@ file's details (`filo info`, `filo file set`, `filo file get`); finding files (`
 since the retention and tags exports were removed), renaming by its `name` cell and moving by its `directory` cell
 (never a hidden file; a move leaves the directories it empties); bash completion (`filo completion bash`, tested with
 bash from `go test`); sharing decisions between devices through synced directories (`filo device`, `filo journal`;
-item 9), each synced tag index written by every device that shares it. What is next is in `docs/roadmap.md`,
-Priority.
+item 9), each synced tag index written by every device that shares it; the command review (item 45). What is next
+is in `docs/roadmap.md`, Next three.
 **`internal/dispose` is the only code allowed to change the user's files**: deleting them only from `filo dispose` and
 `filo duplicates apply`, renaming or moving them within their root only from `filo update` (a changed `name` or `directory` cell in the
 combined CSV, making the directories a move needs; `TestOnlyDisposeChangesUserFiles` guards it); everything else stays
