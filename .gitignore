@@ -1,6 +1,8 @@
 # build output
 /bin/
 /dist/
+# the bash completion .goreleaser.yaml makes for the packages
+/completions/
 
 # test and profiling output
 *.test
