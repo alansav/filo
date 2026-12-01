@@ -55,18 +55,19 @@ GitHub carries binaries and packages built from its tag.
 - **Made by hand** in the GitHub web UI: Draft a new release, a new tag on `main` (`v0.1.0`), generated notes,
   publish. There is no guard against a release with only documentation changes; a release is a choice.
 - **The release workflow**, `.github/workflows/release.yml`, runs on `release: published` with `permissions:
-  contents: write` and no secrets: `gofmt`, `go vet`, `staticcheck` (a pinned version) and `go test ./...` on Linux
-  and macOS, then, only if they all pass, GoReleaser (a pinned version), which adds the files to the release made in
-  the web UI and keeps its notes. It checks out the whole history, so the tag is there for the build info. A release
-  runs the workflow as it is in the tagged commit.
-- **The check workflow**, `.github/workflows/check.yml`, runs the same checks on Linux and macOS for a pull request
-  that touches `*.go`, `go.mod`, `go.sum`, the files the tests read (the tag index's assets, `testdata/`,
-  `scripts/`), the `Makefile` or the workflows themselves.
+  contents: write` and no secrets: `gofmt`, `go vet`, `staticcheck` (a pinned version) and `go test ./...` on Linux,
+  then, only if they all pass, GoReleaser (a pinned version), which adds the files to the release made in the web UI
+  and keeps its notes. It checks out the whole history, so the tag is there for the build info. A release runs the
+  workflow as it is in the tagged commit.
+- **The check workflow**, `.github/workflows/check.yml`, runs the same checks on Linux for a pull request that touches
+  `*.go`, `go.mod`, `go.sum`, the files the tests read (the tag index's assets, `testdata/`, `scripts/`), the
+  `Makefile` or the workflows themselves.
 - Both are files in the repo; nothing on GitHub needs setting up beyond merging them to `main` (Actions run for a
   public repository).
-- **What a release holds** (GoReleaser, no ldflags): a `.tar.gz` for each of linux/amd64, linux/arm64, darwin/amd64
-  and darwin/arm64 (the binary, `README.md`, `LICENSE`); `SHA256SUMS`; and a `.deb` and an `.rpm` for each Linux
-  architecture (nfpm). Nothing is signed.
+- **Linux only.** Filo builds for macOS, but its tests fail there and renaming through `filo update` is refused (see
+  item 50 in the [roadmap](../roadmap.md)), so neither workflow runs on macOS and no release holds a macOS build.
+- **What a release holds** (GoReleaser, no ldflags): a `.tar.gz` for each of linux/amd64 and linux/arm64 (the
+  binary, `README.md`, `LICENSE`); `SHA256SUMS`; and a `.deb` and an `.rpm` for each (nfpm). Nothing is signed.
 - **Reproducible from its commit:** the same commit built with the same Go version gives byte-identical files. The
   build has no C, uses `-trimpath` and takes its version from the tag, and every time inside a file (the binary's,
   each file in a tarball or package, the packages' own) is the commit's date, never the checkout's or the build's.

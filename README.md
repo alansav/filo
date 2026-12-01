@@ -24,8 +24,9 @@ files, and of Filo's register and its snapshots.
 
 ## Install
 
-Filo runs on Linux, macOS and the BSDs. Not Windows yet: file locking and inode lookup are not implemented there.
-`filo version` shows which build you have.
+Filo is built and tested on Linux. It builds for macOS, but is not supported there yet: its tests fail, and renaming
+or moving files through `filo update` is refused. Not Windows yet: file locking and inode lookup are not implemented
+there. `filo version` shows which build you have.
 
 **A package (Linux).** Each [release](https://github.com/alansav/filo/releases) has a `.deb` and an `.rpm` for amd64
 and arm64. They put `filo` in `/usr/bin` and its tab completion where the `bash-completion` package loads it, and
@@ -36,9 +37,9 @@ sudo apt install ./filo_0.1.0_linux_amd64.deb    # Debian, Ubuntu
 sudo dnf install ./filo_0.1.0_linux_amd64.rpm    # Fedora, RHEL
 ```
 
-**A tarball (Linux, macOS).** Each release also has a `.tar.gz` for Linux and macOS on amd64 and arm64, holding the
-`filo` binary, and `SHA256SUMS` to check it against (`sha256sum --check --ignore-missing SHA256SUMS`, or `shasum -a
-256` on macOS). Copy `filo` to a directory on your `PATH`, such as `~/.local/bin`. Nothing is signed.
+**A tarball (Linux).** Each release also has a `.tar.gz` for amd64 and arm64, holding the `filo` binary, and
+`SHA256SUMS` to check it against (`sha256sum --check --ignore-missing SHA256SUMS`). Copy `filo` to a directory on
+your `PATH`, such as `~/.local/bin`. Nothing is signed.
 
 **From source.** Filo is pure Go. It needs Go 1.27.4 or later, or Podman, which `scripts/install.sh` uses to build
 in the dev container:

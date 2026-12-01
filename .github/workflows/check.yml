@@ -1,6 +1,7 @@
 # The checks every commit passes (see docs/design/releases.md): gofmt, go vet, staticcheck and the tests, on Linux
-# and macOS. Run for a pull request that touches the Go sources, the files the tests read (the tag index's assets,
-# testdata, the scripts), the Makefile or the workflows, and by release.yml before it builds a release.
+# (macOS waits for roadmap item 50). Run for a pull request that touches the Go sources, the files the tests read
+# (the tag index's assets, testdata, the scripts), the Makefile or the workflows, and by release.yml before it
+# builds a release.
 name: check
 
 on:
@@ -24,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest] # macos-latest once roadmap item 50 is done
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

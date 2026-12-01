@@ -18,7 +18,7 @@ builds:
     binary: filo
     env:
       - CGO_ENABLED=0
-    goos: [linux, darwin]
+    goos: [linux] # darwin once roadmap item 50 (macOS support) is done
     goarch: [amd64, arm64]
     flags: [-trimpath]
     # No -X: the version comes from Go's build info, stamped from the tag (see internal/version). Without this
