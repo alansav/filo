@@ -45,9 +45,8 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by area, in no order, and the next three are picked again when one is done.
 
-1. 22 version and releases
-2. 43 restoring a register snapshot (the way back from `roots remove`)
-3. 49 tag key definitions (the clutter in `filo tags`)
+1. 43 restoring a register snapshot (the way back from `roots remove`)
+2. 49 tag key definitions (the clutter in `filo tags`)
 
 ## Groups
 
@@ -58,7 +57,6 @@ grouped by area, in no order, and the next three are picked again when one is do
 - **Organising files:** 49, 21, 18b, 29
 - **Content integrity:** 7a, 7b, 7c, 8
 - **Scans and visibility:** 23, 24, 28, Later a, Later e
-- **Release and tooling:** 22
 - **Internals and docs:** 25, 26, 30, 32, 33, 9d
 - **Long term:** Later c
 
@@ -185,9 +183,6 @@ For the cautious: instead of acting, Filo writes a script that does it, for the 
 it fits the hard rules. The checks at the moment of deleting have to travel with the script (each line re-checks the
 hash with standard tools before `rm`); file names are untrusted, so quoting them safely is the hard part; and Filo
 records what it planned, so the next scan records a file gone with its hash matching as deleted by the script.
-
-### 22. Version and releases (V5, C3)
-Being built on the branch `version-and-release`; the design is in `design/releases.md`.
 
 ### 23. All of a scan's events (V3, C2)
 A scan shows the first 10 events of each kind and `… N more`; the report shows only the latest events overall, so
