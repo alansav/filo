@@ -67,6 +67,9 @@ GitHub carries binaries and packages built from its tag.
 - **What a release holds** (GoReleaser, no ldflags): a `.tar.gz` for each of linux/amd64, linux/arm64, darwin/amd64
   and darwin/arm64 (the binary, `README.md`, `LICENSE`); `SHA256SUMS`; and a `.deb` and an `.rpm` for each Linux
   architecture (nfpm). Nothing is signed.
+- **Reproducible from its commit:** the same commit built with the same Go version gives byte-identical files. The
+  build has no C, uses `-trimpath` and takes its version from the tag, and every time inside a file (the binary's,
+  each file in a tarball or package, the packages' own) is the commit's date, never the checkout's or the build's.
 - **The packages' layout:** `/usr/bin/filo`; the bash completion, made by running `filo completion bash` during the
   release, at `/usr/share/bash-completion/completions/filo`, where the `bash-completion` package loads it on the
   first Tab; `LICENSE` and `README.md` in `/usr/share/doc/filo/`; no dependencies. They are there to invite other

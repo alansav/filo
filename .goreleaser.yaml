@@ -1,7 +1,8 @@
 # GoReleaser configuration for Filo's releases (see docs/design/releases.md). The release workflow
 # (.github/workflows/release.yml) runs it when a release is published in the GitHub web UI; it adds the files below
 # to that release and keeps its notes. Check it with `goreleaser check`, try it with
-# `goreleaser release --snapshot --clean` (into dist/, publishing nothing).
+# `goreleaser release --snapshot --clean` (into dist/, publishing nothing). Every time in a file is the commit's, so a
+# release is reproducible from its commit (two builds give the same SHA256SUMS).
 version: 2
 
 project_name: filo
@@ -27,7 +28,11 @@ builds:
 
 archives:
   - formats: [tar.gz]
-    files: [README.md, LICENSE]
+    files:
+      - src: README.md
+        info: {mtime: "{{ .CommitDate }}"}
+      - src: LICENSE
+        info: {mtime: "{{ .CommitDate }}"}
 
 checksum:
   name_template: SHA256SUMS
@@ -45,19 +50,23 @@ nfpms:
     license: Apache-2.0
     section: utils
     bindir: /usr/bin
+    mtime: "{{ .CommitDate }}"
     contents:
       - src: completions/filo
         dst: /usr/share/bash-completion/completions/filo
         file_info:
           mode: 0644
+          mtime: "{{ .CommitDate }}"
       - src: LICENSE
         dst: /usr/share/doc/filo/LICENSE
         file_info:
           mode: 0644
+          mtime: "{{ .CommitDate }}"
       - src: README.md
         dst: /usr/share/doc/filo/README.md
         file_info:
           mode: 0644
+          mtime: "{{ .CommitDate }}"
 
 changelog:
   # The release's notes are the ones generated in the web UI.
