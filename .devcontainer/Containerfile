@@ -53,5 +53,10 @@ RUN go install golang.org/x/tools/gopls@latest \
  && go install honnef.co/go/tools/cmd/staticcheck@latest \
  && git config --global --add safe.directory /workspace
 
+# GoReleaser, only to check .goreleaser.yaml and make a snapshot release into dist/ (goreleaser check, goreleaser
+# release --snapshot --clean). Pinned to the version .github/workflows/release.yml uses, so both build the same way.
+ARG GORELEASER_VERSION=v2.20.3
+RUN go install "github.com/goreleaser/goreleaser/v2@${GORELEASER_VERSION}"
+
 WORKDIR /workspace
 CMD ["bash"]
