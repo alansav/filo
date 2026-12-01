@@ -141,6 +141,7 @@ var errReported = errors.New("reported")
 func (e *env) run(ctx context.Context, args []string) error {
 	global := e.flags("filo")
 	db := global.String("db", "", "")
+	showVersion := global.Bool("version", false, "")
 	pos, err := parseLeading(global, args)
 	if errors.Is(err, flag.ErrHelp) {
 		showOverview(e.view)
@@ -148,6 +149,13 @@ func (e *env) run(ctx context.Context, args []string) error {
 	}
 	if err != nil {
 		return err
+	}
+	if *showVersion {
+		if len(pos) > 0 {
+			return usageError{"--version takes no command"}
+		}
+		e.versionLine(buildVersion())
+		return nil
 	}
 	if len(pos) == 0 {
 		showOverview(e.view)
@@ -218,6 +226,8 @@ func (e *env) run(ctx context.Context, args []string) error {
 		return e.journal(ctx, *db, rest)
 	case "completion":
 		return e.completion(rest)
+	case "version":
+		return e.version(ctx, *db, rest)
 	case "__complete": // run by the completion script on Tab; not in the help
 		return e.completeCmd(ctx, rest)
 	default:
@@ -318,12 +328,21 @@ func dbFlag(fs *flag.FlagSet, before string) *string {
 	return fs.String("db", before, "")
 }
 
-func (e *env) open(ctx context.Context, db string) (*store.Store, error) {
+// dbPath is the database the command names: --db, then $FILO_DB ("" for the default).
+func (e *env) dbPath(db string) (string, error) {
 	what := "--db"
 	if db == "" {
 		db, what = e.getenv("FILO_DB"), "FILO_DB"
 	}
 	if err := checkTilde(what, db); err != nil {
+		return "", err
+	}
+	return db, nil
+}
+
+func (e *env) open(ctx context.Context, db string) (*store.Store, error) {
+	db, err := e.dbPath(db)
+	if err != nil {
 		return nil, err
 	}
 	s, err := store.Open(ctx, store.Options{DBPath: db})

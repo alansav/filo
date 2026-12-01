@@ -168,7 +168,7 @@ func (c *completer) format(mode string, cands []cand) []string {
 func (c *completer) answer() (string, []cand) {
 	words := c.l.Args[1:]
 	cur := c.l.Current
-	// The flags before the command: --db.
+	// The flags before the command: --db (and --version, which takes no command).
 	i := 0
 	for i < len(words) && strings.HasPrefix(words[i], "-") {
 		if v, ok := flagValue(words[i], "db"); ok {
@@ -187,7 +187,7 @@ func (c *completer) answer() (string, []cand) {
 		case strings.HasPrefix(cur, "--db="):
 			return filesMode, prefixed("--db=", c.pathsAsIs(strings.TrimPrefix(cur, "--db=")))
 		case strings.HasPrefix(cur, "-"):
-			return wordsMode, []cand{{text: "--db", done: true}}
+			return wordsMode, []cand{{text: "--db", done: true}, {text: "--version", done: true}}
 		}
 		return wordsMode, commandCands()
 	}

@@ -23,9 +23,9 @@ GitHub carries binaries and packages built from its tag.
 
   ```
   filo   v0.1.0
-      commit     821e34402b38   2026-12-01 22:21
-      database   ~/.local/share/filo/filo.db
-      schema     24   created 2026-11-02
+      commit    821e34402b38   2026-12-01 22:21
+      database  ~/.local/share/filo/filo.db
+      schema    24   created 2026-11-02
   ```
 
   The commit line is left out when the build has no commit (`go install`), and says `built with uncommitted changes`

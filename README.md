@@ -95,7 +95,8 @@ filo journal                   # on any device: the journals, their devices, and
 synced with another person's device can take their decisions or not, without touching the rest. `filo journal trust
 DEVICE DIR` accepts a device's decisions there (and your other devices follow); `filo journal untrust DEVICE DIR`
 refuses its later ones, and stops it being reported as waiting; `filo journal retire DEVICE DIR` is for a device that
-is gone. Run the same version of Filo on every device that shares a directory. See `filo help journal`.
+is gone. Run the same version of Filo on every device that shares a directory (`filo version` shows it). See
+`filo help journal`.
 
 ## Where the data lives
 

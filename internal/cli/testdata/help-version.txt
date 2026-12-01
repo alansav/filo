@@ -1,0 +1,9 @@
+filo version
+
+  Shows filo's version and the commit it was built from, then the register any
+  other command would open (--db, then $FILO_DB, then the user data directory):
+  its path, its schema version and when it was created, or what the next command
+  would do to it: create it, upgrade it (keeping a copy first), or refuse it.
+
+  It only reads the register: it never creates or upgrades it, and takes no
+  lock. filo --version prints the version line alone.
