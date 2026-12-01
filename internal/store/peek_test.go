@@ -129,16 +129,15 @@ func TestPeekWhileOpen(t *testing.T) {
 
 // TestPeekDefault: with no path, Peek looks at the default database, and never creates its directory.
 func TestPeekDefault(t *testing.T) {
-	data := t.TempDir()
-	t.Setenv("XDG_DATA_HOME", data)
+	want := tempDefaultDB(t)
 	p, err := Peek(context.Background(), "")
 	if err != nil {
 		t.Fatalf("Peek: %v", err)
 	}
-	if want := filepath.Join(data, "filo", DBFileName); p.Path != want || p.State != PeekMissing {
+	if p.Path != want || p.State != PeekMissing {
 		t.Errorf("Peek = %+v, want %s missing", p, want)
 	}
-	if _, err := os.Stat(filepath.Join(data, "filo")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Dir(want)); !os.IsNotExist(err) {
 		t.Errorf("the default data directory was created (%v)", err)
 	}
 }
