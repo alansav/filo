@@ -1335,6 +1335,44 @@ Built on branch `version-and-release` the same day, one slice per session, revie
   The release workflow now stops first unless the tag is `vMAJOR.MINOR.PATCH` (branch `release-followup`); its
   script was tried with bash, the workflow has not run on a release yet.
 
+## Signed releases: how item 51 was built
+
+Installing the `v0.1.0` `.rpm` with zypper warned "Package header is not signed", and nothing in a release could be
+checked against anything but its own `SHA256SUMS`. Designed with the person on 2026-12-02 (item 51 never stood in the
+roadmap as an item; it was designed and built the same day): a dedicated RSA 4096 release key, made by the person on
+the host, its public half `RELEASE-KEY.asc` in the repository and its fingerprint in the README, the private half
+only in two repository secrets (`RELEASE_GPG_KEY`, `RELEASE_GPG_PASSPHRASE`) and offline; each `.rpm` signed in its
+header and `SHA256SUMS` with a detached `SHA256SUMS.sig`; the `.deb`s and tarballs unsigned (checked through
+`SHA256SUMS`); the release workflow stops if a secret is empty; plain gpg, no third-party import action; the
+reproducibility promise narrowed to the binaries, tarballs and `.deb`s, since a signature carries its time. A dnf or
+apt repository was rejected for now (in the roadmap's rejected ideas). The packages already shipped bash completion.
+
+Built on branch `release-signing` in one slice, then reviewed once (medium), the same day:
+
+- **The design**, in `docs/design/releases.md`.
+- **`RELEASE-KEY.asc`**: RSA 4096, sign and certify, expires 2029-12-01, fingerprint
+  `3BC3 0ABF CAD6 ED83 4164  8AB5 0C5E DDBE C65A DE78`.
+- **GoReleaser**: nfpm signs each `.rpm` with the key file in `FILO_RPM_KEY_FILE` (empty: unsigned); a `signs` entry
+  writes `SHA256SUMS.sig` with gpg in loopback mode.
+- **The release workflow**: stops before checkout if a secret is empty; imports the key into a keyring in the
+  runner's temporary directory, stopping unless it is the private half of `RELEASE-KEY.asc` and its secret half
+  reached the keyring.
+- **The README**: importing the key for rpm, `gpg --verify SHA256SUMS.sig` before `sha256sum`, zypper beside dnf, and
+  a new Uninstall section (each way of installing, and what Filo leaves behind).
+- **Review findings**, all fixed: the signing fingerprint was typed into `.goreleaser.yaml`, where a key rotation
+  could miss it; the workflow now reads it from `RELEASE-KEY.asc` and hands it over as `FILO_GPG_FPR`, which
+  GoReleaser requires. The design's local snapshot command lacked `--clean`, and one of its lines was over 120
+  columns. The README said rpm warns of an unsigned package before the key is imported (it warns NOKEY); its
+  Uninstall section missed `GOBIN`/`GOPATH` for `go install`'s copy and `XDG_DATA_HOME` for the register, and
+  assumed `~/.local/bin` comes before `/usr/bin` in `PATH` (now `command -v filo` shows which runs).
+- **Tests**, by hand with goreleaser 2.20.3 and a throwaway key in its own `GNUPGHOME`: `goreleaser check`; a signed
+  snapshot, whose `SHA256SUMS.sig` and each `.rpm`'s RSA header signature (extracted by a script, the container has
+  no rpm) gpg accepts; a snapshot with `--skip=sign` and no key, unsigned and reproducible; signing without
+  `FILO_GPG_FPR` stops with its name. The workflow's scripts tried with `bash -e`: empty and set secrets, the
+  matching key, a key that is not `RELEASE-KEY.asc`'s, a garbage secret, a public key only, an agent that cannot
+  start. Not tested: `rpm -K`, zypper or dnf on a signed `.rpm`, and the workflow on GitHub with the real key (the
+  next release is the first check).
+
 ## Notes on decisions
 
 Short notes taken out of `design.md` on 2026-11-17, by the section they were in.
