@@ -30,7 +30,7 @@ there. `filo version` shows which build you have.
 
 **A package (Linux).** Each [release](https://github.com/alansav/filo/releases) has a `.deb` and an `.rpm` for amd64
 and arm64. They put `filo` in `/usr/bin` and its tab completion where the `bash-completion` package loads it, and
-need nothing else:
+need nothing else. For the `.rpm`, import the release key first (below).
 
 ```sh
 sudo apt install ./filo_0.1.0_linux_amd64.deb      # Debian, Ubuntu
