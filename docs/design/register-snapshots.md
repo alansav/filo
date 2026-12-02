@@ -1,7 +1,8 @@
 # Register snapshots
-Decided and implemented 2026-11-13. The register holds decisions (retentions, file dates) that exist nowhere else.
-A snapshot is taken at the end of every run that changed the register, and the recent ones are kept (see Rotation),
-so the register can be rolled back to an earlier state, by hand (see Restoring).
+Decided and implemented 2026-11-13; restoring with a command designed 2026-12-02 (roadmap 43). The register holds
+decisions (retentions, file dates) that exist nowhere else. A snapshot is taken at the end of every run that changed
+the register, and the recent ones are kept (see Rotation), so the register can be rolled back to an earlier state with
+`filo snapshots restore` (see Restoring).
 They are a short-term safety net against Filo's own mistakes, such as a bad update, not a backup: they sit next to
 the database, on the same disk. Copying the register's snapshots to a separate physical location is the user's job.
 
@@ -45,5 +46,59 @@ the database, on the same disk. Copying the register's snapshots to a separate p
   directory cannot be read. The latest write is recorded in `meta.last_write_utc` by every run that writes, just
   before its snapshot and with the same time, so any change counts (a root's settings too). That is how a failing
   snapshot is noticed when scans run from a timer.
-- **Restoring** is by hand: with no filo running, move `filo.db`, `filo.db-wal` and `filo.db-shm` aside and copy a
-  snapshot to `filo.db`.
+
+## Restoring
+
+`filo snapshots` lists the snapshots and `filo snapshots restore [SNAPSHOT]` puts one back as the register. Restoring
+by hand (move `filo.db` and its `-wal` and `-shm` aside, copy a snapshot in) was the only way until then, and
+forgetting the `-wal` file could let SQLite apply newer changes to the old copy. Since one update can clear retentions,
+remove tags, and rename and move files, and `filo roots remove` forgets a root's decisions (see
+[Roots](roots.md)), the snapshots are the safety net for a bad CSV and the only way back from a removal, so going
+back is one command. A snapshot restores the register, never the files.
+
+- **Commands.** `filo snapshots` lists them (read-only); `filo snapshots restore [SNAPSHOT]` restores one, `restore`
+  as in `filo journal restore`, not a bare `filo restore`, which reads as restoring files. `-y` and `--dry-run` as
+  every command that asks.
+- **Listing.** Newest first: local time, age, schema state (current, upgraded on restore, too old, made by a newer
+  filo) and kind (snapshot, before upgrade, before restore); a row that cannot be restored is marked. Each file is
+  read with `store.Peek`, which reads its version without opening, upgrading or locking it.
+- **Picking.** With no SNAPSHOT, the same list, numbered, and it asks which (terminal only; a number means something
+  only within that run, since every write adds a snapshot). SNAPSHOT names one directly, by its time as listed
+  (`2026-12-02T10:15:03`) or its file name; bash completion offers the restorable ones. `-y` without SNAPSHOT is
+  refused.
+- **Versions.** A snapshot is restorable if this filo can open it, now or after an upgrade: an older one with a
+  migration path is upgraded as part of the restore. One too old (no path) or made by a newer filo is listed and
+  refused.
+- **Never opens the current register**, so it works when that register cannot be read (made by a newer filo after a
+  downgrade, or damaged): exactly when it is needed most.
+- **The work comes before asking.** Under Filo's lock, the snapshot is copied next to the register, the copy upgraded
+  if older and checked to open as a register (`PRAGMA quick_check` and the schema check). Any failure changes nothing;
+  yes only swaps files.
+- **What it shows before asking:**
+  1. The snapshot: time, age, and "upgraded from schema N" if so.
+  2. Counts then and now, in one small table: roots, files, files with a retention, tags. (A full list of the
+     decisions lost is an idea for later.)
+  3. That files are not restored, counted from the current register's events since the snapshot's time and shown
+     only when not zero: files filo deleted since stay deleted (listed as missing); files filo renamed or moved stay
+     so (the next scan pairs them by hash).
+  4. Synced directories: "N decisions about files in synced directories since then will come back from their
+     journals" (only when not zero). A restore never writes undo lines to a journal; a shared mistake is fixed by
+     deciding again (fix the CSV, `update`), which every device follows.
+  5. A snapshot from before schema 14 has no device identity: restoring it makes this a new device (one line; see
+     [Sharing](sharing.md)).
+  6. Where the current register is kept.
+
+  If the current register cannot be read, one line says so in place of 2 to 4.
+- **Keeping the current register.** As `filo-before-restore-<time>Z.db` in the snapshot directory, outside the
+  rotation (like the copies made before an upgrade), listed and restorable, removed only by the person. It is made
+  with `VACUUM INTO`, which works whatever the register's schema; if that fails (a damaged file), its `.db`, `-wal`
+  and `-shm` are moved aside as they are. If neither works, the restore is refused.
+- **The swap.** Under the lock: the old `-wal` and `-shm` are dealt with first, so SQLite cannot apply them to the
+  restored file, then the prepared copy is renamed over `filo.db` in one step (never a moment with no register) and
+  flushed as snapshots are.
+- **Restored mark.** The restore records in the restored register's `meta` that it was restored, so the next sync
+  takes its own journal's newer lines in without asking "restored or copied?" (a timer does not stall). Copy
+  detection stays for every other case (see [Sharing](sharing.md), "Identity cases").
+- **SQLite versions.** The SQLite file format is stable and readable by any newer SQLite; Filo's SQLite is embedded
+  through `modernc.org/sqlite`, pinned in `go.mod`. A file this build's SQLite cannot read (an older build meeting a
+  newer file) fails the open check before anything changes.

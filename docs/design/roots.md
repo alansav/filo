@@ -81,7 +81,7 @@
   - Refused also: ROOT not a root (naming the root it is in, if any), and an entry that is not valid (above).
 - **`filo roots include ROOT ENTRY`** removes one entry, character for character, without asking: nothing is
   removed, and its files are scanned again from the next scan, **as new files**. The work the ignore removed is not
-  brought back; it is only in the snapshot from before the ignore (roadmap 43, restoring a snapshot). When another
+  brought back; it is only in the snapshot from before the ignore (`filo snapshots restore`, see [Register snapshots](register-snapshots.md)). When another
   entry still covers the path, a note says so ("still ignored by Projects"), and the line that its files are scanned
   again and the `Next` line are left out, since they are not. An entry not in the list: `Not in the ignore list`,
   exit 0, nothing written. Otherwise `Next: filo scan ROOT/PATH` for a path entry (`filo scan ROOT` for a name).
@@ -135,7 +135,8 @@
   - **How it asks**: it shows what it will forget, in counts (files, rules, synced directories), and asks. When any
     decision would be lost (a retention, a file date, a tag), a warning block comes first: what will be forgotten, in
     counts, that it cannot be got back from Filo, and that the register as it was is kept as a snapshot, restoring
-    which is the only way back (roadmap 43). The question names the number of decisions (`Forget ~/Old and its 687
+    which is the only way back (`filo snapshots restore`, see
+    [Register snapshots](register-snapshots.md)). The question names the number of decisions (`Forget ~/Old and its 687
     decisions? [y/N]`), and the warning is printed with `-y` too, so a log shows what was lost. A root with no decision
     gets the counts and the question only, so the warning keeps its weight. `--dry-run` shows it all and stops. The
     run leaves a snapshot, as every run that writes. Decided against: keeping the decisions by content to put back
