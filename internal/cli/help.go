@@ -204,7 +204,7 @@ var commandHelps = map[string]commandHelp{
 				"left, without writing to its journal, so the other devices keep every decision. It is refused " +
 				"while a tag index has its pages in it (filo indexes remove first). It shows what it will forget " +
 				"and asks; when decisions would be lost, a warning says how many: the register as it was is kept " +
-				"as a snapshot, the only way back.",
+				"as a snapshot, the only way back (filo snapshots restore).",
 			"roots ignore adds ENTRY to the root's ignore list: a name without a / is skipped anywhere in the root " +
 				"(bin, *.bak), one with a / is a path relative to the root (Projects/old-vm, old-vm/ at the top). " +
 				"The wildcards *, ? and [...] match within one part of a path. The registered files the entry newly " +
@@ -213,7 +213,7 @@ var commandHelps = map[string]commandHelp{
 				"It is refused while a tag index has its pages under the entry (filo indexes remove first).",
 			"roots include takes ENTRY, exactly as listed by filo roots, off the ignore list: its files are found " +
 				"again by the next scan, as new files; the work the ignore removed is only in the snapshot from " +
-				"before it.",
+				"before it (filo snapshots restore).",
 		},
 	},
 	"scan": {

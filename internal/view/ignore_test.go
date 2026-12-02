@@ -133,7 +133,7 @@ func TestIncluded(t *testing.T) {
 	r.Included("/home/u/D", "Projects/old-vm", true, []Overlap{{StillBy, "Projects"}})
 	want := "Included   Projects/old-vm . ~/D\n" + // still ignored, so not scanned again
 		"  - still ignored by Projects\n" +
-		"  - work removed by the ignore is only in the snapshot from before it\n"
+		"  - work removed by the ignore is only in the snapshot from before it (filo snapshots restore)\n"
 	if b.String() != want {
 		t.Errorf("got\n%q\nwant\n%q", b.String(), want)
 	}
@@ -141,7 +141,7 @@ func TestIncluded(t *testing.T) {
 	r.Included("/home/u/D", "Projects/old-vm", true, nil)
 	want = "Included   Projects/old-vm . ~/D\n" +
 		"  - its files are scanned again from the next scan, as new files\n" +
-		"  - work removed by the ignore is only in the snapshot from before it\n"
+		"  - work removed by the ignore is only in the snapshot from before it (filo snapshots restore)\n"
 	if b.String() != want {
 		t.Errorf("got\n%q\nwant\n%q", b.String(), want)
 	}
