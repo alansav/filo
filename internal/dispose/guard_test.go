@@ -16,7 +16,7 @@ import (
 // of one, its data directory, an -o output file, a tag index's pages, and a synced directory's .filo/ (the journal package).
 var ownFiles = map[string]map[string]bool{
 	"internal/store/snapshot.go": {"Remove": true, "Rename": true, "Mkdir": true},
-	"internal/store/restore.go":  {"Remove": true},
+	"internal/store/restore.go":  {"Remove": true, "Rename": true},
 	"internal/store/store.go":    {"MkdirAll": true},
 	"internal/cli/output.go":     {"Remove": true, "Rename": true},
 	"internal/tagindex/write.go": {"Remove": true, "Rename": true, "Mkdir": true},

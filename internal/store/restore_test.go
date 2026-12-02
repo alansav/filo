@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"maps"
 	"os"
@@ -237,5 +238,117 @@ func TestPrepareRestoreLocked(t *testing.T) {
 			r.Close()
 		}
 		t.Errorf("PrepareRestore while the register is open: %v; want ErrLocked", err)
+	}
+}
+
+func countRoots(t *testing.T, db string) string {
+	t.Helper()
+	return rawQueryString(t, db, `SELECT count(*) FROM roots`)
+}
+
+// TestRestoreCommit: the snapshot becomes the register, with the restored mark, and the register as it was is kept:
+// copied, its WAL's commits included and never applied to the restored file, or, when it cannot be read, moved as it
+// is. With no register, the snapshot is simply put in place.
+func TestRestoreCommit(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name string
+		make func(t *testing.T, db string) func() // returns what to do once the restore is done
+		kept string                               // what the kept copy holds: its number of roots, or "moved"
+	}{
+		{"current register", func(*testing.T, string) func() { return func() {} }, "2"},
+		{"commits in its WAL", func(t *testing.T, db string) func() {
+			h, err := sql.Open("sqlite", db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, q := range []string{`PRAGMA journal_mode = WAL`, `PRAGMA wal_autocheckpoint = 0`,
+				`INSERT INTO roots (id, path, added_utc) VALUES (3, '/w', 'x')`} {
+				if _, err := h.Exec(q); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := os.Stat(db + "-wal"); err != nil {
+				t.Fatalf("no WAL file: %v", err)
+			}
+			return func() { h.Close() }
+		}, "3"},
+		{"damaged", func(t *testing.T, db string) func() {
+			if err := os.WriteFile(db, []byte("damaged beyond reading"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return func() {}
+		}, "moved"},
+		{"no register", func(t *testing.T, db string) func() {
+			if err := os.Remove(db); err != nil {
+				t.Fatal(err)
+			}
+			return func() {}
+		}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newRestoreFixture(t)
+			after := tt.make(t, f.db)
+			r, err := PrepareRestore(ctx, f.db, f.name, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			kept := r.Plan().KeptAs
+			if err := r.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.Commit(ctx); err == nil {
+				t.Error("a second Commit did not fail")
+			}
+			if err := r.Close(); err != nil {
+				t.Fatal(err)
+			}
+			after()
+			for _, sfx := range []string{"-wal", "-shm", "-journal"} {
+				if _, err := os.Lstat(f.db + sfx); err == nil {
+					t.Errorf("the register's %s file is still there", sfx)
+				}
+			}
+			if _, err := os.Lstat(filepath.Join(SnapshotDir(f.db), restoreName)); err == nil {
+				t.Error("the prepared copy is still there")
+			}
+			switch tt.kept {
+			case "":
+				if kept != "" {
+					t.Errorf("kept as %s with no register", kept)
+				}
+			case "moved":
+				if b, err := os.ReadFile(kept); err != nil || string(b) != "damaged beyond reading" {
+					t.Errorf("kept %s = %q, %v", kept, b, err)
+				}
+			default:
+				if n := countRoots(t, kept); n != tt.kept {
+					t.Errorf("kept register has %s roots, want %s", n, tt.kept)
+				}
+			}
+			s := mustOpen(t, Options{DBPath: f.db})
+			m := readMeta(t, s)
+			mustClose(t, s)
+			if m[metaRestored] == "" || m[metaSchemaVersion] != strconv.Itoa(SchemaVersion) {
+				t.Errorf("restored register's meta = %v", m)
+			}
+			if n := countRoots(t, f.db); n != "1" {
+				t.Errorf("restored register has %s roots, want the snapshot's 1", n)
+			}
+			if kept != "" {
+				list, err := ListSnapshots(ctx, f.db)
+				if err != nil {
+					t.Fatal(err)
+				}
+				found := false
+				for _, l := range list {
+					found = found || l.Path == kept && l.Kind == KindBeforeRestore
+				}
+				if !found {
+					t.Errorf("%s is not listed as kept before a restore", kept)
+				}
+			}
+		})
 	}
 }

@@ -396,3 +396,71 @@ func (r *Restore) readCurrent(ctx context.Context, then copyState) error {
 	}
 	return rows.Err()
 }
+
+// Commit restores the prepared copy as the register (docs/design/register-snapshots.md, "Restoring"): it keeps the
+// current register as KeptAs, removes its -wal, -shm and -journal files so SQLite cannot apply them to the restored
+// file, then renames the copy over the database in one step and flushes the directory. If the current register
+// cannot be kept, nothing is changed and the restore is refused.
+func (r *Restore) Commit(ctx context.Context) error {
+	if r.prepared == "" {
+		return errors.New("this restore was done already")
+	}
+	moved := false
+	if r.plan.KeptAs != "" {
+		var err error
+		if moved, err = r.keep(ctx); err != nil {
+			return err
+		}
+	}
+	if !moved {
+		for _, sfx := range []string{"-wal", "-shm", "-journal"} {
+			if err := removeIfThere(r.dbPath + sfx); err != nil {
+				return fmt.Errorf("remove the register's %s file (the register is kept as %s): %w", sfx, r.plan.KeptAs, err)
+			}
+		}
+	}
+	if err := os.Rename(r.prepared, r.dbPath); err != nil {
+		return fmt.Errorf("put the snapshot in place (the register is kept as %s): %w", r.plan.KeptAs, err)
+	}
+	r.prepared = ""
+	syncDir(filepath.Dir(r.dbPath))
+	return nil
+}
+
+// keep keeps the current register as KeptAs: a copy written with VACUUM INTO, which reads it whatever its schema,
+// or, if that fails (a damaged file), the database and its -wal and -shm files moved there as they are (moved
+// reports that). If neither works, nothing is changed.
+func (r *Restore) keep(ctx context.Context) (moved bool, err error) {
+	_, err = os.Lstat(r.dbPath + "-wal")
+	db, err := sql.Open("sqlite", copyDSN(r.dbPath, errors.Is(err, fs.ErrNotExist)))
+	if err == nil {
+		db.SetMaxOpenConns(1)
+		err = writeSnapshot(ctx, db, r.snapDir, filepath.Base(r.plan.KeptAs))
+		db.Close()
+	}
+	if err == nil {
+		return false, nil
+	}
+	copyErr := err
+	// Moved one at a time, the database last; any failure puts back what was moved.
+	var done []string
+	for _, sfx := range []string{"-shm", "-wal", ""} {
+		src := r.dbPath + sfx
+		if _, err := os.Lstat(src); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		err := fmt.Errorf("%s exists already", r.plan.KeptAs+sfx)
+		if _, lerr := os.Lstat(r.plan.KeptAs + sfx); errors.Is(lerr, fs.ErrNotExist) {
+			err = os.Rename(src, r.plan.KeptAs+sfx)
+		}
+		if err != nil {
+			for _, s := range done {
+				os.Rename(r.plan.KeptAs+s, r.dbPath+s)
+			}
+			return false, fmt.Errorf("keep the current register: it could not be copied (%w) nor moved (%w)", copyErr, err)
+		}
+		done = append(done, sfx)
+	}
+	syncDir(r.snapDir)
+	return true, nil
+}
