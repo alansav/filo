@@ -30,23 +30,23 @@ there. `filo version` shows which build you have.
 
 **A package (Linux).** Each [release](https://github.com/alansav/filo/releases) has a `.deb` and an `.rpm` for amd64
 and arm64. They put `filo` in `/usr/bin` and its tab completion where the `bash-completion` package loads it, and
-need nothing else. For the `.rpm`, import the release key first (below).
+need nothing else.
 
-```sh
-sudo apt install ./filo_0.1.0_linux_amd64.deb      # Debian, Ubuntu
-sudo dnf install ./filo_0.1.0_linux_amd64.rpm      # Fedora, RHEL
-sudo zypper install ./filo_0.1.0_linux_amd64.rpm   # openSUSE
-```
-
-The `.rpm`s are signed with Filo's release key. Import it once, so rpm can check them (until then it warns that the
-signing key is unknown, `NOKEY`):
+The `.rpm`s are signed with Filo's release key. Before installing one, import the key so rpm can check it (until then
+it warns that the signing key is unknown, `NOKEY`). This is needed once, and again only if the key changes:
 
 ```sh
 sudo rpm --import https://raw.githubusercontent.com/alansav/filo/main/RELEASE-KEY.asc
 ```
 
 Its fingerprint is `3BC3 0ABF CAD6 ED83 4164  8AB5 0C5E DDBE C65A DE78` (`gpg --show-keys RELEASE-KEY.asc` shows it).
-v0.1.0 was released before the key and is not signed.
+v0.1.0 was released before the key and is not signed. Then install the package:
+
+```sh
+sudo apt install ./filo_0.1.0_linux_amd64.deb      # Debian, Ubuntu
+sudo dnf install ./filo_0.1.0_linux_amd64.rpm      # Fedora, RHEL
+sudo zypper install ./filo_0.1.0_linux_amd64.rpm   # openSUSE
+```
 
 **A tarball (Linux).** Each release also has a `.tar.gz` for amd64 and arm64, holding the `filo` binary. Copy `filo`
 to a directory on your `PATH`, such as `~/.local/bin`.
