@@ -1,7 +1,8 @@
 # Version and releases
 
-Designed 2026-12-01 (roadmap 22). Filo says which build it is and which register it would open, and each release on
-GitHub carries binaries and packages built from its tag.
+Designed 2026-12-01 (roadmap 22), signing 2026-12-02 (roadmap 51). Filo says which build it is and which register it
+would open, and each release on GitHub carries binaries and packages built from its tag, the `.rpm`s and `SHA256SUMS`
+signed with Filo's release key.
 
 ## The version
 
@@ -55,8 +56,9 @@ GitHub carries binaries and packages built from its tag.
 - **Made by hand** in the GitHub web UI: Draft a new release, a new tag on `main` (`v0.1.0`), generated notes,
   publish. There is no guard against a release with only documentation changes; a release is a choice.
 - **The release workflow**, `.github/workflows/release.yml`, runs on `release: published` with `permissions:
-  contents: write` and no secrets. First it stops unless the tag is `vMAJOR.MINOR.PATCH`, with no suffix: Go stamps
-  the build's version only from such a tag, and any other gives a pseudo-version. Then `gofmt`, `go vet`,
+  contents: write` and two secrets, the release key (see Signing). First it stops unless the tag is
+  `vMAJOR.MINOR.PATCH`, with no suffix: Go stamps the build's version only from such a tag, and any other gives a
+  pseudo-version. Then `gofmt`, `go vet`,
   `staticcheck` (a pinned version) and `go test ./...` on Linux, and, only if they all pass, GoReleaser (a pinned
   version), which adds the files to the release made in the web UI and keeps its notes. It checks out the whole
   history, so the tag is there for the build info. A release runs the workflow as it is in the tagged commit.
@@ -68,13 +70,30 @@ GitHub carries binaries and packages built from its tag.
 - **Linux only.** Filo builds for macOS, but its tests fail there and renaming through `filo update` is refused (see
   item 50 in the [roadmap](../roadmap.md)), so neither workflow runs on macOS and no release holds a macOS build.
 - **What a release holds** (GoReleaser, no ldflags): a `.tar.gz` for each of linux/amd64 and linux/arm64 (the
-  binary, `README.md`, `LICENSE`); `SHA256SUMS`; and a `.deb` and an `.rpm` for each (nfpm). Nothing is signed.
-- **Reproducible from its commit:** the same commit built with the same Go version gives byte-identical files. The
-  build has no C, uses `-trimpath` and takes its version from the tag, and every time inside a file (the binary's,
-  each file in a tarball or package, the packages' own) is the commit's date, never the checkout's or the build's.
+  binary, `README.md`, `LICENSE`); `SHA256SUMS` and its signature `SHA256SUMS.sig`; and a `.deb` and a signed
+  `.rpm` for each (nfpm).
+- **Signing.** Each `.rpm` is signed (an RPM header signature, made by nfpm), and `SHA256SUMS` has a detached
+  signature, `SHA256SUMS.sig`. Both use Filo's release key, an RSA 4096 OpenPGP key used for nothing else (RSA
+  because every rpm, old or new, zypper's and dnf's alike, accepts it). Its public half is `RELEASE-KEY.asc` at the
+  repo's root, and the README prints its fingerprint; it is not also a release file, one place is enough. The person
+  made the key and keeps the private half and a revocation certificate offline; CI gets the private half and its
+  passphrase only as the repository secrets `RELEASE_GPG_KEY` and `RELEASE_GPG_PASSPHRASE`, and the release workflow
+  stops before building if either is empty, so a release never goes out unsigned by accident. It imports the key
+  with `gpg` itself, no third-party action. `.deb`s are not signed: apt does not check a local `.deb`'s signature, so
+  `SHA256SUMS.sig` is their check, as it is for the tarballs. A local snapshot build (`goreleaser release --snapshot
+  --clean --skip=sign`) needs no key: the `.rpm`s are unsigned when `FILO_RPM_KEY_FILE` is empty. There is no dnf or apt
+  repository (see Rejected in the [roadmap](../roadmap.md)).
+- **Reproducible from its commit:** the same commit built with the same Go version gives byte-identical binaries,
+  tarballs and `.deb`s. The build has no C, uses `-trimpath` and takes its version from the tag, and every time
+  inside a file (the binary's, each file in a tarball or package, the packages' own) is the commit's date, never the
+  checkout's or the build's. An OpenPGP signature holds the time it was made, so a signed `.rpm` differs only in its
+  signature header (its payload is identical), and `SHA256SUMS.sig` and the `.rpm` lines of `SHA256SUMS` differ; a
+  build with signing skipped is identical throughout.
 - **The packages' layout:** `/usr/bin/filo`; the bash completion, made by running `filo completion bash` during the
   release, at `/usr/share/bash-completion/completions/filo`, where the `bash-completion` package loads it on the
   first Tab; `LICENSE` and `README.md` in `/usr/share/doc/filo/`; no dependencies. They are there to invite other
   Linux users, and perhaps a distribution's repository one day. `scripts/install.sh` is unchanged.
-- **The README's Install section** lists the packages, the tarballs, `scripts/install.sh`, and `go install
-  github.com/alansav/filo/cmd/filo@latest`.
+- **The README's Install section** lists the packages (with importing the release key for rpm), the tarballs,
+  checking a download against `SHA256SUMS.sig`, `scripts/install.sh`, and `go install
+  github.com/alansav/filo/cmd/filo@latest`; its Uninstall section says how to remove each, what Filo leaves behind,
+  and how to move from the script install to a package.
