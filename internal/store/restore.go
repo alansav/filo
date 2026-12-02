@@ -414,7 +414,8 @@ func (r *Restore) readCurrent(ctx context.Context, then copyState) error {
 // Commit restores the prepared copy as the register (docs/design/register-snapshots.md, "Restoring"): it keeps the
 // current register as KeptAs, removes its -wal, -shm and -journal files so SQLite cannot apply them to the restored
 // file, then renames the copy over the database in one step and flushes the directory. If the current register
-// cannot be kept, nothing is changed and the restore is refused.
+// cannot be kept, nothing is changed and the restore is refused; if the copy cannot be put in place after the
+// register was moved aside, it is moved back.
 func (r *Restore) Commit(ctx context.Context) error {
 	if r.prepared == "" {
 		return errors.New("this restore was done already")
@@ -433,7 +434,15 @@ func (r *Restore) Commit(ctx context.Context) error {
 			}
 		}
 	}
-	if err := os.Rename(r.prepared, r.dbPath); err != nil {
+	if err := renameIntoPlace(r.prepared, r.dbPath); err != nil {
+		if moved {
+			// Never left with no register: what was moved aside goes back.
+			if perr := r.putBack(keptSuffixes); perr != nil {
+				return fmt.Errorf("put the snapshot in place: %w; and the register moved to %s could not be put back: %w",
+					err, r.plan.KeptAs, perr)
+			}
+			return fmt.Errorf("put the snapshot in place (nothing was changed): %w", err)
+		}
 		return fmt.Errorf("put the snapshot in place (the register is kept as %s): %w", r.plan.KeptAs, err)
 	}
 	r.prepared = ""
@@ -442,11 +451,10 @@ func (r *Restore) Commit(ctx context.Context) error {
 }
 
 // keep keeps the current register as KeptAs: a copy written with VACUUM INTO, which reads it whatever its schema,
-// or, if that fails (a damaged file), the database and its -wal and -shm files moved there as they are (moved
-// reports that). If neither works, nothing is changed.
+// or, if that fails (a damaged file), the database and its -wal, -shm and -journal files moved there as they are
+// (moved reports that). If neither works, nothing is changed.
 func (r *Restore) keep(ctx context.Context) (moved bool, err error) {
-	_, err = os.Lstat(r.dbPath + "-wal")
-	db, err := sql.Open("sqlite", copyDSN(r.dbPath, errors.Is(err, fs.ErrNotExist)))
+	db, err := sql.Open("sqlite", copyDSN(r.dbPath, noJournals(r.dbPath)))
 	if err == nil {
 		db.SetMaxOpenConns(1)
 		err = writeSnapshot(ctx, db, r.snapDir, filepath.Base(r.plan.KeptAs))
@@ -458,7 +466,7 @@ func (r *Restore) keep(ctx context.Context) (moved bool, err error) {
 	copyErr := err
 	// Moved one at a time, the database last; any failure puts back what was moved.
 	var done []string
-	for _, sfx := range []string{"-shm", "-wal", ""} {
+	for _, sfx := range keptSuffixes {
 		src := r.dbPath + sfx
 		if _, err := os.Lstat(src); errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -468,15 +476,33 @@ func (r *Restore) keep(ctx context.Context) (moved bool, err error) {
 			err = os.Rename(src, r.plan.KeptAs+sfx)
 		}
 		if err != nil {
-			for _, s := range done {
-				os.Rename(r.plan.KeptAs+s, r.dbPath+s)
-			}
+			r.putBack(done)
 			return false, fmt.Errorf("keep the current register: it could not be copied (%w) nor moved (%w)", copyErr, err)
 		}
 		done = append(done, sfx)
 	}
 	syncDir(r.snapDir)
 	return true, nil
+}
+
+// keptSuffixes are the register's files keep moves aside when it cannot copy it, one at a time, the database last.
+var keptSuffixes = []string{"-shm", "-wal", "-journal", ""}
+
+// renameIntoPlace renames the prepared copy over the register (a variable so a test can make it fail).
+var renameIntoPlace = os.Rename
+
+// putBack moves back the register's files keep moved aside, those with the suffixes given, where they are there.
+func (r *Restore) putBack(suffixes []string) error {
+	var errs []error
+	for _, sfx := range suffixes {
+		if _, err := os.Lstat(r.plan.KeptAs + sfx); errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err := os.Rename(r.plan.KeptAs+sfx, r.dbPath+sfx); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // Restored reports whether the register was put back by a restore (filo snapshots restore) and no sync has run on

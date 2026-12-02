@@ -1,13 +1,16 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -361,6 +364,9 @@ func TestRestoreCommit(t *testing.T) {
 			}
 			return func() {}
 		}, "moved"},
+		// Not copied without its journal, which it cannot roll back read-only: moved with it.
+		{"hot rollback journal", func(t *testing.T, db string) func() { hotJournal(t, db); return func() {} },
+			"moved with its journal"},
 		{"no register", func(t *testing.T, db string) func() {
 			if err := os.Remove(db); err != nil {
 				t.Fatal(err)
@@ -404,6 +410,14 @@ func TestRestoreCommit(t *testing.T) {
 				if b, err := os.ReadFile(kept); err != nil || string(b) != "damaged beyond reading" {
 					t.Errorf("kept %s = %q, %v", kept, b, err)
 				}
+			case "moved with its journal":
+				if _, err := os.Lstat(kept + "-journal"); err != nil {
+					t.Errorf("the journal is not kept: %v", err)
+				}
+				// Opened with its journal, the kept register is rolled back to what it was before the write.
+				if n := countRoots(t, kept); n != "2" {
+					t.Errorf("kept register has %s roots, want 2", n)
+				}
 			default:
 				if n := countRoots(t, kept); n != tt.kept {
 					t.Errorf("kept register has %s roots, want %s", n, tt.kept)
@@ -430,6 +444,41 @@ func TestRestoreCommit(t *testing.T) {
 				if !found {
 					t.Errorf("%s is not listed as kept before a restore", kept)
 				}
+			}
+		})
+	}
+}
+
+// TestRestoreCommitFails: when the snapshot cannot be put in place, the register is still there: a register moved
+// aside (one that could not be copied) is moved back.
+func TestRestoreCommitFails(t *testing.T) {
+	ctx := context.Background()
+	for _, damaged := range []bool{false, true} {
+		t.Run(fmt.Sprintf("damaged %v", damaged), func(t *testing.T) {
+			f := newRestoreFixture(t)
+			if damaged {
+				if err := os.WriteFile(f.db, []byte("damaged beyond reading"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := os.ReadFile(f.db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := PrepareRestore(ctx, f.db, f.name, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func(rename func(string, string) error) { renameIntoPlace = rename }(renameIntoPlace)
+			renameIntoPlace = func(string, string) error { return errors.New("no space left") }
+			if err := r.Commit(ctx); err == nil || !strings.Contains(err.Error(), "no space left") {
+				t.Errorf("Commit = %v", err)
+			}
+			if err := r.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if after, err := os.ReadFile(f.db); err != nil || !bytes.Equal(after, before) {
+				t.Errorf("the register is not as it was: %v", err)
 			}
 		})
 	}
