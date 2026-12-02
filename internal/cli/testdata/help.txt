@@ -13,6 +13,11 @@ Register
   scan [DIR]               scan every root, or DIR inside a root
   report [--top N]         totals, files needing a retention, largest files,
                            duplicates, events
+  snapshots                list the register's snapshots: copies kept as it
+                           changes
+  snapshots restore [SNAPSHOT]
+                           put a snapshot back as the register, after asking
+                           (files are not restored)
 
 The spreadsheet
   export [DIR] -o FILE     write every file under DIR (or every root) with its

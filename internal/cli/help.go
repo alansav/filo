@@ -29,6 +29,9 @@ var overview = struct {
 			{Name: "roots include ROOT ENTRY", Text: "take an entry off a root's ignore list"},
 			{Name: "scan [DIR]", Text: "scan every root, or DIR inside a root"},
 			{Name: "report [--top N]", Text: "totals, files needing a retention, largest files, duplicates, events"},
+			{Name: "snapshots", Text: "list the register's snapshots: copies kept as it changes"},
+			{Name: "snapshots restore [SNAPSHOT]",
+				Text: "put a snapshot back as the register, after asking (files are not restored)"},
 		}},
 		{"The spreadsheet", []view.Term{
 			{Name: "export [DIR] -o FILE",
@@ -146,6 +149,28 @@ var commandHelps = map[string]commandHelp{
 				"first), or refuse it.",
 			"It only reads the register: it never creates or upgrades it, and takes no lock. filo --version " +
 				"prints the version line alone.",
+		},
+	},
+	"snapshots": {
+		usage: []string{"filo snapshots", "filo snapshots restore [SNAPSHOT] [-y] [--dry-run]"},
+		before: []string{
+			"Every run that changes the register leaves a snapshot of it in the snapshot directory next to it, " +
+				"kept for a while. filo snapshots lists them, newest first: time, age, kind (a snapshot, the copy " +
+				"kept before a schema upgrade, or the register as it was before a restore) and schema, marking " +
+				"those this filo cannot restore.",
+			"restore puts a snapshot back as the register: the way back from a bad update or from roots remove. " +
+				"It restores the register, never the files: files deleted, renamed or moved since stay so. " +
+				"SNAPSHOT is its time as listed (2026-12-02T10:15:03) or its file name; without it, the list is " +
+				"numbered and it asks which. An older snapshot is upgraded as part of the restore. It prepares " +
+				"and checks the copy first, then shows the snapshot, its counts next to the register's now, what " +
+				"will not come back, and where the current register is kept, and asks. Decisions shared through " +
+				"synced directories since the snapshot come back from their journals.",
+			"Neither opens the register the way other commands do, so a restore works when the register " +
+				"cannot be opened (made by a newer filo, or damaged).",
+		},
+		flags: []view.Term{
+			{Name: "-y, --yes", Text: "restore without asking (needs SNAPSHOT)"},
+			{Name: "--dry-run", Text: "show what the restore would do, and change nothing"},
 		},
 	},
 	"roots": {

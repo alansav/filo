@@ -1,0 +1,25 @@
+filo snapshots
+filo snapshots restore [SNAPSHOT] [-y] [--dry-run]
+
+  Every run that changes the register leaves a snapshot of it in the snapshot
+  directory next to it, kept for a while. filo snapshots lists them, newest
+  first: time, age, kind (a snapshot, the copy kept before a schema upgrade, or
+  the register as it was before a restore) and schema, marking those this filo
+  cannot restore.
+
+  restore puts a snapshot back as the register: the way back from a bad update
+  or from roots remove. It restores the register, never the files: files
+  deleted, renamed or moved since stay so. SNAPSHOT is its time as listed
+  (2026-12-02T10:15:03) or its file name; without it, the list is numbered and
+  it asks which. An older snapshot is upgraded as part of the restore. It
+  prepares and checks the copy first, then shows the snapshot, its counts next
+  to the register's now, what will not come back, and where the current register
+  is kept, and asks. Decisions shared through synced directories since the
+  snapshot come back from their journals.
+
+  Neither opens the register the way other commands do, so a restore works when
+  the register cannot be opened (made by a newer filo, or damaged).
+
+Flags
+  -y, --yes                restore without asking (needs SNAPSHOT)
+  --dry-run                show what the restore would do, and change nothing

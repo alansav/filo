@@ -55,6 +55,13 @@ func (e *env) askYesNo(ctx context.Context, pr *prompter, question string, relis
 // and one line says so; declined, one line says nothing changed. A dry run (e.dryRun) shows what was to be asked
 // and does nothing, even with -y. relist is as for askYesNo.
 func (e *env) confirmChange(ctx context.Context, question string, yes bool, relist func()) (bool, error) {
+	return e.confirmChangeOn(ctx, nil, question, yes, relist)
+}
+
+// confirmChangeOn is confirmChange, asking on pr when it is not nil: the prompter of an earlier question in the same
+// run, which may have read ahead of its answer.
+func (e *env) confirmChangeOn(ctx context.Context, pr *prompter, question string, yes bool,
+	relist func()) (bool, error) {
 	r := e.view
 	if e.dryRun {
 		r.Blank()
@@ -69,7 +76,13 @@ func (e *env) confirmChange(ctx context.Context, question string, yes bool, reli
 		r.Next("Nothing changed: there is no terminal to ask in. Run it in a terminal, or pass -y.")
 		return false, nil
 	}
-	ok, err := e.askOne(ctx, question, relist)
+	var ok bool
+	var err error
+	if pr != nil {
+		ok, err = e.askYesNo(ctx, pr, question, relist)
+	} else {
+		ok, err = e.askOne(ctx, question, relist)
+	}
 	if err != nil {
 		return false, interruptedUpdate(err) // "nothing was recorded": the change comes after the question
 	}
