@@ -1,0 +1,241 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"os"
+	"path/filepath"
+	"strconv"
+	"testing"
+	"time"
+)
+
+// restoreFixture is a register with a snapshot taken at Then (one root, two files, one with a retention, one tag, a
+// joined synced directory with one journal line), and then changed: a second root, a file filo deleted and one it
+// moved since, and journal lines added (one more of the device it had, one of a new device, one in a directory the
+// snapshot had not joined).
+type restoreFixture struct {
+	db   string
+	then time.Time
+	name string
+}
+
+func newRestoreFixture(t *testing.T) restoreFixture {
+	t.Helper()
+	ctx := context.Background()
+	db := tempDB(t)
+	mustClose(t, mustOpen(t, Options{DBPath: db}))
+	then := time.Now().UTC().Add(-time.Hour).Truncate(time.Millisecond)
+	ts := then.Add(-time.Minute).Format(time.RFC3339Nano)
+	rawExec(t, db,
+		`INSERT INTO roots (id, path, added_utc) VALUES (1, '/r', '`+ts+`')`,
+		`INSERT INTO scans (id, started_utc, root_id) VALUES (1, '`+ts+`', 1)`,
+		`INSERT INTO files (id, kind, size, mtime_ns, first_seen_scan) VALUES (1, 'file', 1, 1, 1)`,
+		`INSERT INTO files (id, kind, size, mtime_ns, first_seen_scan, retention) VALUES (2, 'file', 1, 1, 1, '7y')`,
+		`INSERT INTO paths (file_id, root_id, path, valid_from_scan) VALUES (1, 1, 'a', 1), (2, 1, 'b', 1)`,
+		`INSERT INTO tags (file_id, key, value, folded, added_utc) VALUES (1, '', 'x', 'x', '`+ts+`')`,
+		`INSERT INTO synced_dirs (id, sync_id, root_id, dir, state, added_utc) VALUES (1, 'S', 1, '', 'joined', '`+ts+`')`,
+		`INSERT INTO journal_lines (synced_id, dev, seq, raw) VALUES (1, 'D', 1, 'd1')`,
+	)
+	s := mustOpen(t, Options{DBPath: db})
+	if err := s.Snapshot(ctx, then); err != nil {
+		t.Fatal(err)
+	}
+	mustClose(t, s)
+	later := then.Add(time.Minute).Format(time.RFC3339Nano)
+	rawExec(t, db,
+		`INSERT INTO roots (id, path, added_utc) VALUES (2, '/q', '`+later+`')`,
+		`INSERT INTO scans (id, started_utc, root_id, kind) VALUES (2, '`+later+`', 1, 'rename')`,
+		`INSERT INTO events (scan_id, kind, file_id, path, other_path) VALUES (2, 'moved', 1, 'c', 'a')`,
+		`INSERT INTO files (id, kind, size, mtime_ns, first_seen_scan, deleted_utc) VALUES (3, 'file', 1, 1, 1, '`+later+`')`,
+		`INSERT INTO synced_dirs (id, sync_id, root_id, dir, state, added_utc) VALUES (2, 'U', 2, '', 'joined', '`+later+`')`,
+		`INSERT INTO journal_lines (synced_id, dev, seq, raw) VALUES (1, 'D', 2, 'd2'), (1, 'E', 1, 'e1'), (2, 'D', 1, 'u1')`,
+	)
+	return restoreFixture{db: db, then: then, name: snapName(then)}
+}
+
+// TestPrepareRestore: the plan of a restore, and that preparing it, then closing it without restoring, leaves the
+// register, its directory and the snapshot directory as they were.
+func TestPrepareRestore(t *testing.T) {
+	ctx := context.Background()
+	f := newRestoreFixture(t)
+	dir, snaps := filepath.Dir(f.db), SnapshotDir(f.db)
+	beforeDir, beforeSnaps := dirState(t, dir), dirState(t, snaps)
+	now := time.Now()
+
+	r, err := PrepareRestore(ctx, f.db, f.name, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(ctx, Options{DBPath: f.db}); !errors.Is(err, ErrLocked) {
+		t.Errorf("Open while a restore is prepared: %v; want ErrLocked", err)
+	}
+	p := r.Plan()
+	if p.Snapshot.Name != f.name || !p.Snapshot.Time.Equal(f.then) || p.Snapshot.Kind != KindSnapshot {
+		t.Errorf("snapshot = %+v", p.Snapshot)
+	}
+	if p.UpgradedFrom != 0 || p.NewDevice || len(p.UpgradeNotes) != 0 {
+		t.Errorf("upgrade = %d %v %v", p.UpgradedFrom, p.NewDevice, p.UpgradeNotes)
+	}
+	if want := (RestoreCounts{Roots: 1, Files: 2, Retained: 1, Tags: 1}); p.Then != want {
+		t.Errorf("then = %+v, want %+v", p.Then, want)
+	}
+	if !p.CurrentRead || p.Current != PeekCurrent || p.CurrentProblem != "" {
+		t.Fatalf("current = %v %v %q", p.CurrentRead, p.Current, p.CurrentProblem)
+	}
+	if want := (RestoreCounts{Roots: 2, Files: 2, Retained: 1, Tags: 1}); p.Now != want {
+		t.Errorf("now = %+v, want %+v", p.Now, want)
+	}
+	if p.Deleted != 1 || p.Moved != 1 {
+		t.Errorf("deleted, moved = %d, %d; want 1, 1", p.Deleted, p.Moved)
+	}
+	var synced []string
+	for _, l := range p.Synced {
+		synced = append(synced, string(l))
+	}
+	if len(synced) != 2 || synced[0] != "d2" || synced[1] != "e1" {
+		t.Errorf("synced lines = %q, want d2 and e1", synced)
+	}
+	if want := filepath.Join(snaps, beforeRestorePrefix+now.UTC().Format(snapLayout)+snapSuffix); p.KeptAs != want {
+		t.Errorf("kept as %s, want %s", p.KeptAs, want)
+	}
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !maps.Equal(beforeDir, dirState(t, dir)) || !maps.Equal(beforeSnaps, dirState(t, snaps)) {
+		t.Errorf("a restore prepared and not done changed files:\n%v\n%v", dirState(t, dir), dirState(t, snaps))
+	}
+	mustClose(t, mustOpen(t, Options{DBPath: f.db})) // the lock is released
+}
+
+// TestPrepareRestoreUpgrades: an older snapshot is upgraded in its copy, and no copy of it is kept before the
+// upgrade (the snapshot is that copy).
+func TestPrepareRestoreUpgrades(t *testing.T) {
+	ctx := context.Background()
+	f := newRestoreFixture(t)
+	old := strconv.Itoa(SchemaVersion - 1)
+	rawExec(t, filepath.Join(SnapshotDir(f.db), f.name), `UPDATE meta SET value = '`+old+`' WHERE key = 'schema_version'`)
+	before := dirState(t, SnapshotDir(f.db))
+	r, err := PrepareRestore(ctx, f.db, f.name, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := r.Plan(); p.UpgradedFrom != SchemaVersion-1 || p.NewDevice || p.Snapshot.State != PeekUpgrade {
+		t.Errorf("plan = from %d, new device %v, state %v", p.UpgradedFrom, p.NewDevice, p.Snapshot.State)
+	}
+	prepared := filepath.Join(SnapshotDir(f.db), restoreName)
+	if v := rawQueryString(t, prepared, `SELECT value FROM meta WHERE key = 'schema_version'`); v != strconv.Itoa(SchemaVersion) {
+		t.Errorf("prepared copy is schema %s", v)
+	}
+	if v := rawQueryString(t, prepared, `SELECT value FROM meta WHERE key = '`+metaRestored+`'`); v == "" {
+		t.Error("prepared copy has no restored mark")
+	}
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if after := dirState(t, SnapshotDir(f.db)); !maps.Equal(before, after) {
+		t.Errorf("snapshot directory changed: %v", after)
+	}
+}
+
+// TestPrepareRestoreRefuses: a snapshot that is not there or cannot be restored is refused, with nothing changed and
+// the lock released.
+func TestPrepareRestoreRefuses(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name string
+		make func(t *testing.T, f restoreFixture) string
+		want error
+	}{
+		{"not there", func(*testing.T, restoreFixture) string { return snapName(time.Now()) }, ErrNoSnapshot},
+		{"not a snapshot's name", func(t *testing.T, f restoreFixture) string {
+			p := filepath.Join(SnapshotDir(f.db), "other.db")
+			if err := os.WriteFile(p, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return "other.db"
+		}, ErrNoSnapshot},
+		{"a path", func(_ *testing.T, f restoreFixture) string { return "../" + filepath.Base(f.db) }, ErrNoSnapshot},
+		{"newer", func(t *testing.T, f restoreFixture) string {
+			rawExec(t, filepath.Join(SnapshotDir(f.db), f.name),
+				`UPDATE meta SET value = '`+strconv.Itoa(SchemaVersion+1)+`' WHERE key = 'schema_version'`)
+			return f.name
+		}, ErrNotRestorable},
+		{"too old", func(t *testing.T, f restoreFixture) string {
+			rawExec(t, filepath.Join(SnapshotDir(f.db), f.name), `UPDATE meta SET value = '0' WHERE key = 'schema_version'`)
+			return f.name
+		}, ErrNotRestorable},
+		{"not a register", func(t *testing.T, f restoreFixture) string {
+			if err := os.WriteFile(filepath.Join(SnapshotDir(f.db), f.name), []byte("not a database"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return f.name
+		}, ErrNotRestorable},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newRestoreFixture(t)
+			name := tt.make(t, f)
+			dir, snaps := filepath.Dir(f.db), SnapshotDir(f.db)
+			beforeDir, beforeSnaps := dirState(t, dir), dirState(t, snaps)
+			r, err := PrepareRestore(ctx, f.db, name, time.Now())
+			if !errors.Is(err, tt.want) {
+				if r != nil {
+					r.Close()
+				}
+				t.Fatalf("PrepareRestore(%s) = %v; want %v", name, err, tt.want)
+			}
+			if !maps.Equal(beforeDir, dirState(t, dir)) || !maps.Equal(beforeSnaps, dirState(t, snaps)) {
+				t.Error("a refused restore changed files")
+			}
+			mustClose(t, mustOpen(t, Options{DBPath: f.db}))
+		})
+	}
+}
+
+// TestPrepareRestoreCurrentUnread: a current register made by a newer filo, or not a register at all, is not read,
+// and the restore is still prepared.
+func TestPrepareRestoreCurrentUnread(t *testing.T) {
+	ctx := context.Background()
+	for _, tt := range []struct {
+		name  string
+		make  func(t *testing.T, db string)
+		state PeekState
+	}{
+		{"newer", func(t *testing.T, db string) {
+			rawExec(t, db, `UPDATE meta SET value = '`+strconv.Itoa(SchemaVersion+1)+`' WHERE key = 'schema_version'`)
+		}, PeekNewer},
+		{"not a database", func(t *testing.T, db string) {
+			if err := os.WriteFile(db, []byte("damaged beyond reading"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, PeekNotFilo},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newRestoreFixture(t)
+			tt.make(t, f.db)
+			r, err := PrepareRestore(ctx, f.db, f.name, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Close()
+			p := r.Plan()
+			if p.CurrentRead || p.Current != tt.state || p.Now != (RestoreCounts{}) || p.KeptAs == "" {
+				t.Errorf("plan = read %v, state %v, now %+v, kept as %q", p.CurrentRead, p.Current, p.Now, p.KeptAs)
+			}
+		})
+	}
+}
+
+func TestPrepareRestoreLocked(t *testing.T) {
+	f := newRestoreFixture(t)
+	s := mustOpen(t, Options{DBPath: f.db})
+	defer mustClose(t, s)
+	if r, err := PrepareRestore(context.Background(), f.db, f.name, time.Now()); !errors.Is(err, ErrLocked) {
+		if r != nil {
+			r.Close()
+		}
+		t.Errorf("PrepareRestore while the register is open: %v; want ErrLocked", err)
+	}
+}

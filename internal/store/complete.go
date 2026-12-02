@@ -70,14 +70,22 @@ func OpenReadOnly(ctx context.Context, dbPath string) (*Store, error) {
 // close), failing at once rather than waiting, with stored triggers kept from calling functions as in dsn. With no
 // WAL file (no run is writing, and nothing waits to be checkpointed) it is opened immutable as well, since a
 // read-only open of a database in WAL mode would otherwise make the WAL and shared-memory files, and leave them.
-func readOnlyDSN(path string, immutable bool) string {
+func readOnlyDSN(path string, immutable bool) string { return roDSN(path, immutable, true) }
+
+// copyDSN is readOnlyDSN without query_only, which refuses VACUUM INTO: mode=ro still keeps SQLite from writing to
+// the database copied (a restore's copy of a snapshot, or of the register it replaces).
+func copyDSN(path string, immutable bool) string { return roDSN(path, immutable, false) }
+
+func roDSN(path string, immutable, queryOnly bool) string {
 	q := url.Values{}
 	q.Add("mode", "ro")
 	if immutable {
 		q.Add("immutable", "1")
 	}
 	q.Add("_pragma", "busy_timeout(0)")
-	q.Add("_pragma", "query_only(1)")
+	if queryOnly {
+		q.Add("_pragma", "query_only(1)")
+	}
 	q.Add("_pragma", "trusted_schema(0)")
 	u := url.URL{Scheme: "file", Path: filepath.ToSlash(path), RawQuery: q.Encode()}
 	return u.String()
