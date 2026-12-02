@@ -79,6 +79,8 @@ jobs:
             echo "::error::the release key's secret half was not imported."
             exit 1
           fi
+          # The key GoReleaser signs SHA256SUMS with, from RELEASE-KEY.asc, the one place it is written.
+          echo "FILO_GPG_FPR=$want" >>"$GITHUB_ENV"
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
