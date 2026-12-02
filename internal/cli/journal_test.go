@@ -413,6 +413,38 @@ func TestRestoredRegisterIsAskedAbout(t *testing.T) {
 	}
 }
 
+// TestRestoredRegisterTakesItsLinesIn: a register put back by a restore takes this device's newer journal lines in
+// at its next run, without asking (no terminal, as from a timer), and only that once: the restored mark is cleared.
+func TestRestoredRegisterTakesItsLinesIn(t *testing.T) {
+	a, _ := syncedPair(t, map[string]string{"x.pdf": "x"})
+	snaps, err := store.ListSnapshots(a.ctx, a.db)
+	if err != nil || len(snaps) == 0 {
+		t.Fatalf("snapshots: %v, %v", snaps, err)
+	}
+	a.filo(0, "", false, "file", "set", a.in("Sync/x.pdf"), "--retention", "forever")
+	r, err := store.PrepareRestore(a.ctx, a.db, snaps[0].Name, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Commit(a.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	res := a.filo(0, "", false, "report")
+	a.contains("taken in", res.stderr, "of this device's taken in", "the register was restored from a snapshot")
+	if strings.Contains(res.stdout, "Was this register restored") {
+		t.Error("asked whether the register was restored")
+	}
+	if got := strings.TrimSpace(a.filo(0, "", false, "file", "get", a.in("Sync/x.pdf"), "--retention").stdout); got != "forever" {
+		t.Fatalf("after the restored register's first run: retention %q", got)
+	}
+	if res := a.filo(0, "", false, "report"); strings.Contains(res.stderr, "taken in") {
+		t.Errorf("a second run took lines in again: %q", res.stderr)
+	}
+}
+
 // TestJournalIndexRemoveListsOthersPages: filo indexes remove lists, before it asks, the pages another device wrote
 // as well as this one's, and removes them all.
 func TestJournalIndexRemoveListsOthersPages(t *testing.T) {

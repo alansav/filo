@@ -949,6 +949,43 @@ func lastSign(dr share.DirReport, j store.JournalState) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+// takeOwnRestored takes this device's own newer journal lines in without asking when the register was put back by
+// filo snapshots restore (its restored mark; docs/design/sharing.md, Identity cases), so a timer does not stall on the
+// question, then clears the mark: only the first sync after a restore is spared it, and copy detection stays for
+// every other case. Said on stderr, as the other notes of an import, so a timer's log keeps it. A dry run changes
+// nothing and leaves the mark. It returns the report as it is after.
+func (e *env) takeOwnRestored(ctx context.Context, s *store.Store, rep share.Report) (share.Report, error) {
+	if e.dryRun || e.cmd == "__complete" {
+		return rep, nil
+	}
+	if restored, err := s.Restored(ctx); err != nil || !restored {
+		return rep, err
+	}
+	taken := false
+	for _, dr := range rep.Dirs {
+		if !dr.Ahead {
+			continue
+		}
+		n, problems, err := share.TakeOwn(ctx, s, dr.Dir, now())
+		if err != nil {
+			return rep, err
+		}
+		e.errorLine(report.Plural(int64(n), "line", "lines") + " of this device's taken in, in " +
+			e.view.Tilde(dr.Dir.Abs()) + ": the register was restored from a snapshot")
+		for _, p := range problems {
+			e.errorLine("warning: " + p)
+		}
+		taken = true
+	}
+	if err := s.ClearRestored(ctx); err != nil {
+		return rep, err
+	}
+	if !taken {
+		return rep, nil
+	}
+	return e.importAll(ctx, s)
+}
+
 // askAhead asks, for each synced directory where this device's journal holds lines its register does not, which it
 // is (docs/design/sharing.md, Identity cases): the register was restored from a snapshot or a backup (those lines are
 // this device's decisions made after it: taken in), or it was copied from another machine (this register needs a new
