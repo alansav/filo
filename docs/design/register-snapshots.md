@@ -91,11 +91,11 @@ back is one command. A snapshot restores the register, never the files.
   If the current register cannot be read, one line says so in place of 2 to 4.
 - **Keeping the current register.** As `filo-before-restore-<time>Z.db` in the snapshot directory, outside the
   rotation (like the copies made before an upgrade), listed and restorable, removed only by the person. It is made
-  with `VACUUM INTO`, which works whatever the register's schema; if that fails (a damaged file), its `.db`, `-wal`
-  and `-shm` are moved aside as they are. If neither works, the restore is refused.
-- **The swap.** Under the lock: the old `-wal` and `-shm` are dealt with first, so SQLite cannot apply them to the
-  restored file, then the prepared copy is renamed over `filo.db` in one step (never a moment with no register) and
-  flushed as snapshots are.
+  with `VACUUM INTO`, which works whatever the register's schema; if that fails (a damaged file), its `.db`, `-wal`,
+  `-shm` and `-journal` are moved aside as they are. If neither works, the restore is refused.
+- **The swap.** Under the lock: the old `-wal`, `-shm` and `-journal` are dealt with first, so SQLite cannot apply
+  them to the restored file, then the prepared copy is renamed over `filo.db` in one step (never a moment with no
+  register; one moved aside is moved back if the rename fails) and flushed as snapshots are.
 - **Restored mark.** The restore records in the restored register's `meta` that it was restored, so the next sync
   takes its own journal's newer lines in without asking "restored or copied?" (a timer does not stall). Copy
   detection stays for every other case (see [Sharing](sharing.md), "Identity cases").

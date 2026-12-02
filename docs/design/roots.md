@@ -81,9 +81,10 @@
   - Refused also: ROOT not a root (naming the root it is in, if any), and an entry that is not valid (above).
 - **`filo roots include ROOT ENTRY`** removes one entry, character for character, without asking: nothing is
   removed, and its files are scanned again from the next scan, **as new files**. The work the ignore removed is not
-  brought back; it is only in the snapshot from before the ignore (`filo snapshots restore`, see [Register snapshots](register-snapshots.md)). When another
-  entry still covers the path, a note says so ("still ignored by Projects"), and the line that its files are scanned
-  again and the `Next` line are left out, since they are not. An entry not in the list: `Not in the ignore list`,
+  brought back; it is only in the snapshot from before the ignore (`filo snapshots restore`, see
+  [Register snapshots](register-snapshots.md)). When another entry still covers the path, a note says so ("still
+  ignored by Projects"), and the line that its files are scanned again and the `Next` line are left out, since they
+  are not. An entry not in the list: `Not in the ignore list`,
   exit 0, nothing written. Otherwise `Next: filo scan ROOT/PATH` for a path entry (`filo scan ROOT` for a name).
 
   ```
