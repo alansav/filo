@@ -447,6 +447,41 @@ func TestRestoredRegisterTakesItsLinesIn(t *testing.T) {
 	}
 }
 
+// TestRestoredRegisterTakesItsLinesInWhenItReadsThem: a synced directory not there at the first run after a restore
+// keeps its restored mark, and the run that reads it again takes the lines in, still without asking.
+func TestRestoredRegisterTakesItsLinesInWhenItReadsThem(t *testing.T) {
+	a, _ := syncedPair(t, map[string]string{"x.pdf": "x"})
+	snaps, err := store.ListSnapshots(a.ctx, a.db)
+	if err != nil || len(snaps) == 0 {
+		t.Fatalf("snapshots: %v, %v", snaps, err)
+	}
+	a.filo(0, "", false, "file", "set", a.in("Sync/x.pdf"), "--retention", "forever")
+	r, err := store.PrepareRestore(a.ctx, a.db, snaps[0].Name, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Commit(a.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(a.in("Sync"), a.in("Away")); err != nil {
+		t.Fatal(err)
+	}
+	if res := a.filo(0, "", false, "journal"); strings.Contains(res.stderr, "taken in") {
+		t.Fatalf("lines taken in from a directory not there: %q", res.stderr)
+	}
+	if err := os.Rename(a.in("Away"), a.in("Sync")); err != nil {
+		t.Fatal(err)
+	}
+	res := a.filo(0, "", false, "report")
+	a.contains("taken in", res.stderr, "of this device's taken in", "the register was restored from a snapshot")
+	if got := strings.TrimSpace(a.filo(0, "", false, "file", "get", a.in("Sync/x.pdf"), "--retention").stdout); got != "forever" {
+		t.Fatalf("once the directory is back: retention %q", got)
+	}
+}
+
 // TestRestoredRegisterCannotTakeItsLinesIn: when a restored register's own newer lines cannot be taken in, it says
 // so, clears the mark all the same and asks, as about any register whose journal is ahead of it.
 func TestRestoredRegisterCannotTakeItsLinesIn(t *testing.T) {

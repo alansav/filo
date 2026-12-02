@@ -303,7 +303,8 @@ func TestOwnJournalAhead(t *testing.T) {
 	f.Write(append(raw, '\n'))
 	f.Close()
 	dr := a.imp(t0)
-	if dr.Writing || len(dr.Problems) != 1 || !strings.Contains(dr.Problems[0], "holds lines this register does not") {
+	if dr.Writing || !dr.Ahead || !dr.Read || len(dr.Problems) != 1 ||
+		!strings.Contains(dr.Problems[0], "holds lines this register does not") {
 		t.Fatalf("a journal ahead: %+v", dr)
 	}
 	before, _ := os.ReadFile(p)
@@ -596,6 +597,21 @@ func TestJoinRefusesAnotherKey(t *testing.T) {
 }
 
 // A synced directory moved: its old place, left empty, gets no mark written back while the scan found it elsewhere.
+// TestImportRead: a directory counts as read when it was reached and its journals listed, not when it was not found.
+func TestImportRead(t *testing.T) {
+	a := newNode(t, "laptop")
+	a.mark()
+	if dr := a.imp(t0); !dr.Read {
+		t.Errorf("a directory imported is not read: %+v", dr)
+	}
+	if err := os.Rename(a.sync, a.sync+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if dr := a.imp(t0); dr.Read || len(dr.Problems) != 1 || !strings.Contains(dr.Problems[0], "not found at") {
+		t.Errorf("a directory not found: %+v", dr)
+	}
+}
+
 func TestMovedDirectoryIsNotWrittenBack(t *testing.T) {
 	ctx := context.Background()
 	a := newNode(t, "laptop")
@@ -608,7 +624,7 @@ func TestMovedDirectoryIsNotWrittenBack(t *testing.T) {
 	root, _ := a.s.RootAt(ctx, a.root)
 	NoteMarks(ctx, a.s, root, "", []string{"Files"}, t0)
 	dr := a.imp(t0)
-	if len(dr.Problems) != 1 || !strings.Contains(dr.Problems[0], "was found at") {
+	if dr.Read || len(dr.Problems) != 1 || !strings.Contains(dr.Problems[0], "was found at") {
 		t.Fatalf("import of a moved directory: %+v", dr)
 	}
 	if _, err := os.Stat(filepath.Join(a.sync, journal.FiloDir)); err == nil {

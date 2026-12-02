@@ -949,12 +949,14 @@ func lastSign(dr share.DirReport, j store.JournalState) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// takeOwnRestored takes this device's own newer journal lines in without asking when the register was put back by
-// filo snapshots restore (its restored mark; docs/design/sharing.md, Identity cases), so a timer does not stall on the
-// question, then clears the mark: only the first sync after a restore is spared it, and copy detection stays for
-// every other case. Said on stderr, as the other notes of an import, so a timer's log keeps it. A synced directory
-// where they cannot be taken in (a fork: two machines write as this device) is warned about and left as it is, so
-// askAhead asks about it as about any other. A dry run changes nothing and leaves the mark. It returns the report as
+// takeOwnRestored takes this device's own newer journal lines in without asking in each synced directory whose
+// restored mark the register carries (put back by filo snapshots restore; docs/design/sharing.md, Identity cases), so
+// a timer does not stall on the question, and clears a directory's mark once this run has read it: only the first
+// sync that reads it after a restore is spared the question, and copy detection stays for every other case. A
+// directory not read this run (not found, not mounted) keeps its mark; a mark of a directory no longer joined is
+// cleared. Said on stderr, as the other notes of an import, so a timer's log keeps it. A synced directory where the
+// lines cannot be taken in (a fork: two machines write as this device) is warned about and left as it is, so
+// askAhead asks about it as about any other. A dry run changes nothing and leaves the marks. It returns the report as
 // it is after.
 func (e *env) takeOwnRestored(ctx context.Context, s *store.Store, rep share.Report) (share.Report, error) {
 	if e.dryRun || e.cmd == "__complete" {
@@ -965,25 +967,35 @@ func (e *env) takeOwnRestored(ctx context.Context, s *store.Store, rep share.Rep
 		return rep, err
 	}
 	taken := false
+	joined := map[string]bool{}
 	for _, dr := range rep.Dirs {
-		if !dr.Ahead {
+		id := dr.Dir.SyncID
+		joined[id] = true
+		if !marked[id] || !dr.Read {
 			continue
 		}
-		n, problems, err := takeOwn(ctx, s, dr.Dir, now())
-		if err != nil {
-			e.errorLine("warning: " + e.view.Tilde(dr.Dir.Abs()) + ": " + err.Error())
-			continue
+		if dr.Ahead {
+			n, problems, err := takeOwn(ctx, s, dr.Dir, now())
+			if err != nil {
+				e.errorLine("warning: " + e.view.Tilde(dr.Dir.Abs()) + ": " + err.Error())
+			} else {
+				e.errorLine(report.Plural(int64(n), "line", "lines") + " of this device's taken in, in " +
+					e.view.Tilde(dr.Dir.Abs()) + ": the register was restored from a snapshot")
+				for _, p := range problems {
+					e.errorLine("warning: " + p)
+				}
+				taken = true
+			}
 		}
-		e.errorLine(report.Plural(int64(n), "line", "lines") + " of this device's taken in, in " +
-			e.view.Tilde(dr.Dir.Abs()) + ": the register was restored from a snapshot")
-		for _, p := range problems {
-			e.errorLine("warning: " + p)
-		}
-		taken = true
-	}
-	for id := range marked {
 		if err := s.ClearRestored(ctx, id); err != nil {
 			return rep, err
+		}
+	}
+	for id := range marked {
+		if !joined[id] {
+			if err := s.ClearRestored(ctx, id); err != nil {
+				return rep, err
+			}
 		}
 	}
 	if !taken {
