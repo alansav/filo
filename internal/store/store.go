@@ -337,45 +337,12 @@ func create(ctx context.Context, db *sql.DB) error {
 	return tx.Commit()
 }
 
+// check checks that the database is a Filo register this filo can open, and upgrades an older one, keeping a copy of
+// it as it was first. It returns what the upgrade dropped or changed.
 func check(ctx context.Context, db *sql.DB, dbPath string) ([]string, error) {
-	var hasMeta int
-	if err := db.QueryRowContext(ctx,
-		`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'meta'`).Scan(&hasMeta); err != nil {
-		return nil, err
-	}
-	if hasMeta == 0 {
-		return nil, fmt.Errorf("%w: no meta table", ErrNotFiloDB)
-	}
-
-	version, err := metaValue(ctx, db, metaSchemaVersion)
+	v, err := checkVersion(ctx, db)
 	if err != nil {
 		return nil, err
-	}
-
-	v, err := strconv.Atoi(version)
-	if err != nil {
-		return nil, fmt.Errorf("%w: unreadable value %q", ErrSchemaVersion, version)
-	}
-	if v > SchemaVersion {
-		return nil, fmt.Errorf("%w: database is version %d, this filo supports %d; upgrade filo", ErrSchemaVersion, v, SchemaVersion)
-	}
-	for m := v; m < SchemaVersion; m++ {
-		if _, ok := migrations[m]; !ok {
-			return nil, fmt.Errorf("%w: database is version %d, this filo supports %d and has no migration", ErrSchemaVersion, v, SchemaVersion)
-		}
-	}
-
-	// Hashes made with different algorithms must never be compared.
-	var algo string
-	err = db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, metaHashAlgorithm).Scan(&algo)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, fmt.Errorf("%w: database records no hash algorithm", ErrSchemaVersion)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read meta %s: %w", metaHashAlgorithm, err)
-	}
-	if algo != hasher.Algorithm {
-		return nil, fmt.Errorf("%w: database hashes are %s, this filo uses %s", ErrSchemaVersion, algo, hasher.Algorithm)
 	}
 	// A copy of the database as it was, kept outside the rotation, before anything is changed. No copy, no upgrade.
 	if v < SchemaVersion {
@@ -383,6 +350,57 @@ func check(ctx context.Context, db *sql.DB, dbPath string) ([]string, error) {
 			return nil, err
 		}
 	}
+	return upgrade(ctx, db, v)
+}
+
+// checkVersion checks that the database is a Filo register whose schema this filo opens, now or after an upgrade,
+// and whose hashes it can compare, and returns its schema version. It changes nothing.
+func checkVersion(ctx context.Context, db *sql.DB) (int, error) {
+	var hasMeta int
+	if err := db.QueryRowContext(ctx,
+		`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'meta'`).Scan(&hasMeta); err != nil {
+		return 0, err
+	}
+	if hasMeta == 0 {
+		return 0, fmt.Errorf("%w: no meta table", ErrNotFiloDB)
+	}
+
+	version, err := metaValue(ctx, db, metaSchemaVersion)
+	if err != nil {
+		return 0, err
+	}
+
+	v, err := strconv.Atoi(version)
+	if err != nil {
+		return 0, fmt.Errorf("%w: unreadable value %q", ErrSchemaVersion, version)
+	}
+	if v > SchemaVersion {
+		return 0, fmt.Errorf("%w: database is version %d, this filo supports %d; upgrade filo", ErrSchemaVersion, v, SchemaVersion)
+	}
+	for m := v; m < SchemaVersion; m++ {
+		if _, ok := migrations[m]; !ok {
+			return 0, fmt.Errorf("%w: database is version %d, this filo supports %d and has no migration", ErrSchemaVersion, v, SchemaVersion)
+		}
+	}
+
+	// Hashes made with different algorithms must never be compared.
+	var algo string
+	err = db.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, metaHashAlgorithm).Scan(&algo)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("%w: database records no hash algorithm", ErrSchemaVersion)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("read meta %s: %w", metaHashAlgorithm, err)
+	}
+	if algo != hasher.Algorithm {
+		return 0, fmt.Errorf("%w: database hashes are %s, this filo uses %s", ErrSchemaVersion, algo, hasher.Algorithm)
+	}
+	return v, nil
+}
+
+// upgrade upgrades the database from schema version v to the current one, one migration at a time, and returns
+// what the upgrade dropped or changed. The caller holds the lock and has checked the version (checkVersion).
+func upgrade(ctx context.Context, db *sql.DB, v int) ([]string, error) {
 	var notes []string
 	for ; v < SchemaVersion; v++ {
 		note, err := migrate(ctx, db, v)
