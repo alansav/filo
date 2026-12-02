@@ -140,10 +140,11 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   needs a snapshot, 9d). A register restored from a snapshot or backup finds its own journal ahead of it, as does
   one copied to a second machine, and Filo cannot tell which: in a terminal it asks (restored: take the lines in
   and go on; copied: this device needs a new ID); without one, nothing is written to that synced directory and it
-  is reported. A register put back with `filo snapshots restore` carries a restored mark, so its next sync takes the
-  lines in without asking (see [Register snapshots](register-snapshots.md), "Restoring"). A fork (two different
-  lines with one number) is always a copy: it stops and reports. `filo device new` gives a copied register a new ID
-  and key. A device joining later reads every journal from the start.
+  is reported. A register put back with `filo snapshots restore` carries a restored mark for each synced directory,
+  so the first sync that reads each takes the lines in without asking (see [Register
+  snapshots](register-snapshots.md), "Restoring"). A fork (two different lines with one number) is always a copy: it
+  stops and reports. `filo device new` gives a copied register a new ID and key. A device joining later reads every
+  journal from the start.
   **Seeding**: marking writes every current decision under the directory into the journal; joining with decisions
   already made imports first, then writes only those that differ (conflicts, counted in the join's summary).
 - **Losing a journal.** Every device keeps every line it has accepted, its own and the others', in its register,

@@ -96,9 +96,11 @@ back is one command. A snapshot restores the register, never the files.
 - **The swap.** Under the lock: the old `-wal`, `-shm` and `-journal` are dealt with first, so SQLite cannot apply
   them to the restored file, then the prepared copy is renamed over `filo.db` in one step (never a moment with no
   register; one moved aside is moved back if the rename fails) and flushed as snapshots are.
-- **Restored mark.** The restore records in the restored register's `meta` that it was restored, so the next sync
-  takes its own journal's newer lines in without asking "restored or copied?" (a timer does not stall). Copy
-  detection stays for every other case (see [Sharing](sharing.md), "Identity cases").
+- **Restored mark.** The restore records in the restored register's `meta` a mark for each synced directory it has
+  joined, so the first sync that reads that directory takes its own journal's newer lines in there without asking
+  "restored or copied?" (a timer does not stall), then clears the directory's mark. A directory that run could not
+  read (not found, not mounted) keeps its mark until a run reads it. Copy detection stays for every other case (see
+  [Sharing](sharing.md), "Identity cases").
 - **SQLite versions.** The SQLite file format is stable and readable by any newer SQLite; Filo's SQLite is embedded
   through `modernc.org/sqlite`, pinned in `go.mod`. A file this build's SQLite cannot read (an older build meeting a
   newer file) fails the open check before anything changes.
