@@ -369,8 +369,12 @@ Smaller improvements to what exists, noted while it was built. Not prioritised.
   select one by one, or none? [a/s/N]`); when offered, word it `list every file`, so "all" is not in two choices;
   and for one file, `Delete it, give it a new retention, or neither? [d/r/N]` instead of "Delete all 1" (*d* as in
   the one-by-one step's `d delete`; *r* asks for the retention at once, as that step does, which adds nothing else
-  for one file). Every key is the first letter of its word. No `[a]ll` brackets: the keys are already the first
-  letters and shown at the end.
+  for one file). Every key is the first letter of its word. To discuss when picked up: the person's suggestion
+  of the keys bracketed in the sentence instead of listed at the end (`[d]elete it, give it a new [r]etention, or
+  [N]either?`), which shows the key even where it is not the phrase's first letter; the default stays the one
+  capitalised (never `[D]elete`), and it would be one style for every question (`Delete [a]ll 25, [s]elect one by
+  one, [l]ist every file, or [N]one?`, `[y/N]`, the duplicates questions, the one-by-one step's keys), so a
+  change to `internal/view`'s prompt and to `design/terminal-output.md`, not to this question alone.
 - **Hashing:** partial hashing of very large files (size plus first and last megabyte, full hash on demand), if first
   scans of large media are too slow; it would need a "partial" marker per hash and a full hash before any disposal.
 - **"Last verified":** a file's last verified time, derived as the latest completed scan whose scope covers its
