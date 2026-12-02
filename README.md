@@ -38,8 +38,8 @@ sudo dnf install ./filo_0.1.0_linux_amd64.rpm      # Fedora, RHEL
 sudo zypper install ./filo_0.1.0_linux_amd64.rpm   # openSUSE
 ```
 
-The `.rpm`s are signed with Filo's release key. Import it once, so rpm can check them (and stops warning that the
-package is not signed):
+The `.rpm`s are signed with Filo's release key. Import it once, so rpm can check them (until then it warns that the
+signing key is unknown, `NOKEY`):
 
 ```sh
 sudo rpm --import https://raw.githubusercontent.com/alansav/filo/main/RELEASE-KEY.asc
@@ -86,16 +86,19 @@ yourself, add `source <(filo completion bash)` to `~/.bashrc`, or save `filo com
   command -v filo >/dev/null 2>&1 && source <(filo completion bash)
   ```
 
-- **A tarball or `go install`:** delete the `filo` you copied (or `~/go/bin/filo`).
+- **A tarball or `go install`:** delete the `filo` you copied, or the one `go install` made (`~/go/bin/filo` unless
+  `GOBIN` or `GOPATH` is set; `go env GOBIN GOPATH` shows them).
 
-Removing Filo leaves its data alone: the register `~/.local/share/filo/filo.db` with `filo.db-wal`, `filo.db-shm`,
-`filo.db.lock` and `filo.db.snapshots/` beside it (or wherever `--db` or `FILO_DB` pointed); each synced directory's
-`.filo/`; and the tag index pages (`NAME.html` and `.NAME/`) in the directories given to `filo indexes add`. Before
-uninstalling, `filo indexes` and `filo journal` list where the indexes and synced directories are, and `filo indexes
-remove DIR` removes an index's pages; afterwards, delete what you no longer want by hand.
+Removing Filo leaves its data alone: the register `~/.local/share/filo/filo.db` (`$XDG_DATA_HOME/filo/filo.db` if that
+is set) with `filo.db-wal`, `filo.db-shm`, `filo.db.lock` and `filo.db.snapshots/` beside it (or wherever `--db` or
+`FILO_DB` pointed); each synced directory's `.filo/`; and the tag index pages (`NAME.html` and `.NAME/`) in the
+directories given to `filo indexes add`. Before uninstalling, `filo indexes` and `filo journal` list where the indexes
+and synced directories are, and `filo indexes remove DIR` removes an index's pages; afterwards, delete what you no
+longer want by hand.
 
-**From `scripts/install.sh` to a package:** remove `~/.local/bin/filo` first, since it comes before `/usr/bin` on your
-`PATH` and would keep running. Remove the two `~/.bashrc` lines as well: the package loads tab completion itself.
+**From `scripts/install.sh` to a package:** remove `~/.local/bin/filo` first: if it comes before `/usr/bin` on your
+`PATH`, it keeps running instead of the package's (`command -v filo` shows which one runs). Remove the two `~/.bashrc`
+lines as well: the package loads tab completion itself.
 
 ## Quick start
 
