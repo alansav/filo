@@ -1373,6 +1373,52 @@ Built on branch `release-signing` in one slice, then reviewed once (medium), the
   start. Not tested: `rpm -K`, zypper or dnf on a signed `.rpm`, and the workflow on GitHub with the real key (the
   next release is the first check).
 
+## Restoring a register snapshot: how item 43 was built
+
+Snapshots were taken on every run that writes, but putting one back meant copying files by hand, and they were the
+only way back from `filo roots remove` or a bad CSV. Designed with the person on 2026-12-02: `filo snapshots` lists
+them and `filo snapshots restore [SNAPSHOT]` puts one back (no argument: a numbered pick, the numbers valid only
+within the run; a snapshot named by its time as listed or its file name). It never opens the current register the way
+a run does, so it works after a downgrade or with a damaged register; it prepares and checks the copy (upgraded if
+older, `quick_check`) before asking; the question shows the counts then and now, the files filo deleted or moved
+since (not brought back), and the synced decisions that will come back from the journals (a restore writes no undo
+lines); the register it replaces is kept as `filo-before-restore-<time>Z.db`, outside the rotation; and a restored
+mark spares the next sync the "restored or copied?" question.
+
+Built on branch `snapshot-restore` the same day, one slice per session, reviewed once at the end (medium):
+
+- **Slice 1, the design**, moved into `design/register-snapshots.md` ("Restoring"), the command named in
+  `commands.md`, `roots.md` and `sharing.md`.
+- **Slice 2, the store**: `ListSnapshots` (each file's kind and a Peek of it); the schema check split from the
+  upgrade so a copy can be upgraded; `PrepareRestore` (the copy `filo-restore.db.tmp` in the snapshot directory, on
+  the register's file system, cleaned like a snapshot's temporary file) giving a plan, `Commit` (keep, then rename
+  over the register) and `Close`; the restored mark (`Restored`, `ClearRestored`); the sync taking a restored
+  register's own lines in without asking.
+- **Slice 3, the view**: the snapshot list (numbered when offered), the pick question, the restore plan and its
+  outcome, with view-owned types (the view does not import the store).
+- **Slice 4, the cli**: `filo snapshots` and `filo snapshots restore` (`-y` without SNAPSHOT refused; two snapshots in
+  one second share a listed time, so the time is refused naming their file names), completion, the help page, and
+  `filo roots remove` and `filo roots include` naming the restore as the way back.
+- **Review findings**, fixed: a failed rename after the register was moved aside left no register (it is moved back
+  now); the current register was read and copied immutable when it had a hot rollback journal, which was then
+  removed (now read with it, and moved with it when it cannot be copied); an empty database file was not kept while
+  its `-wal` or `-journal` held data the swap removed; a file moved twice since was counted twice; a fork met while
+  taking a restored register's lines in left the mark set for good, so every run warned and nothing was asked (now
+  warned about and left to the question). And, decided by the person, the mark became one per synced directory,
+  cleared once a run has read it: before, a directory not mounted at the first run after a restore lost the mark and
+  stalled a timer on the question when it came back. Left as they were: the plan's count of synced decisions coming
+  back includes directories the current register left (the finding was wrong: the restored register is still joined
+  there and reads their journals itself); the swap removes the `-wal` and `-shm` under a reader that takes no lock,
+  such as completion (the person accepted the risk).
+- **Tests**: the snapshot kinds and the listing (a directory missing, not filo, unreadable); each prepare state (an
+  upgrade, a snapshot too old or newer or not filo, the current register newer, damaged, empty, with a WAL or a hot
+  journal, locked) and that a prepared restore closed without committing changes nothing; the commit (a WAL's
+  commits kept, a damaged register moved, a hot journal moved with it, no register, a failed rename); the marks;
+  the view's list, pick, plan and outcome; end to end, listing without opening the register, restoring by time, file
+  name and pick, the refusals, a damaged register, completion, and the sync after a restore (lines taken in without
+  asking, a directory away at the first run, a fork). Not tested: a snapshot from before schema 14 (a new device), a
+  snapshot that fails `quick_check`, and completion with `--db=PATH`.
+
 ## Notes on decisions
 
 Short notes taken out of `design.md` on 2026-11-17, by the section they were in.

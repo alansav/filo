@@ -4,7 +4,7 @@
   - **At most two words**: `filo COMMAND` or `filo GROUP VERB`, then the arguments. The commands used every day are
     one word and at the top level (`scan`, `export`, `update`, `find`, `dispose`, `info`, `tag`); what is set up once
     or changed rarely sits in a group (`roots`, `retention`, `rules`, `duplicates`, `file`, `tags`, `indexes`,
-    `journal`, `device`).
+    `journal`, `device`, `snapshots`).
   - **A group's bare name lists** what it holds (`filo roots`, `filo retention`, `filo journal`); its verbs are the
     same everywhere: `add`, `set`, `remove`, `info` (the details of one), `rename`, `move`, `copy`; a verb that is
     undone has its pair (`tag` and `untag`, `trust` and `untrust`). `OLD NEW` names what is renamed, moved or copied.
@@ -16,13 +16,15 @@
     `share`, which suggested a file share) is what Filo sets up in a synced directory. `duplicates export` and
     `duplicates apply` keep the duplicates CSV inside its group; `apply`, since it records `keep` and `always` as
     well as deleting.
-  - There is no `restore` command: a file restored from a backup comes back as a new file (restoring a register
-    snapshot is roadmap 43). "Update" says that only existing files change.
+  - There is no bare `restore` command, which would read as restoring files: a file restored from a backup comes back
+    as a new file, and a register snapshot is restored with `filo snapshots restore` (2026-12-02, roadmap 43), as
+    `filo journal restore` restores a journal. "Update" says that only existing files change.
 - **Consistent flags** (2026-11-29):
   - **Every command that asks takes `-y`/`--yes` and `--dry-run`**: `--dry-run` shows what the question would show,
     then changes nothing, and needs no terminal, so a script can look first. They are `update`, `dispose`,
     `duplicates apply`, `roots remove`, `retention set` and `rename`, `file set`, `tags rename` (when it merges),
-    `indexes remove`, `journal add`, `remove`, `trust`, `untrust`, `retire` and `restore`, and `device new`. A
+    `indexes remove`, `journal add`, `remove`, `trust`, `untrust`, `retire` and `restore`, `device new`, and
+    `snapshots restore`. A
     command that only adds, filling a blank rather than replacing anything, does not ask; of those, `rules add`,
     `move` and `copy` take `--dry-run`, since one rule can date many files. The one question `-y` does not answer
     is replacing an existing `-o` file (see [Lifespan](lifespan.md)).
@@ -33,9 +35,9 @@
   - **An omitted `[DIR]` means every root** (`scan`, `export`, `find`, `dispose`, `rules`, `journal`,
     `duplicates export`, `indexes refresh`); where every root makes no sense, DIR is required (`indexes add` and
     `remove`, decided 2026-11-29: they used the current directory, so a run from the wrong place put pages there).
-  - `filo help` lists the commands by area, in the order they are used: Register, The spreadsheet, Retention,
-    Duplicates, Files and tags, Finding (`find` and `indexes`), Synced directories, Shell (`completion`, `help`,
-    `version`); related verbs of a group
+  - `filo help` lists the commands by area, in the order they are used: Register (with `snapshots`), The spreadsheet,
+    Retention, Duplicates, Files and tags, Finding (`find` and `indexes`), Synced directories, Shell (`completion`,
+    `help`, `version`); related verbs of a group
     share a line (`retention set|rename|remove|info NAME …`), and `filo help COMMAND` gives each in full.
 - **A new command or subcommand follows these rules** (2026-11-29, so the commands stay one experience as they
   grow). Each is checked when the command is designed, and a rule that does not fit is changed here first, with why,
@@ -43,7 +45,8 @@
   1. **Its name** is a plain word that says what it acts on, never a themed or clever one, and never a word that
      could be read as acting on Filo itself (`delete`) or as something Filo does not do (`sync`).
   2. **Its place**: used every day, one word at the top level; set up once or changed rarely, a verb in the group of
-     what it acts on (`roots`, `retention`, `rules`, `duplicates`, `file`, `tags`, `indexes`, `journal`, `device`),
+     what it acts on (`roots`, `retention`, `rules`, `duplicates`, `file`, `tags`, `indexes`, `journal`, `device`,
+     `snapshots`),
      or a new group of its own when nothing fits. Never more than two words before the arguments. One exception:
      `version` is at the top level although it is not used every day, since it is the name every tool uses and it
      acts on nothing a group holds (see [Version and releases](releases.md)).
@@ -91,7 +94,8 @@
   policies, or renaming or moving files; `filo file set` before replacing a stored value; `filo retention set` and
   `rename` before putting files past their retention or leaving them without a `file_date` to count from; `filo tags
   rename` before merging two tags; the `journal` commands and `device new` before changing whom this register
-  trusts; and any command before replacing an existing `-o` file. Declining, or having no terminal
+  trusts; `filo snapshots restore` before putting a snapshot back as the register; and any command before replacing
+  an existing `-o` file. Declining, or having no terminal
   on standard input, is always the safe choice, so Filo still works the same from a script or a timer.
 - `filo roots` lists roots (settings, ignore list, mount point, files, size, last scan); `filo roots add DIR
   [--include-hidden] [--no-scan]` registers one and scans it (absorbing any roots inside it on the same filesystem,
@@ -126,6 +130,8 @@
   `filo indexes refresh [DIR] [--page NAME]` (no DIR: every index): see [Tag index pages](tag-index-pages.md).
 - `filo journal [DIR]`, `filo journal add|remove|ignore DIR`, `filo journal trust|untrust|retire|restore DEVICE DIR`,
   `filo device`, `filo device name NAME` and `filo device new`: see [Sharing decisions between devices](sharing.md).
+- `filo snapshots` and `filo snapshots restore [SNAPSHOT] [-y] [--dry-run]`: see [Register
+  snapshots](register-snapshots.md), "Restoring".
 - `filo completion bash` and `filo help [COMMAND]`.
 - `--db PATH` is accepted before or after any command; `FILO_DB` is the fallback, then the default location. Flags may
   come before or after PATH. Built on the standard library's `flag` package (no CLI framework).

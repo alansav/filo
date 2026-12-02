@@ -168,7 +168,7 @@ func (r *Renderer) Included(root, entry string, found bool, notes []Overlap) {
 	if !slices.ContainsFunc(notes, func(o Overlap) bool { return o.Kind == StillBy }) { // still ignored: not scanned
 		r.Count(Neutral, "its files are scanned again from the next scan, as new files")
 	}
-	r.Count(Neutral, "work removed by the ignore is only in the snapshot from before it")
+	r.Count(Neutral, "work removed by the ignore is only in the snapshot from before it (filo snapshots restore)")
 }
 
 // notes writes a line for each overlapping entry.

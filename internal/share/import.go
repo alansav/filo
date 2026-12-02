@@ -34,6 +34,9 @@ type DirReport struct {
 	// backup, or copied from another machine): nothing is written there until the person says which (TakeOwn, or
 	// a new device ID).
 	Ahead bool
+	// Read: the directory was reached and its journals listed (not when it was not found, its mark is gone or
+	// another's, or it could not be listed); a restored register's mark for it is then cleared.
+	Read bool
 }
 
 // Report is what Import found, a DirReport per joined synced directory.
@@ -148,6 +151,7 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 		dr.Problems = append(dr.Problems, err.Error())
 		return dr, nil
 	}
+	dr.Read = true
 	ch := store.SyncedChange{SyncedID: sd.ID}
 	var reads []*read
 	devs := map[string]store.KnownDevice{}

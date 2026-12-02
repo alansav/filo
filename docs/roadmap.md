@@ -45,13 +45,12 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by area, in no order, and the next three are picked again when one is done.
 
-1. 43 restoring a register snapshot (the way back from `roots remove`)
-2. 49 tag key definitions (the clutter in `filo tags`)
+1. 49 tag key definitions (the clutter in `filo tags`)
 
 ## Groups
 
 - **Getting through the backlog** (working through the current CSV): 5a, 5b, 17b
-- **Undo and safety net:** 43, 16, 27a, 27b, 46
+- **Undo and safety net:** 16, 27a, 27b, 46
 - **File deletes** (privacy, performance and space recovery): 35, 13, 15
 - **Retention policies:** 47, 10, 17a
 - **Organising files:** 49, 21, 18b, 29
@@ -247,23 +246,6 @@ named in the register, which outlives the retention that deleted it.
 - Open: the period, and whether it is a setting; what happens to snapshots and the pre-upgrade copies; whether the
   register's `freelist` needs a `VACUUM` so forgotten names are really gone from the file; how it fits 9's delete
   records, which other devices read.
-
-### 43. Restoring a register snapshot (V5, C3)
-Agreed as wanted on 2026-11-27, design not started; promoted from the deferred improvements, where it was one line.
-Restoring is by hand today (see `design/register-snapshots.md`, "Restoring"): with no filo running, move `filo.db`
-and its `-wal` and `-shm` files aside and copy a snapshot in, where forgetting the `-wal` file can let SQLite apply
-newer changes to the old copy. Worth more now that one update can clear retentions, remove tags, and rename and move
-files: the snapshots are the safety net for a bad CSV, so going back should be one command.
-- A first idea, not decided: `filo snapshots` lists them; a restore takes the lock, checks the snapshot opens as a
-  register, shows what it goes back to, asks, keeps the current register as a snapshot of its own (so a restore can
-  be undone), and swaps the files in without a moment with no register.
-- **To decide first:** a snapshot restores the register, never the files. A file Filo deleted, renamed or moved
-  after the snapshot stays so on disk; the next scan pairs a rename or move by its hash, but a file deleted since
-  comes back in the register only to be reported missing, not "deleted by filo". The command should say so before
-  it asks.
-- Since 2026-11-29 it is also the only way back from `filo roots remove` (item 45), whose warning says so; once
-  built, that warning names the command. Name in the style agreed with 45: `filo snapshots` and `filo snapshots
-  restore SNAPSHOT`, not a bare `filo restore`, which reads as restoring files.
 
 ### 46. Which device made each change (V4, C3)
 Raised on 2026-11-29 with per-journal trust (45). Show who made a decision, for example in `filo info`'s history

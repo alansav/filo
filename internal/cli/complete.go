@@ -110,20 +110,28 @@ type completer struct {
 	given map[string]string
 }
 
+// dbArg is the register the line names: --db as typed (its ~ expanded unless given as --db=PATH), then $FILO_DB; ""
+// for the default. ok is false for a ~ with no home directory.
+func (c *completer) dbArg() (string, bool) {
+	switch {
+	case c.db == "":
+		return c.e.getenv("FILO_DB"), true
+	case c.dbAsIs:
+		return c.db, true
+	}
+	db := c.expand(c.db)
+	return db, db != ""
+}
+
 // store opens the register read only, once; nil if it cannot be read (completion then works from the disk alone).
 func (c *completer) store() *store.Store {
 	if c.opened {
 		return c.s
 	}
 	c.opened = true
-	db := c.db
-	switch {
-	case db == "":
-		db = c.e.getenv("FILO_DB")
-	case !c.dbAsIs:
-		if db = c.expand(db); db == "" {
-			return nil // ~ with no home directory
-		}
+	db, ok := c.dbArg()
+	if !ok {
+		return nil
 	}
 	s, err := store.OpenReadOnly(c.ctx, db)
 	if err != nil {
@@ -434,6 +442,7 @@ const (
 	srcNotCounted                     // what filo duplicates lists (duplicates include)
 	srcPolicies                       // policy names
 	srcDevices                        // the names of the devices met in a journal
+	srcSnapshots                      // the restorable snapshots, by time as listed (snapshots restore)
 	srcTags                           // tags in use
 	srcTagsAndKeys                    // tags in use, and key: for each key (tags rename OLD)
 	srcDecisions                      // always, records, counted (set --duplicates)
@@ -465,6 +474,8 @@ func argSource(cmd, sub, name string) srcKind {
 		return srcNotCounted
 	case "journal trust DEVICE", "journal untrust DEVICE", "journal retire DEVICE", "journal restore DEVICE":
 		return srcDevices
+	case "snapshots restore SNAPSHOT":
+		return srcSnapshots
 	case "retention add NAME", "retention add VALUE", "retention set VALUE", "device name NAME":
 		return srcNothing
 	case "retention set NAME", "retention rename OLD", "retention rename NEW", "retention remove NAME",
@@ -544,6 +555,8 @@ func (c *completer) fetch(k srcKind, typed string, args []string) (string, []can
 		return wordsMode, c.policyCands()
 	case srcDevices:
 		return wordsMode, c.deviceCands()
+	case srcSnapshots:
+		return wordsMode, c.snapshotCands()
 	case srcTags:
 		return wordsMode, c.tagCandsFor(typed, false)
 	case srcTagsAndKeys:
@@ -1075,6 +1088,35 @@ func pathJoin(dir, name string) string {
 		return name
 	}
 	return dir + "/" + name
+}
+
+// snapshotCands are the snapshots filo snapshots restore can restore, by their time as listed, or by file name when
+// two share a time. It reads the snapshot directory as filo snapshots does, never opening the register.
+func (c *completer) snapshotCands() []cand {
+	db, ok := c.dbArg()
+	if !ok {
+		return nil
+	}
+	files, err := store.ListSnapshots(c.ctx, db)
+	if err != nil {
+		return nil
+	}
+	times := map[string]int{}
+	for _, f := range files {
+		times[f.Time.Local().Format(snapshotTime)]++
+	}
+	var out []cand
+	for _, f := range files {
+		if !f.Restorable() {
+			continue
+		}
+		t := f.Time.Local().Format(snapshotTime)
+		if times[t] > 1 {
+			t = f.Name
+		}
+		out = append(out, cand{text: t, done: true})
+	}
+	return out
 }
 
 // deviceCands are the names of the devices met in a journal, but this one's: filo journal trust, retire, restore.

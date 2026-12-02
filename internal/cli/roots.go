@@ -359,8 +359,8 @@ func (e *env) rootsRemove(ctx context.Context, dbBefore string, args []string) e
 		}
 		r.Blank()
 		r.Warning("this forgets every decision about these files:", r.Join(lost...),
-			"They cannot be got back from Filo: the register as it was is kept as a snapshot, and restoring it is "+
-				"the only way back.")
+			"They cannot be got back from Filo: the register as it was is kept as a snapshot, and restoring it "+
+				"(filo snapshots restore) is the only way back.")
 		question = fmt.Sprintf("Forget %s and its %s?", r.Tilde(root.Path), report.Plural(n, "decision", "decisions"))
 	}
 	ok, err := e.confirmChange(ctx, question, *yes, nil)

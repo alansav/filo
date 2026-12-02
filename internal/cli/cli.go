@@ -180,6 +180,8 @@ func (e *env) run(ctx context.Context, args []string) error {
 		return e.scan(ctx, *db, rest)
 	case "report":
 		return e.report(ctx, *db, rest)
+	case "snapshots":
+		return e.snapshots(ctx, *db, rest)
 	case "export":
 		return e.export(ctx, *db, "", rest)
 	case "update":
@@ -361,6 +363,8 @@ func (e *env) open(ctx context.Context, db string) (*store.Store, error) {
 		if err != nil {
 			e.errorLine("warning: reading the synced directories' journals: " + err.Error())
 		} else if err := e.warnNotSeen(ctx, s, rep); err != nil {
+			e.errorLine("warning: " + err.Error())
+		} else if rep, err = e.takeOwnRestored(ctx, s, rep); err != nil {
 			e.errorLine("warning: " + err.Error())
 		} else if rep, err = e.askAhead(ctx, s, rep); err != nil {
 			e.errorLine("warning: " + err.Error())

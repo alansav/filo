@@ -28,10 +28,10 @@ file's details (`filo info`, `filo file set`, `filo file get`); finding files (`
 since the retention and tags exports were removed), renaming by its `name` cell and moving by its `directory` cell
 (never a hidden file; a move leaves the directories it empties); bash completion (`filo completion bash`, tested with
 bash from `go test`); sharing decisions between devices through synced directories (`filo device`, `filo journal`;
-item 9), each synced tag index written by every device that shares it; the command review (item 45); the build's
-version and the register's schema (`filo version`, `filo --version`) and releases (GoReleaser, run by
-`.github/workflows/release.yml` on a release published by hand; `check.yml` on pull requests; item 22). What is next
-is in `docs/roadmap.md`, Next three.
+item 9), each synced tag index written by every device that shares it; the command review (item 45); restoring a
+register snapshot (`filo snapshots`, `filo snapshots restore`; item 43); the build's version and the register's
+schema (`filo version`, `filo --version`) and releases (GoReleaser, run by `.github/workflows/release.yml` on a
+release published by hand; `check.yml` on pull requests; item 22). What is next is in `docs/roadmap.md`, Next three.
 **`internal/dispose` is the only code allowed to change the user's files**: deleting them only from `filo dispose` and
 `filo duplicates apply`, renaming or moving them within their root only from `filo update` (a changed `name` or `directory` cell in the
 combined CSV, making the directories a move needs; `TestOnlyDisposeChangesUserFiles` guards it); everything else stays
@@ -82,7 +82,7 @@ own pages, see the hard rules). Stay inside the current piece of work.
   ask the user to check out a branch; do not create or switch branches yourself.
 - Command names stay plain and easy to remember, at most two words (`filo GROUP VERB`), the same verbs in every
   group: `roots`, `scan`, `report`, `export`, `update`, `dispose`, `duplicates`, `retention`, `rules`, `info`,
-  `file`, `find`, `tag`, `tags`, `indexes`, `journal`, `device` (see `docs/design/commands.md`). No
+  `file`, `find`, `tag`, `tags`, `indexes`, `journal`, `device`, `snapshots` (see `docs/design/commands.md`). No
   themed names. Every command that asks takes `-y`/`--yes` and `--dry-run`. A new command follows the rules in
   `docs/design/commands.md`, "A new command or subcommand follows these rules".
 

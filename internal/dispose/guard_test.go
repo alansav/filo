@@ -12,10 +12,11 @@ import (
 )
 
 // ownFiles are the only files outside package dispose that may delete, rename or make anything, each only Filo's
-// own files (CLAUDE.md, Hard rules), and each only with the calls named: the register's snapshots, its data
-// directory, an -o output file, a tag index's pages, and a synced directory's .filo/ (the journal package).
+// own files (CLAUDE.md, Hard rules), and each only with the calls named: the register's snapshots, a restore's copy
+// of one, its data directory, an -o output file, a tag index's pages, and a synced directory's .filo/ (the journal package).
 var ownFiles = map[string]map[string]bool{
 	"internal/store/snapshot.go": {"Remove": true, "Rename": true, "Mkdir": true},
+	"internal/store/restore.go":  {"Remove": true, "Rename": true},
 	"internal/store/store.go":    {"MkdirAll": true},
 	"internal/cli/output.go":     {"Remove": true, "Rename": true},
 	"internal/tagindex/write.go": {"Remove": true, "Rename": true, "Mkdir": true},
