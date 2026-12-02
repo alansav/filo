@@ -14,8 +14,8 @@ import (
 
 // restoreFixture is a register with a snapshot taken at Then (one root, two files, one with a retention, one tag, a
 // joined synced directory with one journal line), and then changed: a second root, a file filo deleted and one it
-// moved since, and journal lines added (one more of the device it had, one of a new device, one in a directory the
-// snapshot had not joined).
+// moved twice since, and journal lines added (one more of the device it had, one of a new device, one in a directory
+// the snapshot had not joined).
 type restoreFixture struct {
 	db   string
 	then time.Time
@@ -49,6 +49,8 @@ func newRestoreFixture(t *testing.T) restoreFixture {
 		`INSERT INTO roots (id, path, added_utc) VALUES (2, '/q', '`+later+`')`,
 		`INSERT INTO scans (id, started_utc, root_id, kind) VALUES (2, '`+later+`', 1, 'rename')`,
 		`INSERT INTO events (scan_id, kind, file_id, path, other_path) VALUES (2, 'moved', 1, 'c', 'a')`,
+		`INSERT INTO scans (id, started_utc, root_id, kind) VALUES (3, '`+later+`', 1, 'rename')`,
+		`INSERT INTO events (scan_id, kind, file_id, path, other_path) VALUES (3, 'moved', 1, 'd', 'c')`,
 		`INSERT INTO files (id, kind, size, mtime_ns, first_seen_scan, deleted_utc) VALUES (3, 'file', 1, 1, 1, '`+later+`')`,
 		`INSERT INTO synced_dirs (id, sync_id, root_id, dir, state, added_utc) VALUES (2, 'U', 2, '', 'joined', '`+later+`')`,
 		`INSERT INTO journal_lines (synced_id, dev, seq, raw) VALUES (1, 'D', 2, 'd2'), (1, 'E', 1, 'e1'), (2, 'D', 1, 'u1')`,
@@ -224,6 +226,86 @@ func TestPrepareRestoreCurrentUnread(t *testing.T) {
 			p := r.Plan()
 			if p.CurrentRead || p.Current != tt.state || p.Now != (RestoreCounts{}) || p.KeptAs == "" {
 				t.Errorf("plan = read %v, state %v, now %+v, kept as %q", p.CurrentRead, p.Current, p.Now, p.KeptAs)
+			}
+		})
+	}
+}
+
+// hotJournal leaves the register at db as a run that stopped in the middle of a write in rollback mode leaves it:
+// pages of an unfinished transaction written to the database, and the -journal that rolls them back.
+func hotJournal(t *testing.T, db string) {
+	t.Helper()
+	work := filepath.Join(t.TempDir(), "w.db")
+	b, err := os.ReadFile(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(work, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h, err := sql.Open("sqlite", work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	h.SetMaxOpenConns(1)
+	for _, q := range []string{`PRAGMA journal_mode = DELETE`, `PRAGMA cache_size = 1`, `BEGIN`,
+		`WITH RECURSIVE n(i) AS (SELECT 100 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+		 INSERT INTO roots (id, path, added_utc) SELECT i, '/n' || i || printf('%.200c', 'x'), 'x' FROM n`} {
+		if _, err := h.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, sfx := range []string{"", "-journal"} {
+		b, err := os.ReadFile(work + sfx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(db+sfx, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	os.Remove(db + "-wal")
+	os.Remove(db + "-shm")
+}
+
+// TestPrepareRestoreKeeps: what of the current register is kept, and when it is read.
+func TestPrepareRestoreKeeps(t *testing.T) {
+	ctx := context.Background()
+	for _, tt := range []struct {
+		name string
+		make func(t *testing.T, db string)
+		read bool // the current register is read
+		kept bool
+	}{
+		{"empty file", func(t *testing.T, db string) {
+			if err := os.WriteFile(db, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, false, false},
+		// The swap removes the -wal, so it is kept even when the database file is empty.
+		{"empty file with a WAL", func(t *testing.T, db string) {
+			if err := os.WriteFile(db, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(db+"-wal", []byte("pages"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, false, true},
+		// Read with its journal, never as if it had none (immutable): a hot journal is not skipped.
+		{"hot rollback journal", hotJournal, false, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newRestoreFixture(t)
+			tt.make(t, f.db)
+			r, err := PrepareRestore(ctx, f.db, f.name, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer r.Close()
+			p := r.Plan()
+			if p.CurrentRead != tt.read || (p.KeptAs != "") != tt.kept {
+				t.Errorf("plan = read %v (%s), kept as %q", p.CurrentRead, p.CurrentProblem, p.KeptAs)
 			}
 		})
 	}

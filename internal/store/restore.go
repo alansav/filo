@@ -151,12 +151,27 @@ func (r *Restore) prepare(ctx context.Context, name string) error {
 		return fmt.Errorf("flush the copy of %s: %w", name, err)
 	}
 	r.current(ctx, then)
-	if fi, err := os.Lstat(r.dbPath); err == nil && fi.Size() > 0 {
-		r.plan.KeptAs = filepath.Join(r.snapDir, beforeRestorePrefix+r.now.UTC().Format(snapLayout)+snapSuffix)
-	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("database file %s: %w", r.dbPath, err)
+	// Kept if anything of it holds data: an empty database file whose -wal or -journal does not is still kept, since
+	// the swap removes those.
+	for _, sfx := range []string{"", "-wal", "-journal"} {
+		if fi, err := os.Lstat(r.dbPath + sfx); err == nil && fi.Size() > 0 {
+			r.plan.KeptAs = filepath.Join(r.snapDir, beforeRestorePrefix+r.now.UTC().Format(snapLayout)+snapSuffix)
+		} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("database file %s: %w", r.dbPath+sfx, err)
+		}
 	}
 	return nil
+}
+
+// noJournals reports whether the database at path has neither a -wal nor a -journal file, so it can be opened
+// immutable: SQLite then reads neither, and a hot rollback journal must be read (rolled back) like a WAL.
+func noJournals(path string) bool {
+	for _, sfx := range []string{"-wal", "-journal"} {
+		if _, err := os.Lstat(path + sfx); !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+	}
+	return true
 }
 
 // find finds the snapshot named name, one this filo can restore. Listing the directory also removes the temporary
@@ -357,8 +372,7 @@ func (r *Restore) current(ctx context.Context, then copyState) {
 }
 
 func (r *Restore) readCurrent(ctx context.Context, then copyState) error {
-	_, err := os.Lstat(r.dbPath + "-wal")
-	db, err := sql.Open("sqlite", readOnlyDSN(r.dbPath, errors.Is(err, fs.ErrNotExist)))
+	db, err := sql.Open("sqlite", readOnlyDSN(r.dbPath, noJournals(r.dbPath)))
 	if err != nil {
 		return err
 	}
@@ -372,7 +386,7 @@ func (r *Restore) readCurrent(ctx context.Context, then copyState) error {
 		WHERE deleted_utc IS NOT NULL AND julianday(deleted_utc) > julianday(?)`, since).Scan(&r.plan.Deleted); err != nil {
 		return fmt.Errorf("count the files deleted since: %w", err)
 	}
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM events e JOIN scans sc ON sc.id = e.scan_id
+	if err := db.QueryRowContext(ctx, `SELECT count(DISTINCT e.file_id) FROM events e JOIN scans sc ON sc.id = e.scan_id
 		WHERE sc.kind = 'rename' AND e.kind = 'moved' AND julianday(sc.started_utc) > julianday(?)`, since).
 		Scan(&r.plan.Moved); err != nil {
 		return fmt.Errorf("count the files renamed or moved since: %w", err)
