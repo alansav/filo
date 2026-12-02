@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -442,6 +444,39 @@ func TestRestoredRegisterTakesItsLinesIn(t *testing.T) {
 	}
 	if res := a.filo(0, "", false, "report"); strings.Contains(res.stderr, "taken in") {
 		t.Errorf("a second run took lines in again: %q", res.stderr)
+	}
+}
+
+// TestRestoredRegisterCannotTakeItsLinesIn: when a restored register's own newer lines cannot be taken in, it says
+// so, clears the mark all the same and asks, as about any register whose journal is ahead of it.
+func TestRestoredRegisterCannotTakeItsLinesIn(t *testing.T) {
+	a, _ := syncedPair(t, map[string]string{"x.pdf": "x"})
+	snaps, err := store.ListSnapshots(a.ctx, a.db)
+	if err != nil || len(snaps) == 0 {
+		t.Fatalf("snapshots: %v, %v", snaps, err)
+	}
+	a.filo(0, "", false, "file", "set", a.in("Sync/x.pdf"), "--retention", "forever")
+	r, err := store.PrepareRestore(a.ctx, a.db, snaps[0].Name, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Commit(a.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	defer func(f func(context.Context, *store.Store, store.SyncedDir, time.Time) (int, []string, error)) {
+		takeOwn = f
+	}(takeOwn)
+	takeOwn = func(context.Context, *store.Store, store.SyncedDir, time.Time) (int, []string, error) {
+		return 0, nil, errors.New("line 1 of this device's journal is not the register's")
+	}
+	res := a.filo(0, "l\n", true, "report")
+	a.contains("not taken in", res.stderr, "warning: ", "is not the register's")
+	a.contains("asked", res.stdout, "Was this register restored, or copied?")
+	if res := a.filo(0, "", false, "report"); strings.Contains(res.stderr, "is not the register's") {
+		t.Errorf("the mark was not cleared: %q", res.stderr)
 	}
 }
 

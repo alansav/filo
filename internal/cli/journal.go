@@ -952,8 +952,10 @@ func lastSign(dr share.DirReport, j store.JournalState) (time.Time, bool) {
 // takeOwnRestored takes this device's own newer journal lines in without asking when the register was put back by
 // filo snapshots restore (its restored mark; docs/design/sharing.md, Identity cases), so a timer does not stall on the
 // question, then clears the mark: only the first sync after a restore is spared it, and copy detection stays for
-// every other case. Said on stderr, as the other notes of an import, so a timer's log keeps it. A dry run changes
-// nothing and leaves the mark. It returns the report as it is after.
+// every other case. Said on stderr, as the other notes of an import, so a timer's log keeps it. A synced directory
+// where they cannot be taken in (a fork: two machines write as this device) is warned about and left as it is, so
+// askAhead asks about it as about any other. A dry run changes nothing and leaves the mark. It returns the report as
+// it is after.
 func (e *env) takeOwnRestored(ctx context.Context, s *store.Store, rep share.Report) (share.Report, error) {
 	if e.dryRun || e.cmd == "__complete" {
 		return rep, nil
@@ -966,9 +968,10 @@ func (e *env) takeOwnRestored(ctx context.Context, s *store.Store, rep share.Rep
 		if !dr.Ahead {
 			continue
 		}
-		n, problems, err := share.TakeOwn(ctx, s, dr.Dir, now())
+		n, problems, err := takeOwn(ctx, s, dr.Dir, now())
 		if err != nil {
-			return rep, err
+			e.errorLine("warning: " + e.view.Tilde(dr.Dir.Abs()) + ": " + err.Error())
+			continue
 		}
 		e.errorLine(report.Plural(int64(n), "line", "lines") + " of this device's taken in, in " +
 			e.view.Tilde(dr.Dir.Abs()) + ": the register was restored from a snapshot")
@@ -985,6 +988,9 @@ func (e *env) takeOwnRestored(ctx context.Context, s *store.Store, rep share.Rep
 	}
 	return e.importAll(ctx, s)
 }
+
+// takeOwn is share.TakeOwn (a variable so a test can make it fail).
+var takeOwn = share.TakeOwn
 
 // askAhead asks, for each synced directory where this device's journal holds lines its register does not, which it
 // is (docs/design/sharing.md, Identity cases): the register was restored from a snapshot or a backup (those lines are
