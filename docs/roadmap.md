@@ -429,6 +429,10 @@ contradicts one of them is a discussion when the roadmap is reviewed.
 - **Duplicates: one decision for all copies** (item 6, rejected 2026-12-01). Duplicates are reduced to one copy
   (`filo duplicates`); identical content kept on purpose, such as the same terms and conditions with each yearly
   renewal, has its own file date for each copy, so one decision shared by all copies would be wrong.
+- **A dnf or apt repository for the packages** (rejected 2026-12-02, with item 51). Installing from a repository
+  would bring updates with the system's, but it has to be hosted, signed in each format's own way and kept up as
+  keys rotate, too much for one user today; a release's signed `.rpm` and `SHA256SUMS.sig` are enough. Revisit if
+  other people install Filo.
 - **The Filo directory** (item 20, rejected 2026-12-01): one synced directory per device that Filo may write into.
   Its uses went elsewhere: the decision journals to `.filo/` of each synced directory (9), project pages to the tag
   index (38), and snapshots off the machine to a sync or backup tool (9d); so Filo needs no extra place to write.
