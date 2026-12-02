@@ -1310,8 +1310,30 @@ Built on branch `version-and-release` the same day, one slice per session, revie
 - **Tests**: each Peek state, the directory unchanged afterwards, a peek beside an open register, the default path
   never created, the refusals (a missing `--db` directory, a directory others can write to with and without a
   database, a symlink); the version from build info; `filo version`'s build lines, schema line per state and
-  errors after the build lines; `--version` alone and refusing a command; completion. Not tested: the workflows
-  have never run on GitHub and were not linted (actionlint was not run), and the tests have never run on macOS.
+  errors after the build lines; `--version` alone and refusing a command; completion. Not tested at the time: the
+  workflows had never run on GitHub and were not linted (actionlint was not run), and the tests had never run on
+  macOS.
+- **On the pull request**, the first runs on GitHub:
+  - macOS's staticcheck reported `inPrivate`, a test hook only the Linux removal uses, unused; it moved to
+    `remove_linux.go`.
+  - Asked by the person whether the build is deterministic: the binaries were, but the tarballs held `README.md` and
+    `LICENSE` with their checkout times and the packages the build time. Every time in a file became the commit's
+    date (`.goreleaser.yaml`), and two snapshot builds, the files touched between them, gave identical checksums for
+    all twelve files. The design says a release is reproducible from its commit.
+  - The tests then ran on macOS for the first time and failed: `filo update` refuses to rename or move without a
+    rename that never replaces a file (only Linux's `renameat2` is wired in), bash completion needs bash 4 (macOS has
+    3.2), and several tests assume Linux paths (`/var` is `/private/var`) and a case-sensitive file system. One test,
+    `TestOpenCreates`, created a register in the runner's real `~/Library/Application Support`, since only Linux
+    reads `XDG_DATA_HOME`; the default path's tests now point every OS's data directory into a temp directory. The
+    person chose Linux only for now: macOS left the workflows and the release, and macOS support became roadmap item
+    50, with what blocks it.
+  - Merged with the checks passing on Linux.
+- **The first release**, 2026-12-01, was tagged `0.1.0` in the web UI. GoReleaser took it, but Go stamps a build's
+  version only from a tag like `v0.1.0`, so the binaries called themselves `v0.0.0-20261201234703-033c70965c8f`. The
+  person deleted the release and its tag and published `v0.1.0` on the same commit; its binaries say `v0.1.0`, and
+  the files were checked (`SHA256SUMS`, the build info, the `.deb`'s contents and completion file, the files' times).
+  The release workflow now stops first unless the tag is `vMAJOR.MINOR.PATCH` (branch `release-followup`); its
+  script was tried with bash, the workflow has not run on a release yet.
 
 ## Notes on decisions
 
