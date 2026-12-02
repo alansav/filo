@@ -464,3 +464,20 @@ func (r *Restore) keep(ctx context.Context) (moved bool, err error) {
 	syncDir(r.snapDir)
 	return true, nil
 }
+
+// Restored reports whether the register was put back by a restore (filo snapshots restore) and no sync has run on
+// it since: its next sync takes this device's own newer journal lines in without asking whether it was restored or
+// copied (docs/design/sharing.md, "Identity cases").
+func (s *Store) Restored(ctx context.Context) (bool, error) {
+	_, err := metaValue(ctx, s.db, metaRestored)
+	if errors.Is(err, ErrNotFiloDB) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// ClearRestored removes the restored mark, once a sync has taken this device's lines in.
+func (s *Store) ClearRestored(ctx context.Context) error {
+	_, err := s.exec(ctx, `DELETE FROM meta WHERE key = ?`, metaRestored)
+	return err
+}

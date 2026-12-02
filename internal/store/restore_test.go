@@ -352,3 +352,47 @@ func TestRestoreCommit(t *testing.T) {
 		})
 	}
 }
+
+// TestRestoredMark: a restored register carries the mark until it is cleared, a write like any other; a register
+// never restored has none.
+func TestRestoredMark(t *testing.T) {
+	ctx := context.Background()
+	f := newRestoreFixture(t)
+	restored := func() bool {
+		t.Helper()
+		s := mustOpen(t, Options{DBPath: f.db})
+		defer mustClose(t, s)
+		ok, err := s.Restored(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if restored() {
+		t.Fatal("a register never restored has the restored mark")
+	}
+	r, err := PrepareRestore(ctx, f.db, f.name, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !restored() {
+		t.Fatal("the restored register has no restored mark")
+	}
+	s := mustOpen(t, Options{DBPath: f.db})
+	if err := s.ClearRestored(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Changed() {
+		t.Error("clearing the mark is not noted as a change")
+	}
+	mustClose(t, s)
+	if restored() {
+		t.Error("the mark is still there once cleared")
+	}
+}
