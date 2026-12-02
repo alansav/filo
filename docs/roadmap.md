@@ -331,7 +331,8 @@ only files present now.
 
 ### Later c. A UI in place of the CSV (V8, C10)
 Including viewing and editing the register in place. Everything hangs off the stable file ID, so none of it needs the
-register to change shape. Open: the technology.
+register to change shape. Open: the technology; the current preference (2026-12-02) is a
+TUI.
 
 ### Later e. A watcher (V3, C8)
 Seeing changes as they happen (`inotify`/`fanotify`) instead of on the next scan. Rejected (below, "A daemon")
