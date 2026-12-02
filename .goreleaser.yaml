@@ -7,8 +7,8 @@
 #
 # Signing (docs/design/releases.md, "Signing") takes, from the release workflow: FILO_RPM_KEY_FILE, the armored
 # private release key (empty: the .rpm files are unsigned) and NFPM_PASSPHRASE, its passphrase, for nfpm; and for
-# SHA256SUMS.sig, the key imported into gpg's GNUPGHOME, FILO_GPG_PASSPHRASE, and FILO_GPG_FPR, which defaults to the
-# fingerprint of RELEASE-KEY.asc.
+# SHA256SUMS.sig, the key imported into gpg's GNUPGHOME, FILO_GPG_PASSPHRASE, and FILO_GPG_FPR, the key's
+# fingerprint, which the workflow reads from RELEASE-KEY.asc.
 version: 2
 
 project_name: filo
@@ -89,7 +89,7 @@ signs:
       - --passphrase-fd
       - "0"
       - --local-user
-      - '{{ envOrDefault "FILO_GPG_FPR" "3BC30ABFCAD6ED8341648AB50C5EDDBEC65ADE78" }}'
+      - "{{ .Env.FILO_GPG_FPR }}"
       - --output
       - ${signature}
       - --detach-sig
