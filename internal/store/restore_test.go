@@ -134,7 +134,7 @@ func TestPrepareRestoreUpgrades(t *testing.T) {
 	if v := rawQueryString(t, prepared, `SELECT value FROM meta WHERE key = 'schema_version'`); v != strconv.Itoa(SchemaVersion) {
 		t.Errorf("prepared copy is schema %s", v)
 	}
-	if v := rawQueryString(t, prepared, `SELECT value FROM meta WHERE key = '`+metaRestored+`'`); v == "" {
+	if v := rawQueryString(t, prepared, `SELECT value FROM meta WHERE key = '`+metaRestored+`S'`); v == "" {
 		t.Error("prepared copy has no restored mark")
 	}
 	if err := r.Close(); err != nil {
@@ -426,7 +426,7 @@ func TestRestoreCommit(t *testing.T) {
 			s := mustOpen(t, Options{DBPath: f.db})
 			m := readMeta(t, s)
 			mustClose(t, s)
-			if m[metaRestored] == "" || m[metaSchemaVersion] != strconv.Itoa(SchemaVersion) {
+			if m[metaRestored+"S"] == "" || m[metaSchemaVersion] != strconv.Itoa(SchemaVersion) {
 				t.Errorf("restored register's meta = %v", m)
 			}
 			if n := countRoots(t, f.db); n != "1" {
@@ -484,23 +484,23 @@ func TestRestoreCommitFails(t *testing.T) {
 	}
 }
 
-// TestRestoredMark: a restored register carries the mark until it is cleared, a write like any other; a register
-// never restored has none.
+// TestRestoredMark: a restored register carries a mark for each synced directory it has joined (the snapshot's S,
+// not U, joined after it) until each is cleared, a write like any other; a register never restored has none.
 func TestRestoredMark(t *testing.T) {
 	ctx := context.Background()
 	f := newRestoreFixture(t)
-	restored := func() bool {
+	restored := func() map[string]bool {
 		t.Helper()
 		s := mustOpen(t, Options{DBPath: f.db})
 		defer mustClose(t, s)
-		ok, err := s.Restored(ctx)
+		marked, err := s.Restored(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return ok
+		return marked
 	}
-	if restored() {
-		t.Fatal("a register never restored has the restored mark")
+	if m := restored(); len(m) != 0 {
+		t.Fatalf("a register never restored has restored marks %v", m)
 	}
 	r, err := PrepareRestore(ctx, f.db, f.name, time.Now())
 	if err != nil {
@@ -512,18 +512,18 @@ func TestRestoredMark(t *testing.T) {
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if !restored() {
-		t.Fatal("the restored register has no restored mark")
+	if m := restored(); !maps.Equal(m, map[string]bool{"S": true}) {
+		t.Fatalf("the restored register's marks = %v, want S's", m)
 	}
 	s := mustOpen(t, Options{DBPath: f.db})
-	if err := s.ClearRestored(ctx); err != nil {
+	if err := s.ClearRestored(ctx, "S"); err != nil {
 		t.Fatal(err)
 	}
 	if !s.Changed() {
 		t.Error("clearing the mark is not noted as a change")
 	}
 	mustClose(t, s)
-	if restored() {
-		t.Error("the mark is still there once cleared")
+	if m := restored(); len(m) != 0 {
+		t.Errorf("marks still there once cleared: %v", m)
 	}
 }

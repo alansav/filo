@@ -960,7 +960,8 @@ func (e *env) takeOwnRestored(ctx context.Context, s *store.Store, rep share.Rep
 	if e.dryRun || e.cmd == "__complete" {
 		return rep, nil
 	}
-	if restored, err := s.Restored(ctx); err != nil || !restored {
+	marked, err := s.Restored(ctx)
+	if err != nil || len(marked) == 0 {
 		return rep, err
 	}
 	taken := false
@@ -980,8 +981,10 @@ func (e *env) takeOwnRestored(ctx context.Context, s *store.Store, rep share.Rep
 		}
 		taken = true
 	}
-	if err := s.ClearRestored(ctx); err != nil {
-		return rep, err
+	for id := range marked {
+		if err := s.ClearRestored(ctx, id); err != nil {
+			return rep, err
+		}
 	}
 	if !taken {
 		return rep, nil

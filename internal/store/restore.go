@@ -18,9 +18,10 @@ import (
 // never opens the current register the way Open does (only reads it, if it can), so a register made by a newer filo
 // or a damaged one can be replaced. Nothing changes until Commit.
 
-// metaRestored records in a restored register when it was restored, so the next sync takes this device's own newer
-// journal lines in without asking whether the register was restored or copied (docs/design/sharing.md).
-const metaRestored = "restored_utc"
+// metaRestored, followed by a synced directory's sync ID, is the key of its restored mark: it records in a restored
+// register when it was restored, so the first sync that reads that directory takes this device's own newer journal
+// lines in there without asking whether the register was restored or copied (docs/design/sharing.md).
+const metaRestored = "restored_utc:"
 
 // restoreName is the prepared copy, in the snapshot directory (the same file system as the register, so the swap is
 // one rename). Its name ends as a snapshot's temporary file does, so one an interrupted restore left is removed by
@@ -256,10 +257,18 @@ func (r *Restore) check(ctx context.Context) (copyState, error) {
 		r.plan.UpgradedFrom, r.plan.UpgradeNotes = v, notes
 		r.plan.NewDevice = v < 14
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO meta (key, value) VALUES (?, ?)
-		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, metaRestored,
-		r.now.UTC().Format(time.RFC3339)); err != nil {
-		return copyState{}, fmt.Errorf("record the restore: %w", err)
+	// A mark for each synced directory it has joined; any a snapshot of a restored register carried is replaced.
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`DELETE FROM meta WHERE substr(key, 1, length(?)) = ?`, []any{metaRestored, metaRestored}},
+		{`INSERT INTO meta (key, value) SELECT ? || sync_id, ? FROM synced_dirs WHERE state = 'joined'`,
+			[]any{metaRestored, r.now.UTC().Format(time.RFC3339)}},
+	} {
+		if _, err := db.ExecContext(ctx, q.sql, q.args...); err != nil {
+			return copyState{}, fmt.Errorf("record the restore: %w", err)
+		}
 	}
 	st, err := readCopyState(ctx, db)
 	if err != nil {
@@ -505,19 +514,30 @@ func (r *Restore) putBack(suffixes []string) error {
 	return errors.Join(errs...)
 }
 
-// Restored reports whether the register was put back by a restore (filo snapshots restore) and no sync has run on
-// it since: its next sync takes this device's own newer journal lines in without asking whether it was restored or
-// copied (docs/design/sharing.md, "Identity cases").
-func (s *Store) Restored(ctx context.Context) (bool, error) {
-	_, err := metaValue(ctx, s.db, metaRestored)
-	if errors.Is(err, ErrNotFiloDB) {
-		return false, nil
+// Restored gives the sync IDs of the synced directories whose restored mark the register carries: it was put back
+// by a restore (filo snapshots restore) and no sync has read them since. The first sync that reads one takes this
+// device's own newer journal lines in there without asking whether it was restored or copied
+// (docs/design/sharing.md, "Identity cases").
+func (s *Store) Restored(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT substr(key, length(?) + 1) FROM meta
+		WHERE substr(key, 1, length(?)) = ?`, metaRestored, metaRestored, metaRestored)
+	if err != nil {
+		return nil, fmt.Errorf("read the restored marks: %w", err)
 	}
-	return err == nil, err
+	defer rows.Close()
+	marked := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		marked[id] = true
+	}
+	return marked, rows.Err()
 }
 
-// ClearRestored removes the restored mark, once a sync has taken this device's lines in.
-func (s *Store) ClearRestored(ctx context.Context) error {
-	_, err := s.exec(ctx, `DELETE FROM meta WHERE key = ?`, metaRestored)
+// ClearRestored removes the restored mark of the synced directory syncID, once a sync has read it.
+func (s *Store) ClearRestored(ctx context.Context, syncID string) error {
+	_, err := s.exec(ctx, `DELETE FROM meta WHERE key = ?`, metaRestored+syncID)
 	return err
 }
