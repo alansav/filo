@@ -56,8 +56,9 @@ signed with Filo's release key.
 - **Made by hand** in the GitHub web UI: Draft a new release, a new tag on `main` (`v0.1.0`), generated notes,
   publish. There is no guard against a release with only documentation changes; a release is a choice.
 - **The release workflow**, `.github/workflows/release.yml`, runs on `release: published` with `permissions:
-  contents: write` and two secrets, the release key (see Signing). First it stops unless the tag is `vMAJOR.MINOR.PATCH`, with no suffix: Go stamps
-  the build's version only from such a tag, and any other gives a pseudo-version. Then `gofmt`, `go vet`,
+  contents: write` and two secrets, the release key (see Signing). First it stops unless the tag is
+  `vMAJOR.MINOR.PATCH`, with no suffix: Go stamps the build's version only from such a tag, and any other gives a
+  pseudo-version. Then `gofmt`, `go vet`,
   `staticcheck` (a pinned version) and `go test ./...` on Linux, and, only if they all pass, GoReleaser (a pinned
   version), which adds the files to the release made in the web UI and keeps its notes. It checks out the whole
   history, so the tag is there for the build info. A release runs the workflow as it is in the tagged commit.
@@ -80,7 +81,7 @@ signed with Filo's release key.
   stops before building if either is empty, so a release never goes out unsigned by accident. It imports the key
   with `gpg` itself, no third-party action. `.deb`s are not signed: apt does not check a local `.deb`'s signature, so
   `SHA256SUMS.sig` is their check, as it is for the tarballs. A local snapshot build (`goreleaser release --snapshot
-  --skip=sign`) needs no key: the `.rpm`s are unsigned when `FILO_RPM_KEY_FILE` is empty. There is no dnf or apt
+  --clean --skip=sign`) needs no key: the `.rpm`s are unsigned when `FILO_RPM_KEY_FILE` is empty. There is no dnf or apt
   repository (see Rejected in the [roadmap](../roadmap.md)).
 - **Reproducible from its commit:** the same commit built with the same Go version gives byte-identical binaries,
   tarballs and `.deb`s. The build has no C, uses `-trimpath` and takes its version from the tag, and every time
