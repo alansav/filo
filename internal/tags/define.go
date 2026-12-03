@@ -1,6 +1,10 @@
 package tags
 
-import "time"
+import (
+	"slices"
+	"strings"
+	"time"
+)
 
 // Type is what a key's values are (docs/design/tags.md, "Tag key definitions"). A type only checks a value; it never
 // changes its spelling.
@@ -56,4 +60,96 @@ func Deduce(files [][]string, mixed Type) Definition {
 		d.Type = TypeString
 	}
 	return d
+}
+
+// Key is a key's definition with a list key's allowed values, as spelled.
+type Key struct {
+	Definition
+	Allowed []string
+}
+
+// Fits returns why a value of key does not fit k, or "" if it does: a date key takes a real date written YYYY-MM-DD,
+// a list key one of its allowed values (ignoring case), and a string or unknown key any value.
+func (k Key) Fits(key, value string) string {
+	t := Tag{Key: key, Value: value}
+	switch k.Type {
+	case TypeDate:
+		if !IsDate(value) {
+			return t.String() + " is not a date (YYYY-MM-DD)"
+		}
+	case TypeList:
+		for _, a := range k.Allowed {
+			if Fold(a) == Fold(value) {
+				return ""
+			}
+		}
+		if len(k.Allowed) == 0 {
+			return t.String() + " is not one of " + key + ":'s values (it has none yet)"
+		}
+		return t.String() + " is not one of " + key + ":'s values: " + strings.Join(k.Allowed, ", ")
+	}
+	return ""
+}
+
+// Misfit is why a file's tags would break their keys' definitions.
+type Misfit struct {
+	Why string
+	// Once: a once key given another value, which is about the file; false: a value that does not fit its key's
+	// type, which is about the value, whatever file it is given to.
+	Once bool
+}
+
+// Check returns why a file's tags, going from had to will, break their keys' definitions (docs/design/tags.md, "Tag
+// key definitions"): each value the file gains that does not fit its key, then each once key of which the file would
+// have more than one value, and more than it had (a value that arrived untyped is kept, not held against the next
+// change). defs holds the keys with a definition; any other key (a new one, deduced afterwards) and a bare tag are
+// not checked.
+func Check(had, will []Tag, defs map[string]Key) []Misfit {
+	var out []Misfit
+	for _, t := range will {
+		k, ok := defs[t.Key]
+		if !ok || t.Key == "" || slices.ContainsFunc(had, t.Same) {
+			continue
+		}
+		if why := k.Fits(t.Key, t.Value); why != "" {
+			out = append(out, Misfit{Why: why})
+		}
+	}
+	var keys []string
+	for _, t := range will {
+		if k, ok := defs[t.Key]; ok && t.Key != "" && !k.Several && !slices.Contains(keys, t.Key) {
+			keys = append(keys, t.Key)
+		}
+	}
+	for _, key := range keys {
+		var kept, given []string
+		before := 0
+		for _, t := range had {
+			if t.Key == key {
+				before++
+			}
+		}
+		for _, t := range will {
+			if t.Key != key {
+				continue
+			}
+			if slices.ContainsFunc(had, t.Same) {
+				kept = append(kept, t.String())
+			} else {
+				given = append(given, t.String())
+			}
+		}
+		if n := len(kept) + len(given); n < 2 || n <= before {
+			continue
+		}
+		why := key + ": is once per file and the file has " + strings.Join(kept, ", ")
+		if len(kept) == 0 {
+			why = key + ": is once per file, not both " + strings.Join(given, " and ")
+			if len(given) > 2 {
+				why = key + ": is once per file, not all of " + strings.Join(given, ", ")
+			}
+		}
+		out = append(out, Misfit{Why: why, Once: true})
+	}
+	return out
 }
