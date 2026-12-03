@@ -170,8 +170,8 @@ func (s *Store) TagFiles(ctx context.Context, ids []int64, add []tags.Tag, now t
 		bad.add(id, tags.Check(had, will, defs))
 	}
 	if len(bad) > 0 {
-		res.Misfits = bad
-		return res, nil
+		res.Misfits, err = bad.withPaths(ctx, tx)
+		return res, err
 	}
 	keys := keysOf(spelled)
 	if err := dropStaleKeys(ctx, tx, keys); err != nil {

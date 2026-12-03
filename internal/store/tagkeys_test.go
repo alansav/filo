@@ -221,6 +221,24 @@ func TestRenameCarriesTheDefinition(t *testing.T) {
 	}
 }
 
+// misfitsOf is ms without their paths, checking that each file's is its own.
+func misfitsOf(t *testing.T, e *reviewEnv, ms []Misfit) []Misfit {
+	t.Helper()
+	paths := map[int64]string{}
+	for rel, k := range e.known() {
+		paths[k.FileID] = rel
+	}
+	var out []Misfit
+	for _, m := range ms {
+		if (m.FileID == 0) != (m.Path == "") || (m.FileID != 0 && !strings.HasSuffix(m.Path, "/"+paths[m.FileID])) {
+			t.Errorf("misfit %+v: path is not its file's", m)
+		}
+		m.Path = ""
+		out = append(out, m)
+	}
+	return out
+}
+
 // TestTagWritesCheckDefinitions: filo tag, an update's row and a rename refuse what does not fit a key's definition,
 // changing nothing; filo tag says each value's problem once and each file's once.
 func TestTagWritesCheckDefinitions(t *testing.T) {
@@ -254,7 +272,7 @@ func TestTagWritesCheckDefinitions(t *testing.T) {
 			{FileID: a, Why: "paid: is once per file and the file has paid:2026-01-31"},
 			{FileID: a, Why: "sender: is once per file and the file has sender:EDF"},
 			{FileID: b, Why: "paid: is once per file and the file has paid:2026-02-01"}}
-		if fmt.Sprint(res.Misfits) != fmt.Sprint(want) || len(res.Changed) != 0 {
+		if fmt.Sprint(misfitsOf(t, e, res.Misfits)) != fmt.Sprint(want) || len(res.Changed) != 0 {
 			t.Errorf("TagFiles = %+v, want misfits %v and no change", res, want)
 		}
 		unchanged(e)
@@ -302,7 +320,7 @@ func TestTagWritesCheckDefinitions(t *testing.T) {
 				{FileID: e.known()["b"].FileID, Why: "paid: is once per file and the file has paid:2026-02-01"}}},
 			{"ref:x", "sender:Bank", []Misfit{{FileID: a, Why: "sender: is once per file and the file has sender:EDF"}}},
 		} {
-			if res := rename(tt.from, tt.to); fmt.Sprint(res.Misfits) != fmt.Sprint(tt.want) || res.Applied {
+			if res := rename(tt.from, tt.to); fmt.Sprint(misfitsOf(t, e, res.Misfits)) != fmt.Sprint(tt.want) || res.Applied {
 				t.Errorf("rename %s to %s = %+v, want misfits %v", tt.from, tt.to, res, tt.want)
 			}
 			unchanged(e)

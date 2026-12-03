@@ -77,7 +77,7 @@ func renameMisfits(ctx context.Context, tx querier, old map[int64][]tags.Tag, ta
 		}
 		bad.add(id, tags.Check(had, will, defs))
 	}
-	return bad, nil
+	return bad.withPaths(ctx, tx)
 }
 
 // ErrNoSuchTag means no file (not deleted by filo) has the tag, or no tag has the key.

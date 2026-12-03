@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -76,6 +77,7 @@ func keyDefs(ctx context.Context, q querier) (map[string]tags.Key, error) {
 // typed): about one file, a once key given a second value; or, FileID 0, about a value, whatever file it is given.
 type Misfit struct {
 	FileID int64
+	Path   string // the file's, absolute; "" for a value, or a file with no current path (missing)
 	Why    string
 }
 
@@ -92,6 +94,24 @@ func (m *misfits) add(fileID int64, ms []tags.Misfit) {
 			*m = append(*m, f)
 		}
 	}
+}
+
+// withPaths gives each file's misfit the file's current path.
+func (m misfits) withPaths(ctx context.Context, q querier) ([]Misfit, error) {
+	for i := range m {
+		if m[i].FileID == 0 {
+			continue
+		}
+		var root, rel string
+		switch err := q.QueryRowContext(ctx, `SELECT r.path, p.path FROM paths p JOIN roots r ON r.id = p.root_id
+			WHERE p.file_id = ? AND p.valid_to_scan IS NULL`, m[i].FileID).Scan(&root, &rel); {
+		case err == nil:
+			m[i].Path = absPath(root, rel)
+		case !errors.Is(err, sql.ErrNoRows):
+			return nil, fmt.Errorf("read file %d: %w", m[i].FileID, err)
+		}
+	}
+	return m, nil
 }
 
 // deduceKeys gives each key with no definition row that some file not deleted by filo has a definition deduced from
