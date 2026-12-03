@@ -147,6 +147,10 @@ func (s *Store) TagFiles(ctx context.Context, ids []int64, add []tags.Tag, now t
 		}
 		spelled = append(spelled, sp)
 	}
+	keys := keysOf(spelled)
+	if err := dropStaleKeys(ctx, tx, keys); err != nil {
+		return res, err
+	}
 	for _, id := range ids {
 		for _, t := range spelled {
 			added, err := addTag(ctx, tx, id, t, tagByTag, now)
@@ -160,6 +164,9 @@ func (s *Store) TagFiles(ctx context.Context, ids []int64, add []tags.Tag, now t
 	}
 	if len(res.Changed) == 0 {
 		return res, nil // nothing written: no snapshot
+	}
+	if err := settleKeys(ctx, tx, keys, now); err != nil {
+		return res, err
 	}
 	if err := s.commit(tx); err != nil {
 		return res, fmt.Errorf("commit tags: %w", err)
@@ -192,6 +199,15 @@ func (s *Store) UntagFiles(ctx context.Context, ids []int64, remove []tags.Searc
 	}
 	if len(res.Changed) == 0 {
 		return res, nil
+	}
+	var keys []string
+	for _, q := range remove {
+		if q.Key != "" {
+			keys = append(keys, q.Key)
+		}
+	}
+	if err := settleKeys(ctx, tx, keys, now); err != nil {
+		return res, err
 	}
 	if err := s.commit(tx); err != nil {
 		return res, fmt.Errorf("commit tags: %w", err)
@@ -303,7 +319,11 @@ func (s *Store) JournalTag(ctx context.Context, fileID int64, t tags.Tag, add bo
 		return false, nil
 	}
 	changed := false
+	keys := keysOf([]tags.Tag{t})
 	if add {
+		if err := dropStaleKeys(ctx, tx, keys); err != nil {
+			return false, err
+		}
 		sp, err := spelling(ctx, tx, t)
 		if err != nil {
 			return false, err
@@ -320,6 +340,9 @@ func (s *Store) JournalTag(ctx context.Context, fileID int64, t tags.Tag, add bo
 	}
 	if !changed {
 		return false, nil
+	}
+	if err := settleKeys(ctx, tx, keys, now); err != nil {
+		return false, err
 	}
 	return true, s.commit(tx)
 }

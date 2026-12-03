@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/alansav/filo/internal/tags"
 )
 
 // keyLines is the definitions in effect as "key type [several] [set] [allowed,...]" lines.
@@ -85,5 +87,136 @@ func TestTagKeysReadsOnlyThoseInEffect(t *testing.T) {
 	defer mustClose(t, s)
 	if got, want := keyLines(t, s), "status string set; type list set bill,Receipt"; got != want {
 		t.Errorf("definitions:\n got %s\nwant %s", got, want)
+	}
+}
+
+// TestTagWritesDeduceNewKeys: each command that adds tags gives a new key the definition its first values make (a mix
+// of dates and other values a string, two values on a file several); a key that has one keeps it; a deduced one goes
+// with the key's last value, and one set by the person stays.
+func TestTagWritesDeduceNewKeys(t *testing.T) {
+	setup := func(t *testing.T) (*reviewEnv, map[string]Known) {
+		e := newReviewEnv(t)
+		e.apply(Changes{New: []NewFile{f("a", "ha"), f("b", "hb"), f("c", "hc")}})
+		return e, e.known()
+	}
+	tagFiles := func(e *reviewEnv, ids []int64, ts ...string) {
+		e.t.Helper()
+		var add []tags.Tag
+		for _, s := range ts {
+			add = append(add, mustTag(e.t, s))
+		}
+		if _, err := e.s.TagFiles(e.ctx, ids, add, tagNow); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	untag := func(e *reviewEnv, id int64, q string) {
+		e.t.Helper()
+		if _, err := e.s.UntagFiles(e.ctx, []int64{id}, []tags.Search{mustRemoval(e.t, q)}, tagNow); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	check := func(e *reviewEnv, want string) {
+		e.t.Helper()
+		if got := keyLines(e.t, e.s); got != want {
+			e.t.Errorf("definitions:\n got %s\nwant %s", got, want)
+		}
+	}
+
+	t.Run("filo tag", func(t *testing.T) {
+		e, k := setup(t)
+		a, b := k["a"].FileID, k["b"].FileID
+		tagFiles(e, []int64{a, b}, "paid:2026-01-31", "sender:EDF", "urgent")
+		tagFiles(e, []int64{a}, "project:x", "project:y", "due:2026-01-01", "due:soon")
+		check(e, "due string several; paid date; project string several; sender string")
+		tagFiles(e, []int64{k["c"].FileID}, "paid:later") // a key with a definition keeps it
+		check(e, "due string several; paid date; project string several; sender string")
+	})
+
+	t.Run("the last value removed", func(t *testing.T) {
+		e, k := setup(t)
+		a, b := k["a"].FileID, k["b"].FileID
+		tagFiles(e, []int64{a, b}, "paid:2026-01-31", "type:bill")
+		if _, err := e.s.exec(e.ctx, `UPDATE tag_keys SET set_utc = 'x' WHERE key = 'type'`); err != nil {
+			t.Fatal(err)
+		}
+		untag(e, a, "paid:")
+		check(e, "paid date; type string set")
+		untag(e, b, "paid:2026-01-31")
+		untag(e, a, "type:")
+		untag(e, b, "type:")
+		check(e, "type string set") // set: kept with no file
+		var rows int
+		if err := e.s.db.QueryRow(`SELECT count(*) FROM tag_keys`).Scan(&rows); err != nil || rows != 1 {
+			t.Errorf("%d tag_keys rows (%v), want the set one only", rows, err)
+		}
+		tagFiles(e, []int64{a}, "paid:soon") // back with another kind of value: deduced afresh
+		check(e, "paid string; type string set")
+	})
+
+	t.Run("a key whose files went is deduced afresh", func(t *testing.T) {
+		e, k := setup(t)
+		tagFiles(e, []int64{k["a"].FileID}, "ref:2026-01-01")
+		if _, err := e.s.exec(e.ctx, `UPDATE files SET deleted_utc = 'x' WHERE id = ?`, k["a"].FileID); err != nil {
+			t.Fatal(err)
+		}
+		check(e, "")
+		tagFiles(e, []int64{k["b"].FileID}, "ref:abc")
+		check(e, "ref string")
+	})
+
+	t.Run("a copy's tags, the journal and the CSV", func(t *testing.T) {
+		e, k := setup(t)
+		nf := f("d", "hd")
+		nf.Tags = []tags.Tag{mustTag(t, "paid:2026-01-31")}
+		e.apply(Changes{New: []NewFile{nf}})
+		if _, err := e.s.JournalTag(e.ctx, k["a"].FileID, mustTag(t, "sender:EDF"), true, tagNow); err != nil {
+			t.Fatal(err)
+		}
+		id, _ := e.filesExport("2026-11-27", tagNow)
+		e.updateTags([]TagRow{{Line: 2, ExportID: id, FileID: k["b"].FileID, Tags: cell(t, "kind:a; kind:b")}}, false,
+			nil)
+		check(e, "kind string several; paid date; sender string")
+		if _, err := e.s.JournalTag(e.ctx, k["a"].FileID, mustTag(t, "sender:EDF"), false, tagNow); err != nil {
+			t.Fatal(err)
+		}
+		id, _ = e.filesExport("2026-11-27", tagNow) // b's tags changed since the first
+		e.updateTags([]TagRow{{Line: 2, ExportID: id, FileID: k["b"].FileID, Tags: nil}}, false,
+			func(FilesPending) bool { return true })
+		check(e, "paid date")
+	})
+}
+
+// TestRenameCarriesTheDefinition: a key renamed to a key no file has takes its definition with it, allowed values
+// and all; renamed into a key that has one, that key keeps its own.
+func TestRenameCarriesTheDefinition(t *testing.T) {
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("a", "ha"), f("b", "hb")}})
+	k := e.known()
+	a, b := k["a"].FileID, k["b"].FileID
+	for id, ts := range map[int64][]tags.Tag{a: {mustTag(t, "kind:bill")}, b: {mustTag(t, "doc:2026-01-01")}} {
+		if _, err := e.s.TagFiles(e.ctx, []int64{id}, ts, tagNow); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.s.exec(e.ctx, `UPDATE tag_keys SET type = 'list', set_utc = 'x' WHERE key = 'kind'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.exec(e.ctx, `INSERT INTO tag_key_values (key, value, folded, added_utc)
+		VALUES ('kind', 'bill', 'bill', 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	rename := func(from, to string) {
+		t.Helper()
+		if _, err := e.s.RenameTag(e.ctx, mustRemoval(t, from), mustRemoval(t, to), tagNow, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rename("kind:", "type:")
+	if got, want := keyLines(t, e.s), "doc date; type list set bill"; got != want {
+		t.Errorf("after renaming kind: to type::\n got %s\nwant %s", got, want)
+	}
+	rename("doc:", "type:")
+	if got, want := keyLines(t, e.s), "type list set bill"; got != want {
+		t.Errorf("after renaming doc: into type::\n got %s\nwant %s", got, want)
 	}
 }

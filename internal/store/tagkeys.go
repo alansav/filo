@@ -105,3 +105,74 @@ func deduceKeys(ctx context.Context, tx execer, keys []string, mixed tags.Type, 
 	}
 	return nil
 }
+
+// keysOf is the keys of ts, each once, bare tags left out.
+func keysOf(ts ...[]tags.Tag) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, list := range ts {
+		for _, t := range list {
+			if t.Key != "" && !seen[t.Key] {
+				seen[t.Key] = true
+				out = append(out, t.Key)
+			}
+		}
+	}
+	return out
+}
+
+// dropStaleKeys removes the deduced definitions among keys that no file not deleted by filo has any more (its last
+// value removed, or its files disposed or forgotten since): a key comes and goes with its tags, so one that comes
+// back is deduced afresh from its new values. A transaction that adds tags calls it first, for their keys.
+func dropStaleKeys(ctx context.Context, tx execer, keys []string) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	return inBatches(keys, func(in string, args []any) error {
+		stale := `SELECT k.key FROM tag_keys k WHERE k.key IN (` + in + `) AND k.set_utc IS NULL AND NOT ` + liveKey
+		if _, err := tx.ExecContext(ctx, `DELETE FROM tag_key_values WHERE key IN (`+stale+`)`, args...); err != nil {
+			return fmt.Errorf("drop tag key values: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM tag_keys WHERE key IN (`+stale+`)`, args...); err != nil {
+			return fmt.Errorf("drop tag keys: %w", err)
+		}
+		return nil
+	})
+}
+
+// settleKeys ends a transaction that added or removed tags of keys: a deduced definition whose key went with its
+// last value is dropped, and a key with none (new) gets one deduced from all its values, a mix of dates and other
+// values making a string (docs/design/tags.md, "Tag key definitions": a new key's first values decide).
+func settleKeys(ctx context.Context, tx execer, keys []string, now time.Time) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	if err := dropStaleKeys(ctx, tx, keys); err != nil {
+		return err
+	}
+	return deduceKeys(ctx, tx, keys, tags.TypeString, now)
+}
+
+// moveKeyDefinition gives key to the definition of key from, allowed values and all, when to has none in effect
+// (docs/design/tags.md, "filo tags rename": a key renamed to a key no file has takes its definition with it). The
+// caller has dropped to's stale row. A key with a definition of its own keeps it.
+func moveKeyDefinition(ctx context.Context, tx execer, from, to string, now time.Time) error {
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM tag_keys WHERE key = ?`, to).Scan(&n); err != nil {
+		return fmt.Errorf("read tag key %s: %w", to, err)
+	}
+	if n > 0 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO tag_keys (key, type, several, set_utc, changed_utc)
+		SELECT ?, type, several, set_utc, ? FROM tag_keys WHERE key = ?`, to, utc(now), from); err != nil {
+		return fmt.Errorf("move the definition of %s to %s: %w", from, to, err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE tag_key_values SET key = ? WHERE key = ?`, to, from); err != nil {
+		return fmt.Errorf("move the allowed values of %s to %s: %w", from, to, err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM tag_keys WHERE key = ?`, from); err != nil {
+		return fmt.Errorf("move the definition of %s to %s: %w", from, to, err)
+	}
+	return nil
+}

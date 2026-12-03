@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/alansav/filo/internal/tags"
@@ -125,6 +126,20 @@ func (s *Store) RenameTag(ctx context.Context, old, to tags.Search, now time.Tim
 			return res, fmt.Errorf("read tag: %w", err)
 		}
 	}
+	var keys []string
+	for _, k := range []string{old.Key, to.Key} {
+		if k != "" && !slices.Contains(keys, k) {
+			keys = append(keys, k)
+		}
+	}
+	if err := dropStaleKeys(ctx, tx, keys); err != nil {
+		return res, err
+	}
+	if to.AnyValue && to.Key != old.Key {
+		if err := moveKeyDefinition(ctx, tx, old.Key, to.Key, now); err != nil {
+			return res, err
+		}
+	}
 	// The new tag for each old one, spelled once.
 	target := map[string]tags.Tag{} // by the old tag's folded value
 	for _, r := range rows {
@@ -189,6 +204,9 @@ func (s *Store) RenameTag(ctx context.Context, old, to tags.Search, now time.Tim
 	res.Files, res.Merged, res.Respelled = len(changed), len(merged), len(respelled)
 	if res.Files+res.Respelled == 0 {
 		return res, nil
+	}
+	if err := settleKeys(ctx, tx, keys, now); err != nil {
+		return res, err
 	}
 	if confirm != nil {
 		ok, err := confirm(res)

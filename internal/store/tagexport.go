@@ -72,6 +72,13 @@ type TagChange struct {
 // applyTagChanges makes the changes, each tag added with the spelling the register has for it then (written back
 // into changes).
 func applyTagChanges(ctx context.Context, q *stmtCache, changes []TagChange, now time.Time) error {
+	var added, removed [][]tags.Tag
+	for _, ch := range changes {
+		added, removed = append(added, ch.Added), append(removed, ch.Removed)
+	}
+	if err := dropStaleKeys(ctx, q, keysOf(added...)); err != nil {
+		return err
+	}
 	for i, ch := range changes {
 		for _, t := range ch.Removed {
 			if _, err := removeTags(ctx, q, ch.FileID, tags.Search{Key: t.Key, Value: t.Value}, tagByUpdate,
@@ -90,7 +97,7 @@ func applyTagChanges(ctx context.Context, q *stmtCache, changes []TagChange, now
 			changes[i].Added[j] = sp
 		}
 	}
-	return nil
+	return settleKeys(ctx, q, keysOf(append(added, removed...)...), now)
 }
 
 // checkTagRow applies the update's rules to the tags half of one row of a combined CSV: what it changes, or why it

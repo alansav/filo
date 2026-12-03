@@ -247,6 +247,14 @@ func (s *Store) ApplyScanRules(ctx context.Context, rec ScanRecord, ch Changes) 
 			return 0, run, err
 		}
 		defer insPath.Close()
+		var took [][]tags.Tag
+		for _, n := range ch.New {
+			took = append(took, n.Tags)
+		}
+		keys := keysOf(took...)
+		if err := dropStaleKeys(ctx, tx, keys); err != nil {
+			return 0, run, err
+		}
 		for _, n := range ch.New {
 			var unreadable any
 			if n.Unreadable {
@@ -269,6 +277,9 @@ func (s *Store) ApplyScanRules(ctx context.Context, rec ScanRecord, ch Changes) 
 					return 0, run, err
 				}
 			}
+		}
+		if err := settleKeys(ctx, tx, keys, rec.Started); err != nil {
+			return 0, run, err
 		}
 	}
 
