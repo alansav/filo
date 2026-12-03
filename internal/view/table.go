@@ -4,6 +4,7 @@ package view
 // that needs attention, shown last under the ! marker, and lines that need attention, each under the row, two further
 // in (what is wrong with a tag index: "    ! .tags/sender.html was changed since Filo wrote it: not replaced").
 type TableRow struct {
+	Indent    int // further in than the table, by this many columns (a list key's values under it, in filo tags)
 	Name      string
 	Cells     []string
 	Attention string
@@ -88,7 +89,7 @@ func newLayout(rows []TableRow) layout {
 	var l layout
 	cols := 0
 	for _, row := range rows {
-		l.nameWidth = max(l.nameWidth, width(name(row.Name)))
+		l.nameWidth = max(l.nameWidth, row.Indent+width(name(row.Name)))
 		cols = max(cols, len(row.Cells))
 	}
 	l.widths = make([]int, cols)
@@ -111,7 +112,7 @@ func (l layout) cellsWidth() int {
 
 // row writes one row of a table, indented by indent.
 func (r *Renderer) row(l layout, indent int, row TableRow, right []bool) {
-	spans := []span{spaces(indent), name(row.Name), spaces(l.nameWidth - width(name(row.Name)))}
+	spans := []span{spaces(indent + row.Indent), name(row.Name), spaces(l.nameWidth - row.Indent - width(name(row.Name)))}
 	cols := len(l.widths) // up to the last cell with text, unless a note comes after them: no trailing spaces
 	if row.Attention == "" {
 		for cols > 0 && (cols > len(row.Cells) || row.Cells[cols-1] == "") {
@@ -136,9 +137,9 @@ func (r *Renderer) row(l layout, indent int, row TableRow, right []bool) {
 	}
 	r.write(spans...)
 	for _, n := range row.Notes {
-		r.write(spaces(indent+2), r.mark(Neutral), plain(" "+n))
+		r.write(spaces(indent+row.Indent+2), r.mark(Neutral), plain(" "+n))
 	}
 	for _, b := range row.Below {
-		r.write(spaces(indent+2), r.mark(Attention), plain(" "+b))
+		r.write(spaces(indent+row.Indent+2), r.mark(Attention), plain(" "+b))
 	}
 }
