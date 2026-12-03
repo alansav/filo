@@ -120,6 +120,9 @@ func (e *env) renameTag(ctx context.Context, db, oldArg, newArg string, yes bool
 	if err != nil {
 		return err
 	}
+	if len(res.Misfits) > 0 {
+		return tagMisfits(r, res.Misfits, "tags rename")
+	}
 	if res.Files+res.Respelled == 0 {
 		r.Outcome("Unchanged", to.String()+" is spelled so already")
 		return nil

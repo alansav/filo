@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -155,6 +157,9 @@ func (e *env) tagFiles(ctx context.Context, dbBefore string, args []string, add 
 	}
 	if err != nil {
 		return err
+	}
+	if len(res.Misfits) > 0 {
+		return tagMisfits(r, res.Misfits, cmd)
 	}
 	for _, t := range targets {
 		if t.pending != nil {
@@ -331,4 +336,23 @@ func respell(typed []tags.Tag, rs []store.Respelled) []tags.Tag {
 		}
 	}
 	return out
+}
+
+// tagMisfits says why the tags given were refused for not fitting their keys' definitions, nothing changed
+// (docs/design/tags.md, "Tag key definitions": refused where typed): each value's problem, then each file's.
+func tagMisfits(r *view.Renderer, ms []store.Misfit, cmd string) error {
+	r.Note(view.Refused, "Nothing was changed: "+report.Plural(int64(len(ms)), "problem", "problems")+
+		" with the tags' keys")
+	ms = slices.Clone(ms)
+	slices.SortStableFunc(ms, func(a, b store.Misfit) int { return cmp.Compare(min(a.FileID, 1), min(b.FileID, 1)) })
+	for _, m := range ms {
+		if m.Path == "" {
+			r.Count(view.Refused, m.Why)
+		} else {
+			r.CountName(view.Refused, "", m.Path, "   "+m.Why)
+		}
+	}
+	r.Blank()
+	r.Next("Next: fix the tags above and run filo " + cmd + " again")
+	return errReported
 }

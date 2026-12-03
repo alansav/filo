@@ -92,6 +92,31 @@ func TestTagRefusals(t *testing.T) {
 	contains("untag a file not seen", r.stdout, in("inbox/new.txt")+"   not in the register at this path: it has no tags")
 }
 
+// TestTagDefinitionRefusals: filo tag and filo tags rename refuse what does not fit a key's definition, each value's
+// problem first, then each file's, and change nothing (docs/design/tags.md, "Tag key definitions").
+func TestTagDefinitionRefusals(t *testing.T) {
+	ct := newTagTest(t)
+	filo, in, contains := ct.filo, ct.in, ct.contains
+	sep, oct := in("received/2026/09/2026-09-02 British Gas Bill.pdf"), in("received/2026/10/2026-10-03 British Gas Bill.pdf")
+	filo(ExitOK, "", false, "tag", sep, oct, "paid:2026-10-20", "sender:British Gas")
+	r := filo(ExitError, "", false, "tag", sep, oct, "sender:EDF", "paid:soon", "urgent")
+	contains("filo tag", r.stdout, "[refused] Nothing was changed: 5 problems with the tags' keys\n"+
+		"  [refused] paid:soon is not a date (YYYY-MM-DD)\n"+
+		"  [refused] "+sep+"   paid: is once per file and the file has paid:2026-10-20\n"+
+		"  [refused] "+sep+"   sender: is once per file and the file has sender:British Gas\n"+
+		"  [refused] "+oct+"   paid: is once per file and the file has paid:2026-10-20\n"+
+		"  [refused] "+oct+"   sender: is once per file and the file has sender:British Gas\n",
+		"Next: fix the tags above and run filo tag again")
+	ct.lacks("filo tag changed nothing", filo(ExitOK, "", false, "info", sep).stdout, "urgent", "EDF", "soon")
+
+	filo(ExitOK, "", false, "tag", in("notes/ideas.txt"), "ref:abc")
+	r = filo(ExitError, "", false, "tags", "rename", "ref:", "paid:")
+	contains("filo tags rename", r.stdout, "[refused] Nothing was changed: 1 problem with the tags' keys\n"+
+		"  [refused] paid:abc is not a date (YYYY-MM-DD)\n", "Next: fix the tags above and run filo tags rename again")
+	ct.contains("filo tags rename changed nothing", filo(ExitOK, "", false, "info", in("notes/ideas.txt")).stdout,
+		"ref:abc")
+}
+
 func TestTagUsage(t *testing.T) {
 	ct := newTagTest(t)
 	note := ct.in("notes/ideas.txt")
