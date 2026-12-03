@@ -8,7 +8,7 @@ Filo does today is in `design.md` and the subject files under `design/`; how it 
 stays here while it is discussed and designed. When work on it starts, its design moves into its subject's file under
 `design/` (the first commit of its branch); when it is complete, nothing of it is left here. Items keep their numbers,
 so gaps in the numbering are work already done, or ideas rejected (see Rejected, at the end: 14 is deleting to the
-trash; 6 and 20 were rejected in the review of 2026-12-01). Last updated: 2026-12-01.
+trash; 6 and 20 were rejected in the review of 2026-12-01). Last updated: 2026-12-03.
 
 ## Direction
 
@@ -53,7 +53,7 @@ grouped by area, in no order, and the next three are picked again when one is do
 - **Undo and safety net:** 16, 27a, 27b, 46
 - **File deletes** (privacy, performance and space recovery): 35, 13, 15
 - **Retention policies:** 47, 10, 17a
-- **Organising files:** 49, 21, 18b, 29
+- **Organising files:** 49, 52, 21, 18b, 29
 - **Content integrity:** 7a, 7b, 7c, 8
 - **Scans and visibility:** 23, 24, 28, Later a, Later e
 - **Platforms:** 50
@@ -298,6 +298,13 @@ releases and checks are Linux only until this is done (see `design/releases.md`)
   builds are tested" still needs going through.
 - **When done:** macOS back in `check.yml` and `release.yml`, the darwin builds back in `.goreleaser.yaml`, and the
   README's Install says macOS again. Only a CI run can check each fix; the dev container cannot run macOS.
+
+### 52. Searching by period (V5, C5)
+Split from 49 on 2026-12-03, the person's idea: rather than a range search over two keys (`period_from<=2026-03-31`),
+a declared `period` type held in one tag, `period:2026-10-01-2026-10-31`, so a bill's period is one value and
+`filo find` and the find page can ask which files cover a date or overlap a range. Needs 49's key definitions (a
+type is set with `filo tags set`). To plan when picked: the spelling of a period (two dates, a month `2026-10`, a
+year), how a search is written, the register's index for it, and the find page's control.
 
 ### Docs
 
