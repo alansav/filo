@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -57,6 +58,28 @@ func (s *Store) TagSummary(ctx context.Context) (TagSummary, error) {
 	return out, nil
 }
 
+// renameMisfits checks the tags each file would have after a rename (its old tags, by file, each becoming its
+// target, by the old tag's folded value) against their keys' definitions.
+func renameMisfits(ctx context.Context, tx querier, old map[int64][]tags.Tag, target map[string]tags.Tag,
+	defs map[string]tags.Key) ([]Misfit, error) {
+	ids := slices.Sorted(maps.Keys(old))
+	var bad misfits
+	for _, id := range ids {
+		had, err := fileTagsIn(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		will := slices.DeleteFunc(slices.Clone(had), func(t tags.Tag) bool { return slices.Contains(old[id], t) })
+		for _, o := range old[id] {
+			if nt := target[o.Folded()]; !slices.ContainsFunc(will, nt.Same) {
+				will = append(will, nt)
+			}
+		}
+		bad.add(id, tags.Check(had, will, defs))
+	}
+	return bad, nil
+}
+
 // ErrNoSuchTag means no file (not deleted by filo) has the tag, or no tag has the key.
 var ErrNoSuchTag = errors.New("no file has the tag")
 
@@ -72,6 +95,9 @@ type Renamed struct {
 	Existing int
 	// Applied: the rename was made; false when confirm declined it, or nothing needed changing.
 	Applied bool
+	// Misfits: why the rename would break the new tag's key definition; when there are any, nothing was changed and
+	// confirm was not asked.
+	Misfits []Misfit
 }
 
 // RenameTag renames a tag across every file not deleted by filo that has it (docs/design/tags.md, "filo tags
@@ -79,7 +105,9 @@ type Renamed struct {
 // that changes only the case respells it; a file that had to in another spelling is respelled, and counted apart).
 // With old.AnyValue, every tag with old's key gets to's key instead, each value kept (spelled as the new key's tag is
 // already, if it is). A file with both keeps one. Rows of files deleted by filo stay as they are. ErrNoSuchTag if no
-// file has old.
+// file has old. A rename that would give a file a value not fitting the new key's definition, or a second value of a
+// once key, is refused (res.Misfits); a key renamed to a key with no definition takes the old one with it, so is
+// not checked.
 func (s *Store) RenameTag(ctx context.Context, old, to tags.Search, now time.Time,
 	confirm func(Renamed) (bool, error)) (Renamed, error) {
 	var res Renamed
@@ -126,6 +154,10 @@ func (s *Store) RenameTag(ctx context.Context, old, to tags.Search, now time.Tim
 			return res, fmt.Errorf("read tag: %w", err)
 		}
 	}
+	defs, err := keyDefs(ctx, tx) // before the old key's definition moves to a new key
+	if err != nil {
+		return res, err
+	}
 	var keys []string
 	for _, k := range []string{old.Key, to.Key} {
 		if k != "" && !slices.Contains(keys, k) {
@@ -155,6 +187,13 @@ func (s *Store) RenameTag(ctx context.Context, old, to tags.Search, now time.Tim
 			return res, err
 		}
 		target[r.t.Folded()] = t
+	}
+	byFile := map[int64][]tags.Tag{}
+	for _, r := range rows {
+		byFile[r.fileID] = append(byFile[r.fileID], r.t)
+	}
+	if res.Misfits, err = renameMisfits(ctx, tx, byFile, target, defs); err != nil || len(res.Misfits) > 0 {
+		return res, err
 	}
 	changed := map[int64]bool{}
 	merged := map[int64]bool{}

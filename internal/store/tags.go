@@ -114,11 +114,15 @@ type Respelled struct {
 type TagResult struct {
 	Changed   map[int64]bool // the files that gained or lost a tag
 	Respelled []Respelled    // tags given the spelling they have already, not the one typed (TagFiles only)
+	// Misfits: why the tags would break their keys' definitions; when there are any, nothing was changed (TagFiles
+	// only).
+	Misfits []Misfit
 }
 
 // TagFiles gives each file every tag in add that it lacks, all in one transaction, each with the spelling the tag has
 // already on a file not deleted by filo, or the one typed if it is new (docs/design/tags.md, "Spelling"). A tag the
-// file has already, in any case, is left alone; a tag given twice is one. The files are files filo has not deleted;
+// file has already, in any case, is left alone; a tag given twice is one. Every file's tags are checked against their
+// keys' definitions first (tags.Check): if any would not fit, nothing is changed and res.Misfits says why. The files are files filo has not deleted;
 // the caller checks.
 func (s *Store) TagFiles(ctx context.Context, ids []int64, add []tags.Tag, now time.Time) (TagResult, error) {
 	res := TagResult{Changed: map[int64]bool{}}
@@ -146,6 +150,28 @@ func (s *Store) TagFiles(ctx context.Context, ids []int64, add []tags.Tag, now t
 			res.Respelled = append(res.Respelled, Respelled{Typed: t, Spelled: sp})
 		}
 		spelled = append(spelled, sp)
+	}
+	defs, err := keyDefs(ctx, tx)
+	if err != nil {
+		return res, err
+	}
+	var bad misfits
+	for _, id := range ids {
+		had, err := fileTagsIn(ctx, tx, id)
+		if err != nil {
+			return res, err
+		}
+		will := slices.Clone(had)
+		for _, t := range spelled {
+			if !slices.ContainsFunc(will, t.Same) {
+				will = append(will, t)
+			}
+		}
+		bad.add(id, tags.Check(had, will, defs))
+	}
+	if len(bad) > 0 {
+		res.Misfits = bad
+		return res, nil
 	}
 	keys := keysOf(spelled)
 	if err := dropStaleKeys(ctx, tx, keys); err != nil {

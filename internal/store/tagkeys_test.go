@@ -193,7 +193,7 @@ func TestRenameCarriesTheDefinition(t *testing.T) {
 	e.apply(Changes{New: []NewFile{f("a", "ha"), f("b", "hb")}})
 	k := e.known()
 	a, b := k["a"].FileID, k["b"].FileID
-	for id, ts := range map[int64][]tags.Tag{a: {mustTag(t, "kind:bill")}, b: {mustTag(t, "doc:2026-01-01")}} {
+	for id, ts := range map[int64][]tags.Tag{a: {mustTag(t, "kind:bill")}, b: {mustTag(t, "doc:Bill")}} {
 		if _, err := e.s.TagFiles(e.ctx, []int64{id}, ts, tagNow); err != nil {
 			t.Fatal(err)
 		}
@@ -212,11 +212,103 @@ func TestRenameCarriesTheDefinition(t *testing.T) {
 		}
 	}
 	rename("kind:", "type:")
-	if got, want := keyLines(t, e.s), "doc date; type list set bill"; got != want {
+	if got, want := keyLines(t, e.s), "doc string; type list set bill"; got != want {
 		t.Errorf("after renaming kind: to type::\n got %s\nwant %s", got, want)
 	}
 	rename("doc:", "type:")
 	if got, want := keyLines(t, e.s), "type list set bill"; got != want {
 		t.Errorf("after renaming doc: into type::\n got %s\nwant %s", got, want)
 	}
+}
+
+// TestTagWritesCheckDefinitions: filo tag, an update's row and a rename refuse what does not fit a key's definition,
+// changing nothing; filo tag says each value's problem once and each file's once.
+func TestTagWritesCheckDefinitions(t *testing.T) {
+	setup := func(t *testing.T) (*reviewEnv, int64, int64) {
+		e := newReviewEnv(t)
+		e.apply(Changes{New: []NewFile{f("a", "ha"), f("b", "hb")}})
+		k := e.known()
+		a, b := k["a"].FileID, k["b"].FileID
+		for id, ts := range map[int64]string{a: "paid:2026-01-31; sender:EDF; ref:x", b: "paid:2026-02-01; ref:y"} {
+			if _, err := e.s.TagFiles(e.ctx, []int64{id}, cell(t, ts), tagNow); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return e, a, b
+	}
+	const before = "paid:2026-01-31 |, paid:2026-02-01 |, ref:x |, ref:y |, sender:EDF |"
+	unchanged := func(e *reviewEnv) {
+		e.t.Helper()
+		if got, _ := e.tagLines(); got != before {
+			e.t.Errorf("tags = %q, want them unchanged", got)
+		}
+	}
+
+	t.Run("filo tag", func(t *testing.T) {
+		e, a, b := setup(t)
+		res, err := e.s.TagFiles(e.ctx, []int64{a, b}, cell(t, "paid:soon; sender:Bank; urgent"), tagNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []Misfit{{Why: "paid:soon is not a date (YYYY-MM-DD)"},
+			{FileID: a, Why: "paid: is once per file and the file has paid:2026-01-31"},
+			{FileID: a, Why: "sender: is once per file and the file has sender:EDF"},
+			{FileID: b, Why: "paid: is once per file and the file has paid:2026-02-01"}}
+		if fmt.Sprint(res.Misfits) != fmt.Sprint(want) || len(res.Changed) != 0 {
+			t.Errorf("TagFiles = %+v, want misfits %v and no change", res, want)
+		}
+		unchanged(e)
+		if res, err := e.s.TagFiles(e.ctx, []int64{b}, cell(t, "sender:Bank"), tagNow); err != nil ||
+			len(res.Misfits) > 0 || !res.Changed[b] {
+			t.Errorf("a once key's first value: %+v, %v", res, err)
+		}
+	})
+
+	t.Run("an update's row", func(t *testing.T) {
+		e, a, b := setup(t)
+		id, _ := e.filesExport("2026-11-27", tagNow)
+		res := e.updateTags([]TagRow{
+			{Line: 2, ExportID: id, FileID: a, Tags: cell(t, "paid:31/01/2026; sender:EDF; sender:Bank; ref:x")},
+			{Line: 3, ExportID: id, FileID: b, Tags: cell(t, "paid:2026-03-01; ref:y")}, // a once key's value replaced
+		}, false, func(FilesPending) bool { return true })
+		if len(res.Refusals) != 1 || res.Refusals[0].Line != 2 || res.Refusals[0].Reason !=
+			"paid:31/01/2026 is not a date (YYYY-MM-DD); sender: is once per file and the file has sender:EDF" {
+			t.Errorf("refusals = %+v", res.Refusals)
+		}
+		if got, _ := e.tagLines(); got != "paid:2026-01-31 |, paid:2026-03-01 |, ref:x |, ref:y |, sender:EDF |" {
+			t.Errorf("tags = %q", got)
+		}
+	})
+
+	t.Run("a rename", func(t *testing.T) {
+		e, a, _ := setup(t)
+		rename := func(from, to string) Renamed {
+			t.Helper()
+			res, err := e.s.RenameTag(e.ctx, mustRemoval(t, from), mustRemoval(t, to), tagNow,
+				func(Renamed) (bool, error) { t.Error("asked"); return false, nil })
+			if err != nil {
+				t.Fatal(err)
+			}
+			return res
+		}
+		for _, tt := range []struct {
+			from, to string
+			want     []Misfit
+		}{
+			{"paid:2026-01-31", "paid:soon", []Misfit{{Why: "paid:soon is not a date (YYYY-MM-DD)"}}},
+			{"ref:", "paid:", []Misfit{{Why: "paid:x is not a date (YYYY-MM-DD)"},
+				{FileID: a, Why: "paid: is once per file and the file has paid:2026-01-31"},
+				{Why: "paid:y is not a date (YYYY-MM-DD)"},
+				{FileID: e.known()["b"].FileID, Why: "paid: is once per file and the file has paid:2026-02-01"}}},
+			{"ref:x", "sender:Bank", []Misfit{{FileID: a, Why: "sender: is once per file and the file has sender:EDF"}}},
+		} {
+			if res := rename(tt.from, tt.to); fmt.Sprint(res.Misfits) != fmt.Sprint(tt.want) || res.Applied {
+				t.Errorf("rename %s to %s = %+v, want misfits %v", tt.from, tt.to, res, tt.want)
+			}
+			unchanged(e)
+		}
+		if got := keyLines(t, e.s); got != "paid date; ref string; sender string" {
+			t.Errorf("definitions = %s", got)
+		}
+	})
 }

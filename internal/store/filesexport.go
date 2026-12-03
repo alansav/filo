@@ -209,6 +209,10 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 	exports := map[int64]exportInfo{}
 	policies := policyCache{}
 	spelled := map[string]tags.Tag{}
+	defs, err := keyDefs(ctx, tx)
+	if err != nil {
+		return res, err
+	}
 	var checks []*filesRowCheck
 	targets := map[string][]*filesRowCheck{} // root and new path -> the rows renaming to it
 	for _, r := range rows {
@@ -230,7 +234,7 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 		}
 		tr := TagRow{Line: r.Line, ExportID: r.ExportID, FileID: r.FileID, Tags: r.Tags}
 		var why string
-		if rc.ch, why, err = checkTagRow(ctx, q, tr, ex, spelled); err != nil {
+		if rc.ch, why, err = checkTagRow(ctx, q, tr, ex, spelled, defs); err != nil {
 			return res, err
 		}
 		if why == "" && len(rc.ch.Added) > 0 {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/alansav/filo/internal/tags"
@@ -56,6 +57,41 @@ func readTagKeys(ctx context.Context, q querier) ([]TagKey, error) {
 		}
 	}
 	return keys, nil
+}
+
+// keyDefs is the definitions in effect, by key, for checking values (tags.Check).
+func keyDefs(ctx context.Context, q querier) (map[string]tags.Key, error) {
+	keys, err := readTagKeys(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]tags.Key, len(keys))
+	for _, k := range keys {
+		out[k.Key] = tags.Key{Definition: k.Definition, Allowed: k.Allowed}
+	}
+	return out, nil
+}
+
+// Misfit is why a command would break a key's definition (docs/design/tags.md, "Tag key definitions": refused where
+// typed): about one file, a once key given a second value; or, FileID 0, about a value, whatever file it is given.
+type Misfit struct {
+	FileID int64
+	Why    string
+}
+
+// misfits gathers the Misfits of a command's files, each value's once.
+type misfits []Misfit
+
+func (m *misfits) add(fileID int64, ms []tags.Misfit) {
+	for _, x := range ms {
+		f := Misfit{FileID: fileID, Why: x.Why}
+		if !x.Once {
+			f.FileID = 0
+		}
+		if !slices.Contains(*m, f) {
+			*m = append(*m, f)
+		}
+	}
 }
 
 // deduceKeys gives each key with no definition row that some file not deleted by filo has a definition deduced from

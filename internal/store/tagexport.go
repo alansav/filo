@@ -101,9 +101,9 @@ func applyTagChanges(ctx context.Context, q *stmtCache, changes []TagChange, now
 }
 
 // checkTagRow applies the update's rules to the tags half of one row of a combined CSV: what it changes, or why it
-// is refused.
-func checkTagRow(ctx context.Context, tx querier, r TagRow, ex exportInfo, spelled map[string]tags.Tag) (TagChange,
-	string, error) {
+// is refused, a cell that would break its keys' definitions (defs; tags.Check) among them.
+func checkTagRow(ctx context.Context, tx querier, r TagRow, ex exportInfo, spelled map[string]tags.Tag,
+	defs map[string]tags.Key) (TagChange, string, error) {
 	ch := TagChange{FileID: r.FileID}
 	if !ex.found {
 		return ch, fmt.Sprintf("export #%d is not in this register", r.ExportID), nil
@@ -150,6 +150,13 @@ func checkTagRow(ctx context.Context, tx querier, r TagRow, ex exportInfo, spell
 	if JoinTags(have) != exported.String {
 		return ch, fmt.Sprintf("its tags were changed after export #%d (now %s); export again", r.ExportID,
 			cellOrNone(have)), nil
+	}
+	if ms := tags.Check(have, r.Tags, defs); len(ms) > 0 {
+		why := make([]string, len(ms))
+		for i, m := range ms {
+			why[i] = m.Why
+		}
+		return ch, joinReasons(why...), nil
 	}
 	for _, t := range r.Tags {
 		if !slices.ContainsFunc(have, t.Same) {

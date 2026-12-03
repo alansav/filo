@@ -123,6 +123,10 @@ func TestRenameTag(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			// Several values per file, so a merge fits: refusals are TestRenameChecksDefinitions's.
+			if _, err := e.s.exec(e.ctx, `UPDATE tag_keys SET several = 1`); err != nil {
+				t.Fatal(err)
+			}
 			res, err := e.s.RenameTag(e.ctx, mustSearch(t, tt.old), mustSearch(t, tt.to), tagNow, nil)
 			switch {
 			case tt.err != nil || tt.otherwise != "":
