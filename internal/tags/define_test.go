@@ -118,3 +118,31 @@ func TestCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestUnfit(t *testing.T) {
+	list := Key{Definition: Definition{Type: TypeList}, Allowed: []string{"bill", "receipt"}}
+	tests := []struct {
+		name   string
+		k      Key
+		values []string
+		want   []string
+	}{
+		{"a date", Key{Definition: Definition{Type: TypeDate}}, []string{"2026-01-31"}, nil},
+		{"not a date", Key{Definition: Definition{Type: TypeDate}}, []string{"31/01/2026"},
+			[]string{"k:31/01/2026 is not a date (YYYY-MM-DD)"}},
+		{"an allowed value, case aside", list, []string{"Bill"}, nil},
+		{"not allowed", list, []string{"memo"}, []string{"k:memo is not one of k:'s values: bill, receipt"}},
+		{"two of a once key", Key{Definition: Definition{Type: TypeString}}, []string{"a", "b"},
+			[]string{"k: is once per file and the file has k:a, k:b"}},
+		{"two of a several key", Key{Definition: Definition{Type: TypeString, Several: true}}, []string{"a", "b"}, nil},
+		{"both", Key{Definition: Definition{Type: TypeDate}}, []string{"2026-01-31", "soon"},
+			[]string{"k:soon is not a date (YYYY-MM-DD)", "k: is once per file and the file has k:2026-01-31, k:soon"}},
+		{"unknown takes any value", Key{Definition: Definition{Type: TypeUnknown, Several: true}},
+			[]string{"2026-01-31", "soon"}, nil},
+	}
+	for _, tt := range tests {
+		if got := tt.k.Unfit("k", tt.values); !slices.Equal(got, tt.want) {
+			t.Errorf("%s: Unfit = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}

@@ -153,3 +153,23 @@ func Check(had, will []Tag, defs map[string]Key) []Misfit {
 	}
 	return out
 }
+
+// Unfit returns why one file's values of key break k, or nil if they fit: each value that does not fit k's type, then,
+// for a once key, its values together. It is for values the file has already (filo tags, filo tags info), which a
+// value that arrived untyped may break; Check is for a change being made.
+func (k Key) Unfit(key string, values []string) []string {
+	var out []string
+	for _, v := range values {
+		if why := k.Fits(key, v); why != "" {
+			out = append(out, why)
+		}
+	}
+	if !k.Several && len(values) > 1 {
+		has := make([]string, len(values))
+		for i, v := range values {
+			has[i] = Tag{Key: key, Value: v}.String()
+		}
+		out = append(out, key+": is once per file and the file has "+strings.Join(has, ", "))
+	}
+	return out
+}
