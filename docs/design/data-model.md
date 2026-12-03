@@ -1,4 +1,4 @@
-# Data model (schema version 24)
+# Data model (schema version 25)
 
 The register as `internal/store/schema.go` creates it (`schemaSQL`), with the meaning of each column. Keep the
 interval history and the partial unique index.
@@ -167,6 +167,20 @@ CREATE TABLE tag_changes (              -- append-only: every tag added or remov
     command TEXT NOT NULL,              -- 'tag', 'untag', 'rename', 'update', or 'scan' (taken from copies)
     changed_utc TEXT NOT NULL);
 CREATE INDEX ix_tag_changes_file ON tag_changes(file_id);
+CREATE TABLE tag_keys (                 -- schema 25: each key's definition (Tags, "Tag key definitions")
+    key TEXT PRIMARY KEY,               -- lower case; a bare tag has none
+    type TEXT NOT NULL,                 -- 'date', 'string', 'list' or 'unknown'
+    several INTEGER NOT NULL DEFAULT 0, -- 1: several values per file; 0: once
+    set_utc TEXT,                       -- when the person set it, kept with no file; NULL: deduced from the values,
+                                        -- and none once no file not deleted by Filo has the key (the row goes at
+                                        -- the next tag change of the key)
+    changed_utc TEXT NOT NULL);
+CREATE TABLE tag_key_values (           -- schema 25: a list key's allowed values
+    key TEXT NOT NULL REFERENCES tag_keys(key),
+    value TEXT NOT NULL,                -- as first spelled
+    folded TEXT NOT NULL,               -- matched on, as a tag's value
+    added_utc TEXT NOT NULL,
+    PRIMARY KEY (key, folded));
 
 -- tag index pages (see Tag index pages)
 CREATE TABLE tag_indexes (
