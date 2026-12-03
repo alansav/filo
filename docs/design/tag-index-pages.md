@@ -139,7 +139,13 @@ on the person's phone opens the file).
   - **Picking tags.** One box at the top: as the person types, it suggests the matching tags (`sender:British Gas ·
     12 files`), a tap adding one to the selection, and the text left searches names and directories. Below it, the
     keys, collapsed, each with its number of values (`sender · 23 values`, "other" for the bare tags), opening to
-    its values still found, most files first. The selection is a row of removable chips above the results
+    its values still found, most files first. A date or string key (see [Tags](tags.md), "Tag key definitions";
+    item 49) opens instead to a search box for its values, which offers them as the person types, a date key's
+    newest first: an invoice number or a date has one value a file, too many to list. A list or unknown key opens
+    to its values as before. Each key's type is in the page's data, so a changed definition writes the page again.
+    The static pages are unchanged (every value its page: the fallback, and bookmarks keep working). Two devices
+    briefly disagreeing on a type, each writing the synced index from its register, change only how a key opens;
+    accepted. The selection is a row of removable chips above the results
     (`sender: British Gas ×`, `in received/2026 ×`). The directory is chosen by drilling down from the index's
     directory (`bills › received › 2026`), one directory at a time.
   - **Results.** The file rows of the static pages, newest first, 200 at a time with "Show more", so a phone stays

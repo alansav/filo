@@ -8,8 +8,10 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   not a tag either: notes and tags are separate (2026-11-22).
 - **A tag is `key:value`, or a bare value**, and the key is first-class: files are found by key, by key and value,
   or by a key they lack (`--no-tag sender:`, the tagging to-do list). A file can have several values for one key
-  (two projects). Keys are created on the fly, never declared; `filo tags` lists the tags, and a tag exists only
-  while some file not deleted by Filo has it. A typo is fixed by renaming the tag (`filo tags rename`), or by hand:
+  (two projects), unless its key is once per file. Keys are created on the fly, never declared first: a key's first
+  value gives it a definition (a type, and once or several values per file; see "Tag key definitions", below), which
+  the person can change. `filo tags` lists the tags, and a tag exists only while some file not deleted by Filo has
+  it. A typo is fixed by renaming the tag (`filo tags rename`), or by hand:
   list its files, add the right tag, remove the wrong one.
 - **Spelling.** One rule: the first colon separates the key when what is before it is a valid key; otherwise the
   whole tag is a bare value.
@@ -39,7 +41,9 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   path). A path after a tag is a usage error ("give the files first, then the tags"). Each FILE is a regular file in
   a root, looked up as `filo file set` looks one up (a directory, a symlink or a file at a path it has moved from is
   refused, with why). **All or nothing**, as `filo file set`: if any file is refused, nothing changes, and the refusals are
-  listed. Neither asks: they change no file, and a tag removed is put back with `filo tag`. `untag` takes `key:` for
+  listed. `filo tag` also checks every value against its key's definition before changing anything, and refuses
+  them all if any does not fit, listing each with why (see "Tag key definitions"). Neither asks: they change no
+  file, and a tag removed is put back with `filo tag`. `untag` takes `key:` for
   every value of the key, and refuses `*`. A file that has the tags already (or, for `untag`, lacks them) is counted
   and left alone.
 
@@ -68,7 +72,8 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   inbox routine), an edit (unlike retention, which asks again), and while missing. A file deleted by Filo keeps its
   rows in the register but drops out of every listing, count and search. **A copy keeps the tags:** a new file
   with the same content as files present (any root, not empty, not deleted by Filo) takes the union of their tags,
-  once, when first seen; after that each copy's tags are its own. The scan says so only when those copies had
+  once, when first seen; after that each copy's tags are its own. A tag taken so is kept even when it does not fit
+  its key's definition (two values of a once-per-file key, from copies that differed), and reported by `filo tags`. The scan says so only when those copies had
   different tags (`· 1 new file took the tags of copies that differed: check with filo info`, and the file
   among the events, `took tags`, with the tags it took), since a copy
   that matches its original needs no look. Deleted files pass on nothing (a restored file is new, as for retention).
@@ -76,18 +81,10 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   move, never paired; its event says the old file had tags (`same name, different content; the old file had tags`).
 - **`filo tags`**: every tag with how many files have it (files not deleted by Filo: present or missing), bare tags
   first, then by key and value ignoring case; the heading counts the tags, the files tagged and the present files
-  with no tag.
-
-  ```
-  Tags   4 · 5 files tagged · 12 untagged
-
-    urgent                1 file
-    project:house sale   2 files
-    sender:British Gas   3 files
-    type:bill            3 files
-  ```
-
-  Laid out as `filo retention` is. No tag at all: `Tags   none · 12 untagged`, and `Next: filo tag FILE... TAG...
+  with no tag. A key whose values differ from file to file (an invoice number, a date) would fill the list with one
+  line a file, so only a bare tag and a list key are shown value by value; a date, string or unknown key is one line,
+  and `filo tags info KEY:` lists its values (see "Tag key definitions", with an example). Laid out as `filo
+  retention` is. No tag at all: `Tags   none · 12 untagged`, and `Next: filo tag FILE... TAG...
   tags files`.
 - **`filo tags rename OLD NEW`**, across every file that has OLD, which fixes a typo in the key or the value, or
   changes only the case (`british gas` to `British Gas`). OLD matches ignoring case, never with `*`. `OLD` and `NEW`
@@ -106,6 +103,72 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   ```
 
   A rename that changes nothing (`urgent` to `urgent`) says `Unchanged   urgent is spelled so already`.
+- **Tag key definitions** (roadmap 49: raised 2026-12-01, designed with the person on 2026-12-03). `filo tags` was
+  cluttered by keys whose values differ from file to file (`invoice`, `period_from`), and the clutter made the person
+  hesitate over what to tag. A `key:value` tag is an attribute of the file, and a bare tag is a tag; so each key has
+  a definition, and a bare tag has none.
+  - **Types: date, string, list, unknown.** A **date** is a real calendar date written `YYYY-MM-DD` (`2026-02-30`
+    is not one); a **string** is any value; a **list** has allowed values, set by the person; **unknown** is a key
+    Filo cannot tell (values of both kinds found by the upgrade, or devices that disagree; below), and accepts any
+    value. No number type: Filo does no computations, and a value is what it is, so an identifier such as `00123`
+    is a string and keeps its zeros. No yes-or-no type: a bare tag is one already. **A type only checks a value,
+    never changes its spelling.**
+  - **Once or several values per file**, once by default. A once key is never replaced silently: a second value is
+    refused, so the person removes the first (`filo untag`, or the CSV's `tags` cell) or makes the key several.
+  - **Deduced, never declared first.** A new key's first values decide: all real dates make it a date, anything
+    else a string (a list is never deduced, unknown never comes from a command), once per file; a new key given two
+    values on one file in its first command (`filo tag F project:a project:b`, or a `tags` cell) starts as several.
+    A deduced definition goes with the key's last value (a key comes and goes with its tags); one the person set
+    stays with no file (`0 files`) until removed.
+  - **Refused where typed.** A value that does not fit its key's definition (`paid:31/01/2026 is not a date
+    (YYYY-MM-DD)`, `status:closed is not one of status:'s values: open, waiting`, `sender: is once per file and the
+    file has sender:EDF`) is refused with why, by every command where the person types tags: `filo tag` checks every
+    value first and changes nothing if any fails, listing every problem; `filo update` refuses the row (a cell
+    replaces the file's tags, so a cell changing a once key's value fits; one holding two values of it does not);
+    `filo tags rename` refuses a NEW value that does not fit, or a merge that would give a file two values of a once
+    key, and a key renamed to a key no file has takes its definition with it. Any value of an unknown key is
+    accepted. **A value that arrives untyped is kept, never dropped**: one taken from the journal, or from copies by
+    a new file; it is reported as not fitting by `filo tags` and `filo tags info`, for the person to fix.
+  - **`filo tags`** shows each date, string and unknown key as one line (its type, `several` if so, how many values
+    and files, a date key's first and last value, and for unknown why), a list key value by value with its allowed
+    values no file has (`0 files`), and a count of the values that do not fit their key:
+
+    ```
+    Tags   9 · 214 files tagged · 12 untagged
+
+      urgent                                     1 file
+      invoice   string · 180 values            180 files
+      paid      date · 2024-01-04 … 2026-11-30 · 150 values   150 files
+      project   string · several · 3 values      5 files
+      type      list
+        type:bill                              120 files
+        type:receipt                            60 files
+        type:statement                           0 files
+      · 2 values do not fit their key: filo tags info KEY: lists them
+    ```
+
+  - **Changing a definition**, with the group's verbs. None asks, since none changes a tag: a change that some value
+    the files have now would not fit is refused, listing those values, so nothing is lost.
+    - `filo tags info KEY:` shows the key's definition (type, once or several, set or deduced, a list's allowed
+      values), every value with how many files have it, and the values that do not fit, with their files.
+    - `filo tags set KEY: date|string|list` sets the type: `date` is refused while some value is not one; `string`
+      always fits, which is how an unknown key is settled; `list` takes the values the key has now as its allowed
+      values, and shows them. `filo tags set KEY: once|several`: `once` is refused while some file has two values;
+      `several` always fits. Setting a key no file has yet defines it ahead (a list then gets its values with
+      `add`).
+    - `filo tags add KEY:VALUE` adds an allowed value to a list key; `filo tags remove KEY:VALUE` removes one, refused
+      while a file has it. Allowed values are matched ignoring case and keep their spelling, as tags do.
+    - `filo tags remove KEY:` removes a definition the person set, refused while files have the key; a deduced one
+      needs no removing.
+  - **Shared through the journal**, every definition, deduced or set, so a synced directory ends up the same on
+    every device: devices that disagree on a key's type make it unknown, once against several gives several, and
+    the same file given two values of a once key on two devices is a conflict on the file (see [Sharing decisions
+    between devices](sharing.md)). From the journal, a change of definition never touches a tag.
+  - **The upgrade (schema 25)** deduces each existing key from all its values on this device (files not deleted by
+    Filo): all real dates make a date, none a string, a mix unknown; a key some file has twice is several. The
+    deductions are written to the journals. A list is never deduced, so after the upgrade a key browsed by value
+    (`type`, `sender`) is a string, one line in `filo tags` and a search box on the find page, until the person runs
+    `filo tags set KEY: list` once, a decision shared through the journal (accepted by the person, 2026-12-03).
 - **Finding by tag**: `filo find --tag TAG` and `--no-tag TAG`, each repeatable; every condition must hold (AND,
   with `--name` too). A search is `key:value`, where `*` in the value matches any run of characters; `key:` (any
   value of the key; `--no-tag sender:` lists the files with no sender); or a bare value, which finds bare tags only
@@ -132,7 +195,8 @@ so files can be found by tag; a project is a tag (`project:house sale`).
     is no decision, whatever happened to the file since, and a cell with the tags the file has already changes
     nothing (a CSV applied twice). A row whose file's tags changed since the export (by `tag`, `untag` or `tags
     rename`) to others than the cell's is refused, as a changed file is for retention, and so are a row with a tag
-    that breaks the spelling rules and a file deleted by Filo since. A cell that starts with a character a
+    that breaks the spelling rules or does not fit its key's definition (see "Tag key definitions") and a file
+    deleted by Filo since. A cell that starts with a character a
     spreadsheet would read as a formula (`=`, `+`, `-`, `@`), or with an apostrophe, is written after an apostrophe,
     which the update drops. A symlink's row has an empty `tags` cell, and tags typed in it are refused, as `filo
     tag` refuses a symlink ("give the file it points to").
@@ -293,3 +357,6 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   and `tag_changes`, the history of every tag added or removed and by which command, so each change can be written
   to the journal (see [Sharing decisions between
   devices](sharing.md)) without rework. `export_rows` gain `tags`, the cell as exported.
+- **Register (schema version 25)**: each key's definition (type, once or several, set or deduced), a list key's
+  allowed values, and the history of every change to them, so each can be written to the journal as tag changes
+  are (see [Data model](data-model.md) once built).

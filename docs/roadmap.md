@@ -261,22 +261,9 @@ confirms it happened, the policy's duration runs from that date. While it is pen
 eligible (fail safe).
 
 ### 49. Tag key definitions (V6, C6)
-Raised 2026-12-01: `filo tags` gets cluttered by keys whose values differ from file to file (`period_from`,
-`invoice`), and the clutter makes the person hesitate over what to tag. A `key:value` tag is an attribute and a bare
-tag is a tag; each key gets a definition:
-- **Type:** date, number, string, or a list of allowed values; unknown when it cannot be told. **Once or several
-  times per file**, once by default.
-- **Deduced, never declared first:** a new key takes its type from its first value (a date: date; a number: number;
-  otherwise string), once per file. The upgrade sets each existing key the same way from all its values: a mix is
-  unknown, for the person to clean up, and a key that some file has more than once is several times per file.
-- **What it gives:** `filo tags` shows a date, number or string key as one line (key, type, how many files) and a
-  list key in full; `filo tag` and `filo update` refuse a value that does not fit, or a second value of a
-  once-per-file key, and say why; `filo find` and the tag index's find page search by range
-  (`period_from<=2026-03-31`), with the register's indexes to match.
-- **Shared through the journal**, as policies and rules are.
-- **To settle when picked:** changing a definition, and what happens to values that no longer fit (listed and
-  refused, never guessed); identifiers that look like numbers (`00123`, account numbers) must not lose their zeros
-  or be deduced as numbers; booleans are left out (a bare tag is already yes or no).
+Being built on the branch `tag-definitions`; the design is in `design/tags.md`, "Tag key definitions", with its parts
+in `design/sharing.md`, `design/tag-index-pages.md`, `design/commands.md` and `design/bash-completion.md`. Range
+search was split out to 52.
 
 ### 50. macOS support (V4, C5)
 Raised 2026-12-01, when the check workflow first ran the tests on macOS (item 22's pull request): they failed, so

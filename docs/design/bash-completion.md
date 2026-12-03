@@ -50,7 +50,8 @@ Agreed 2026-11-20, designed 2026-11-28 (roadmap 36). Tab completes Filo's comman
   and `copy` OLD directories with rules, NEW directories inside the roots; `duplicates include PATH` what `filo
   duplicates` lists; `journal remove`, `trust`, `untrust`, `retire` and `restore` DIR the synced directories, `journal
   add` and `ignore` DIR also the journals found by the scans; `retention rename` policy names for both; `tags rename` OLD tags and `key:` in use, NEW tags in use
-  (to merge); `--duplicates` always, records or counted; `help` the commands. Hidden entries are offered only once
+  (to merge); `tags info`, `set` and `remove` the keys in use or defined, as `key:`, then for `set` the types and
+  `once` and `several`; `tags add` and `remove` a list key's allowed values; `--duplicates` always, records or counted; `help` the commands. Hidden entries are offered only once
   the typed name starts with `.`, as bash does.
 - **Tags.** Matching ignores case, and offers the spelling in use. In two steps: a key completes to `key:`, then that
   key's values in use; bare tags beside the keys; all from the register. `filo tag FILE... TAG...` follows the
