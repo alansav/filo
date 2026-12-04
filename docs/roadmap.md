@@ -45,7 +45,7 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by area, in no order, and the next three are picked again when one is done.
 
-1. 49 tag key definitions (the clutter in `filo tags`)
+None picked yet: the next three are chosen again with the person.
 
 ## Groups
 
@@ -53,7 +53,7 @@ grouped by area, in no order, and the next three are picked again when one is do
 - **Undo and safety net:** 16, 27a, 27b, 46
 - **File deletes** (privacy, performance and space recovery): 35, 13, 15
 - **Retention policies:** 47, 10, 17a
-- **Organising files:** 49, 52, 21, 18b, 29
+- **Organising files:** 52, 21, 18b, 29
 - **Content integrity:** 7a, 7b, 7c, 8
 - **Scans and visibility:** 23, 24, 28, Later a, Later e
 - **Platforms:** 50
@@ -152,12 +152,13 @@ it: they read the CSV, correct it, and `filo update` lists every rename and move
   in the inbox.
 - **Inbox ageing.** A report line for files in the inbox longer than N days, from `first_seen_scan`, so the inbox
   does not become a new pile. Needs a root setting that marks a directory as an inbox.
-- **Default and required attributes** (added 2026-12-01; needs 49 first). A rule names `key:value` tags with a default
-  value (`sender:British Gas`), pre-filled in the export for the person to correct, or keys a file must have
-  (`period_from`, `period_to`). A missing required value is a reminder, never a blocker, as "new, needs a date" is:
-  the report counts the files that lack one ("12 files need `period_from`"), the export shows each row's missing
-  keys, and `filo update` refuses a row that clears one. No prompting file by file: the CSV stays where the work
-  is done. Directory rules could carry the same (`club-secretary/` gives `custodian:club`), one mechanism for both.
+- **Default and required attributes** (added 2026-12-01; builds on the tag key definitions, `design/tags.md`). A rule
+  names `key:value` tags with a default value (`sender:British Gas`), pre-filled in the export for the person to
+  correct, or keys a file must have (`period_from`, `period_to`). A missing required value is a reminder, never a
+  blocker, as "new, needs a date" is: the report counts the files that lack one ("12 files need `period_from`"), the
+  export shows each row's missing keys, and `filo update` refuses a row that clears one. No prompting file by file: the
+  CSV stays where the work is done. Directory rules could carry the same (`club-secretary/` gives `custodian:club`), one
+  mechanism for both.
 
 ### 18b. Project notes and packages, notes and tasks (V5, C9)
 Pull a project's files together. By the direction above, Filo writes the list and a standard tool does the copying
@@ -260,11 +261,6 @@ each pending trigger has happened (10 could carry the reminder); a trigger may h
 confirms it happened, the policy's duration runs from that date. While it is pending the file is kept, never
 eligible (fail safe).
 
-### 49. Tag key definitions (V6, C6)
-Being built on the branch `tag-definitions`; the design is in `design/tags.md`, "Tag key definitions", with its parts
-in `design/sharing.md`, `design/tag-index-pages.md`, `design/commands.md` and `design/bash-completion.md`. Range
-search was split out to 52.
-
 ### 50. macOS support (V4, C5)
 Raised 2026-12-01, when the check workflow first ran the tests on macOS (item 22's pull request): they failed, so
 releases and checks are Linux only until this is done (see `design/releases.md`). Filo builds for macOS, but:
@@ -287,11 +283,11 @@ releases and checks are Linux only until this is done (see `design/releases.md`)
   README's Install says macOS again. Only a CI run can check each fix; the dev container cannot run macOS.
 
 ### 52. Searching by period (V5, C5)
-Split from 49 on 2026-12-03, the person's idea: rather than a range search over two keys (`period_from<=2026-03-31`),
-a declared `period` type held in one tag, `period:2026-10-01-2026-10-31`, so a bill's period is one value and
-`filo find` and the find page can ask which files cover a date or overlap a range. Needs 49's key definitions (a
-type is set with `filo tags set`). To plan when picked: the spelling of a period (two dates, a month `2026-10`, a
-year), how a search is written, the register's index for it, and the find page's control.
+Split from item 49 (tag key definitions) on 2026-12-03, the person's idea: rather than a range search over two keys
+(`period_from<=2026-03-31`), a declared `period` type held in one tag, `period:2026-10-01-2026-10-31`, so a bill's
+period is one value and `filo find` and the find page can ask which files cover a date or overlap a range. Builds on the
+tag key definitions (a type is set with `filo tags set`). To plan when picked: the spelling of a period (two dates, a
+month `2026-10`, a year), how a search is written, the register's index for it, and the find page's control.
 
 ### Docs
 
