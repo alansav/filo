@@ -126,8 +126,22 @@ func (e *env) tagFiles(ctx context.Context, dbBefore string, args []string, add 
 		return errReported
 	}
 
-	// Every file can be tagged: register those not seen yet, then tag.
+	// Every file can be tagged: check the tags before registering those not seen yet (id 0: no tags), then tag.
+	if add {
+		ids := make([]int64, len(targets))
+		for i, t := range targets {
+			ids[i] = t.id
+		}
+		ms, err := s.CheckTags(ctx, ids, adds)
+		if err != nil {
+			return err
+		}
+		if len(ms) > 0 {
+			return tagMisfits(r, ms, cmd)
+		}
+	}
 	registered, copyTags := 0, 0
+	fresh := map[int64]bool{}
 	for i := range targets {
 		t := &targets[i]
 		if t.pending == nil {
@@ -142,6 +156,7 @@ func (e *env) tagFiles(ctx context.Context, dbBefore string, args []string, add 
 			return err
 		}
 		t.id = sh.FileID
+		fresh[t.id] = true
 		registered++
 		copyTags += sum.CopyTags
 	}
@@ -151,7 +166,7 @@ func (e *env) tagFiles(ctx context.Context, dbBefore string, args []string, add 
 	}
 	var res store.TagResult
 	if add {
-		res, err = s.TagFiles(ctx, ids, adds, now())
+		res, err = s.TagNewFiles(ctx, ids, fresh, adds, now())
 	} else {
 		res, err = s.UntagFiles(ctx, ids, removes, now())
 	}
@@ -231,6 +246,49 @@ func (e *env) tagFiles(ctx context.Context, dbBefore string, args []string, add 
 			who = "it"
 		}
 		r.Count(view.Attention, who+" took the tags of copies that differed as well: check with filo info")
+	}
+	return freshMisfits(ctx, s, r, targets, fresh, current)
+}
+
+// freshMisfits flags each file filo tag registered whose tags, its copies' and the ones typed, break their keys'
+// definitions: kept, for the person to fix (docs/design/tags.md, "Tag key definitions").
+func freshMisfits(ctx context.Context, s *store.Store, r *view.Renderer, targets []tagTarget, fresh map[int64]bool,
+	current map[int64][]tags.Tag) error {
+	if len(fresh) == 0 {
+		return nil
+	}
+	defs, err := s.TagKeys(ctx)
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, t := range targets {
+		if !fresh[t.id] {
+			continue
+		}
+		byKey := map[string][]string{}
+		var keys []string
+		for _, tg := range current[t.id] {
+			if _, ok := byKey[tg.Key]; !ok {
+				keys = append(keys, tg.Key)
+			}
+			byKey[tg.Key] = append(byKey[tg.Key], tg.Value)
+		}
+		for _, key := range keys {
+			i := slices.IndexFunc(defs, func(d store.TagKey) bool { return d.Key == key })
+			if key == "" || i < 0 {
+				continue
+			}
+			k := tags.Key{Definition: defs[i].Definition, Allowed: defs[i].Allowed}
+			for _, why := range k.Unfit(key, byKey[key]) {
+				r.CountName(view.Attention, "", filepath.Join(t.root.Path, filepath.FromSlash(t.rel)), "   "+why)
+				n++
+			}
+		}
+	}
+	if n > 0 {
+		r.Count(view.Attention, pluralWord(n, "kept, as its copies gave it", "kept, as their copies gave them")+
+			": filo tags info KEY: lists what does not fit")
 	}
 	return nil
 }

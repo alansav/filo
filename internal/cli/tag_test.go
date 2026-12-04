@@ -109,6 +109,24 @@ func TestTagDefinitionRefusals(t *testing.T) {
 		"Next: fix the tags above and run filo tag again (filo tags info KEY: shows a key's definition)")
 	ct.lacks("filo tag changed nothing", filo(ExitOK, "", false, "info", sep).stdout, "urgent", "EDF", "soon")
 
+	// A file not seen yet: checked before it is registered, so a refusal leaves it unregistered; its copies' tags
+	// are not held against what is typed, and what breaks a key is kept and flagged.
+	body, err := os.ReadFile(sep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ct.write("inbox/copy.pdf", string(body))
+	cp := in("inbox/copy.pdf")
+	r = filo(ExitError, "", false, "tag", cp, "paid:soon")
+	contains("a new file refused", r.stdout, "[refused] Nothing was changed: 1 problem with the tags' keys\n"+
+		"  [refused] paid:soon is not a date (YYYY-MM-DD)\n")
+	contains("not registered", filo(ExitError, "", false, "info", cp).stderr, "not in the register")
+	r = filo(ExitOK, "", false, "tag", cp, "sender:EDF")
+	contains("a new file tagged", r.stdout, "registered 1 new file",
+		"[!] "+cp+"   sender: is once per file and the file has ",
+		"[!] kept, as its copies gave it: filo tags info KEY: lists what does not fit")
+	contains("both kept", filo(ExitOK, "", false, "info", cp).stdout, "sender:EDF", "sender:British Gas")
+
 	filo(ExitOK, "", false, "tag", in("notes/ideas.txt"), "ref:abc")
 	r = filo(ExitError, "", false, "tags", "rename", "ref:", "paid:")
 	contains("filo tags rename", r.stdout, "[refused] Nothing was changed: 1 problem with the tags' keys\n"+
