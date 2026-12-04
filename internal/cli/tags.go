@@ -286,8 +286,8 @@ func (e *env) listTags(ctx context.Context, db string) error {
 	}
 	r.Table(rows, false, true)
 	if unfit > 0 {
-		r.Count(view.Attention, pluralWord(unfit, "1 value does not", fmt.Sprintf("%d values do not", unfit))+
-			" fit its key: filo tags info KEY: lists them")
+		r.Count(view.Attention, pluralWord(unfit, "1 value does not fit its key",
+			fmt.Sprintf("%d values do not fit their key", unfit))+": filo tags info KEY: lists them")
 	}
 	return nil
 }

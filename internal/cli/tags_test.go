@@ -103,6 +103,10 @@ func TestTagsListsKeys(t *testing.T) {
 	var out strings.Builder
 	out.WriteString("$ filo tags\n" + filo(ExitOK, "", true, "tags").stdout)
 	golden(t, "tags-keys.txt", ct.root, out.String())
+	ct.write("copies/d.txt", "same") // a second file with both paid: values
+	filo(ExitOK, "", false, "scan")
+	ct.contains("two do not fit", filo(ExitOK, "", false, "tags").stdout,
+		"2 values do not fit their key: filo tags info KEY: lists them")
 }
 
 // TestTagsInfo: filo tags info KEY: shows the key's definition, each value with its files, and the values that do not
