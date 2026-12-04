@@ -715,3 +715,14 @@ func TestTableIndent(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
+
+func TestRange(t *testing.T) {
+	plain, _ := plainView()
+	term, _ := termView(80, true)
+	if got := plain.Range("2024-01-04", "2026-11-30"); got != "2024-01-04 ... 2026-11-30" {
+		t.Errorf("plain: %q", got)
+	}
+	if got := term.Range("2024-01-04", "2026-11-30"); got != "2024-01-04 … 2026-11-30" {
+		t.Errorf("terminal: %q", got)
+	}
+}

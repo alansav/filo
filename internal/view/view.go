@@ -290,3 +290,6 @@ func withSep(root string) string {
 
 // Blank writes an empty line.
 func (r *Renderer) Blank() { r.out("\n") }
+
+// Range is a range of values, "2024-01-04 … 2026-11-30" ("..." without colour, as every rich mark).
+func (r *Renderer) Range(first, last string) string { return first + " " + r.ellipsis() + " " + last }
