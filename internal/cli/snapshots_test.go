@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -85,7 +86,7 @@ func TestSnapshotsList(t *testing.T) {
 		t.Fatal(err)
 	}
 	r = ct.filo(ExitOK, "", false, "snapshots")
-	ct.contains("list", r.stdout, "Snapshots   4 snapshots", when+"   within the hour   snapshot   schema 24",
+	ct.contains("list", r.stdout, "Snapshots   4 snapshots", when+"   within the hour   snapshot   schema "+strconv.Itoa(store.SchemaVersion),
 		"2020-01-01T", "cannot be restored")
 	if i, j := strings.Index(r.stdout, when), strings.Index(r.stdout, "2020-01-01T"); i < 0 || j < i {
 		t.Errorf("not newest first:\n%s", r.stdout)
@@ -131,7 +132,7 @@ func TestSnapshotsRestore(t *testing.T) {
 	r = ct.filo(ExitOK, "", false, "roots")
 	ct.contains("roots", r.stdout, ct.root)
 	r = ct.filo(ExitOK, "", false, "snapshots")
-	ct.contains("list", r.stdout, "before restore   schema 24")
+	ct.contains("list", r.stdout, "before restore   schema "+strconv.Itoa(store.SchemaVersion))
 
 	// The register from before the restore, by file name, with -y: the root is gone again.
 	r = ct.filo(ExitOK, "", false, "snapshots", "restore", kept[0].Name, "-y")

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/alansav/filo/internal/hasher"
+	"github.com/alansav/filo/internal/tags"
 	_ "modernc.org/sqlite" // registers the "sqlite" database/sql driver
 )
 
@@ -448,6 +449,11 @@ func migrate(ctx context.Context, db *sql.DB, v int) (string, error) {
 	}
 	if v == 22 {
 		if err := escapeOldIgnores(ctx, tx); err != nil {
+			return fail(err)
+		}
+	}
+	if v == 24 {
+		if err := deduceKeys(ctx, tx, nil, tags.TypeUnknown, time.Now()); err != nil {
 			return fail(err)
 		}
 	}

@@ -125,7 +125,9 @@
 - `filo find [DIR] [--name PATTERN] [--tag TAG]... [--no-tag TAG]... [-0] [--no-scan] [--workers N]`: see [Finding
   files](finding-files.md) and [Tags](tags.md).
 - `filo tag FILE... TAG...`, `filo untag FILE... TAG...`, `filo tags` and `filo tags rename OLD NEW [-y]
-  [--dry-run]`: see [Tags](tags.md).
+  [--dry-run]`; a key's definition: `filo tags info KEY:`, `filo tags set KEY: date|string|list|once|several`,
+  `filo tags add KEY:VALUE` and `filo tags remove KEY:VALUE|KEY:`, which ask nothing, since they never change a tag
+  (a change that a value the files have would not fit is refused): see [Tags](tags.md), "Tag key definitions".
 - `filo indexes`, `filo indexes add DIR [--page NAME]`, `filo indexes remove DIR [--page NAME] [-y] [--dry-run]` and
   `filo indexes refresh [DIR] [--page NAME]` (no DIR: every index): see [Tag index pages](tag-index-pages.md).
 - `filo journal [DIR]`, `filo journal add|remove|ignore DIR`, `filo journal trust|untrust|retire|restore DEVICE DIR`,

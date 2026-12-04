@@ -38,6 +38,12 @@ Principles. These are not negotiable:
 5. **Nothing destructive before its iteration.** A destructive command shows what it will do and asks first, or needs
    `-y`.
 6. **Never guess.** Duplicates and ambiguous moves are reported, not resolved.
+7. **Every feature is shared through the journal** (the person, 2026-12-03, with item 49). A synced directory ends up
+   the same on every device that shares it: whatever a feature records about the files in it travels through the
+   journal (see [Sharing decisions between devices](design/sharing.md)), what Filo works out for itself (a deduced
+   setting) as well as what the person set, since a system that only partly syncs is a poor experience. Each
+   feature's design says from the start what the journal carries, how two devices that disagree are settled, and
+   what the upgrade writes for what existed before.
 
 ## 2. Subjects
 

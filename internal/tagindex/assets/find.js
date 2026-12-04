@@ -8,7 +8,7 @@
 
   // prepare turns the page's data into the model the other functions use: each file with its name and directory in
   // lower case for the search, each tag with its key, value, label (key:value, or the value of a bare tag) and its
-  // label in lower case for the suggestions and the address.
+  // label in lower case for the suggestions and the address, and each key's type (its definition's, if it has one).
   function prepare(data) {
     const tags = data.tags.map(function (t, i) {
       const label = t.k === '' ? t.v : t.k + ':' + t.v;
@@ -20,7 +20,7 @@
         lowerName: f.n.toLowerCase(), lowerDir: f.d.toLowerCase(),
       };
     });
-    return { title: data.title, browse: data.browse, tags: tags, files: files };
+    return { title: data.title, browse: data.browse, tags: tags, files: files, types: data.types };
   }
 
   // emptyState is no tag, no directory and no search.
@@ -160,6 +160,28 @@
     return out.slice(0, limit);
   }
 
+  // searchable says whether a key opens to a search box for its values rather than to the values themselves: a date
+  // or a string key, whose values are one a file (an invoice number, a date), too many to list.
+  function searchable(model, key) {
+    const t = Object.prototype.hasOwnProperty.call(model.types, key) ? model.types[key] : '';
+    return t === 'date' || t === 'string';
+  }
+
+  // keyValues are the values of a key's facet (from facets) to offer for text typed in its search box: those holding
+  // it, ignoring case; a date key's newest first, any other key's most files first; at most limit. Nothing is
+  // offered before something is typed.
+  function keyValues(model, facet, text, limit) {
+    const w = text.trim().toLowerCase();
+    if (w === '') {
+      return [];
+    }
+    const out = facet.values.filter(function (v) { return v.value.toLowerCase().includes(w); });
+    if (model.types[facet.key] === 'date') {
+      out.sort(function (a, b) { return a.value < b.value ? 1 : a.value > b.value ? -1 : 0; });
+    }
+    return out.slice(0, limit);
+  }
+
   // subdirs are the directories directly under the state's directory holding files the tags and search select,
   // with how many, by name.
   function subdirs(model, state) {
@@ -236,7 +258,7 @@
 
   const Find = {
     prepare: prepare, emptyState: emptyState, matches: matches, facets: facets, suggest: suggest,
-    subdirs: subdirs, parseAddress: parseAddress, formatAddress: formatAddress, previewKind: previewKind,
+    searchable: searchable, keyValues: keyValues, subdirs: subdirs, parseAddress: parseAddress, formatAddress: formatAddress, previewKind: previewKind,
   };
 
   if (typeof module === 'object' && module.exports) {
@@ -247,6 +269,7 @@
   // ---- The page: built from the logic's answers with createElement and textContent only. ----
 
   const PAGE = 200; // results shown at a time
+  const KEY_VALUES = 20; // values a key's search box offers at a time
 
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -271,6 +294,7 @@
     let shown = PAGE;
     let written = location.hash;
     const open = new Set(); // keys whose values are shown
+    const typed = new Map(); // key -> the text in its search box
     box.value = state.q;
 
     function update(change) {
@@ -399,12 +423,38 @@
           k.key === '' ? 'tags' : 'values')));
         d.appendChild(s);
         const ul = el('ul', 'rows');
-        for (const v of k.values) {
+        const row = function (v) {
           const li = el('li');
           li.appendChild(tagButton(v.id, '', k.key === '' ? v.label : v.value, plural(v.count, 'file', 'files')));
           ul.appendChild(li);
+        };
+        if (searchable(model, k.key)) {
+          // A date or string key: a search box offering its values as the person types.
+          const input = el('input', 'key-search');
+          input.type = 'search';
+          input.value = typed.get(k.key) || '';
+          input.placeholder = model.types[k.key] === 'date' ? 'Type a date, as 2026-10' : 'Type a value';
+          input.setAttribute('aria-label', 'Find a value of ' + k.key);
+          input.setAttribute('autocomplete', 'off');
+          input.setAttribute('autocapitalize', 'off');
+          input.setAttribute('spellcheck', 'false');
+          const none = el('p', 'empty', 'No value of ' + k.key + ' holds that.');
+          const fill = function () {
+            typed.set(k.key, input.value);
+            ul.replaceChildren();
+            const found = keyValues(model, k, input.value, KEY_VALUES);
+            found.forEach(row);
+            none.hidden = found.length > 0 || input.value.trim() === '';
+          };
+          input.addEventListener('input', fill);
+          fill();
+          d.appendChild(input);
+          d.appendChild(ul);
+          d.appendChild(none);
+        } else {
+          k.values.forEach(row);
+          d.appendChild(ul);
         }
-        d.appendChild(ul);
         keys.appendChild(d);
       }
     }

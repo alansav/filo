@@ -3,7 +3,7 @@ package store
 // SchemaVersion is the schema this build reads and writes. It is stored in meta.schema_version when a database is
 // created. An older database with a migration in migrations is upgraded when it is opened; any other version is
 // refused.
-const SchemaVersion = 24
+const SchemaVersion = 25
 
 // Meta keys.
 const (
@@ -91,7 +91,7 @@ CREATE TABLE events (
     detail TEXT
 );
 ` + reviewSQL + duplicatesSQL + policiesSQL + rulesSQL + tagsSQL + tagIndexSQL + syncedSQL + decisionsSQL + writersSQL + seenSQL + dirCursorsSQL +
-	removedBySQL + journalTrustSQL + forgetIndexesSQL
+	removedBySQL + journalTrustSQL + forgetIndexesSQL + tagKeysSQL
 
 // reviewSQL is the export and review tables, as of schema version 13.
 const reviewSQL = `
@@ -277,7 +277,37 @@ ALTER TABLE export_rows ADD COLUMN name TEXT;
 	// 23 -> 24: indexes on the columns that point at files and paths and had none, so forgetting files (filo roots
 	// ignore, filo roots remove) no longer reads those tables once per row it deletes. Indexes only.
 	23: forgetIndexesSQL,
+	// 24 -> 25: tag key definitions (docs/design/tags.md, "Tag key definitions"). New tables, which migrate fills
+	// with each key's definition deduced from all its values here (a mix of dates and others: unknown).
+	24: tagKeysSQL,
 }
+
+// tagKeysSQL is the tag key definitions, added in schema version 25 (docs/design/tags.md, "Tag key definitions").
+// tag_keys is each key's definition: its type, and whether a file may have several values of it. set_utc is when the
+// person set it, which keeps it with no file; NULL is a definition deduced from the key's values, which goes with
+// the key's last value on a file not deleted by filo: a deduced row whose key no such file has is read as none, and
+// replaced when the key comes back, unless held: taken in from another device's journal while no file here had the
+// key, it is kept with no file until the journal removes it (docs/design/sharing.md, tag key definitions). tag_key_values is a list key's allowed values, spelled as first given and
+// matched folded (tags.Fold), as tags are. A bare tag has no definition. IF NOT EXISTS lets the upgrade tests replay
+// it on a register created with them.
+const tagKeysSQL = `
+CREATE TABLE IF NOT EXISTS tag_keys (
+    key TEXT PRIMARY KEY,                   -- lower case, never ''
+    type TEXT NOT NULL,                     -- 'date', 'string', 'list' or 'unknown'
+    several INTEGER NOT NULL DEFAULT 0,     -- 1: several values per file; 0: once
+    set_utc TEXT,                           -- when the person set it; NULL: deduced
+    held INTEGER NOT NULL DEFAULT 0,        -- 1: deduced on another device, kept with no file here
+    changed_utc TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tag_key_values (
+    key TEXT NOT NULL REFERENCES tag_keys(key),
+    value TEXT NOT NULL,
+    folded TEXT NOT NULL,
+    added_utc TEXT NOT NULL,
+    PRIMARY KEY (key, folded)
+);
+`
 
 // forgetIndexesSQL is the indexes added in schema version 24: one on every column that points at files or paths and
 // had none. With foreign keys on, SQLite looks up each deleted files or paths row in these columns; without an index

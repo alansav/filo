@@ -49,7 +49,7 @@ func describe(d Data) string {
 		fmt.Fprintf(&b, "file %d %s %s %d tags\n", i, f.Date, f.Rel, len(f.Tags))
 	}
 	for _, k := range append(d.Keys, d.Bare) {
-		fmt.Fprintf(&b, "key %q %s files %d none %v\n", k.Key, k.Dir, k.Files, k.None)
+		fmt.Fprintf(&b, "key %q %s %q files %d none %v\n", k.Key, k.Dir, k.Type, k.Files, k.None)
 		for _, v := range k.Values {
 			fmt.Fprintf(&b, "  %s %s %v\n", v.Tag, v.Page, v.Files)
 		}
@@ -58,8 +58,15 @@ func describe(d Data) string {
 	return b.String()
 }
 
+// sampleDefs are the sample's keys' definitions: sender a string, type a list; a key no file here has is left out.
+var sampleDefs = []store.TagKey{
+	{Key: "invoice", Definition: tags.Definition{Type: tags.TypeString}},
+	{Key: "sender", Definition: tags.Definition{Type: tags.TypeString}},
+	{Key: "type", Definition: tags.Definition{Type: tags.TypeList}},
+}
+
 func TestBuild(t *testing.T) {
-	d, err := Build(bills, sample(t))
+	d, err := Build(bills, sample(t), sampleDefs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,13 +76,13 @@ file 1 2026-09-02 2026/09/gas.pdf 3 tags
 file 2 2026-05-01 note.txt 1 tags
 file 3 2026-05-01 scan.pdf 0 tags
 file 4 2026-05-01 water.pdf 1 tags
-key "sender" sender files 3 none [2 3]
+key "sender" sender "string" files 3 none [2 3]
   sender:British Gas sender/british-gas-` + PageName(tag(t, "sender:British Gas"))[12:20] + `.html [0 1]
   sender:Thames Water sender/thames-water-` + PageName(tag(t, "sender:Thames Water"))[13:21] + `.html [4]
-key "type" type files 3 none [3 4]
+key "type" type "list" files 3 none [3 4]
   type:bill type/bill-` + PageName(tag(t, "type:bill"))[5:13] + `.html [0 1]
   type:note type/note-` + PageName(tag(t, "type:note"))[5:13] + `.html [2]
-key "" _ files 1 none []
+key "" _ "" files 1 none []
   urgent _/urgent-` + PageName(tag(t, "urgent"))[7:15] + `.html [1]
 untagged [3]
 `
@@ -85,31 +92,32 @@ untagged [3]
 
 	// The root itself: the files keep their paths, and the title is the root's name.
 	root := store.TagIndex{RootPath: "/home/u/Documents", Name: "tags"}
-	d, err = Build(root, sample(t)[:1])
+	d, err = Build(root, sample(t)[:1], nil)
 	if err != nil || d.Title != "Documents" || d.Name != "tags" || d.Files[0].Rel != "bills/2026/09/gas.pdf" {
 		t.Errorf("Build of the root = %+v, %v", d, err)
 	}
 
 	// No files: an index with nothing in it, and the bare tags' directory still named.
-	d, err = Build(bills, nil)
+	d, err = Build(bills, nil, nil)
 	if err != nil || len(d.Files) != 0 || len(d.Keys) != 0 || d.Bare.Dir != BareDir {
 		t.Errorf("Build of nothing = %+v, %v", d, err)
 	}
 }
 
 func TestHash(t *testing.T) {
-	d1, _ := Build(bills, sample(t))
-	d2, _ := Build(bills, sample(t))
+	d1, _ := Build(bills, sample(t), nil)
+	d2, _ := Build(bills, sample(t), nil)
 	if d1.Hash() != d2.Hash() {
 		t.Error("the same data hashes differently")
 	}
 	changed := sample(t)
 	changed[2].Tags = nil
-	d3, _ := Build(bills, changed)
+	d3, _ := Build(bills, changed, nil)
 	renamed := bills
 	renamed.Name = "tags"
-	d4, _ := Build(renamed, sample(t))
-	for _, d := range []Data{d3, d4} {
+	d4, _ := Build(renamed, sample(t), nil)
+	d5, _ := Build(bills, sample(t), sampleDefs) // a key's type changed
+	for _, d := range []Data{d3, d4, d5} {
 		if d.Hash() == d1.Hash() {
 			t.Errorf("a change keeps the hash: %s", describe(d))
 		}
@@ -160,7 +168,7 @@ func TestKeyDir(t *testing.T) {
 	if d := keyDir("東京"); !strings.HasPrefix(d, "k.") || strings.ContainsFunc(d, func(r rune) bool { return r > 127 }) {
 		t.Errorf("keyDir(東京) = %q", d)
 	}
-	d, err := Build(bills, []store.IndexFile{file(t, "bills/a.pdf", "", time.Now(), "café:x")})
+	d, err := Build(bills, []store.IndexFile{file(t, "bills/a.pdf", "", time.Now(), "café:x")}, nil)
 	if err != nil || len(d.Keys) != 1 || !strings.HasPrefix(d.Keys[0].Values[0].Page, d.Keys[0].Dir+"/") ||
 		!strings.HasPrefix(d.Keys[0].Dir, "caf.") {
 		t.Errorf("Build with a non-ASCII key = %+v, %v", d.Keys, err)

@@ -1,0 +1,8 @@
+$ filo tags
+Tags   9 . 6 files tagged . 0 untagged
+
+  urgent                                                   1 file
+  invoice   string . 2 values                             2 files
+  paid      date . 2026-01-31 ... 2026-10-21 . 4 values   5 files   [!] 1 does not fit
+  project   string . several . 2 values                    1 file
+  [!] 1 value does not fit its key: filo tags info KEY: lists them

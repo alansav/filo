@@ -72,6 +72,13 @@ type TagChange struct {
 // applyTagChanges makes the changes, each tag added with the spelling the register has for it then (written back
 // into changes).
 func applyTagChanges(ctx context.Context, q *stmtCache, changes []TagChange, now time.Time) error {
+	var added, removed [][]tags.Tag
+	for _, ch := range changes {
+		added, removed = append(added, ch.Added), append(removed, ch.Removed)
+	}
+	if err := dropStaleKeys(ctx, q, keysOf(added...)); err != nil {
+		return err
+	}
 	for i, ch := range changes {
 		for _, t := range ch.Removed {
 			if _, err := removeTags(ctx, q, ch.FileID, tags.Search{Key: t.Key, Value: t.Value}, tagByUpdate,
@@ -90,13 +97,13 @@ func applyTagChanges(ctx context.Context, q *stmtCache, changes []TagChange, now
 			changes[i].Added[j] = sp
 		}
 	}
-	return nil
+	return settleKeys(ctx, q, keysOf(append(added, removed...)...), now)
 }
 
 // checkTagRow applies the update's rules to the tags half of one row of a combined CSV: what it changes, or why it
-// is refused.
-func checkTagRow(ctx context.Context, tx querier, r TagRow, ex exportInfo, spelled map[string]tags.Tag) (TagChange,
-	string, error) {
+// is refused, a cell that would break its keys' definitions (defs; tags.Check) among them.
+func checkTagRow(ctx context.Context, tx querier, r TagRow, ex exportInfo, spelled map[string]tags.Tag,
+	defs map[string]tags.Key) (TagChange, string, error) {
 	ch := TagChange{FileID: r.FileID}
 	if !ex.found {
 		return ch, fmt.Sprintf("export #%d is not in this register", r.ExportID), nil
@@ -143,6 +150,13 @@ func checkTagRow(ctx context.Context, tx querier, r TagRow, ex exportInfo, spell
 	if JoinTags(have) != exported.String {
 		return ch, fmt.Sprintf("its tags were changed after export #%d (now %s); export again", r.ExportID,
 			cellOrNone(have)), nil
+	}
+	if ms := tags.Check(have, r.Tags, defs); len(ms) > 0 {
+		why := make([]string, len(ms))
+		for i, m := range ms {
+			why[i] = m.Why
+		}
+		return ch, joinReasons(why...), nil
 	}
 	for _, t := range r.Tags {
 		if !slices.ContainsFunc(have, t.Same) {

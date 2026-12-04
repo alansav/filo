@@ -93,7 +93,7 @@ func (s *Store) RowCounts(ctx context.Context) (map[string]int64, error) {
 	out := map[string]int64{}
 	for _, t := range []string{"roots", "scans", "files", "paths", "events", "exports", "export_rows", "review_batches", "reviews",
 		"always_hashes", "duplicate_records", "excluded_dirs", "policies", "policy_changes", "rules", "tags", "tag_changes",
-		"tag_indexes", "tag_index_files"} {
+		"tag_keys", "tag_key_values", "tag_indexes", "tag_index_files"} {
 		var n int64
 		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM `+t).Scan(&n); err != nil {
 			return nil, fmt.Errorf("count %s: %w", t, err)

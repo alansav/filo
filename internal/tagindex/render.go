@@ -225,7 +225,7 @@ func (r *renderer) main() {
 // findTag and findFile are the find page's data (docs/design/tag-index-pages.md, "The find page"), in short names
 // since a page holds every file: a tag's key, value and page (relative to the pages directory); a file's name, its
 // directory (relative to the index's, "" for the index's own), its link from NAME.html, its date and its tags (their
-// positions in the tags).
+// positions in the tags); and each key's type, which says how the page offers its values.
 type findTag struct {
 	K string `json:"k"`
 	V string `json:"v"`
@@ -241,10 +241,11 @@ type findFile struct {
 }
 
 type findData struct {
-	Title  string     `json:"title"`
-	Browse string     `json:"browse"`
-	Tags   []findTag  `json:"tags"`
-	Files  []findFile `json:"files"`
+	Title  string            `json:"title"`
+	Browse string            `json:"browse"`
+	Tags   []findTag         `json:"tags"`
+	Files  []findFile        `json:"files"`
+	Types  map[string]string `json:"types"` // a key's type, for each key that has a definition
 }
 
 // findPage is what the find page's template fills in. Data, Script and Style go in as they are: Data is JSON from
@@ -268,9 +269,13 @@ func (r *renderer) find(style []byte) ([]byte, error) {
 		return nil, err
 	}
 	css := string(style) + string(extra)
-	fd := findData{Title: r.d.Title, Browse: href(0, r.dir+"/"+KeyPage), Tags: []findTag{}, Files: []findFile{}}
+	fd := findData{Title: r.d.Title, Browse: href(0, r.dir+"/"+KeyPage), Tags: []findTag{}, Files: []findFile{},
+		Types: map[string]string{}}
 	ids := map[string]int{} // a tag's key and folded value -> its position
 	for _, k := range append(append([]Key(nil), r.d.Keys...), r.d.Bare) {
+		if k.Type != "" {
+			fd.Types[k.Key] = string(k.Type)
+		}
 		for _, v := range k.Values {
 			ids[v.Tag.Key+"\x00"+v.Tag.Folded()] = len(fd.Tags)
 			fd.Tags = append(fd.Tags, findTag{K: v.Tag.Key, V: v.Tag.Value, P: v.Page})

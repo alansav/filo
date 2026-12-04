@@ -22,7 +22,7 @@ import (
 // layout is the version of the pages' layout: it is part of the data's hash, so a Filo whose pages look different
 // writes them again even where the register has not changed. Raise it with any change to the templates or the
 // stylesheet.
-const layout = 2
+const layout = 3
 
 // BareDir is the directory of the bare tags' pages: a key has a letter, so no key's directory is named so.
 const BareDir = "_"
@@ -44,10 +44,11 @@ type Value struct {
 // Key is one key and its values, or the bare tags (Key "").
 type Key struct {
 	Key    string
-	Dir    string  // its pages' directory, relative to the pages directory: the key, or BareDir
-	Values []Value // by folded value
-	Files  int     // how many files have one of its values
-	None   []int   // positions in Data.Files of the files with none of its values (not for the bare tags)
+	Dir    string    // its pages' directory, relative to the pages directory: the key, or BareDir
+	Values []Value   // by folded value
+	Type   tags.Type // its definition's type ("" for the bare tags, or a key with none): how the find page offers it
+	Files  int       // how many files have one of its values
+	None   []int     // positions in Data.Files of the files with none of its values (not for the bare tags)
 }
 
 // Data is everything an index's pages show; its hash says whether they need writing.
@@ -71,8 +72,9 @@ func (d Data) Hash() string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Build makes an index's data from the files under its directory (store.IndexFiles).
-func Build(ix store.TagIndex, files []store.IndexFile) (Data, error) {
+// Build makes an index's data from the files under its directory (store.IndexFiles) and the tag keys' definitions in
+// effect (store.TagKeys): a key's type is in the data, so a changed definition writes the pages again.
+func Build(ix store.TagIndex, files []store.IndexFile, defs []store.TagKey) (Data, error) {
 	d := Data{Layout: layout, Name: ix.Name, Title: title(ix)}
 	for _, f := range files {
 		rel := f.Rel
@@ -92,6 +94,10 @@ func Build(ix store.TagIndex, files []store.IndexFile) (Data, error) {
 		return cmp.Compare(a.Rel, b.Rel)
 	})
 
+	types := map[string]tags.Type{}
+	for _, k := range defs {
+		types[k.Key] = k.Type
+	}
 	keys := map[string]*Key{}
 	values := map[string]map[string]*Value{} // key -> folded value -> value
 	for i, f := range d.Files {
@@ -102,7 +108,7 @@ func Build(ix store.TagIndex, files []store.IndexFile) (Data, error) {
 		for _, t := range f.Tags {
 			k := keys[t.Key]
 			if k == nil {
-				k = &Key{Key: t.Key, Dir: keyDir(t.Key)}
+				k = &Key{Key: t.Key, Dir: keyDir(t.Key), Type: types[t.Key]}
 				keys[t.Key] = k
 				values[t.Key] = map[string]*Value{}
 			}

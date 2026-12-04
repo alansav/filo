@@ -90,7 +90,7 @@ func inline(t *testing.T, page, open, close string) string {
 }
 
 func TestRender(t *testing.T) {
-	d, err := Build(bills, sample(t))
+	d, err := Build(bills, sample(t), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestRender(t *testing.T) {
 // viewer) and nothing else (nothing from the internet), the data as JSON that reads back, and no call in the script
 // that could fetch.
 func TestRenderFindPage(t *testing.T) {
-	d, err := Build(bills, sample(t))
+	d, err := Build(bills, sample(t), sampleDefs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,6 +161,10 @@ func TestRenderFindPage(t *testing.T) {
 	if len(fd.Files) != len(d.Files) || len(fd.Tags) != d.Tags() || fd.Browse != "./.index/index.html" {
 		t.Errorf("data: %d files, %d tags, browse %q", len(fd.Files), len(fd.Tags), fd.Browse)
 	}
+	// Each key's type, for the keys of the index that have a definition (not invoice: no file here has it).
+	if want := map[string]string{"sender": "string", "type": "list"}; !maps.Equal(fd.Types, want) {
+		t.Errorf("types %v, want %v", fd.Types, want)
+	}
 	for _, f := range fd.Files {
 		for _, g := range f.G {
 			if g < 0 || g >= len(fd.Tags) {
@@ -186,7 +190,7 @@ func TestRenderParallel(t *testing.T) {
 			"sender:S"+strconv.Itoa(i%11), "type:T"+strconv.Itoa(i%5), "b"+strconv.Itoa(i%3)))
 	}
 	files = append(files, file(t, "bills/none.pdf", "", may))
-	d, err := Build(bills, files)
+	d, err := Build(bills, files, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +211,7 @@ func TestRenderParallel(t *testing.T) {
 }
 
 func TestRenderEmpty(t *testing.T) {
-	d, _ := Build(bills, nil)
+	d, _ := Build(bills, nil, nil)
 	p, err := Render(d)
 	if err != nil {
 		t.Fatal(err)
@@ -226,7 +230,7 @@ func TestRenderEscapes(t *testing.T) {
 		file(t, "bills/line\u2028sep\u2029.pdf", "", when, "type:bill"),
 		file(t, "bills/</script><script>x()</script>.pdf", "", when, "type:bill"),
 	}
-	d, err := Build(bills, files)
+	d, err := Build(bills, files, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

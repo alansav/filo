@@ -114,13 +114,26 @@ type Respelled struct {
 type TagResult struct {
 	Changed   map[int64]bool // the files that gained or lost a tag
 	Respelled []Respelled    // tags given the spelling they have already, not the one typed (TagFiles only)
+	// Misfits: why the tags would break their keys' definitions; when there are any, nothing was changed (TagFiles
+	// only).
+	Misfits []Misfit
 }
 
 // TagFiles gives each file every tag in add that it lacks, all in one transaction, each with the spelling the tag has
 // already on a file not deleted by filo, or the one typed if it is new (docs/design/tags.md, "Spelling"). A tag the
-// file has already, in any case, is left alone; a tag given twice is one. The files are files filo has not deleted;
-// the caller checks.
+// file has already, in any case, is left alone; a tag given twice is one. Every file's tags are checked against their
+// keys' definitions first (tags.Check): if any would not fit, nothing is changed and res.Misfits says why. The files
+// are files filo has not deleted; the caller checks.
 func (s *Store) TagFiles(ctx context.Context, ids []int64, add []tags.Tag, now time.Time) (TagResult, error) {
+	return s.TagNewFiles(ctx, ids, nil, add, now)
+}
+
+// TagNewFiles is TagFiles for files some of which (fresh) the command has just registered: their tags all came from
+// their copies, untyped, so they are not checked (CheckTags checked what was typed for them before they were
+// registered), and a once key their copies gave a value already may get a second one, kept and reported as any
+// untyped arrival (docs/design/tags.md, "Tag key definitions").
+func (s *Store) TagNewFiles(ctx context.Context, ids []int64, fresh map[int64]bool, add []tags.Tag,
+	now time.Time) (TagResult, error) {
 	res := TagResult{Changed: map[int64]bool{}}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -130,22 +143,22 @@ func (s *Store) TagFiles(ctx context.Context, ids []int64, add []tags.Tag, now t
 	if err := checkNotDeleted(ctx, tx, ids); err != nil {
 		return res, err
 	}
-	var spelled []tags.Tag
-	for _, t := range add {
-		if i := slices.IndexFunc(spelled, t.Same); i >= 0 {
-			if spelled[i].Value != t.Value { // typed twice, in two spellings: the first is kept
-				res.Respelled = append(res.Respelled, Respelled{Typed: t, Spelled: spelled[i]})
-			}
-			continue
+	spelled, err := spellTags(ctx, tx, add, &res)
+	if err != nil {
+		return res, err
+	}
+	var check []int64
+	for _, id := range ids {
+		if !fresh[id] {
+			check = append(check, id)
 		}
-		sp, err := spelling(ctx, tx, t)
-		if err != nil {
-			return res, err
-		}
-		if sp.Value != t.Value {
-			res.Respelled = append(res.Respelled, Respelled{Typed: t, Spelled: sp})
-		}
-		spelled = append(spelled, sp)
+	}
+	if res.Misfits, err = checkTags(ctx, tx, check, spelled); err != nil || len(res.Misfits) > 0 {
+		return res, err
+	}
+	keys := keysOf(spelled)
+	if err := dropStaleKeys(ctx, tx, keys); err != nil {
+		return res, err
 	}
 	for _, id := range ids {
 		for _, t := range spelled {
@@ -161,10 +174,81 @@ func (s *Store) TagFiles(ctx context.Context, ids []int64, add []tags.Tag, now t
 	if len(res.Changed) == 0 {
 		return res, nil // nothing written: no snapshot
 	}
+	if err := settleKeys(ctx, tx, keys, now); err != nil {
+		return res, err
+	}
 	if err := s.commit(tx); err != nil {
 		return res, fmt.Errorf("commit tags: %w", err)
 	}
 	return res, nil
+}
+
+// CheckTags returns why giving each file the tags in add would break their keys' definitions, as TagFiles checks
+// them, changing nothing. An id of 0 is a file not in the register yet: it has no tags, so only what was typed is
+// checked (filo tag checks before it registers a file, docs/design/tags.md, "Tag key definitions").
+func (s *Store) CheckTags(ctx context.Context, ids []int64, add []tags.Tag) ([]Misfit, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	spelled, err := spellTags(ctx, tx, add, &TagResult{})
+	if err != nil {
+		return nil, err
+	}
+	return checkTags(ctx, tx, ids, spelled)
+}
+
+// spellTags gives each tag in add the spelling it has already, one tag given twice once, and adds to res each tag
+// typed in another spelling.
+func spellTags(ctx context.Context, tx *sql.Tx, add []tags.Tag, res *TagResult) ([]tags.Tag, error) {
+	var spelled []tags.Tag
+	for _, t := range add {
+		if i := slices.IndexFunc(spelled, t.Same); i >= 0 {
+			if spelled[i].Value != t.Value { // typed twice, in two spellings: the first is kept
+				res.Respelled = append(res.Respelled, Respelled{Typed: t, Spelled: spelled[i]})
+			}
+			continue
+		}
+		sp, err := spelling(ctx, tx, t)
+		if err != nil {
+			return nil, err
+		}
+		if sp.Value != t.Value {
+			res.Respelled = append(res.Respelled, Respelled{Typed: t, Spelled: sp})
+		}
+		spelled = append(spelled, sp)
+	}
+	return spelled, nil
+}
+
+// checkTags returns why each file (0: one not registered yet, with no tags) given spelled would break its keys'
+// definitions (tags.Check), with each file's path.
+func checkTags(ctx context.Context, tx *sql.Tx, ids []int64, spelled []tags.Tag) ([]Misfit, error) {
+	defs, err := keyDefs(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	var bad misfits
+	for _, id := range ids {
+		var had []tags.Tag
+		if id != 0 {
+			if had, err = fileTagsIn(ctx, tx, id); err != nil {
+				return nil, err
+			}
+		}
+		will := slices.Clone(had)
+		for _, t := range spelled {
+			if !slices.ContainsFunc(will, t.Same) {
+				will = append(will, t)
+			}
+		}
+		bad.add(id, tags.Check(had, will, defs))
+	}
+	if len(bad) == 0 {
+		return nil, nil
+	}
+	return bad.withPaths(ctx, tx)
 }
 
 // UntagFiles removes from each file every tag that one of remove names: a tag in any case, or every value of a key
@@ -192,6 +276,15 @@ func (s *Store) UntagFiles(ctx context.Context, ids []int64, remove []tags.Searc
 	}
 	if len(res.Changed) == 0 {
 		return res, nil
+	}
+	var keys []string
+	for _, q := range remove {
+		if q.Key != "" {
+			keys = append(keys, q.Key)
+		}
+	}
+	if err := settleKeys(ctx, tx, keys, now); err != nil {
+		return res, err
 	}
 	if err := s.commit(tx); err != nil {
 		return res, fmt.Errorf("commit tags: %w", err)
@@ -303,7 +396,11 @@ func (s *Store) JournalTag(ctx context.Context, fileID int64, t tags.Tag, add bo
 		return false, nil
 	}
 	changed := false
+	keys := keysOf([]tags.Tag{t})
 	if add {
+		if err := dropStaleKeys(ctx, tx, keys); err != nil {
+			return false, err
+		}
 		sp, err := spelling(ctx, tx, t)
 		if err != nil {
 			return false, err
@@ -320,6 +417,9 @@ func (s *Store) JournalTag(ctx context.Context, fileID int64, t tags.Tag, add bo
 	}
 	if !changed {
 		return false, nil
+	}
+	if err := settleKeys(ctx, tx, keys, now); err != nil {
+		return false, err
 	}
 	return true, s.commit(tx)
 }

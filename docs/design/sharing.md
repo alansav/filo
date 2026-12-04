@@ -79,6 +79,27 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
     copied rule outranks rules on the directories between), and no terminal or `-y` leaves it. `filo rules` flags
     such rules. A rule left above still has its per-file outcomes shared. Needs copying or moving one rule into a
     subdirectory, which `rules copy` refuses today.
+  - Tag key definitions (see [Tags](tags.md), "Tag key definitions"; item 49), by key, with their global effect,
+    as a policy: every definition, deduced as well as set, so a synced directory ends up the same on every device.
+    Each part is its own thing decided: a key's type, its once or several, each allowed value of a list (two values
+    added on two devices merge), and the removal of a set definition. A definition deduced on another device, taken
+    in while no file here has the key, is **held**: kept with no file until the journal removes it (or `filo tags
+    remove KEY:` here, which is shared), so a device the files have not reached yet still checks the values typed
+    there. A conflict has a safe side, as below:
+    **devices that disagree on a key's type (deduced or set) make it unknown**, which accepts any value, a cleanup
+    for the person (`filo tags info` says which device has which; any `filo tags set` resolves it), not an error;
+    once against several is several, nothing to fix, and not counted as a conflict (nor a type set on one device
+    and deduced the same on another). **From the journal, a change of definition never touches a
+    tag**, as a policy is removed on a device only where nothing uses it: a removal drops the set definition and
+    the key is deduced again from its values here (a tag on a file in an unsynced part of the root keeps its key);
+    a `set`, or an allowed value removed, changes the definition, and the values here that no longer fit are kept
+    and reported. **The same file given two values of a once key on two devices** is a conflict on the file
+    (both tags stay, as tags merge): counted by `filo report`, both sides in `filo info`, `tags` in the CSV's
+    `conflict` column; a decision that removes one of the values (`filo untag`, the CSV's `tags` cell), or makes
+    the key several, resolves it (one device giving both is no conflict, only values that do not fit). The upgrade
+    to schema 25 deduces each key on each device and writes the deductions, which disagreement then makes unknown. A
+    build before item 49 keeps and skips these lines, as any unknown kind (replaying them later is a deferred
+    improvement).
   - Policies, by a shared ID (so a rename is a change of name, not a new policy), with their global effect: a
     policy changed on one device changes it everywhere, its unsynced files included; changing one says where else
     it applies. Removing one is shared, and happens on a device only where nothing uses it.

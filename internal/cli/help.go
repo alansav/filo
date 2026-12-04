@@ -64,6 +64,9 @@ var overview = struct {
 			{Name: "file get FILE... --FIELD...", Text: "print fields of files, for scripts: --retention, --keep-until …"},
 			{Name: "tag|untag FILE... TAG...", Text: "give files tags, such as sender:British Gas or urgent, or remove them"},
 			{Name: "tags", Text: "list the tags in use, with how many files have each"},
+			{Name: "tags info KEY:", Text: "show a key's definition, its values and those that do not fit"},
+			{Name: "tags set|add|remove", Text: "set a key's type (date, string, list) or once or several, change a " +
+				"list's values"},
 			{Name: "tags rename OLD NEW", Text: "rename a tag, or a key, on every file that has it"},
 		}},
 		{"Finding", []view.Term{
@@ -440,10 +443,23 @@ var commandHelps = map[string]commandHelp{
 		},
 	},
 	"tags": {
-		usage: []string{"filo tags", "filo tags rename OLD NEW [-y] [--dry-run]"},
+		usage: []string{"filo tags", "filo tags info KEY:", "filo tags set KEY: date|string|list|once|several",
+			"filo tags add KEY:VALUE", "filo tags remove KEY:VALUE|KEY:", "filo tags rename OLD NEW [-y] [--dry-run]"},
 		before: []string{
 			"Lists every tag in use with how many files have it (files deleted by filo do not count), and how many " +
-				"files have a tag and how many none.",
+				"files have a tag and how many none. A bare tag is listed by itself, and a list key value by value; " +
+				"any other key (date, string or unknown) is one line: its type, several if a file may have several " +
+				"values of it, a date key's first and last value, and how many values. Values that do not fit their " +
+				"key (taken from copies, say) are counted.",
+			"tags info shows a key's definition (its type, once or several per file, set or deduced from its " +
+				"values), each value with how many files have it, and the values that do not fit, with their files.",
+			"A key's definition is deduced from its first values (all dates: a date, else a string; once per file) " +
+				"and goes with its last value. tags set changes it, and keeps it with no file: date (refused while a " +
+				"value is not a real date written YYYY-MM-DD), string (any value), list (the values the key has now " +
+				"become its allowed values), once (refused while a file has two values) or several. tags add and " +
+				"remove change a list key's allowed values (remove is refused while a file has the value); tags " +
+				"remove KEY: removes a definition you set (or one another device deduced), once no file has the key. None of them changes a tag, so " +
+				"none asks.",
 			"tags rename gives every file that has OLD the tag NEW instead, spelled as typed: it fixes a typo in a " +
 				"key or a value, or changes only the case (sender:british gas to sender:British Gas). With key: for " +
 				"both (sendr: sender:) it renames the key of every value. A file that has both keeps one.",

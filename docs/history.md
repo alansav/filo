@@ -1419,6 +1419,60 @@ Built on branch `snapshot-restore` the same day, one slice per session, reviewed
   asking, a directory away at the first run, a fork). Not tested: a snapshot from before schema 14 (a new device), a
   snapshot that fails `quick_check`, and completion with `--db=PATH`.
 
+## Tag key definitions: how item 49 was built
+
+`filo tags` was cluttered by keys whose values differ from file to file (`invoice`, `period_from`), and the clutter
+made the person hesitate over what to tag. Designed with the person on 2026-12-03: each `key:value` key has a
+definition, a type (date, string, list, unknown) and once or several values per file, deduced from the key's first
+values and never declared first; a value that does not fit is refused where it is typed, and kept and reported when it
+arrives untyped (the journal, copies); `filo tags` shows a date or string key on one line and a list key value by
+value; `filo tags info|set|add|remove KEY:` show and change a definition; the journal shares every definition, two
+devices deducing a key's type apart making it unknown; a date or string key on the find page opens to a search box.
+Range search was split out as item 52 (searching by period). A principle came with it (`design.md`, principle 7):
+every feature is shared through the journal.
+
+Built on branch `tag-definitions` from 2026-12-03 to 2026-12-04, one slice per session, reviewed once at the end
+(medium):
+
+- **Slice 1, the design**: the principle, item 52, and the design moved into `design/tags.md` ("Tag key
+  definitions"), with its parts in `sharing.md`, `tag-index-pages.md`, `commands.md` and `bash-completion.md`.
+  Settled then: mixed values in a key's first command make a string; a key renamed to a key no file has takes its
+  definition; `filo tags set` on a key no file has defines it ahead; unknown is never set. The person accepted that
+  after the upgrade every key browsed by value is a string until set to `list`.
+- **Slice 2, the store**: `internal/tags` types and `Deduce`; schema 25 (`tag_keys`, `tag_key_values`; the upgrade
+  deduces, a mix being unknown); every tag write deduces a new key's definition and drops a deduced one with the key's
+  last value; a key rename moves its definition. No change-history table: the journal compares definitions by state,
+  as policies.
+- **Slice 3, checking**: `tags.Check` (only values a file gains are type-checked; once is refused only when a file
+  would have more values than it had; an unknown key is still once-checked); `TagFiles`, `filo update`'s rows and
+  `filo tags rename` refuse what does not fit, and `filo tag` lists each value's problem, then each file's.
+- **Slice 4, the commands**: `filo tags` (a key on one line with its type, several, a date key's range and a count of
+  what does not fit; a list key value by value), `filo tags info KEY:`, `filo tags set|add|remove`, the view's
+  indented table row and range, help and completion (a list key's values not allowed yet offered to `tags add`).
+- **Slice 5, the journal**: settings `tagkey:`, `tagkeyseveral:` and `tagkeyvalue:`, global as policies; a deduced
+  definition taken in while no file here has the key is held until the journal removes it; type disagreement is
+  unknown, once against several is several; two values of a once key given on two devices are a conflict on the
+  file, ended by removing one or making the key several; `filo info` and `filo tags info` show both.
+- **Slice 6, the find page**: each key's type in the tag index's data (and its hash); a date or string key opens to a
+  search box offering nothing until something is typed, at most 20 values, a date key newest first. Checked with Node's
+  fake DOM only, not in a real browser.
+- **Review findings**, fixed: `JournalKeySeveral` and `JournalKeyValue` wrote to a stale deduced definition (its last
+  file disposed of), reporting a change the next tag write dropped; a type from another device given to such a key
+  made a new definition, once with no allowed value, while its several and value settings were already seen, so the
+  device then published once as its own (now a definition new here gets its several and allowed values as in effect);
+  `filo tags` said "2 values do not fit its key". And, decided by the person: `filo tag` registered a new file before
+  checking its tags, so a refusal said "Nothing was changed" after the register had changed. It now checks first
+  (what was typed, against the definitions alone); a new file's copies' tags are untyped arrivals, so a once key they
+  give a value already takes the typed one too, both kept, and `filo tag` flags the file. Left as it was: a key that
+  first arrives through copies is deduced from their values (as designed).
+- **Tests**: deducing and checking (dates, mixes, once and several, unknown); the upgrade; definitions kept, dropped
+  and moved by tag writes, dispose and rename; refusals by `filo tag`, an update's row and `filo tags rename`, and
+  `CheckTags` before a file is registered; the listing, `tags info`, `set`, `add` and `remove` end to end, with
+  completion; the journal (every part shared and not written back, held definitions, disagreement, the once
+  conflict, a type over a stale definition); the find page's search box with `node --test`. Not tested: the upgrade's
+  first publishing on its own (publishing compares state, so deductions go out at the first run), and the find page in
+  a real browser.
+
 ## Notes on decisions
 
 Short notes taken out of `design.md` on 2026-11-17, by the section they were in.

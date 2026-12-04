@@ -696,3 +696,33 @@ func TestTableBelow(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
+
+// TestTableIndent: a row further in keeps the columns lined up with the rest (filo tags, a list key's values).
+func TestTableIndent(t *testing.T) {
+	r, b := plainView()
+	r.Table([]TableRow{
+		{Name: "urgent", Cells: []string{"", "1 file"}},
+		{Name: "invoice", Cells: []string{"string . 180 values", "180 files"}},
+		{Name: "type", Cells: []string{"list"}},
+		{Indent: 2, Name: "type:statement", Cells: []string{"", "0 files"}, Notes: []string{"allowed"}},
+	}, false, true)
+	want := "  urgent                                      1 file\n" +
+		"  invoice            string . 180 values   180 files\n" +
+		"  type               list\n" +
+		"    type:statement                           0 files\n" +
+		"      - allowed\n"
+	if got := b.String(); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestRange(t *testing.T) {
+	plain, _ := plainView()
+	term, _ := termView(80, true)
+	if got := plain.Range("2024-01-04", "2026-11-30"); got != "2024-01-04 ... 2026-11-30" {
+		t.Errorf("plain: %q", got)
+	}
+	if got := term.Range("2024-01-04", "2026-11-30"); got != "2024-01-04 … 2026-11-30" {
+		t.Errorf("terminal: %q", got)
+	}
+}

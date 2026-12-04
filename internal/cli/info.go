@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/alansav/filo/internal/info"
@@ -222,6 +223,16 @@ func sharedOf(ctx context.Context, s *store.Store, fileID int64) ([]info.Shared,
 	for _, d := range devs {
 		names[d.Dev] = d.Name
 	}
+	// Two values of a once key given on two devices: the tag decisions of that key that add a value are in conflict.
+	conflicted, err := s.ConflictedFiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	onceKey := func(d store.Decision) bool {
+		return d.Value != "" && slices.ContainsFunc(conflicted[fileID], func(k string) bool {
+			return strings.Count(k, ":") == 1 && strings.HasPrefix(d.Key, k+":")
+		})
+	}
 	values := map[string]map[string]bool{}
 	for _, d := range ds {
 		if values[d.Key] == nil {
@@ -251,7 +262,7 @@ func sharedOf(ctx context.Context, s *store.Store, fileID int64) ([]info.Shared,
 			name = d.Dev
 		}
 		out = append(out, info.Shared{What: what, Value: value, Device: name, Decided: d.Decided,
-			Conflict: len(values[d.Key]) > 1})
+			Conflict: len(values[d.Key]) > 1 || onceKey(d)})
 	}
 	return out, nil
 }

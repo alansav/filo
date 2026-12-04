@@ -493,10 +493,7 @@ func Join(ctx context.Context, s *store.Store, t Target, now time.Time) (store.S
 			for i := from; i < len(ch.Decisions); i++ {
 				ch.Decisions[i].Applied = true
 				if d := ch.Decisions[i]; d.FID == store.SettingsFID {
-					id := int64(-1) // this synced directory's, filled in once it has an ID
-					if strings.HasPrefix(d.Key, keyPolicy) {
-						id = 0
-					}
+					id := seenID(d.Key, -1) // -1: this synced directory's, filled in once it has an ID
 					ownSeen = append(ownSeen, seenValue{id, d.Key, d.Value})
 				}
 			}
