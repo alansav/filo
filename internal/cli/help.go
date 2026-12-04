@@ -443,7 +443,10 @@ var commandHelps = map[string]commandHelp{
 		usage: []string{"filo tags", "filo tags rename OLD NEW [-y] [--dry-run]"},
 		before: []string{
 			"Lists every tag in use with how many files have it (files deleted by filo do not count), and how many " +
-				"files have a tag and how many none.",
+				"files have a tag and how many none. A bare tag is listed by itself, and a list key value by value; " +
+				"any other key (date, string or unknown) is one line: its type, several if a file may have several " +
+				"values of it, a date key's first and last value, and how many values. Values that do not fit their " +
+				"key (taken from copies, say) are counted.",
 			"tags rename gives every file that has OLD the tag NEW instead, spelled as typed: it fixes a typo in a " +
 				"key or a value, or changes only the case (sender:british gas to sender:British Gas). With key: for " +
 				"both (sendr: sender:) it renames the key of every value. A file that has both keeps one.",

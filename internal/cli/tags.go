@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/store"
@@ -38,7 +40,9 @@ func (e *env) tags(ctx context.Context, dbBefore string, args []string) error {
 		"renames one", pos[0])}
 }
 
-// listTags shows every tag in use with its count of files, and how many files have a tag and how many have none.
+// listTags shows every tag in use with its count of files, and how many files have a tag and how many have none:
+// bare tags one by one, a list key value by value with its allowed values no file has, and any other key one line
+// (docs/design/tags.md, "Tag key definitions").
 func (e *env) listTags(ctx context.Context, db string) error {
 	s, err := e.open(ctx, db)
 	if err != nil {
@@ -49,9 +53,17 @@ func (e *env) listTags(ctx context.Context, db string) error {
 	if err != nil {
 		return err
 	}
+	defs, err := s.TagKeys(ctx)
+	if err != nil {
+		return err
+	}
+	files, err := s.KeyFiles(ctx, "")
+	if err != nil {
+		return err
+	}
 	r := e.view
 	untagged := report.Count(sum.Untagged) + " untagged"
-	if len(sum.Tags) == 0 {
+	if len(sum.Tags) == 0 && len(defs) == 0 {
 		r.Heading("Tags", view.Where{}, "none", untagged)
 		r.Blank()
 		r.Next("Next: filo tag FILE... TAG... tags files")
@@ -60,12 +72,120 @@ func (e *env) listTags(ctx context.Context, db string) error {
 	r.Heading("Tags", view.Where{}, report.Count(int64(len(sum.Tags))),
 		report.Plural(sum.Tagged, "file tagged", "files tagged"), untagged)
 	r.Blank()
-	rows := make([]view.TableRow, len(sum.Tags))
-	for i, c := range sum.Tags {
-		rows[i] = view.TableRow{Name: c.Tag.String(), Cells: []string{report.Plural(c.Files, "file", "files")}}
+	byKey := map[string][]store.TagCount{}
+	for _, c := range sum.Tags {
+		byKey[c.Tag.Key] = append(byKey[c.Tag.Key], c)
 	}
-	r.Table(rows, true)
+	def := map[string]store.TagKey{}
+	for _, d := range defs {
+		def[d.Key] = d
+	}
+	var rows []view.TableRow
+	for _, c := range byKey[""] {
+		rows = append(rows, view.TableRow{Name: c.Tag.String(), Cells: []string{"", filesCount(c.Files)}})
+	}
+	unfit := 0
+	for _, key := range keysIn(sum.Tags, defs) {
+		d, ok := def[key]
+		if !ok { // a key with no definition: none has come here yet
+			d = store.TagKey{Key: key, Definition: tags.Definition{Type: tags.TypeString}}
+		}
+		n := unfitCount(d, files[key])
+		unfit += n
+		row := view.TableRow{Name: key, Cells: []string{r.Join(keyFacts(r, d, byKey[key])...),
+			filesCount(int64(len(files[key])))}}
+		if n > 0 {
+			row.Attention = pluralWord(n, "1 does not fit", fmt.Sprintf("%d do not fit", n))
+		}
+		if d.Type != tags.TypeList {
+			rows = append(rows, row)
+			continue
+		}
+		row.Cells = row.Cells[:1]
+		rows = append(rows, row)
+		for _, v := range listValues(d, byKey[key]) {
+			rows = append(rows, view.TableRow{Indent: 2, Name: v.Tag.String(), Cells: []string{"", filesCount(v.Files)}})
+		}
+	}
+	r.Table(rows, false, true)
+	if unfit > 0 {
+		r.Count(view.Attention, pluralWord(unfit, "1 value does not", fmt.Sprintf("%d values do not", unfit))+
+			" fit its key: filo tags info KEY: lists them")
+	}
 	return nil
+}
+
+func filesCount(n int64) string { return report.Plural(n, "file", "files") }
+
+// keysIn is the keys of ts and of defs (a definition set on a key no file has), each once, in order.
+func keysIn(ts []store.TagCount, defs []store.TagKey) []string {
+	var keys []string
+	for _, c := range ts {
+		if c.Tag.Key != "" && !slices.Contains(keys, c.Tag.Key) {
+			keys = append(keys, c.Tag.Key)
+		}
+	}
+	for _, d := range defs {
+		if !slices.Contains(keys, d.Key) {
+			keys = append(keys, d.Key)
+		}
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// unfitCount is how many problems the files' values of d's key have with d: each value that does not fit its type,
+// and each file with two values of a once key.
+func unfitCount(d store.TagKey, files []store.KeyFile) int {
+	k := tags.Key{Definition: d.Definition, Allowed: d.Allowed}
+	n := 0
+	for _, f := range files {
+		n += len(k.Unfit(d.Key, f.Values))
+	}
+	return n
+}
+
+// keyFacts is a key's line in filo tags: its type, several if so, and, but for a list, a date key's first and last
+// value, how many values, and why an unknown key is unknown (its values of both kinds; one whose values have been
+// made one kind since stays unknown until its type is set).
+func keyFacts(r *view.Renderer, d store.TagKey, values []store.TagCount) []string {
+	facts := []string{string(d.Type)}
+	if d.Several {
+		facts = append(facts, "several")
+	}
+	if d.Type == tags.TypeList {
+		return facts
+	}
+	var dates []string
+	others := false
+	for _, v := range values {
+		if tags.IsDate(v.Tag.Value) {
+			dates = append(dates, v.Tag.Value)
+		} else {
+			others = true
+		}
+	}
+	switch {
+	case d.Type == tags.TypeDate && len(dates) > 1:
+		facts = append(facts, r.Range(slices.Min(dates), slices.Max(dates)))
+	case d.Type == tags.TypeDate && len(dates) == 1:
+		facts = append(facts, dates[0])
+	case d.Type == tags.TypeUnknown && len(dates) > 0 && others:
+		facts = append(facts, "dates and other values")
+	}
+	return append(facts, report.Plural(int64(len(values)), "value", "values"))
+}
+
+// listValues is a list key's values: those files have, and its allowed values no file has (none), in folded order.
+func listValues(d store.TagKey, values []store.TagCount) []store.TagCount {
+	out := slices.Clone(values)
+	for _, a := range d.Allowed {
+		if !slices.ContainsFunc(values, func(c store.TagCount) bool { return tags.Fold(c.Tag.Value) == tags.Fold(a) }) {
+			out = append(out, store.TagCount{Tag: tags.Tag{Key: d.Key, Value: a}})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b store.TagCount) int { return cmp.Compare(a.Tag.Folded(), b.Tag.Folded()) })
+	return out
 }
 
 // renameTag is filo tags rename OLD NEW, across every file that has OLD: it asks first when NEW is a tag (or key)

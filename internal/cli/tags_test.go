@@ -78,6 +78,29 @@ func TestTagsRenameAsksBeforeMerging(t *testing.T) {
 		"--dry-run").stdout, "Rename type:invoice   to type:new . 1 file", "Dry run: nothing changed.")
 	ct.contains("-y", filo(ExitOK, "", false, "tags", "rename", "type:invoice", "type:bill", "-y").stdout,
 		"Done   renamed type:invoice to type:bill . 1 file")
-	ct.contains("merged", tagsNow(), "type:bill   2 files")
+	ct.contains("merged", tagsNow(), "type   string . 1 value   2 files")
 	ct.contains("list takes no -y", filo(ExitUsage, "", false, "tags", "-y").stderr, "-y and --dry-run are for tags rename")
+}
+
+// TestTagsListsKeys: filo tags shows a bare tag by itself and each other key on one line, with its type, several if
+// so, a date key's first and last value, and the values that do not fit (two values of a once key, taken by a copy
+// from copies that differed) counted on its line and at the end (docs/design/tags.md, "Tag key definitions").
+func TestTagsListsKeys(t *testing.T) {
+	ct := newTagTest(t)
+	filo, in := ct.filo, ct.in
+	sep, oct, note := in("received/2026/09/2026-09-02 British Gas Bill.pdf"),
+		in("received/2026/10/2026-10-03 British Gas Bill.pdf"), in("notes/ideas.txt")
+	filo(ExitOK, "", false, "tag", sep, "paid:2026-09-20", "invoice:00123", "urgent")
+	filo(ExitOK, "", false, "tag", oct, "paid:2026-10-21", "invoice:00124")
+	filo(ExitOK, "", false, "tag", note, "project:house", "project:car")
+	ct.write("copies/a.txt", "same")
+	ct.write("copies/b.txt", "same")
+	filo(ExitOK, "", false, "scan")
+	filo(ExitOK, "", false, "tag", in("copies/a.txt"), "paid:2026-01-31")
+	filo(ExitOK, "", false, "tag", in("copies/b.txt"), "paid:2026-02-28")
+	ct.write("copies/c.txt", "same") // takes both paid: values
+	filo(ExitOK, "", false, "scan")
+	var out strings.Builder
+	out.WriteString("$ filo tags\n" + filo(ExitOK, "", true, "tags").stdout)
+	golden(t, "tags-keys.txt", ct.root, out.String())
 }
