@@ -24,6 +24,7 @@ const data = {
     { n: 'Welcome Letter.pdf', d: 'received/2025', h: './received/2025/Welcome%20Letter.pdf', t: '2025-01-05', g: [0, 3] },
     { n: 'notes.txt', d: '', h: './notes.txt', t: '2024-06-30', g: [] },
   ],
+  types: { sender: 'string', type: 'list' },
 };
 const model = Find.prepare(data);
 const names = (files) => files.map((f) => f.name);
@@ -86,6 +87,32 @@ test('suggest: labels holding the text, among what is offered, most files first,
   assert.deepEqual(labels(Find.suggest(model, state({ tags: [1] }), 'letter', 8)), [], 'EDF sent no letter');
   assert.deepEqual(labels(Find.suggest(model, state({ tags: [3] }), 'bill', 8)), ['type:bill'],
     'another value of a selected key is still offered');
+});
+
+test('searchable and keyValues: a date or string key is searched for its values, a date key newest first', () => {
+  assert.equal(Find.searchable(model, 'sender'), true);
+  assert.equal(Find.searchable(model, 'type'), false, 'a list key opens to its values');
+  assert.equal(Find.searchable(model, ''), false, 'the bare tags');
+  assert.equal(Find.searchable(model, 'toString'), false, 'a key with no type, named as an object property');
+  const sender = Find.facets(model, state({})).find((k) => k.key === 'sender');
+  assert.deepEqual(Find.keyValues(model, sender, '', 20), [], 'nothing before something is typed');
+  assert.deepEqual(Find.keyValues(model, sender, ' GAS ', 20).map((v) => v.value), ['British Gas']);
+  const dated = Find.prepare({
+    title: 'Files', browse: '', types: { received: 'date' },
+    tags: [
+      { k: 'received', v: '2026-09-02', p: 'a.html' }, { k: 'received', v: '2026-10-03', p: 'b.html' },
+      { k: 'received', v: '2025-10-01', p: 'c.html' },
+    ],
+    files: [
+      { n: 'a', d: '', h: './a', t: '2026-09-02', g: [0] }, { n: 'b', d: '', h: './b', t: '2026-10-03', g: [1] },
+      { n: 'c', d: '', h: './c', t: '2025-10-01', g: [2] }, { n: 'd', d: '', h: './d', t: '2026-09-02', g: [0] },
+    ],
+  });
+  const received = Find.facets(dated, state({}))[0];
+  assert.deepEqual(Find.keyValues(dated, received, '20', 20).map((v) => v.value),
+    ['2026-10-03', '2026-09-02', '2025-10-01'], 'newest first, though 2026-09-02 has more files');
+  assert.deepEqual(Find.keyValues(dated, received, '-10', 20).map((v) => v.value), ['2026-10-03', '2025-10-01']);
+  assert.deepEqual(Find.keyValues(dated, received, '20', 1).map((v) => v.value), ['2026-10-03'], 'at most limit');
 });
 
 test('subdirs: the directories directly under the chosen one holding selected files', () => {
@@ -205,6 +232,28 @@ test('the page: drawn from the data, and the box, a suggestion, a chip and the a
   assert.equal(dom.loc.hash, '#tag=sender%3AEDF');
   $('subdirs').all((e) => e.tagName === 'button')[0].fire('click');
   assert.match(dom.loc.hash, /dir=received/);
+  // A string key opens to a search box offering its values as the person types; a list key to its values.
+  dom.loc.hash = '';
+  dom.win.listeners.get('hashchange')();
+  const details = $('keys').all((e) => e.tagName === 'details');
+  const senderBox = details[0].all((e) => e.tagName === 'input')[0];
+  assert.ok(senderBox, 'sender, a string key, has a search box');
+  assert.equal(details[0].all((e) => e.tagName === 'button').length, 0, 'no value offered before typing');
+  assert.equal(details[1].all((e) => e.tagName === 'input').length, 0, 'type, a list key, has none');
+  assert.ok(details[1].all((e) => e.tagName === 'button').length > 0, 'type lists its values');
+  senderBox.value = 'xyz';
+  senderBox.fire('input');
+  assert.equal(details[0].all((e) => e.className === 'empty')[0].hidden, false, 'says no value holds it');
+  senderBox.value = 'edf';
+  senderBox.fire('input');
+  const offered = details[0].all((e) => e.tagName === 'button');
+  assert.equal(offered.length, 1);
+  assert.match(offered[0].text(), /EDF/);
+  offered[0].fire('click');
+  assert.match(dom.loc.hash, /tag=sender%3AEDF/, 'the value offered is added');
+  const again = $('keys').all((e) => e.tagName === 'details')[0].all((e) => e.tagName === 'input')[0];
+  assert.equal(again.value, 'edf', 'the typed text is kept when the page is drawn again');
+
   // A result's name previews it: a PDF in the browser's PDF viewer, a .txt in a frame with scripts off; one the
   // browser cannot show says so; Open links to the file; Close (or Escape) empties the pane.
   dom.loc.hash = '';

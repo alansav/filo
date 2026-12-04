@@ -142,7 +142,7 @@ func TestUpdate(t *testing.T) {
 		t.Errorf("update after tagging: %+v, %v", o, err)
 	}
 
-	// A key's definition changes (no tag does): the data differs, so the update is not skipped.
+	// A key's definition changes (no tag does): the pages are written again, the find page offering it as a list.
 	if k := o.Data.Keys[0]; k.Key != "sender" || k.Type != tags.TypeString {
 		t.Errorf("sender deduced: %+v", k)
 	}
@@ -150,7 +150,7 @@ func TestUpdate(t *testing.T) {
 		t.Fatal(err)
 	}
 	o, err = Update(e.ctx, e.s, e.index("bills", "index"), false, now, nil)
-	if err != nil || o.Skipped || o.Data.Keys[0].Type != tags.TypeList {
+	if err != nil || o.Skipped || o.Result.Written == 0 || o.Data.Keys[0].Type != tags.TypeList {
 		t.Errorf("update after setting the key's type: %+v, %v", o, err)
 	}
 

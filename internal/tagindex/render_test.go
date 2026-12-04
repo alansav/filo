@@ -122,7 +122,7 @@ func TestRender(t *testing.T) {
 // viewer) and nothing else (nothing from the internet), the data as JSON that reads back, and no call in the script
 // that could fetch.
 func TestRenderFindPage(t *testing.T) {
-	d, err := Build(bills, sample(t), nil)
+	d, err := Build(bills, sample(t), sampleDefs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,6 +160,10 @@ func TestRenderFindPage(t *testing.T) {
 	}
 	if len(fd.Files) != len(d.Files) || len(fd.Tags) != d.Tags() || fd.Browse != "./.index/index.html" {
 		t.Errorf("data: %d files, %d tags, browse %q", len(fd.Files), len(fd.Tags), fd.Browse)
+	}
+	// Each key's type, for the keys of the index that have a definition (not invoice: no file here has it).
+	if want := map[string]string{"sender": "string", "type": "list"}; !maps.Equal(fd.Types, want) {
+		t.Errorf("types %v, want %v", fd.Types, want)
 	}
 	for _, f := range fd.Files {
 		for _, g := range f.G {

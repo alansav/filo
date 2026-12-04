@@ -4,7 +4,7 @@ header h1 { margin-top: 0.5rem; }
 .browse { margin: 0 0 0.75rem; }
 .browse a { display: inline-block; min-height: 44px; line-height: 44px; }
 .box { position: relative; }
-#q {
+#q, .key-search {
   width: 100%;
   min-height: 44px;
   padding: 0.5rem 0.85rem;
@@ -70,6 +70,7 @@ details summary {
 }
 details summary .count { margin-left: 0.5rem; }
 .keys { margin-bottom: 1rem; }
+.key-search { margin-bottom: 0.5rem; }
 .keys details:last-child, .dirs { border-bottom: 1px solid var(--line); }
 .dirs { margin-top: 0.75rem; }
 .crumbs { color: var(--muted); font-size: 0.9rem; }
