@@ -123,12 +123,18 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   - **Refused where typed.** A value that does not fit its key's definition (`paid:31/01/2026 is not a date
     (YYYY-MM-DD)`, `status:closed is not one of status:'s values: open, waiting`, `sender: is once per file and the
     file has sender:EDF`) is refused with why, by every command where the person types tags: `filo tag` checks every
-    value first and changes nothing if any fails, listing every problem; `filo update` refuses the row (a cell
+    value first and changes nothing if any fails, listing every problem (before it registers a file new to the
+    register, so a refusal leaves the register as it was: what was typed for such a file is checked against the
+    definitions alone, and two values of a once key typed together are refused; its copies' tags are not checked,
+    and a once key they give a value already still takes the typed one: both are kept, and `filo tag` flags the
+    file, as below); `filo update` refuses the row (a cell
     replaces the file's tags, so a cell changing a once key's value fits; one holding two values of it does not);
     `filo tags rename` refuses a NEW value that does not fit, or a merge that would give a file two values of a once
     key, and a key renamed to a key no file has takes its definition with it. Any value of an unknown key is
     accepted. **A value that arrives untyped is kept, never dropped**: one taken from the journal, or from copies by
-    a new file; it is reported as not fitting by `filo tags` and `filo tags info`, for the person to fix.
+    a new file; it is reported as not fitting by `filo tags` and `filo tags info`, for the person to fix (and by
+    `filo tag`, for a file it registered: `! sender: is once per file and the file has sender:EDF, sender:Engie`,
+    with the file's path).
   - **`filo tags`** shows each date, string and unknown key as one line (its type, `several` if so, how many values
     and files, a date key's first and last value, and for unknown why), a list key value by value with its allowed
     values no file has (`0 files`), and a count of the values that do not fit their key:
