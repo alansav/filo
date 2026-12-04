@@ -51,10 +51,12 @@ func (s *Store) JournalKeyType(ctx context.Context, key string, typ tags.Type, s
 	return true, s.commit(tx)
 }
 
-// JournalKeySeveral sets whether a file may have several values of key. A key with no definition here (removed
-// since) is left alone. It reports whether the register changed.
+// JournalKeySeveral sets whether a file may have several values of key. A key with no definition in effect here
+// (removed since, or a deduced one whose last value went with a file disposed of) is left alone: a stale row is
+// dropped by the next tag write, and what was written to it with it. It reports whether the register changed.
 func (s *Store) JournalKeySeveral(ctx context.Context, key string, several bool, now time.Time) (bool, error) {
-	res, err := s.exec(ctx, `UPDATE tag_keys SET several = ?, changed_utc = ? WHERE key = ? AND several != ?`,
+	res, err := s.exec(ctx, `UPDATE tag_keys SET several = ?, changed_utc = ? WHERE key = ? AND several != ?
+		AND key IN (SELECT k.key FROM tag_keys k WHERE `+liveKey+`)`,
 		several, utc(now), key, several)
 	if err != nil {
 		return false, fmt.Errorf("define tag key %s: %w", key, err)
@@ -64,13 +66,14 @@ func (s *Store) JournalKeySeveral(ctx context.Context, key string, several bool,
 }
 
 // JournalKeyValue adds value to key's allowed values (spelled so, unless allowed already, matched ignoring case),
-// or removes it. A key with no definition here is left alone. It reports whether the register changed.
+// or removes it. A key with no definition in effect here is left alone, as for JournalKeySeveral. It reports whether
+// the register changed.
 func (s *Store) JournalKeyValue(ctx context.Context, key, value string, add bool, now time.Time) (bool, error) {
 	var res sql.Result
 	var err error
 	if add {
 		res, err = s.exec(ctx, `INSERT INTO tag_key_values (key, value, folded, added_utc)
-			SELECT key, ?, ?, ? FROM tag_keys WHERE key = ? ON CONFLICT (key, folded) DO NOTHING`,
+			SELECT k.key, ?, ?, ? FROM tag_keys k WHERE k.key = ? AND `+liveKey+` ON CONFLICT (key, folded) DO NOTHING`,
 			value, tags.Fold(value), utc(now), key)
 	} else {
 		res, err = s.exec(ctx, `DELETE FROM tag_key_values WHERE key = ? AND folded = ?`, key, tags.Fold(value))

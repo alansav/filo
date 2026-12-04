@@ -69,6 +69,15 @@ func TestJournalKeyDefinitions(t *testing.T) {
 			{do: several("sender", true), keys: "paid string"},
 			{do: value("sender", "x", true), keys: "paid string"},
 		}},
+		{"several and values of a stale definition are left alone", true, []step{
+			{do: func(e *reviewEnv) (bool, error) {
+				_, err := e.s.db.ExecContext(e.ctx, `DELETE FROM tags WHERE key = 'paid'`) // as a dispose leaves it
+				return false, err
+			}, keys: ""},
+			{do: several("paid", true), keys: ""},
+			{do: value("paid", "x", true), keys: ""},
+			{do: typ("paid", tags.TypeList, false), changed: true, keys: "paid list held"},
+		}},
 		{"a removal deduces the key again from the values here", false, []step{
 			{do: typ("paid", tags.TypeDate, true), changed: true, keys: "paid date set"},
 			{do: remove("paid"), changed: true, keys: "paid string"},
