@@ -185,14 +185,15 @@ func (s *Store) RemoveKeyValue(ctx context.Context, key, value string, now time.
 	})
 }
 
-// RemoveKey removes a definition the person set (ErrNoKeyDefinition with none, ErrKeyDeduced for a deduced one,
-// which goes with the key's last value), refused while files have the key.
+// RemoveKey removes a definition the person set, or one held from another device's journal (ErrNoKeyDefinition
+// with none, ErrKeyDeduced for one deduced here, which goes with the key's last value), refused while files have the
+// key.
 func (s *Store) RemoveKey(ctx context.Context, key string, now time.Time) (KeyChange, error) {
 	return s.changeKey(ctx, key, now, func(c *KeyChange, files []KeyFile) error {
 		switch {
 		case c.Before == nil:
 			return ErrNoKeyDefinition
-		case !c.Before.Set:
+		case !c.Before.Set && !c.Before.Held:
 			return ErrKeyDeduced
 		}
 		c.Unfit = files
@@ -295,7 +296,7 @@ func writeKey(ctx context.Context, tx execer, key string, k *TagKey, now time.Ti
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO tag_keys (key, type, several, set_utc, changed_utc)
 		VALUES (?, ?, ?, ?, ?) ON CONFLICT (key) DO UPDATE SET type = excluded.type, several = excluded.several,
-		set_utc = excluded.set_utc, changed_utc = excluded.changed_utc`,
+		set_utc = excluded.set_utc, held = 0, changed_utc = excluded.changed_utc`,
 		key, k.Type, k.Several, utc(now), utc(now)); err != nil {
 		return fmt.Errorf("define tag key %s: %w", key, err)
 	}

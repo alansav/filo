@@ -286,7 +286,8 @@ ALTER TABLE export_rows ADD COLUMN name TEXT;
 // tag_keys is each key's definition: its type, and whether a file may have several values of it. set_utc is when the
 // person set it, which keeps it with no file; NULL is a definition deduced from the key's values, which goes with
 // the key's last value on a file not deleted by filo: a deduced row whose key no such file has is read as none, and
-// replaced when the key comes back. tag_key_values is a list key's allowed values, spelled as first given and
+// replaced when the key comes back, unless held: taken in from another device's journal while no file here had the
+// key, it is kept with no file until the journal removes it (docs/design/sharing.md, tag key definitions). tag_key_values is a list key's allowed values, spelled as first given and
 // matched folded (tags.Fold), as tags are. A bare tag has no definition. IF NOT EXISTS lets the upgrade tests replay
 // it on a register created with them.
 const tagKeysSQL = `
@@ -295,6 +296,7 @@ CREATE TABLE IF NOT EXISTS tag_keys (
     type TEXT NOT NULL,                     -- 'date', 'string', 'list' or 'unknown'
     several INTEGER NOT NULL DEFAULT 0,     -- 1: several values per file; 0: once
     set_utc TEXT,                           -- when the person set it; NULL: deduced
+    held INTEGER NOT NULL DEFAULT 0,        -- 1: deduced on another device, kept with no file here
     changed_utc TEXT NOT NULL
 );
 

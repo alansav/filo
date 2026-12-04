@@ -9,7 +9,7 @@ import (
 	"github.com/alansav/filo/internal/tags"
 )
 
-// keyLines is the definitions in effect as "key type [several] [set] [allowed,...]" lines.
+// keyLines is the definitions in effect as "key type [several] [set] [held] [allowed,...]" lines.
 func keyLines(t *testing.T, s *Store) string {
 	t.Helper()
 	keys, err := s.TagKeys(t.Context())
@@ -24,6 +24,9 @@ func keyLines(t *testing.T, s *Store) string {
 		}
 		if k.Set {
 			l += " set"
+		}
+		if k.Held {
+			l += " held"
 		}
 		if len(k.Allowed) > 0 {
 			l += " " + strings.Join(k.Allowed, ",")

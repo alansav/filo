@@ -20,12 +20,13 @@ type TagKey struct {
 	Key string
 	tags.Definition
 	Set     bool     // the person set it (kept with no file); false: deduced from the values
+	Held    bool     // deduced on another device, taken in from its journal: kept with no file here
 	Allowed []string // a list key's allowed values, as spelled, in folded order
 }
 
-// liveKey is the condition on tag_keys k that it is a definition in effect: set, or deduced from values some file
-// not deleted by filo has.
-const liveKey = `(k.set_utc IS NOT NULL OR EXISTS (SELECT 1 FROM tags t JOIN files f ON f.id = t.file_id
+// liveKey is the condition on tag_keys k that it is a definition in effect: set, held (taken in from another
+// device's journal), or deduced from values some file not deleted by filo has.
+const liveKey = `(k.set_utc IS NOT NULL OR k.held = 1 OR EXISTS (SELECT 1 FROM tags t JOIN files f ON f.id = t.file_id
 	WHERE t.key = k.key AND f.deleted_utc IS NULL))`
 
 // TagKeys returns the definitions in effect, by key.
@@ -36,8 +37,8 @@ func (s *Store) TagKeys(ctx context.Context) ([]TagKey, error) {
 func readTagKeys(ctx context.Context, q querier) ([]TagKey, error) {
 	keys, err := queryAll(ctx, q, func(rows *sql.Rows) (TagKey, error) {
 		var k TagKey
-		return k, rows.Scan(&k.Key, &k.Type, &k.Several, &k.Set)
-	}, `SELECT k.key, k.type, k.several, k.set_utc IS NOT NULL FROM tag_keys k WHERE `+liveKey+` ORDER BY k.key`)
+		return k, rows.Scan(&k.Key, &k.Type, &k.Several, &k.Set, &k.Held)
+	}, `SELECT k.key, k.type, k.several, k.set_utc IS NOT NULL, k.held = 1 AND k.set_utc IS NULL FROM tag_keys k WHERE `+liveKey+` ORDER BY k.key`)
 	if err != nil {
 		return nil, fmt.Errorf("read tag keys: %w", err)
 	}
@@ -220,8 +221,8 @@ func moveKeyDefinition(ctx context.Context, tx execer, from, to string, now time
 	if n > 0 {
 		return nil
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO tag_keys (key, type, several, set_utc, changed_utc)
-		SELECT ?, type, several, set_utc, ? FROM tag_keys WHERE key = ?`, to, utc(now), from); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO tag_keys (key, type, several, set_utc, held, changed_utc)
+		SELECT ?, type, several, set_utc, held, ? FROM tag_keys WHERE key = ?`, to, utc(now), from); err != nil {
 		return fmt.Errorf("move the definition of %s to %s: %w", from, to, err)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE tag_key_values SET key = ? WHERE key = ?`, to, from); err != nil {

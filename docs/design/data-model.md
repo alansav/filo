@@ -174,6 +174,8 @@ CREATE TABLE tag_keys (                 -- schema 25: each key's definition (Tag
     set_utc TEXT,                       -- when the person set it, kept with no file; NULL: deduced from the values,
                                         -- and none once no file not deleted by Filo has the key (the row goes at
                                         -- the next tag change of the key)
+    held INTEGER NOT NULL DEFAULT 0,    -- 1: deduced on another device and taken in from its journal while no file
+                                        -- here had the key: kept with no file until the journal removes it
     changed_utc TEXT NOT NULL);
 CREATE TABLE tag_key_values (           -- schema 25: a list key's allowed values
     key TEXT NOT NULL REFERENCES tag_keys(key),
