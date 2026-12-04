@@ -285,6 +285,37 @@ func TestTagWritesCheckDefinitions(t *testing.T) {
 		}
 	})
 
+	t.Run("checked before a new file is registered", func(t *testing.T) {
+		e, a, _ := setup(t)
+		got, err := e.s.CheckTags(e.ctx, []int64{a, 0}, cell(t, "paid:soon; sender:Bank; sender:Engie"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []Misfit{{Why: "paid:soon is not a date (YYYY-MM-DD)"},
+			{FileID: a, Why: "paid: is once per file and the file has paid:2026-01-31"},
+			{FileID: a, Why: "sender: is once per file and the file has sender:EDF"},
+			{Why: "sender: is once per file, not both sender:Bank and sender:Engie"}}
+		if fmt.Sprint(misfitsOf(t, e, got)) != fmt.Sprint(want) {
+			t.Errorf("CheckTags = %v, want %v", misfitsOf(t, e, got), want)
+		}
+		if got, err := e.s.CheckTags(e.ctx, []int64{0}, cell(t, "paid:2026-03-01; sender:Bank")); err != nil ||
+			len(got) > 0 {
+			t.Errorf("a new file's typed values that fit: %v, %v", got, err)
+		}
+		unchanged(e)
+	})
+
+	t.Run("a file just registered keeps its copies' value and takes the typed one", func(t *testing.T) {
+		e, a, _ := setup(t)
+		res, err := e.s.TagNewFiles(e.ctx, []int64{a}, map[int64]bool{a: true}, cell(t, "sender:Bank"), tagNow)
+		if err != nil || len(res.Misfits) > 0 || !res.Changed[a] {
+			t.Fatalf("TagNewFiles = %+v, %v", res, err)
+		}
+		if got, _ := e.tagLines(); !strings.Contains(got, "sender:Bank |, sender:EDF |") {
+			t.Errorf("tags = %q, want both senders", got)
+		}
+	})
+
 	t.Run("an update's row", func(t *testing.T) {
 		e, a, b := setup(t)
 		id, _ := e.filesExport("2026-11-27", tagNow)
