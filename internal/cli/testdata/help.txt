@@ -69,6 +69,8 @@ Files and tags
                            give files tags, such as sender:British Gas or
                            urgent, or remove them
   tags                     list the tags in use, with how many files have each
+  tags info KEY:           show a key's definition, its values and those that do
+                           not fit
   tags rename OLD NEW      rename a tag, or a key, on every file that has it
 
 Finding

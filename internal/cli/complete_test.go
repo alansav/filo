@@ -153,6 +153,7 @@ func TestCompleteTags(t *testing.T) {
 	wantCompletion(t, ct, "filo find --no-tag=ur", "words", "urgent ") // bash's word starts after =
 	wantCompletion(t, ct, "filo tags rename se", "words", "sender: ")
 	wantCompletion(t, ct, "filo tags rename x se", "words", "sender:")
+	wantCompletion(t, ct, "filo tags info ", "words", "sender: ", "type: ")
 	// Inside a quote already open, the value goes on in it and is closed.
 	l := `filo tag ` + gas + ` "sender:Bri`
 	if mode, got := completeIn(ct, l, "sender:Bri"); mode != "words" || !slices.Equal(got, []string{`sender:British Gas" `}) {

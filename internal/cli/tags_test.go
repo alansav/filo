@@ -104,3 +104,35 @@ func TestTagsListsKeys(t *testing.T) {
 	out.WriteString("$ filo tags\n" + filo(ExitOK, "", true, "tags").stdout)
 	golden(t, "tags-keys.txt", ct.root, out.String())
 }
+
+// TestTagsInfo: filo tags info KEY: shows the key's definition, each value with its files, and the values that do not
+// fit, with their files (docs/design/tags.md, "Tag key definitions").
+func TestTagsInfo(t *testing.T) {
+	ct := newTagTest(t)
+	filo, in := ct.filo, ct.in
+	filo(ExitOK, "", false, "tag", in("received/2026/09/2026-09-02 British Gas Bill.pdf"), "paid:2026-09-20")
+	ct.write("copies/a.txt", "same")
+	ct.write("copies/b.txt", "same")
+	filo(ExitOK, "", false, "scan")
+	filo(ExitOK, "", false, "tag", in("copies/a.txt"), "paid:2026-01-31")
+	filo(ExitOK, "", false, "tag", in("copies/b.txt"), "paid:2026-02-28")
+	ct.write("copies/c.txt", "same") // takes both paid: values
+	filo(ExitOK, "", false, "scan")
+	var out strings.Builder
+	out.WriteString("$ filo tags info paid:\n" + filo(ExitOK, "", true, "tags", "info", "paid:").stdout)
+	golden(t, "tags-info.txt", ct.root, out.String())
+
+	ct.contains("no such key", filo(ExitError, "", false, "tags", "info", "colour:").stderr,
+		"filo: no file has a tag with the key colour: and it has no definition (filo tags lists the keys)")
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"tags", "info"}, "tags info takes KEY:"},
+		{[]string{"tags", "info", "paid:2026-01-31"}, `give a key, as key: ("paid:2026-01-31" is a tag)`},
+		{[]string{"tags", "info", "urgent"}, `give a key, as key: ("urgent" is a tag)`},
+		{[]string{"tags", "info", "paid:", "-y"}, "-y and --dry-run are for tags rename"},
+	} {
+		ct.contains(strings.Join(tt.args, " "), filo(ExitUsage, "", false, tt.args...).stderr, tt.want)
+	}
+}

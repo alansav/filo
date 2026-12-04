@@ -445,6 +445,7 @@ const (
 	srcSnapshots                      // the restorable snapshots, by time as listed (snapshots restore)
 	srcTags                           // tags in use
 	srcTagsAndKeys                    // tags in use, and key: for each key (tags rename OLD)
+	srcKeys                           // key: for each key in use or defined (tags info KEY:)
 	srcDecisions                      // always, records, counted (set --duplicates)
 	srcRootRelDirs                    // directories inside the root given, relative to it (roots ignore ENTRY)
 	srcIgnoreEntries                  // the ignore list of the root given (roots include ENTRY)
@@ -485,6 +486,8 @@ func argSource(cmd, sub, name string) srcKind {
 		return srcTagsAndKeys
 	case "tags rename NEW":
 		return srcTags
+	case "tags info KEY:":
+		return srcKeys
 	}
 	switch name {
 	case "DIR":
@@ -561,6 +564,8 @@ func (c *completer) fetch(k srcKind, typed string, args []string) (string, []can
 		return wordsMode, c.tagCandsFor(typed, false)
 	case srcTagsAndKeys:
 		return wordsMode, c.tagCandsFor(typed, true)
+	case srcKeys:
+		return wordsMode, c.keyCands()
 	case srcDecisions:
 		return wordsMode, []cand{{text: "always", done: true}, {text: "records", done: true}, {text: "counted", done: true}}
 	case srcRootRelDirs:
@@ -994,6 +999,37 @@ func (c *completer) tagCandsFor(typed string, keys bool) []cand {
 		return nil
 	}
 	return tagCands(in, typed, keys)
+}
+
+// keyCands is key: for each key in use or with a definition, each a finished argument (tags info KEY:).
+func (c *completer) keyCands() []cand {
+	s := c.store()
+	if s == nil {
+		return nil
+	}
+	in, err := s.TagsInUse(c.ctx)
+	if err != nil {
+		return nil
+	}
+	defs, err := s.TagKeys(c.ctx)
+	if err != nil {
+		return nil
+	}
+	var keys []string
+	for _, t := range in {
+		keys = append(keys, t.Key)
+	}
+	for _, d := range defs {
+		keys = append(keys, d.Key)
+	}
+	slices.Sort(keys)
+	var out []cand
+	for _, k := range slices.Compact(keys) {
+		if k != "" {
+			out = append(out, cand{text: k + ":", done: true})
+		}
+	}
+	return out
 }
 
 // tagCands completes typed from the tags ts, in two steps (docs/design/bash-completion.md, "Tags"): before a colon,

@@ -30,14 +30,141 @@ func (e *env) tags(ctx context.Context, dbBefore string, args []string) error {
 			return usageError{"-y and --dry-run are for tags rename"}
 		}
 		return e.listTags(ctx, *db)
+	case pos[0] == "info":
+		if *yes || *dry {
+			return usageError{"-y and --dry-run are for tags rename"}
+		}
+		if len(pos) != 2 {
+			return usageError{"tags info takes KEY: (filo tags info sender:)"}
+		}
+		key, err := keyArg(pos[1])
+		if err != nil {
+			return err
+		}
+		return e.keyInfo(ctx, *db, key)
 	case pos[0] == "rename":
 		if len(pos) != 3 {
 			return usageError{"tags rename takes OLD and NEW"}
 		}
 		return e.renameTag(ctx, *db, pos[1], pos[2], *yes)
 	}
-	return usageError{fmt.Sprintf("unknown tags command %q: filo tags lists the tags, filo tags rename OLD NEW "+
-		"renames one", pos[0])}
+	return usageError{fmt.Sprintf("unknown tags command %q: filo tags lists the tags, filo tags info KEY: shows "+
+		"a key, filo tags rename OLD NEW renames one", pos[0])}
+}
+
+// keyArg reads a key given as key:.
+func keyArg(arg string) (string, error) {
+	q, err := tags.ParseRemoval(arg)
+	if err != nil {
+		return "", usageError{err.Error()}
+	}
+	if !q.AnyValue {
+		return "", usageError{fmt.Sprintf("give a key, as key: (%q is a tag)", arg)}
+	}
+	return q.Key, nil
+}
+
+// keyInfo is filo tags info KEY:, a key's definition, each value with how many files have it (a list's allowed
+// values no file has among them), and the values that do not fit, with their files (docs/design/tags.md, "Tag key
+// definitions").
+func (e *env) keyInfo(ctx context.Context, db, key string) error {
+	s, err := e.open(ctx, db)
+	if err != nil {
+		return err
+	}
+	defer e.closeStore(s)
+	defs, err := s.TagKeys(ctx)
+	if err != nil {
+		return err
+	}
+	byKey, err := s.KeyFiles(ctx, key)
+	if err != nil {
+		return err
+	}
+	files := byKey[key]
+	i := slices.IndexFunc(defs, func(d store.TagKey) bool { return d.Key == key })
+	if i < 0 && len(files) == 0 {
+		return fmt.Errorf("no file has a tag with the key %s: and it has no definition (filo tags lists the keys)", key)
+	}
+	d := store.TagKey{Key: key, Definition: tags.Definition{Type: tags.TypeString}}
+	if i >= 0 {
+		d = defs[i]
+	}
+	sum, err := s.TagSummary(ctx)
+	if err != nil {
+		return err
+	}
+	var values []store.TagCount
+	for _, c := range sum.Tags {
+		if c.Tag.Key == key {
+			values = append(values, c)
+		}
+	}
+	r := e.view
+	facts := []string{string(d.Type), "once per file"}
+	if d.Several {
+		facts[1] = "several per file"
+	}
+	if d.Set {
+		facts = append(facts, "set")
+	} else {
+		facts = append(facts, "deduced from its values")
+	}
+	r.Heading("Key "+key+":", view.Where{}, append(facts, report.Plural(int64(len(values)), "value", "values"),
+		filesCount(int64(len(files))))...)
+	if d.Type == tags.TypeUnknown {
+		r.Count(view.Attention, "unknown: its values were dates and other values; any value is taken until its "+
+			"type is set")
+	}
+	k := tags.Key{Definition: d.Definition, Allowed: d.Allowed}
+	var rows []view.TableRow
+	if d.Type == tags.TypeList {
+		values = listValues(d, values)
+	}
+	for _, v := range values {
+		row := view.TableRow{Name: v.Tag.String(), Cells: []string{filesCount(v.Files)}}
+		if k.Fits(key, v.Tag.Value) != "" {
+			row.Attention = "does not fit"
+		}
+		rows = append(rows, row)
+	}
+	if len(rows) > 0 {
+		r.Blank()
+		r.Table(rows, true)
+	}
+	type unfit struct {
+		f   store.KeyFile
+		why string
+	}
+	var bad []unfit
+	for _, f := range files {
+		for _, why := range k.Unfit(key, f.Values) {
+			bad = append(bad, unfit{f, why})
+		}
+	}
+	if len(bad) > 0 {
+		r.Blank()
+		r.Section("Do not fit", report.Plural(int64(len(bad)), "value", "values"))
+		for _, b := range bad {
+			switch {
+			case b.f.Path == "":
+				r.Count(view.Attention, "a file with no path   "+b.why)
+			case b.f.Missing:
+				r.CountName(view.Attention, "", b.f.Path, " (missing)   "+b.why)
+			default:
+				r.CountName(view.Attention, "", b.f.Path, "   "+b.why)
+			}
+		}
+	}
+	switch {
+	case len(bad) > 0:
+		r.Blank()
+		r.Next("Next: fix them with filo tag and filo untag, or change the key's definition with filo tags set")
+	case d.Type == tags.TypeUnknown:
+		r.Blank()
+		r.Next("Next: filo tags set " + key + ": date|string|list gives it a type")
+	}
+	return nil
 }
 
 // listTags shows every tag in use with its count of files, and how many files have a tag and how many have none:
