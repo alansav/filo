@@ -845,3 +845,52 @@ func copyOutside(ctx context.Context, s *store.Store, sd store.SyncedDir, hash s
 	}
 	return false, nil
 }
+
+// KeySide is one device's type for a tag key whose devices disagree (docs/design/sharing.md, tag key definitions).
+type KeySide struct {
+	Device string // the device's name, or its ID when not known
+	Type   tags.Type
+}
+
+// KeyDisagreement returns, for a tag key whose devices disagree on its type (unknown here until a type is set), each
+// device's type, in the synced directories this device shares; none when they agree.
+func KeyDisagreement(ctx context.Context, s *store.Store, key string) ([]KeySide, error) {
+	sds, err := s.SyncedDirs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []KeySide
+	types := map[tags.Type]bool{}
+	for _, sd := range sds {
+		ds, err := s.CurrentDecisions(ctx, sd.ID, store.SettingsFID, keyTagKey+key)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range ds {
+			if d.Value == "" {
+				continue
+			}
+			side := KeySide{Device: deviceName(ctx, s, d.Dev), Type: tags.Type(strings.TrimPrefix(d.Value, setPrefix))}
+			if !slices.Contains(out, side) {
+				out = append(out, side)
+				types[side.Type] = true
+			}
+		}
+	}
+	if len(types) < 2 {
+		return nil, nil
+	}
+	return out, nil
+}
+
+// deviceName is a device's name, or its ID when it is not known.
+func deviceName(ctx context.Context, s *store.Store, dev string) string {
+	if devs, err := s.KnownDevices(ctx); err == nil {
+		for _, d := range devs {
+			if d.Dev == dev && d.Name != "" {
+				return d.Name
+			}
+		}
+	}
+	return dev
+}

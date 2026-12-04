@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/alansav/filo/internal/report"
+	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tags"
 	"github.com/alansav/filo/internal/view"
@@ -139,16 +140,31 @@ func (e *env) keyInfo(ctx context.Context, db, key string) error {
 	if d.Several {
 		facts[1] = "several per file"
 	}
-	if d.Set {
+	switch {
+	case d.Set:
 		facts = append(facts, "set")
-	} else {
+	case d.Held && len(files) == 0:
+		facts = append(facts, "deduced on another device")
+	default:
 		facts = append(facts, "deduced from its values")
 	}
 	r.Heading("Key "+key+":", view.Where{}, append(facts, report.Plural(int64(len(values)), "value", "values"),
 		filesCount(int64(len(files))))...)
 	if d.Type == tags.TypeUnknown {
-		r.Count(view.Attention, "unknown: its values were dates and other values; any value is taken until its "+
-			"type is set")
+		sides, err := share.KeyDisagreement(ctx, s, key)
+		if err != nil {
+			return err
+		}
+		why := "its values were dates and other values"
+		if len(sides) > 0 {
+			var each []string
+			for _, side := range sides {
+				each = append(each, side.Device+" "+string(side.Type))
+			}
+			why = "devices disagree (" + strings.Join(each, ", ") + ")"
+		}
+		r.Count(view.Attention, "unknown: "+why+"; any value is taken until its type is set (filo tags set "+key+
+			": date|string|list)")
 	}
 	k := tags.Key{Definition: d.Definition, Allowed: d.Allowed}
 	var rows []view.TableRow

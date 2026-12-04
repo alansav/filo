@@ -458,7 +458,7 @@ var commandHelps = map[string]commandHelp{
 				"value is not a real date written YYYY-MM-DD), string (any value), list (the values the key has now " +
 				"become its allowed values), once (refused while a file has two values) or several. tags add and " +
 				"remove change a list key's allowed values (remove is refused while a file has the value); tags " +
-				"remove KEY: removes a definition you set, once no file has the key. None of them changes a tag, so " +
+				"remove KEY: removes a definition you set (or one another device deduced), once no file has the key. None of them changes a tag, so " +
 				"none asks.",
 			"tags rename gives every file that has OLD the tag NEW instead, spelled as typed: it fixes a typo in a " +
 				"key or a value, or changes only the case (sender:british gas to sender:British Gas). With key: for " +
