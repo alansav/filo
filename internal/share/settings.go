@@ -583,7 +583,7 @@ func applySettingValue(ctx context.Context, s *store.Store, me store.Device, sd 
 	case strings.HasPrefix(key, keyRecords):
 		return applyRecords(ctx, s, sd, strings.TrimPrefix(key, keyRecords), value, now, today)
 	case strings.HasPrefix(key, keyTagKey):
-		return applyTagKey(ctx, s, strings.TrimPrefix(key, keyTagKey), value, now)
+		return applyTagKey(ctx, s, sd, strings.TrimPrefix(key, keyTagKey), value, now)
 	case strings.HasPrefix(key, keyTagSeveral):
 		if value == once || value == several {
 			_, err := s.JournalKeySeveral(ctx, strings.TrimPrefix(key, keyTagSeveral), value == several, now)
@@ -668,7 +668,8 @@ func applyPolicy(ctx context.Context, s *store.Store, name, value string, now ti
 // applyTagKey gives key the type value decided ("" removed, "set " before a type the person set). From the journal a
 // definition never touches a tag (docs/design/sharing.md, tag key definitions): a removal deduces the key again from
 // its values here, and values here that no longer fit are kept, reported by filo tags.
-func applyTagKey(ctx context.Context, s *store.Store, key, value string, now time.Time) (bool, string, error) {
+func applyTagKey(ctx context.Context, s *store.Store, sd store.SyncedDir, key, value string, now time.Time) (bool,
+	string, error) {
 	if value == "" {
 		_, err := s.JournalRemoveKey(ctx, key, now)
 		return err == nil, "", err
@@ -679,8 +680,40 @@ func applyTagKey(ctx context.Context, s *store.Store, key, value string, now tim
 	default:
 		return true, "", nil // a type this build does not know: left alone
 	}
-	_, err := s.JournalKeyType(ctx, key, tags.Type(t), t != value, now)
-	return err == nil, "", err
+	had, err := hasKeyDefinition(ctx, s, key)
+	if err != nil {
+		return false, "", err
+	}
+	if _, err := s.JournalKeyType(ctx, key, tags.Type(t), t != value, now); err != nil {
+		return false, "", err
+	}
+	if had {
+		return true, "", nil
+	}
+	// A definition new here (none, or a stale one replaced) starts once with no allowed value: its several and allowed
+	// values in effect are given again, since those settings may have been applied and seen before (to the stale one).
+	cur, err := s.CurrentByKey(ctx, sd.ID, store.SettingsFID)
+	if err != nil {
+		return false, "", err
+	}
+	for k, ds := range cur {
+		switch {
+		case k == keyTagSeveral+key, strings.HasPrefix(k, keyTagValue+key+"//"):
+			if _, _, err := applySettingValue(ctx, s, store.Device{}, sd, k, ds, now, ""); err != nil {
+				return false, "", err
+			}
+		}
+	}
+	return true, "", nil
+}
+
+// hasKeyDefinition reports whether key has a definition in effect here.
+func hasKeyDefinition(ctx context.Context, s *store.Store, key string) (bool, error) {
+	keys, err := s.TagKeys(ctx)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(keys, func(k store.TagKey) bool { return k.Key == key }), nil
 }
 
 // applyRecords keeps the files at paths (relative to sd's top, one a line) with content hash as one set of records,

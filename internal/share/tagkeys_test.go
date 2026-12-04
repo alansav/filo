@@ -2,6 +2,8 @@ package share
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -188,5 +190,47 @@ func TestTagKeyEffective(t *testing.T) {
 		if got, _ := settingEffective(tt.key, ds); got != tt.want {
 			t.Errorf("settingEffective(%s, %q) = %q, want %q", tt.key, tt.values, got, tt.want)
 		}
+	}
+}
+
+// TestTagKeyTypeOverAStaleDefinition: a type from another device given to a key whose definition here went stale (its
+// last file disposed of, nothing published yet) keeps the key's several and allowed values as they are in effect,
+// and nothing of them is written back.
+func TestTagKeyTypeOverAStaleDefinition(t *testing.T) {
+	ctx := context.Background()
+	a, b := pair(t, map[string]string{"x.pdf": "x"})
+	b.write("only-b.pdf", "b")
+	b.scan()
+	b.tag("only-b.pdf", "ref:1; ref:2", t0)
+	b.publish(t0)
+	syncFilo(t, b, a)
+	a.imp(t0.Add(time.Minute))
+	if got := a.keys(); got != "ref string several held" {
+		t.Fatalf("a's definitions %q", got)
+	}
+	id := b.file("only-b.pdf")
+	if err := os.Remove(filepath.Join(b.sync, "only-b.pdf")); err != nil {
+		t.Fatal(err)
+	}
+	b.scan()
+	if ok, err := b.s.MarkDeletedElsewhere(ctx, id, t0.Add(time.Minute)); err != nil || !ok {
+		t.Fatalf("mark deleted: %v %v", ok, err)
+	}
+	if _, err := a.s.SetKeyType(ctx, "ref", tags.TypeList, t0.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.s.AddKeyValue(ctx, "ref", "1", t0.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	a.publish(t0.Add(2 * time.Minute))
+	syncFilo(t, a, b)
+	b.imp(t0.Add(3 * time.Minute))
+	if got := b.keys(); got != "ref list several set 1" {
+		t.Fatalf("b's definitions %q, want ref list several set 1", got)
+	}
+	before := b.lines(b.dev().ID)
+	b.publish(t0.Add(4 * time.Minute))
+	if b.lines(b.dev().ID) != before {
+		t.Fatal("b wrote a's definition to its journal")
 	}
 }
