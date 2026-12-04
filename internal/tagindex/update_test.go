@@ -142,6 +142,18 @@ func TestUpdate(t *testing.T) {
 		t.Errorf("update after tagging: %+v, %v", o, err)
 	}
 
+	// A key's definition changes (no tag does): the data differs, so the update is not skipped.
+	if k := o.Data.Keys[0]; k.Key != "sender" || k.Type != tags.TypeString {
+		t.Errorf("sender deduced: %+v", k)
+	}
+	if _, err := e.s.SetKeyType(e.ctx, "sender", tags.TypeList, now); err != nil {
+		t.Fatal(err)
+	}
+	o, err = Update(e.ctx, e.s, e.index("bills", "index"), false, now, nil)
+	if err != nil || o.Skipped || o.Data.Keys[0].Type != tags.TypeList {
+		t.Errorf("update after setting the key's type: %+v, %v", o, err)
+	}
+
 	// A page edited by hand: the update fails, says why, and the next one tries again.
 	if err := os.WriteFile(page, []byte("mine"), 0o644); err != nil {
 		t.Fatal(err)

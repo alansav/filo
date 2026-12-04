@@ -31,7 +31,11 @@ func Update(ctx context.Context, s *store.Store, ix store.TagIndex, force bool, 
 	if err != nil {
 		return out, err
 	}
-	d, err := Build(ix, files)
+	defs, err := s.TagKeys(ctx)
+	if err != nil {
+		return out, err
+	}
+	d, err := Build(ix, files, defs)
 	if err != nil {
 		out.Result = Result{Files: ix.Files, Problems: []Problem{{Why: err.Error()}}}
 		return out, s.RecordTagIndex(ctx, ix.ID, store.IndexWrite{Files: ix.Files, Problem: out.Result.ProblemIn(ix)},

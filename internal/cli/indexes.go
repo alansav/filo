@@ -215,6 +215,10 @@ func (e *env) indexList(ctx context.Context, s *store.Store) error {
 	var flagged []store.TagIndex
 	removed := 0
 	e.othersFor(ctx, s) // reads the other devices' written files once
+	defs, err := s.TagKeys(ctx)
+	if err != nil {
+		return err
+	}
 	for _, ix := range all {
 		roots = append(roots, ix.RootPath)
 		files, err := s.IndexFiles(ctx, ix.RootID, ix.Dir)
@@ -255,7 +259,7 @@ func (e *env) indexList(ctx context.Context, s *store.Store) error {
 		tagCount := ""
 		// An index whose data cannot be built (two tags with one page) is listed all the same, with why: this is the
 		// list that says what is wrong.
-		if d, err := tagindex.Build(ix, files); err != nil {
+		if d, err := tagindex.Build(ix, files, defs); err != nil {
 			problem = err.Error()
 		} else {
 			tagCount = report.Plural(int64(d.Tags()), "tag", "tags")
