@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"testing"
 	"time"
@@ -457,3 +458,47 @@ var dropJournalTrust = []string{`ALTER TABLE journals DROP COLUMN trusted_utc`, 
 	`ALTER TABLE journals DROP COLUMN untrusted_utc`, `ALTER TABLE journals DROP COLUMN untrusted_by`,
 	`ALTER TABLE journals DROP COLUMN untrusted_seq`, `ALTER TABLE journals DROP COLUMN retired_utc`,
 	`ALTER TABLE journals DROP COLUMN retired_by`}
+
+// TestOnceKeyConflict: a file given two values of a once key on two devices is a conflict on the file, "tag:" and the
+// key; not when one device gave both, nor for a key that is several, and a removal of one ends it.
+func TestOnceKeyConflict(t *testing.T) {
+	ctx := context.Background()
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("Sync/bill.pdf", "hb")}})
+	id := e.known()["Sync/bill.pdf"].FileID
+	now := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
+	if _, err := e.s.TagFiles(ctx, []int64{id}, cell(t, "sender:EDF; ref:1; ref:2"), now); err != nil {
+		t.Fatal(err)
+	}
+	sid, err := e.s.ApplySynced(ctx, SyncedChange{Add: &SyncedDir{SyncID: "s", RootID: e.root.ID, Dir: "Sync",
+		State: SyncedJoined, AddedUTC: "t"}, Shared: map[string]int64{"f": id}, Decisions: []Decision{
+		{Dev: "a", Seq: 1, FID: "f", Key: "tag:sender:edf", Value: "sender:EDF"},
+		{Dev: "b", Seq: 1, FID: "f", Key: "tag:sender:engie", Value: "sender:Engie"},
+		{Dev: "a", Seq: 2, FID: "f", Key: "tag:ref:1", Value: "ref:1"},
+		{Dev: "b", Seq: 2, FID: "f", Key: "tag:ref:2", Value: "ref:2"},
+		{Dev: "a", Seq: 3, FID: "f", Key: "tag:paid:2026-01-01", Value: "paid:2026-01-01"},
+		{Dev: "a", Seq: 4, FID: "f", Key: "tag:paid:2026-01-02", Value: "paid:2026-01-02"}},
+		Replaces: make([][]LineRef, 6)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.JournalKeyType(ctx, "paid", "date", false, now); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := e.s.Conflicts(ctx, sid)
+	files, _ := e.s.ConflictedFiles(ctx)
+	if fmt.Sprint(c) != "[[f tag:sender]]" || fmt.Sprint(files[id]) != "[tag:sender]" {
+		t.Fatalf("Conflicts = %v, ConflictedFiles = %v; want sender: only", c, files[id])
+	}
+	if items, _ := e.s.FilesItems(ctx, "2026-12-04", Filter{}); len(items) != 1 || items[0].Conflict != "tags" {
+		t.Fatalf("conflict cell = %+v", items)
+	}
+	if _, err := e.s.ApplySynced(ctx, SyncedChange{SyncedID: sid, Decisions: []Decision{
+		{Dev: "b", Seq: 5, FID: "f", Key: "tag:sender:engie", Value: ""}},
+		Replaces: [][]LineRef{{{Dev: "b", Seq: 1}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := e.s.Conflicts(ctx, sid); len(c) != 0 {
+		t.Fatalf("Conflicts after a removal = %v", c)
+	}
+}

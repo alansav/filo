@@ -189,10 +189,21 @@ func (s *Store) Unapplied(ctx context.Context, id int64) ([]Decision, error) {
 // added or removed (two devices adding it, spelled in other cases, agree).
 const conflictValue = `CASE WHEN key LIKE 'tag:%' THEN value != '' ELSE value END`
 
-// Conflicts returns the (fid, key) of synced directory id with current decisions of different values.
+// onceConflicts is the files given two values of a once key on two devices (docs/design/sharing.md, tag key
+// definitions): synced_id, fid, and key "tag:" and the key, for each file with current decisions adding two values of
+// a key that is once per file, by two devices. Both tags stay, as tags merge; a decision that removes one (or makes
+// the key several) ends it.
+const onceConflicts = `SELECT d.synced_id, d.fid, 'tag:' || k.key AS key FROM decisions d
+	JOIN tag_keys k ON k.key = substr(d.key, 5, instr(substr(d.key, 5), ':') - 1)
+	WHERE d.current = 1 AND d.key LIKE 'tag:%:%' AND d.value != '' AND k.several = 0 AND ` + liveKey + `
+	GROUP BY d.synced_id, d.fid, k.key HAVING count(DISTINCT d.key) > 1 AND count(DISTINCT d.dev) > 1`
+
+// Conflicts returns the (fid, key) of synced directory id with current decisions of different values, and those of
+// files given two values of a once key on two devices (key "tag:" and the key).
 func (s *Store) Conflicts(ctx context.Context, id int64) ([][2]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT fid, key FROM decisions WHERE synced_id = ? AND current = 1
-		AND key NOT LIKE 'fact:%' GROUP BY fid, key HAVING count(DISTINCT `+conflictValue+`) > 1 ORDER BY fid, key`, id)
+		AND key NOT LIKE 'fact:%' GROUP BY fid, key HAVING count(DISTINCT `+conflictValue+`) > 1
+		UNION SELECT fid, key FROM (`+onceConflicts+`) WHERE synced_id = ? ORDER BY fid, key`, id, id)
 	if err != nil {
 		return nil, err
 	}
@@ -440,12 +451,14 @@ func (s *Store) FileDecisions(ctx context.Context, fileID int64) ([]Decision, er
 	return out, rows.Err()
 }
 
-// ConflictedFiles returns the files with a conflict on what they are decided (their date, their retention, or a
-// tag), with the keys in conflict. A file whose date or retention is in conflict is never a delete candidate.
+// ConflictedFiles returns the files with a conflict on what they are decided (their date, their retention, a tag,
+// or two values of a once key: "tag:" and the key), with the keys in conflict. A file whose date or retention is in conflict is never a delete candidate.
 func (s *Store) ConflictedFiles(ctx context.Context) (map[int64][]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT sf.file_id, d.key FROM decisions d JOIN shared_files sf
 		ON sf.synced_id = d.synced_id AND sf.fid = d.fid WHERE d.current = 1 AND sf.file_id IS NOT NULL
-		AND d.key NOT LIKE 'fact:%' GROUP BY sf.file_id, d.key HAVING count(DISTINCT `+conflictValue+`) > 1 ORDER BY sf.file_id, d.key`)
+		AND d.key NOT LIKE 'fact:%' GROUP BY sf.file_id, d.key HAVING count(DISTINCT `+conflictValue+`) > 1
+		UNION SELECT sf.file_id, o.key FROM (`+onceConflicts+`) o JOIN shared_files sf ON sf.synced_id = o.synced_id
+		AND sf.fid = o.fid WHERE sf.file_id IS NOT NULL ORDER BY 1, 2`)
 	if err != nil {
 		return nil, err
 	}

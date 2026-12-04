@@ -91,9 +91,11 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
     a `set`, or an allowed value removed, changes the definition, and the values here that no longer fit are kept
     and reported. **The same file given two values of a once key on two devices** is a conflict on the file
     (both tags stay, as tags merge): counted by `filo report`, both sides in `filo info`, `tags` in the CSV's
-    `conflict` column; any new decision about the file's tags resolves it. The upgrade to schema 25 deduces each
-    key on each device and writes the deductions, which disagreement then makes unknown. A build before item 49 keeps
-    and skips these lines, as any unknown kind (replaying them later is a deferred improvement).
+    `conflict` column; a decision that removes one of the values (`filo untag`, the CSV's `tags` cell), or makes
+    the key several, resolves it (one device giving both is no conflict, only values that do not fit). The upgrade
+    to schema 25 deduces each key on each device and writes the deductions, which disagreement then makes unknown. A
+    build before item 49 keeps and skips these lines, as any unknown kind (replaying them later is a deferred
+    improvement).
   - Policies, by a shared ID (so a rename is a change of name, not a new policy), with their global effect: a
     policy changed on one device changes it everywhere, its unsynced files included; changing one says where else
     it applies. Removing one is shared, and happens on a device only where nothing uses it.
