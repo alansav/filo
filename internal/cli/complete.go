@@ -446,6 +446,9 @@ const (
 	srcTags                           // tags in use
 	srcTagsAndKeys                    // tags in use, and key: for each key (tags rename OLD)
 	srcKeys                           // key: for each key in use or defined (tags info KEY:)
+	srcKeyWords                       // date, string, list, once, several (tags set)
+	srcListValues                     // a list key's values in use and not allowed yet (tags add)
+	srcAllowedValues                  // a list key's allowed values, and key: for a key set (tags remove)
 	srcDecisions                      // always, records, counted (set --duplicates)
 	srcRootRelDirs                    // directories inside the root given, relative to it (roots ignore ENTRY)
 	srcIgnoreEntries                  // the ignore list of the root given (roots include ENTRY)
@@ -486,8 +489,14 @@ func argSource(cmd, sub, name string) srcKind {
 		return srcTagsAndKeys
 	case "tags rename NEW":
 		return srcTags
-	case "tags info KEY:":
+	case "tags info KEY:", "tags set KEY:":
 		return srcKeys
+	case "tags set date|string|list|once|several":
+		return srcKeyWords
+	case "tags add KEY:VALUE":
+		return srcListValues
+	case "tags remove KEY:VALUE|KEY:":
+		return srcAllowedValues
 	}
 	switch name {
 	case "DIR":
@@ -566,6 +575,16 @@ func (c *completer) fetch(k srcKind, typed string, args []string) (string, []can
 		return wordsMode, c.tagCandsFor(typed, true)
 	case srcKeys:
 		return wordsMode, c.keyCands()
+	case srcKeyWords:
+		var out []cand
+		for _, w := range []string{"date", "string", "list", "once", "several"} {
+			out = append(out, cand{text: w, done: true})
+		}
+		return wordsMode, out
+	case srcListValues:
+		return wordsMode, c.listValueCands(typed, false)
+	case srcAllowedValues:
+		return wordsMode, c.listValueCands(typed, true)
 	case srcDecisions:
 		return wordsMode, []cand{{text: "always", done: true}, {text: "records", done: true}, {text: "counted", done: true}}
 	case srcRootRelDirs:
@@ -1027,6 +1046,58 @@ func (c *completer) keyCands() []cand {
 	for _, k := range slices.Compact(keys) {
 		if k != "" {
 			out = append(out, cand{text: k + ":", done: true})
+		}
+	}
+	return out
+}
+
+// listValueCands completes typed as a list key's value, in two steps as tagCands: for tags add (allowed false), each
+// value files have that is not allowed yet; for tags remove, each allowed value, and key: (finished) for each key
+// whose definition was set.
+func (c *completer) listValueCands(typed string, allowed bool) []cand {
+	s := c.store()
+	if s == nil {
+		return nil
+	}
+	defs, err := s.TagKeys(c.ctx)
+	if err != nil {
+		return nil
+	}
+	var in []tags.Tag
+	if !allowed {
+		if in, err = s.TagsInUse(c.ctx); err != nil {
+			return nil
+		}
+	}
+	var ts []tags.Tag
+	for _, d := range defs {
+		if d.Type != tags.TypeList {
+			continue
+		}
+		if allowed {
+			for _, v := range d.Allowed {
+				ts = append(ts, tags.Tag{Key: d.Key, Value: v})
+			}
+			continue
+		}
+		for _, t := range in {
+			if t.Key == d.Key && !slices.ContainsFunc(d.Allowed, func(v string) bool { return tags.Fold(v) == t.Folded() }) {
+				ts = append(ts, t)
+			}
+		}
+	}
+	if !allowed {
+		return tagCands(ts, typed, false)
+	}
+	// Every list key was set, so key: is a finished argument (tagCands offers it once typed); a key set with no
+	// allowed value has only key:.
+	out := tagCands(ts, typed, true)
+	if strings.Contains(typed, ":") {
+		return out
+	}
+	for _, d := range defs {
+		if d.Set && !slices.ContainsFunc(ts, func(t tags.Tag) bool { return t.Key == d.Key }) {
+			out = append(out, cand{text: d.Key + ":", done: true})
 		}
 	}
 	return out

@@ -106,13 +106,13 @@ func TestTagDefinitionRefusals(t *testing.T) {
 		"  [refused] "+sep+"   sender: is once per file and the file has sender:British Gas\n"+
 		"  [refused] "+oct+"   paid: is once per file and the file has paid:2026-10-20\n"+
 		"  [refused] "+oct+"   sender: is once per file and the file has sender:British Gas\n",
-		"Next: fix the tags above and run filo tag again")
+		"Next: fix the tags above and run filo tag again (filo tags info KEY: shows a key's definition)")
 	ct.lacks("filo tag changed nothing", filo(ExitOK, "", false, "info", sep).stdout, "urgent", "EDF", "soon")
 
 	filo(ExitOK, "", false, "tag", in("notes/ideas.txt"), "ref:abc")
 	r = filo(ExitError, "", false, "tags", "rename", "ref:", "paid:")
 	contains("filo tags rename", r.stdout, "[refused] Nothing was changed: 1 problem with the tags' keys\n"+
-		"  [refused] paid:abc is not a date (YYYY-MM-DD)\n", "Next: fix the tags above and run filo tags rename again")
+		"  [refused] paid:abc is not a date (YYYY-MM-DD)\n", "Next: fix the tags above and run filo tags rename again (filo tags info KEY:")
 	ct.contains("filo tags rename changed nothing", filo(ExitOK, "", false, "info", in("notes/ideas.txt")).stdout,
 		"ref:abc")
 }

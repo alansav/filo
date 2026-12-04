@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/store"
@@ -24,6 +25,9 @@ func (e *env) tags(ctx context.Context, dbBefore string, args []string) error {
 		return err
 	}
 	e.dryRun = *dry
+	if len(pos) > 0 && pos[0] != "rename" && (*yes || *dry) {
+		return usageError{"-y and --dry-run are for tags rename: tags " + pos[0] + " asks nothing"}
+	}
 	switch {
 	case len(pos) == 0:
 		if *yes || *dry {
@@ -31,9 +35,6 @@ func (e *env) tags(ctx context.Context, dbBefore string, args []string) error {
 		}
 		return e.listTags(ctx, *db)
 	case pos[0] == "info":
-		if *yes || *dry {
-			return usageError{"-y and --dry-run are for tags rename"}
-		}
 		if len(pos) != 2 {
 			return usageError{"tags info takes KEY: (filo tags info sender:)"}
 		}
@@ -42,6 +43,39 @@ func (e *env) tags(ctx context.Context, dbBefore string, args []string) error {
 			return err
 		}
 		return e.keyInfo(ctx, *db, key)
+	case pos[0] == "set":
+		if len(pos) != 3 {
+			return usageError{"tags set takes KEY: and date, string, list, once or several (filo tags set type: list)"}
+		}
+		key, err := keyArg(pos[1])
+		if err != nil {
+			return err
+		}
+		return e.setKey(ctx, *db, key, pos[2])
+	case pos[0] == "add":
+		if len(pos) != 2 {
+			return usageError{"tags add takes KEY:VALUE (filo tags add type:statement)"}
+		}
+		t, err := tags.Parse(pos[1])
+		if err != nil {
+			return usageError{err.Error()}
+		}
+		if t.Key == "" {
+			return usageError{fmt.Sprintf("give a key and a value, as KEY:VALUE (%q has no key)", pos[1])}
+		}
+		return e.addKeyValue(ctx, *db, t)
+	case pos[0] == "remove":
+		if len(pos) != 2 {
+			return usageError{"tags remove takes KEY:VALUE or KEY: (filo tags remove type:statement)"}
+		}
+		q, err := tags.ParseRemoval(pos[1])
+		if err != nil {
+			return usageError{err.Error()}
+		}
+		if q.Key == "" {
+			return usageError{fmt.Sprintf("give a key, as KEY:VALUE or KEY: (%q has no key)", pos[1])}
+		}
+		return e.removeKey(ctx, *db, q)
 	case pos[0] == "rename":
 		if len(pos) != 3 {
 			return usageError{"tags rename takes OLD and NEW"}
@@ -396,4 +430,177 @@ func renamedFacts(old, to tags.Search, res store.Renamed) []string {
 		facts = append(facts, report.Plural(int64(res.Respelled), "other file", "other files")+" respelled")
 	}
 	return facts
+}
+
+// setKey is filo tags set KEY: date|string|list|once|several (docs/design/tags.md, "Changing a definition"): refused,
+// listing the files, when a value the files have now would not fit.
+func (e *env) setKey(ctx context.Context, db, key, word string) error {
+	var typ tags.Type
+	several := false
+	switch word {
+	case "date", "string", "list":
+		typ = tags.Type(word)
+	case "once":
+	case "several":
+		several = true
+	case "unknown":
+		return usageError{"a key is never set to unknown: set it to date, string or list"}
+	default:
+		return usageError{fmt.Sprintf("%q is not date, string, list, once or several", word)}
+	}
+	s, err := e.open(ctx, db)
+	if err != nil {
+		return err
+	}
+	defer e.closeStore(s)
+	var c store.KeyChange
+	if typ != "" {
+		c, err = s.SetKeyType(ctx, key, typ, now())
+	} else {
+		c, err = s.SetKeySeveral(ctx, key, several, now())
+	}
+	if err != nil {
+		return err
+	}
+	r := e.view
+	what := key + ": is " + word + " per file"
+	if typ != "" {
+		what = key + ": is a " + word
+	}
+	if len(c.Unfit) > 0 {
+		why := report.Plural(int64(len(c.Unfit)), "file has", "files have") + " values of " + key + ": that are not dates"
+		if typ == "" {
+			why = report.Plural(int64(len(c.Unfit)), "file has", "files have") + " more than one value of " + key + ":"
+		}
+		return keyRefused(r, why, key, c.Unfit, "Next: fix them with filo tag and filo untag, then run filo tags set again")
+	}
+	if !c.Changed {
+		r.Outcome("Unchanged", what+" already")
+		return nil
+	}
+	facts := []string{what}
+	if c.Before == nil || !c.Before.Set {
+		facts = append(facts, "set, so kept when no file has it")
+	}
+	if typ != tags.TypeList {
+		r.Outcome("Done", facts...)
+		return nil
+	}
+	r.Outcome("Done", append(facts, report.Plural(int64(len(c.After.Allowed)), "allowed value", "allowed values"))...)
+	r.Blank()
+	if len(c.After.Allowed) == 0 {
+		r.Next("Next: filo tags add " + key + ":VALUE gives it an allowed value")
+		return nil
+	}
+	rows := make([]view.TableRow, len(c.After.Allowed))
+	for i, v := range c.After.Allowed {
+		rows[i] = view.TableRow{Name: tags.Tag{Key: key, Value: v}.String()}
+	}
+	r.Table(rows)
+	return nil
+}
+
+// addKeyValue is filo tags add KEY:VALUE, an allowed value for a list key.
+func (e *env) addKeyValue(ctx context.Context, db string, t tags.Tag) error {
+	s, err := e.open(ctx, db)
+	if err != nil {
+		return err
+	}
+	defer e.closeStore(s)
+	c, err := s.AddKeyValue(ctx, t.Key, t.Value, now())
+	if errors.Is(err, store.ErrNotList) {
+		return notList(t.Key)
+	}
+	if err != nil {
+		return err
+	}
+	r := e.view
+	i := slices.IndexFunc(c.After.Allowed, func(v string) bool { return tags.Fold(v) == t.Folded() })
+	added := tags.Tag{Key: t.Key, Value: c.After.Allowed[i]}
+	if !c.Changed {
+		r.Outcome("Unchanged", added.String()+" is one of "+t.Key+":'s values already")
+		return nil
+	}
+	facts := []string{"added " + added.String() + " to " + t.Key + ":'s values",
+		report.Plural(int64(len(c.After.Allowed)), "allowed value", "allowed values")}
+	if added.Value != t.Value {
+		facts = append(facts, "spelled as a file has it")
+	}
+	r.Outcome("Done", facts...)
+	return nil
+}
+
+// removeKey is filo tags remove KEY:VALUE, an allowed value of a list key, or KEY:, a definition the person set; each
+// refused while a file has it.
+func (e *env) removeKey(ctx context.Context, db string, q tags.Search) error {
+	s, err := e.open(ctx, db)
+	if err != nil {
+		return err
+	}
+	defer e.closeStore(s)
+	r := e.view
+	if q.AnyValue {
+		c, err := s.RemoveKey(ctx, q.Key, now())
+		switch {
+		case errors.Is(err, store.ErrNoKeyDefinition):
+			return fmt.Errorf("no file has a tag with the key %s: and it has no definition (filo tags lists the keys)",
+				q.Key)
+		case errors.Is(err, store.ErrKeyDeduced):
+			return fmt.Errorf("%s:'s definition was deduced from its values, not set: it goes with the key's last value",
+				q.Key)
+		case err != nil:
+			return err
+		case len(c.Unfit) > 0:
+			return keyRefused(r, report.Plural(int64(len(c.Unfit)), "file has", "files have")+" "+q.Key+":", q.Key,
+				c.Unfit, "Next: a definition you set is removed once no file has the key (filo untag FILE... "+
+					q.Key+":)")
+		}
+		r.Outcome("Done", "removed the definition of "+q.Key+":")
+		return nil
+	}
+	t := tags.Tag{Key: q.Key, Value: q.Value}
+	c, err := s.RemoveKeyValue(ctx, q.Key, q.Value, now())
+	switch {
+	case errors.Is(err, store.ErrNotList):
+		return notList(q.Key)
+	case errors.Is(err, store.ErrNotAllowed):
+		return fmt.Errorf("%s is not one of %s:'s values (filo tags info %s: lists them)", t, q.Key, q.Key)
+	case err != nil:
+		return err
+	case len(c.Unfit) > 0:
+		return keyRefused(r, report.Plural(int64(len(c.Unfit)), "file has", "files have")+" "+t.String(), q.Key,
+			c.Unfit, "Next: untag them, or rename the tag with filo tags rename, then run filo tags remove again")
+	}
+	i := slices.IndexFunc(c.Before.Allowed, func(v string) bool { return tags.Fold(v) == t.Folded() })
+	r.Outcome("Done", "removed "+tags.Tag{Key: q.Key, Value: c.Before.Allowed[i]}.String()+" from "+q.Key+":'s values",
+		report.Plural(int64(len(c.After.Allowed)), "allowed value", "allowed values"))
+	return nil
+}
+
+func notList(key string) error {
+	return fmt.Errorf("%s: is not a list (filo tags set %s: list makes it one)", key, key)
+}
+
+// keyRefused says why a change of a key's definition was refused, nothing changed: the files, each with its values
+// of the key.
+func keyRefused(r *view.Renderer, why, key string, files []store.KeyFile, next string) error {
+	r.Note(view.Refused, "Nothing was changed: "+why)
+	for _, f := range files {
+		has := make([]string, len(f.Values))
+		for i, v := range f.Values {
+			has[i] = tags.Tag{Key: key, Value: v}.String()
+		}
+		after := "   " + strings.Join(has, "; ")
+		switch {
+		case f.Path == "":
+			r.Count(view.Refused, "a file with no path"+after)
+		case f.Missing:
+			r.CountName(view.Refused, "", f.Path, " (missing)"+after)
+		default:
+			r.CountName(view.Refused, "", f.Path, after)
+		}
+	}
+	r.Blank()
+	r.Next(next)
+	return errReported
 }

@@ -71,6 +71,8 @@ Files and tags
   tags                     list the tags in use, with how many files have each
   tags info KEY:           show a key's definition, its values and those that do
                            not fit
+  tags set|add|remove      set a key's type (date, string, list) or once or
+                           several, change a list's values
   tags rename OLD NEW      rename a tag, or a key, on every file that has it
 
 Finding

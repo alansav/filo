@@ -136,3 +136,63 @@ func TestTagsInfo(t *testing.T) {
 		ct.contains(strings.Join(tt.args, " "), filo(ExitUsage, "", false, tt.args...).stderr, tt.want)
 	}
 }
+
+// TestTagsSetAddRemove: filo tags set, add and remove change a key's definition, refused (nothing changed) while a
+// value the files have would not fit; filo tags and filo tags info show a list key value by value, its allowed values
+// no file has among them (docs/design/tags.md, "Changing a definition").
+func TestTagsSetAddRemove(t *testing.T) {
+	ct := newTagTest(t)
+	filo, in := ct.filo, ct.in
+	sep, oct := in("received/2026/09/2026-09-02 British Gas Bill.pdf"), in("received/2026/10/2026-10-03 British Gas Bill.pdf")
+	filo(ExitOK, "", false, "tag", sep, "type:bill", "ref:soon")
+	filo(ExitOK, "", false, "tag", oct, "type:Receipt", "ref:2026-10-21", "project:a", "project:b")
+	var out strings.Builder
+	step := func(exit int, title string, args ...string) {
+		t.Helper()
+		out.WriteString("$ filo " + title + "\n" + filo(exit, "", true, args...).stdout + "\n")
+	}
+	step(ExitError, "tags set ref: date (refused)", "tags", "set", "ref:", "date")
+	step(ExitError, "tags set project: once (refused)", "tags", "set", "project:", "once")
+	step(ExitOK, "tags set type: list", "tags", "set", "type:", "list")
+	step(ExitOK, "tags set type: list (again)", "tags", "set", "type:", "list")
+	step(ExitOK, "tags add type:statement", "tags", "add", "type:statement")
+	step(ExitOK, "tags add type:Statement (again)", "tags", "add", "type:Statement")
+	step(ExitError, "tags remove type:bill (refused)", "tags", "remove", "type:bill")
+	step(ExitOK, "tags set status: list (no file has it)", "tags", "set", "status:", "list")
+	step(ExitOK, "tags set project: several", "tags", "set", "project:", "several")
+	step(ExitOK, "tags", "tags")
+	step(ExitOK, "tags info type:", "tags", "info", "type:")
+	step(ExitOK, "tags remove type:STATEMENT", "tags", "remove", "type:STATEMENT")
+	step(ExitOK, "tags remove status:", "tags", "remove", "status:")
+	step(ExitError, "tags remove project: (refused)", "tags", "remove", "project:")
+	golden(t, "tags-define.txt", ct.root, out.String())
+	ct.contains("tags unchanged", filo(ExitOK, "", false, "info", sep).stdout, "ref:soon", "type:bill")
+
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"tags", "add", "ref:x"}, "filo: ref: is not a list (filo tags set ref: list makes it one)"},
+		{[]string{"tags", "remove", "type:memo"}, "filo: type:memo is not one of type:'s values (filo tags info type: lists them)"},
+		{[]string{"tags", "remove", "ref:"}, "filo: ref:'s definition was deduced from its values, not set: it goes with the key's last value"},
+		{[]string{"tags", "remove", "colour:"}, "filo: no file has a tag with the key colour: and it has no definition"},
+	} {
+		ct.contains(strings.Join(tt.args, " "), filo(ExitError, "", false, tt.args...).stderr, tt.want)
+	}
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"tags", "set", "type:"}, "tags set takes KEY: and date, string, list, once or several"},
+		{[]string{"tags", "set", "type:", "unknown"}, "a key is never set to unknown"},
+		{[]string{"tags", "set", "type:", "number"}, `"number" is not date, string, list, once or several`},
+		{[]string{"tags", "set", "type:bill", "list"}, `give a key, as key: ("type:bill" is a tag)`},
+		{[]string{"tags", "add", "urgent"}, `give a key and a value, as KEY:VALUE ("urgent" has no key)`},
+		{[]string{"tags", "add", "type:"}, "give a value"},
+		{[]string{"tags", "remove", "urgent"}, `give a key, as KEY:VALUE or KEY: ("urgent" has no key)`},
+		{[]string{"tags", "remove", "type:b*"}, `"*" is not taken here`},
+		{[]string{"tags", "set", "type:", "list", "-y"}, "-y and --dry-run are for tags rename: tags set asks nothing"},
+	} {
+		ct.contains(strings.Join(tt.args, " "), filo(ExitUsage, "", false, tt.args...).stderr, tt.want)
+	}
+}

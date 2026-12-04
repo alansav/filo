@@ -353,6 +353,6 @@ func tagMisfits(r *view.Renderer, ms []store.Misfit, cmd string) error {
 		}
 	}
 	r.Blank()
-	r.Next("Next: fix the tags above and run filo " + cmd + " again")
+	r.Next("Next: fix the tags above and run filo " + cmd + " again (filo tags info KEY: shows a key's definition)")
 	return errReported
 }

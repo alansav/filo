@@ -154,11 +154,25 @@ func TestCompleteTags(t *testing.T) {
 	wantCompletion(t, ct, "filo tags rename se", "words", "sender: ")
 	wantCompletion(t, ct, "filo tags rename x se", "words", "sender:")
 	wantCompletion(t, ct, "filo tags info ", "words", "sender: ", "type: ")
+	wantCompletion(t, ct, "filo tags set ty", "words", "type: ")
+	wantCompletion(t, ct, "filo tags set type: ", "words", "date ", "list ", "once ", "several ", "string ")
 	// Inside a quote already open, the value goes on in it and is closed.
 	l := `filo tag ` + gas + ` "sender:Bri`
 	if mode, got := completeIn(ct, l, "sender:Bri"); mode != "words" || !slices.Equal(got, []string{`sender:British Gas" `}) {
 		t.Errorf("in a quote: %s %q", mode, got)
 	}
+}
+
+// TestCompleteKeyDefinitions: tags add offers a list key's values files have that are not allowed yet; tags remove
+// its allowed values, and key: for each key set.
+func TestCompleteKeyDefinitions(t *testing.T) {
+	ct := completionTree(t)
+	ct.filo(ExitOK, "", false, "tags", "set", "type:", "list")
+	ct.filo(ExitOK, "", false, "tags", "add", "type:statement")
+	ct.filo(ExitOK, "", false, "tags", "set", "status:", "list")
+	wantCompletion(t, ct, "filo tags add ", "words") // every value of type: files have is allowed already
+	wantCompletion(t, ct, "filo tags remove ", "words", "status: ", "type: ")
+	wantCompletion(t, ct, "filo tags remove type:", "words", " ", "bill ", "statement ") // type: is finished
 }
 
 // TestCompleteRegistered: what acts on something registered offers what is registered: roots, indexes and their
