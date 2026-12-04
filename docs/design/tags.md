@@ -158,12 +158,14 @@ so files can be found by tag; a project is a tag (`project:house sale`).
       `add`).
     - `filo tags add KEY:VALUE` adds an allowed value to a list key; `filo tags remove KEY:VALUE` removes one, refused
       while a file has it. Allowed values are matched ignoring case and keep their spelling, as tags do.
-    - `filo tags remove KEY:` removes a definition the person set, refused while files have the key; a deduced one
-      needs no removing.
+    - `filo tags remove KEY:` removes a definition the person set, or one held from another device's journal (see
+      below), refused while files have the key; one deduced here needs no removing.
   - **Shared through the journal**, every definition, deduced or set, so a synced directory ends up the same on
     every device: devices that disagree on a key's type make it unknown, once against several gives several, and
     the same file given two values of a once key on two devices is a conflict on the file (see [Sharing decisions
-    between devices](sharing.md)). From the journal, a change of definition never touches a tag.
+    between devices](sharing.md)). From the journal, a change of definition never touches a tag. A definition
+    deduced on another device is held on a device where no file has the key yet: kept with no file until the
+    journal removes it, so values typed there are checked against it.
   - **The upgrade (schema 25)** deduces each existing key from all its values on this device (files not deleted by
     Filo): all real dates make a date, none a string, a mix unknown; a key some file has twice is several. The
     deductions are written to the journals. A list is never deduced, so after the upgrade a key browsed by value

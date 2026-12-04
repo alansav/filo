@@ -82,10 +82,14 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   - Tag key definitions (see [Tags](tags.md), "Tag key definitions"; item 49), by key, with their global effect,
     as a policy: every definition, deduced as well as set, so a synced directory ends up the same on every device.
     Each part is its own thing decided: a key's type, its once or several, each allowed value of a list (two values
-    added on two devices merge), and the removal of a set definition. A conflict has a safe side, as below:
+    added on two devices merge), and the removal of a set definition. A definition deduced on another device, taken
+    in while no file here has the key, is **held**: kept with no file until the journal removes it (or `filo tags
+    remove KEY:` here, which is shared), so a device the files have not reached yet still checks the values typed
+    there. A conflict has a safe side, as below:
     **devices that disagree on a key's type (deduced or set) make it unknown**, which accepts any value, a cleanup
     for the person (`filo tags info` says which device has which; any `filo tags set` resolves it), not an error;
-    once against several is several, nothing to fix. **From the journal, a change of definition never touches a
+    once against several is several, nothing to fix, and not counted as a conflict (nor a type set on one device
+    and deduced the same on another). **From the journal, a change of definition never touches a
     tag**, as a policy is removed on a device only where nothing uses it: a removal drops the set definition and
     the key is deduced again from its values here (a tag on a file in an unsynced part of the root keeps its key);
     a `set`, or an allowed value removed, changes the definition, and the values here that no longer fit are kept

@@ -13,10 +13,11 @@ import (
 	"github.com/alansav/filo/internal/retention"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tagindex"
+	"github.com/alansav/filo/internal/tags"
 )
 
 // The decisions that are not about one file (docs/design/sharing.md, What is shared):
-// policies (global: in every synced directory's journal), the rules inside a synced directory, the directories
+// policies and tag key definitions (global: in every synced directory's journal), the rules inside a synced directory, the directories
 // excluded from duplicates, the contents always kept, the sets of records, and the tag indexes. Each
 // is one key with a value; a line of kind "setting" decides one, naming what it replaces, like a file decision. What
 // this device holds is compared with what is in effect, and a difference is written (the value "" for gone). A
@@ -34,7 +35,57 @@ const (
 	keyAlways   = "always:"   // always:HASH, "1"
 	keyRecords  = "records:"  // records:HASH, its records' paths, one a line, sorted
 	keyIndex    = "index:"    // index:DIR//NAME, "1" (kept; schema 17's writer's ID or "-" reads as kept)
+	// A tag key's definition, each part its own setting: its type ("set " before it when the person set it), once
+	// or several, and each allowed value of a list (tagkeyvalue:KEY//FOLDED, the value as spelled).
+	keyTagKey     = "tagkey:"
+	keyTagSeveral = "tagkeyseveral:"
+	keyTagValue   = "tagkeyvalue:"
 )
+
+// Values of a tag key's settings.
+const (
+	setPrefix = "set "
+	once      = "once"
+	several   = "several"
+)
+
+// global reports whether setting key is the same in every synced directory, written in each one's journal and seen
+// once for all of them: a policy, and a tag key's definition.
+func global(key string) bool {
+	return strings.HasPrefix(key, keyPolicy) || strings.HasPrefix(key, keyTagKey) ||
+		strings.HasPrefix(key, keyTagSeveral) || strings.HasPrefix(key, keyTagValue)
+}
+
+// seenID is the ID setting key is seen under: 0 for a global one, else synced directory id's.
+func seenID(key string, id int64) int64 {
+	if global(key) {
+		return 0
+	}
+	return id
+}
+
+// tagKeySettings is the settings of the tag key definitions here.
+func tagKeySettings(ctx context.Context, s *store.Store, local map[string]string) error {
+	keys, err := s.TagKeys(ctx)
+	if err != nil {
+		return err
+	}
+	for _, k := range keys {
+		v := string(k.Type)
+		if k.Set {
+			v = setPrefix + v
+		}
+		local[keyTagKey+k.Key] = v
+		local[keyTagSeveral+k.Key] = once
+		if k.Several {
+			local[keyTagSeveral+k.Key] = several
+		}
+		for _, a := range k.Allowed {
+			local[keyTagValue+k.Key+"//"+tags.Fold(a)] = a
+		}
+	}
+	return nil
+}
 
 // noValue is a policy's value when it has none yet: "" means the policy is gone.
 const noValue = "-"
@@ -76,6 +127,9 @@ func localSettings(ctx context.Context, s *store.Store, me store.Device, sd stor
 			v = noValue
 		}
 		local[keyPolicy+p.Name] = v
+	}
+	if err := tagKeySettings(ctx, s, local); err != nil {
+		return nil, nil, err
 	}
 	rules, err := s.Rules(ctx, sd.RootID, sd.Dir)
 	if err != nil {
@@ -192,7 +246,7 @@ func (pb *pub) publishSettings(ctx context.Context, s *store.Store, me store.Dev
 	if err != nil {
 		return err
 	}
-	seenPolicies, err := s.Seen(ctx, 0)
+	seenGlobal, err := s.Seen(ctx, 0)
 	if err != nil {
 		return err
 	}
@@ -200,8 +254,8 @@ func (pb *pub) publishSettings(ctx context.Context, s *store.Store, me store.Dev
 		value, have := local[k]
 		ds := cur[k]
 		seenAll := seenDir
-		if strings.HasPrefix(k, keyPolicy) {
-			seenAll = seenPolicies // a policy is global: what was seen in any synced directory
+		if global(k) {
+			seenAll = seenGlobal // what was seen in any synced directory
 		}
 		seen, wasSeen := seenAll[k]
 		if !have && !holds(k, seen, me) {
@@ -249,11 +303,7 @@ func (pb *pub) publishSettings(ctx context.Context, s *store.Store, me store.Dev
 		pb.ch.Decisions = append(pb.ch.Decisions, store.Decision{Dev: l.Dev, Seq: l.Seq, FID: store.SettingsFID,
 			Key: k, Value: value, Decided: l.Time, Current: true, Applied: true})
 		pb.ch.Replaces = append(pb.ch.Replaces, replaces)
-		id := pb.sd.ID
-		if strings.HasPrefix(k, keyPolicy) {
-			id = 0
-		}
-		pb.seen = append(pb.seen, seenValue{id, k, value})
+		pb.seen = append(pb.seen, seenValue{seenID(k, pb.sd.ID), k, value})
 	}
 	return nil
 }
@@ -264,14 +314,16 @@ type seenValue struct {
 	key, value string
 }
 
-// sameSetting reports whether two values of setting key are one: a rule's pattern in any case, and any two values
-// of a tag index that keep it.
+// sameSetting reports whether two values of setting key are one: a rule's pattern in any case, any two values of a
+// tag index that keep it, and an allowed value of a tag key spelled in any case.
 func sameSetting(key, a, b string) bool {
 	switch {
 	case strings.HasPrefix(key, keyRule):
 		return strings.EqualFold(a, b)
 	case strings.HasPrefix(key, keyIndex):
 		return (a == "") == (b == "")
+	case strings.HasPrefix(key, keyTagValue):
+		return tags.Fold(a) == tags.Fold(b) // spelled otherwise, one value
 	}
 	return a == b
 }
@@ -366,13 +418,23 @@ func validSettingKey(k string) bool {
 		return ok && store.ValidIndexName(name) && dirOK(rel)
 	case strings.HasPrefix(k, keyAlways), strings.HasPrefix(k, keyRecords):
 		return true
+	case strings.HasPrefix(k, keyTagKey):
+		return tags.ValidKey(strings.TrimPrefix(k, keyTagKey))
+	case strings.HasPrefix(k, keyTagSeveral):
+		return tags.ValidKey(strings.TrimPrefix(k, keyTagSeveral))
+	case strings.HasPrefix(k, keyTagValue):
+		key, folded, ok := strings.Cut(strings.TrimPrefix(k, keyTagValue), "//")
+		t, err := tags.Parse(key + ":" + folded)
+		return ok && err == nil && t.Key == key && t.Folded() == folded
 	}
 	return false
 }
 
 // settingEffective is the value in effect for a setting from its current decisions: the one they share, or in a
 // conflict the safe one: a policy with no value (its files never deletable) over forever over the latest keep-until,
-// and a policy kept over gone; no rule (new files stay undated); excluded, always, records and a tag index kept.
+// and a policy kept over gone; no rule (new files stay undated); excluded, always, records and a tag index kept; a
+// tag key's definition kept, unknown when the devices disagree on its type (set when either set it, if they agree),
+// several over once, and an allowed value kept.
 func settingEffective(key string, ds []store.Decision) (string, bool) {
 	if len(ds) == 0 {
 		return "", false
@@ -411,6 +473,27 @@ func settingEffective(key string, ds []store.Decision) (string, bool) {
 		return best, true
 	case strings.HasPrefix(key, keyRule):
 		return "", true
+	case strings.HasPrefix(key, keyTagKey):
+		typ, set := "", false
+		for _, v := range values {
+			if v == "" {
+				continue
+			}
+			t := strings.TrimPrefix(v, setPrefix)
+			set = set || t != v
+			if typ != "" && typ != t {
+				return string(tags.TypeUnknown), true
+			}
+			typ = t
+		}
+		if set {
+			return setPrefix + typ, true
+		}
+		return typ, true
+	case strings.HasPrefix(key, keyTagSeveral):
+		if slices.Contains(values, several) {
+			return several, true
+		}
 	}
 	for _, v := range values { // excluded, always, records, a tag index: kept
 		if v != "" {
@@ -436,11 +519,7 @@ func applySetting(ctx context.Context, s *store.Store, me store.Device, sd store
 			value = v
 		}
 	}
-	id := sd.ID
-	if strings.HasPrefix(key, keyPolicy) {
-		id = 0
-	}
-	return true, problem, s.SetSeen(ctx, id, key, value)
+	return true, problem, s.SetSeen(ctx, seenID(key, sd.ID), key, value)
 }
 
 func applySettingValue(ctx context.Context, s *store.Store, me store.Device, sd store.SyncedDir, key string,
@@ -503,6 +582,24 @@ func applySettingValue(ctx context.Context, s *store.Store, me store.Device, sd 
 		return true, "", s.AddAlways(ctx, h, now)
 	case strings.HasPrefix(key, keyRecords):
 		return applyRecords(ctx, s, sd, strings.TrimPrefix(key, keyRecords), value, now, today)
+	case strings.HasPrefix(key, keyTagKey):
+		return applyTagKey(ctx, s, strings.TrimPrefix(key, keyTagKey), value, now)
+	case strings.HasPrefix(key, keyTagSeveral):
+		if value == once || value == several {
+			_, err := s.JournalKeySeveral(ctx, strings.TrimPrefix(key, keyTagSeveral), value == several, now)
+			return err == nil, "", err
+		}
+		return true, "", nil // "": gone with the definition
+	case strings.HasPrefix(key, keyTagValue):
+		k, folded, _ := strings.Cut(strings.TrimPrefix(key, keyTagValue), "//")
+		v := value
+		if v == "" {
+			v = folded
+		} else if t, err := tags.Parse(k + ":" + v); err != nil || t.Folded() != folded {
+			return true, "", nil // not this value: left alone
+		}
+		_, err := s.JournalKeyValue(ctx, k, v, value != "", now)
+		return err == nil, "", err
 	case strings.HasPrefix(key, keyIndex):
 		rel, name, _ := strings.Cut(strings.TrimPrefix(key, keyIndex), "//")
 		remover := ""
@@ -566,6 +663,24 @@ func applyPolicy(ctx context.Context, s *store.Store, name, value string, now ti
 		}
 	}
 	return true, problem, s.MarkPolicyChangesJournal(ctx, before.PolicyChanges)
+}
+
+// applyTagKey gives key the type value decided ("" removed, "set " before a type the person set). From the journal a
+// definition never touches a tag (docs/design/sharing.md, tag key definitions): a removal deduces the key again from
+// its values here, and values here that no longer fit are kept, reported by filo tags.
+func applyTagKey(ctx context.Context, s *store.Store, key, value string, now time.Time) (bool, string, error) {
+	if value == "" {
+		_, err := s.JournalRemoveKey(ctx, key, now)
+		return err == nil, "", err
+	}
+	t := strings.TrimPrefix(value, setPrefix)
+	switch tags.Type(t) {
+	case tags.TypeDate, tags.TypeString, tags.TypeList, tags.TypeUnknown:
+	default:
+		return true, "", nil // a type this build does not know: left alone
+	}
+	_, err := s.JournalKeyType(ctx, key, tags.Type(t), t != value, now)
+	return err == nil, "", err
 }
 
 // applyRecords keeps the files at paths (relative to sd's top, one a line) with content hash as one set of records,

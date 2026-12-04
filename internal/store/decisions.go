@@ -185,9 +185,12 @@ func (s *Store) Unapplied(ctx context.Context, id int64) ([]Decision, error) {
 	return out, rows.Err()
 }
 
-// conflictValue is what two current decisions must differ in to conflict: the value, but for a tag only whether it is
-// added or removed (two devices adding it, spelled in other cases, agree).
-const conflictValue = `CASE WHEN key LIKE 'tag:%' THEN value != '' ELSE value END`
+// conflictValue is what two current decisions must differ in to conflict: the value, but for a tag, or an allowed
+// value of a tag key (setting tagkeyvalue:), only whether it is added or removed (two devices adding it, spelled in
+// other cases, agree); for a tag key's type only the type, set or not; and never once against several, which is
+// several, nothing to fix (docs/design/sharing.md, tag key definitions).
+const conflictValue = `CASE WHEN key LIKE 'tag:%' OR key LIKE 'tagkeyvalue:%' THEN value != ''
+	WHEN key LIKE 'tagkey:%' THEN replace(value, 'set ', '') WHEN key LIKE 'tagkeyseveral:%' THEN 0 ELSE value END`
 
 // onceConflicts is the files given two values of a once key on two devices (docs/design/sharing.md, tag key
 // definitions): synced_id, fid, and key "tag:" and the key, for each file with current decisions adding two values of
