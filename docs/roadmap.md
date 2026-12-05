@@ -271,12 +271,6 @@ only files present now.
 
 What Filo does wrong today.
 
-#### 26. Telling a terminal from a character device (V2, C1)
-The prompt check treats standard input as a terminal if it is any character device, so `filo dispose </dev/null`
-asks, reads end of input and deletes nothing (safe, but it should print the no-terminal message instead). A real
-check needs `golang.org/x/term` or `golang.org/x/sys` (already an indirect dependency) used directly: a new direct
-dependency, which needs the person's agreement.
-
 #### 25. Paths inside notes and reasons as structured parts (V2, C4)
 `Problems` and select-mode results (`delete`, `update`) shorten the paths in their reasons where a path starts (at
 the start of the text, or after a space or an opening bracket), so a file name holding ` /data/` is still shortened
