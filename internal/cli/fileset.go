@@ -255,40 +255,25 @@ func (e *env) fileID(ctx context.Context, s *store.Store, arg string) (int64, *s
 	refuse := func(why string) (int64, *setRefusal, error) {
 		return 0, &setRefusal{path: p, reason: why}, nil
 	}
-	root, rel, isDir, err := locate.Path(ctx, s, p)
-	if errors.As(err, new(locate.OutsideError)) {
+	f, err := locate.File(ctx, s, p, today())
+	switch {
+	case errors.As(err, new(locate.OutsideError)):
 		return refuse("outside every root")
-	}
-	if err != nil {
-		return 0, nil, err
-	}
-	const directory = "a directory: filo file set takes files (filo rules gives a directory's files a policy)"
-	if isDir {
-		return refuse(directory)
-	}
-	sh, err := s.ShowFile(ctx, root.ID, rel, today())
-	if errors.Is(err, store.ErrNotInRegister) {
-		switch err := locate.NotAFile(ctx, s, root, rel); {
-		case errors.Is(err, locate.ErrHasFiles):
-			return refuse(directory)
-		case errors.Is(err, locate.ErrSkipped):
-			return refuse("not in the register: its root's settings skip it")
-		case errors.Is(err, locate.ErrNotScanned):
-			return refuse("not in the register yet: run filo scan")
-		default:
-			return 0, nil, err
-		}
-	}
-	if err != nil {
+	case errors.Is(err, locate.ErrDirectory):
+		return refuse("a directory: filo file set takes files (filo rules gives a directory's files a policy)")
+	case errors.Is(err, locate.ErrSkipped):
+		return refuse("not in the register: its root's settings skip it")
+	case errors.Is(err, locate.ErrNotScanned):
+		return refuse("not in the register yet: run filo scan")
+	case err != nil:
 		return 0, nil, err
 	}
 	// The path finds the file there now, or the last one there if it has none since (missing, deleted: refused by
-	// the store). A file that has moved on is not set by its old path: that path names something else now, or
-	// nothing.
-	if sh.Present && (sh.RootID != root.ID || sh.Path != rel) {
-		return refuse("not at this path any more: it moved to " + sh.AbsPath())
+	// the store). A file that has moved on is not set by its old path.
+	if f.Moved() {
+		return refuse("not at this path any more: it moved to " + f.AbsPath())
 	}
-	return sh.FileID, nil, nil
+	return f.FileID, nil, nil
 }
 
 // setFacts are a heading's facts for the values given: "file_date 2024-03-31", "retention cleared".

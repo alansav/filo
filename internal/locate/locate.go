@@ -199,3 +199,40 @@ func Index(ctx context.Context, s *store.Store, p, name string, gone bool) (stor
 	}
 	return store.TagIndex{}, SeveralIndexesError{Where: where, Names: names}
 }
+
+// ErrDirectory is a path that names a directory where a file was wanted: one on the disk, or one the register holds
+// files under.
+var ErrDirectory = errors.New("a directory")
+
+// File is the file at the absolute path p as the register shows it (on day): the file there now, or the last one
+// there if none has been since. A path outside every root is an OutsideError; a directory is ErrDirectory; a path
+// not in the register is ErrSkipped or ErrNotScanned, as NotAFile says.
+func File(ctx context.Context, s *store.Store, p, day string) (Found, error) {
+	root, rel, isDir, err := Path(ctx, s, p)
+	if err != nil {
+		return Found{}, err
+	}
+	if isDir {
+		return Found{}, ErrDirectory
+	}
+	sh, err := s.ShowFile(ctx, root.ID, rel, day)
+	if errors.Is(err, store.ErrNotInRegister) {
+		if err := NotAFile(ctx, s, root, rel); errors.Is(err, ErrHasFiles) {
+			return Found{}, ErrDirectory
+		} else if err != nil {
+			return Found{}, err
+		}
+	}
+	return Found{Shown: sh, Root: root, Rel: rel}, err
+}
+
+// Found is a file found by its path: Root and Rel are the path's.
+type Found struct {
+	store.Shown
+	Root store.Root
+	Rel  string
+}
+
+// Moved says the file is present at another path now: that path names something else now, or nothing, so a change
+// to it is not made by its old path.
+func (f Found) Moved() bool { return f.Present && (f.RootID != f.Root.ID || f.Path != f.Rel) }

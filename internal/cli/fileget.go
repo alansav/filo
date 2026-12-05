@@ -114,31 +114,18 @@ func getFile(ctx context.Context, s *store.Store, arg, day string) (info.File, e
 	if err != nil {
 		return info.File{}, err
 	}
-	root, rel, isDir, err := locate.Path(ctx, s, p)
-	if err != nil {
+	f, err := locate.File(ctx, s, p, day)
+	switch {
+	case errors.Is(err, locate.ErrDirectory):
+		return info.File{}, fmt.Errorf("%s is a directory: filo file get takes files", p)
+	case errors.Is(err, locate.ErrSkipped):
+		return info.File{}, fmt.Errorf("%s is not in the register: its root's settings skip it", p)
+	case errors.Is(err, locate.ErrNotScanned):
+		return info.File{}, fmt.Errorf("%s is not in the register yet: run filo scan", p)
+	case err != nil:
 		return info.File{}, err
 	}
-	directory := fmt.Errorf("%s is a directory: filo file get takes files", p)
-	if isDir {
-		return info.File{}, directory
-	}
-	sh, err := s.ShowFile(ctx, root.ID, rel, day)
-	if errors.Is(err, store.ErrNotInRegister) {
-		switch err := locate.NotAFile(ctx, s, root, rel); {
-		case errors.Is(err, locate.ErrHasFiles):
-			return info.File{}, directory
-		case errors.Is(err, locate.ErrSkipped):
-			return info.File{}, fmt.Errorf("%s is not in the register: its root's settings skip it", p)
-		case errors.Is(err, locate.ErrNotScanned):
-			return info.File{}, fmt.Errorf("%s is not in the register yet: run filo scan", p)
-		default:
-			return info.File{}, err
-		}
-	}
-	if err != nil {
-		return info.File{}, err
-	}
-	return info.File{Shown: sh}, nil
+	return info.File{Shown: f.Shown}, nil
 }
 
 // fieldFlag is a field of filo file get: a bool flag that, set, records its place among the fields given.

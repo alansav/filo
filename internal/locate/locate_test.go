@@ -127,3 +127,32 @@ func TestRuleAndIndexDir(t *testing.T) {
 		t.Error("Index of a directory with none: want refused")
 	}
 }
+
+// TestFile: a registered file is found by its path; a directory, a skipped path, a path not scanned and one outside
+// every root each say why not; a file moved since is found, and says it moved.
+func TestFile(t *testing.T) {
+	ctx := context.Background()
+	s, root := newRegister(t)
+	day := "2026-12-05"
+	f, err := File(ctx, s, filepath.Join(root, "a", "x.txt"), day)
+	if err != nil || f.Rel != "a/x.txt" || f.Moved() {
+		t.Fatalf("File(a/x.txt) = %+v, %v", f, err)
+	}
+	for rel, want := range map[string]error{"a": ErrDirectory, ".hidden/z.txt": ErrSkipped, "new.txt": ErrNotScanned} {
+		if _, err := File(ctx, s, filepath.Join(root, filepath.FromSlash(rel)), day); !errors.Is(err, want) {
+			t.Errorf("File(%s): %v, want %v", rel, err, want)
+		}
+	}
+	if _, err := File(ctx, s, filepath.Dir(root), day); !errors.As(err, new(OutsideError)) {
+		t.Errorf("File outside: %v, want OutsideError", err)
+	}
+	if err := os.Rename(filepath.Join(root, "a", "x.txt"), filepath.Join(root, "x.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := reconcile.Scan(ctx, s, reconcile.Options{Target: root}); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := File(ctx, s, filepath.Join(root, "a", "x.txt"), day); err != nil || !f.Moved() {
+		t.Errorf("File(a/x.txt) after its move = %+v, %v; want it, moved", f, err)
+	}
+}
