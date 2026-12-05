@@ -8,11 +8,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/alansav/filo/internal/next"
+	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
 )
 
@@ -92,7 +93,8 @@ func TestJournalMarkJoinTrustRetire(t *testing.T) {
 	a.lacks("devices after trusting", out, "not trusted", "Next:")
 	a.filo(1, "", false, "journal", "trust", "desktop") // trusted already
 	a.filo(1, "", false, "journal", "trust", "nobody")  // no such device
-	a.filo(1, "", false, "journal", "retire", "laptop") // itself
+	a.contains("retire itself", a.filo(1, "", false, "journal", "retire", "laptop").stderr,
+		"this device cannot retire itself: retire it from another device\n")
 
 	out = a.filo(0, "", false, "journal", "retire", "desktop", "-y").stdout
 	a.contains("retire", out, "Retired   desktop")
@@ -503,12 +505,10 @@ func TestRestoredRegisterCannotTakeItsLinesIn(t *testing.T) {
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
 	}
-	defer func(f func(context.Context, *store.Store, store.SyncedDir, time.Time) (int, []string, error)) {
-		takeOwn = f
-	}(takeOwn)
-	takeOwn = func(context.Context, *store.Store, store.SyncedDir, time.Time) (int, []string, error) {
+	defer share.SetTakeOwnForTest(func(context.Context, *store.Store, store.SyncedDir, time.Time) (int, []next.Reason,
+		error) {
 		return 0, nil, errors.New("line 1 of this device's journal is not the register's")
-	}
+	})()
 	res := a.filo(0, "l\n", true, "report")
 	a.contains("not taken in", res.stderr, "warning: ", "is not the register's")
 	a.contains("asked", res.stdout, "Was this register restored, or copied?")
@@ -617,40 +617,6 @@ func TestDeviceArg(t *testing.T) {
 	} {
 		if got := deviceArg(tc.d, tc.devs); got != tc.want {
 			t.Errorf("deviceArg(%s) = %q, want %q", tc.d.Name, got, tc.want)
-		}
-	}
-}
-
-// TestJournalOrder: filo journal lists this device first, then the others by name, by ID where names are the same.
-func TestJournalOrder(t *testing.T) {
-	byDev := map[string]store.KnownDevice{
-		"a1": {Dev: "a1", Name: "server"}, "b2": {Dev: "b2", Name: "desktop"},
-		"c3": {Dev: "c3", Name: "laptop"}, "d4": {Dev: "d4", Name: "desktop"},
-	}
-	for _, tc := range []struct {
-		name string
-		devs []string
-		me   string
-		want []string
-	}{
-		{"this device first", []string{"a1", "b2", "c3"}, "c3", []string{"c3", "b2", "a1"}},
-		{"same names by ID", []string{"d4", "c3", "b2"}, "a1", []string{"b2", "d4", "c3"}},
-		{"this device among same names", []string{"b2", "a1", "d4"}, "d4", []string{"d4", "b2", "a1"}},
-		{"this device not there", []string{"a1", "c3"}, "zz", []string{"c3", "a1"}},
-	} {
-		var js []store.JournalState
-		for _, d := range tc.devs {
-			js = append(js, store.JournalState{Dev: d})
-		}
-		var got []string
-		for _, j := range journalOrder(js, tc.me, byDev) {
-			got = append(got, j.Dev)
-		}
-		if !slices.Equal(got, tc.want) {
-			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
-		}
-		if js[0].Dev != tc.devs[0] {
-			t.Errorf("%s: the journals given were sorted in place", tc.name)
 		}
 	}
 }

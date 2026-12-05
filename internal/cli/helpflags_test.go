@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alansav/filo/internal/complete"
+	"github.com/alansav/filo/internal/cli/complete"
 )
 
 // TestHelpListsTheRealFlags: the help is the one list of every command's flags (docs/design/terminal-output.md,

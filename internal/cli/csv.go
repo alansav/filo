@@ -4,14 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/alansav/filo/internal/duplicates"
-	"github.com/alansav/filo/internal/filecsv"
+	"github.com/alansav/filo/internal/export"
 	"github.com/alansav/filo/internal/reconcile"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/retention"
@@ -83,7 +82,7 @@ func (e *env) export(ctx context.Context, dbBefore, kind string, args []string) 
 	if err != nil {
 		return err
 	}
-	if err := e.checkOutPlace(csvPath, *inGit, *inSynced); err != nil {
+	if err := export.CheckPlace(csvPath, *inGit, *inSynced); err != nil {
 		return err
 	}
 	s, err := e.open(ctx, *db)
@@ -91,7 +90,7 @@ func (e *env) export(ctx context.Context, dbBefore, kind string, args []string) 
 		return err
 	}
 	defer e.closeStore(s)
-	if err := e.checkJoinedPlace(csvPath, *inSynced); err != nil {
+	if err := export.CheckJoined(csvPath, *inSynced, e.syncedDirs); err != nil {
 		return err
 	}
 	f, where, err := filterFor(ctx, s, pos)
@@ -129,28 +128,10 @@ func (e *env) export(ctx context.Context, dbBefore, kind string, args []string) 
 	return e.exportFiles(ctx, s, f, where, csvPath, asked, notScanned)
 }
 
-// markNameDates fills in each blank file_date of the n items (item(i) is the i-th) from the file name where it holds
-// one unambiguous date, marked (!2023-07-14) so it counts only once the person removes the mark, and returns how many
-// it filled in. The export records them as written, so an untouched one is no change.
-func markNameDates(n int, item func(int) *store.FileItem) int {
-	suggested := 0
-	names := retention.NewDateReader(today()) // one day for the whole export
-	for i := range n {
-		it := item(i)
-		if it.FileDate == "" {
-			if d := names.Read(path.Base(it.Path)); d != "" {
-				it.FileDate = store.MarkedDate(d)
-				suggested++
-			}
-		}
-	}
-	return suggested
-}
-
 // markedLine is the line an export shows when it read file_dates from the file names.
 func markedLine(v *view.Renderer, suggested int) {
 	if suggested > 0 {
-		v.Count(view.Attention, report.Plural(int64(suggested), "file_date", "file_dates")+
+		v.Count(view.Attention, view.Plural(int64(suggested), "file_date", "file_dates")+
 			" read from the file name, marked !: remove the ! "+pluralWord(suggested, "to accept it",
 			"from each one you accept"))
 	}
@@ -186,31 +167,13 @@ func (e *env) scanFirst(ctx context.Context, s *store.Store, kind string, pos []
 // covered the place f names, a directory in a root or every root (the oldest of them, when there are several), or
 // says that one was never scanned. A scan of a directory inside a root covers only that directory.
 func lastScanLine(ctx context.Context, s *store.Store, f store.Filter) (string, error) {
-	roots, err := s.Roots(ctx)
-	if err != nil {
+	never, oldest, err := export.LastScan(ctx, s, f)
+	switch {
+	case err != nil:
 		return "", err
-	}
-	oldest := ""
-	for _, r := range roots {
-		scope := ""
-		if f.RootID != 0 {
-			if r.ID != f.RootID {
-				continue
-			}
-			scope = f.Scope
-		}
-		finished, err := s.LastScanCovering(ctx, r.ID, scope)
-		if err != nil {
-			return "", err
-		}
-		if finished == "" {
-			return "not scanned first, and " + r.Path + " has never been scanned whole", nil
-		}
-		if oldest == "" || report.Time(finished) < report.Time(oldest) {
-			oldest = finished
-		}
-	}
-	if oldest == "" {
+	case never != "":
+		return "not scanned first, and " + never + " has never been scanned whole", nil
+	case oldest == "":
 		return "", nil
 	}
 	return "not scanned first: as of the last scan, " + report.Time(oldest), nil
@@ -252,41 +215,13 @@ func (e *env) update(ctx context.Context, dbBefore string, args []string) error 
 		return err
 	}
 	defer e.closeStore(s)
-	// A CSV from another device is refused as such first, whatever else is wrong with it.
-	foreign, noDevice, err := csvDevice(ctx, s, path, data)
-	if err != nil {
-		return err
-	}
-	if foreign != nil {
-		return foreign
-	}
-	// No decisions to delete are stored any more (docs/design/duplicates.md): a duplicates CSV is carried out by
-	// filo duplicates apply, which checks it against the disk at the time.
-	if duplicates.IsDuplicatesCSV(data) {
+	parsed, err := export.ReadUpdate(ctx, s, path, data)
+	if errors.Is(err, export.ErrDuplicatesCSV) {
 		return fmt.Errorf("%s is a duplicates CSV: filo update records retentions and tags only; carry it out with "+
 			"filo duplicates apply %s", path, shellQuote(path))
 	}
-	// A combined CSV that lost its retention or tags column is told by the exports its rows name (docs/design/tags.md,
-	// "The combined CSV").
-	parsed, err := filecsv.ParseCSV(data)
-	var missing string
-	var exports []int64
-	if errors.Is(err, filecsv.ErrNotFilesCSV) {
-		missing, exports = filecsv.LostColumn(data)
-	}
-	if err != nil && missing == "" {
-		return fmt.Errorf("%s: %w", path, err)
-	}
-	// A combined CSV whose rows name no device. One that lost a column is told by its columns: by them alone, an
-	// old one cannot be told from a CSV of the retention or tags exports, which are not filo CSVs any more.
-	if noDevice && err == nil {
-		return notThisDevice(path)
-	}
 	if err != nil {
-		if lost := lostColumn(ctx, s, path, exports, missing); lost != nil {
-			return lost
-		}
-		return fmt.Errorf("%s: %w", path, err)
+		return err
 	}
 	return e.updateFiles(ctx, s, path, parsed, *dry, *yes)
 }
@@ -314,9 +249,9 @@ func nowPast(r *view.Renderer, roots []string, past []store.Past, dry bool, limi
 		rows[i] = view.FileRow{Root: root, Rel: rel, Cells: []string{p.Retention, p.KeepUntil}}
 	}
 	r.Blank()
-	what := report.Plural(int64(n), "file is now past its", "files are now past their")
+	what := view.Plural(int64(n), "file is now past its", "files are now past their")
 	if dry {
-		what = report.Plural(int64(n), "file would be past its", "files would be past their")
+		what = view.Plural(int64(n), "file would be past its", "files would be past their")
 	}
 	r.Note(view.Attention, what+" retention. Check for a typo, such as 7d for 7y:")
 	r.Files(view.FileList{Columns: []view.Column{{Header: "retention"}, {Header: "until"}}, Rows: rows,
@@ -338,12 +273,12 @@ func refusalProblems(roots []string, problems []sheet.Problem, refusals []store.
 		out = append(out, view.Problem{Line: p.Line, Reason: p.Msg})
 	}
 	for _, rf := range refusals {
-		p := view.Problem{Line: rf.Line, Group: int(rf.Group), Reason: rf.Reason}
+		p := view.Problem{Line: rf.Line, Group: int(rf.Group), Reason: says(rf.Reason)}
 		if rf.Export != 0 && len(exports) > 1 {
-			p.Reason = fmt.Sprintf("export #%d: %s", rf.Export, rf.Reason)
+			p.Reason = fmt.Sprintf("export #%d: %s", rf.Export, says(rf.Reason))
 		}
 		if rf.Path == "" {
-			p.Reason = fmt.Sprintf("file %d: %s", rf.FileID, rf.Reason)
+			p.Reason = fmt.Sprintf("file %d: %s", rf.FileID, says(rf.Reason))
 		} else {
 			p.Root, p.Rel = view.SplitRoot(roots, rf.Path)
 		}
@@ -378,9 +313,9 @@ func showNewPolicies(r *view.Renderer, ps []store.NewPolicy) {
 		names[i] = p.Name
 		width = max(width, len(p.Name))
 	}
-	r.Section("New policies", report.Count(int64(len(ps))), strings.Join(names, ", "))
+	r.Section("New policies", view.Count(int64(len(ps))), strings.Join(names, ", "))
 	for _, p := range ps {
-		r.Count(view.Neutral, p.Name+strings.Repeat(" ", width-len(p.Name)+3)+report.Plural(int64(p.Rows), "row",
+		r.Count(view.Neutral, p.Name+strings.Repeat(" ", width-len(p.Name)+3)+view.Plural(int64(p.Rows), "row",
 			"rows"))
 	}
 	r.Count(view.Neutral, "they have no value yet: their files need a retention until filo retention set NAME VALUE")
@@ -394,51 +329,27 @@ func interruptedUpdate(err error) error {
 	return err
 }
 
-// checkOutPlace refuses an export's CSV inside a git repository, where it could be committed by mistake, or inside a
-// synced directory, where it is copied to every device that shares it, unless --in-git or --in-synced allows that
-// place (docs/design/lifespan.md). Done before anything else, so a refusal costs nothing.
-func (e *env) checkOutPlace(csvPath string, inGit, inSynced bool) error {
-	if !inGit {
-		repo, err := gitRepoAbove(csvPath)
-		if err != nil {
-			return err
-		}
-		if repo != "" {
-			return fmt.Errorf("%s is inside a git repository (%s): a CSV there could be committed by mistake; "+
-				"write it outside, or pass --in-git", csvPath, repo)
-		}
+// askReplace decides whether an export may write csvPath (docs/design/lifespan.md, "An existing FILE is replaced
+// only after asking"; see export.Existing). A path that does not exist: go ahead, with asked nil. A regular file: go
+// ahead only if the person says yes at a terminal, with asked the file as it was when they said it; no, or Enter,
+// prints "Nothing exported." and does not go ahead. Without a terminal, an error. -y does not answer this question:
+// export has no -y.
+func (e *env) askReplace(ctx context.Context, csvPath, dbPath string) (asked fs.FileInfo, ok bool, err error) {
+	fi, err := export.Existing(csvPath, dbPath)
+	if err != nil || fi == nil {
+		return nil, err == nil, err
 	}
-	if !inSynced {
-		top, err := syncedDirAbove(csvPath)
-		if err != nil {
-			return err
-		}
-		if top != "" {
-			return syncedRefusal(csvPath, top)
-		}
+	if !e.canPrompt() {
+		return nil, false, fmt.Errorf("%s already exists; run filo export in a terminal to be asked before it is "+
+			"replaced, or choose another name", csvPath)
 	}
-	return nil
-}
-
-func syncedRefusal(csvPath, top string) error {
-	return fmt.Errorf("%s is inside a synced directory (%s): a CSV there is copied to every device that shares it; "+
-		"write it outside, or pass --in-synced", csvPath, top)
-}
-
-// checkJoinedPlace refuses, unless --in-synced, a CSV inside a synced directory this device has joined even when its
-// mark is missing from the disk (lost, and not written back yet): the register knows it.
-func (e *env) checkJoinedPlace(csvPath string, inSynced bool) error {
-	if inSynced {
-		return nil
+	yes, err := e.askOne(ctx, "Replace "+e.view.Tilde(csvPath)+"?", nil)
+	if err != nil {
+		return nil, false, interruptedUpdate(err) // "nothing was recorded": true of an export stopped here too
 	}
-	dir := filepath.Dir(csvPath)
-	if r, err := filepath.EvalSymlinks(dir); err == nil {
-		dir = r
+	if !yes {
+		e.view.Next("Nothing exported.")
+		return nil, false, nil
 	}
-	for _, sd := range e.syncedDirs {
-		if top := sd.Abs(); dir == top || strings.HasPrefix(dir, top+string(filepath.Separator)) {
-			return syncedRefusal(csvPath, top)
-		}
-	}
-	return nil
+	return fi, true, nil
 }

@@ -1,12 +1,12 @@
 package sheet
 
 import (
-	"errors"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/alansav/filo/internal/device"
+	"github.com/alansav/filo/internal/next"
 )
 
 // An export ID names the device that exported it, then the register's own export number: export numbers are local to
@@ -39,10 +39,10 @@ func (e *ForeignError) Error() string {
 
 var (
 	// ErrMixedDevices is a CSV whose rows name exports of more than one device.
-	ErrMixedDevices = errors.New("it mixes rows exported on different devices: export again")
+	ErrMixedDevices = next.New("it mixes rows exported on different devices", next.ExportAgain, "")
 	// ErrNotThisDevice is a CSV with rows of which none names a device: exported before export IDs named one, or its
 	// export column overwritten.
-	ErrNotThisDevice = errors.New("it is not an export of this device: export again")
+	ErrNotThisDevice = next.New("it is not an export of this device", next.ExportAgain, "")
 )
 
 // CheckDevice refuses data, a CSV with id and export columns, when its rows were not all exported by device this:

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/alansav/filo/internal/complete"
+	"github.com/alansav/filo/internal/cli/complete"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tags"
 )

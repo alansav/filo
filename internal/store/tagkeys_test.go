@@ -323,7 +323,7 @@ func TestTagWritesCheckDefinitions(t *testing.T) {
 			{Line: 2, ExportID: id, FileID: a, Tags: cell(t, "paid:31/01/2026; sender:EDF; sender:Bank; ref:x")},
 			{Line: 3, ExportID: id, FileID: b, Tags: cell(t, "paid:2026-03-01; ref:y")}, // a once key's value replaced
 		}, false, func(FilesPending) bool { return true })
-		if len(res.Refusals) != 1 || res.Refusals[0].Line != 2 || res.Refusals[0].Reason !=
+		if len(res.Refusals) != 1 || res.Refusals[0].Line != 2 || res.Refusals[0].Reason.Text !=
 			"paid:31/01/2026 is not a date (YYYY-MM-DD); sender: is once per file and the file has sender:EDF" {
 			t.Errorf("refusals = %+v", res.Refusals)
 		}

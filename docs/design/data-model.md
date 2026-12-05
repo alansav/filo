@@ -1,4 +1,4 @@
-# Data model (schema version 25)
+# Data model (schema version 26)
 
 The register as `internal/store/schema.go` creates it (`schemaSQL`), with the meaning of each column. Keep the
 interval history and the partial unique index.
@@ -70,6 +70,9 @@ CREATE TABLE events (
     kind TEXT NOT NULL,                 -- moved | missing | changed | possible_move | error | other_fs |
                                         -- deleted | same_as_deleted | copy_tags
     file_id INTEGER, path TEXT, other_path TEXT, detail TEXT);
+CREATE INDEX ix_events_file ON events(file_id);   -- schema 26, with the one below: events is the table that grows
+CREATE INDEX ix_events_scan ON events(scan_id);   -- fastest, and is looked up by file (a file's history, whether a
+                                                  -- scan saw it change) and by scan (a scan's events, removing a root)
 
 -- exports and the history of retentions
 CREATE TABLE exports (
@@ -281,5 +284,12 @@ CREATE TABLE dir_cursors (              -- schema 20: how far this device's publ
 unreadable and re-checks the file itself at the moment of deleting (decided 2026-11-13; an earlier note here also
 refused files no recent scan covers, which the re-hash makes unnecessary). Each schema version and its upgrade is in
 `internal/store/schema.go` (`migrations`); `history.md` tells what each changed.
+
+Indexes (schema 26, item 53): a table that grows with every file or every scan is indexed for each column it is
+looked up by, so no query that runs once per file or per scan reads a whole large table. A store test reads the
+query plan (`EXPLAIN QUERY PLAN`) of the register's frequent queries (scan, report, info, export, the dispose
+candidates, the sharing of decisions) and fails on a full read of `files`, `paths` or `events` it does not expect.
+Small tables (`scans`, `roots`, `duplicate_records`) are not indexed beyond their keys. Indexes are this device's
+own: nothing about them is in a journal, and the upgrade to 26 only creates them.
 
 Location history gives snapshots without storing them: the tree at any scan is the set of intervals that cover it.

@@ -137,7 +137,7 @@ func TestDecisionMadeWhileBlockedIsWrittenLater(t *testing.T) {
 		t.Fatal(err)
 	}
 	if problems, err := Publish(ctx, a.s, t0); err != nil || len(problems) == 0 {
-		t.Fatalf("publishing while blocked: %v, %q", err, problems)
+		t.Fatalf("publishing while blocked: %v, %+v", err, problems)
 	}
 	if _, _, err := TakeOwn(ctx, a.s, mustDir(t, a), t0); err != nil {
 		t.Fatal(err)

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/tags"
 )
 
@@ -90,7 +91,7 @@ func TestUpdateFilesRenames(t *testing.T) {
 		return ""
 	}
 	disk := ""
-	opt := FilesUpdateOptions{DryRun: true, CheckPath: checkName, CheckDisk: func(Rename) string { return disk }}
+	opt := FilesUpdateOptions{DryRun: true, CheckPath: checkName, CheckDisk: func(Rename) next.Reason { return next.Text(disk) }}
 
 	t.Run("a name cell edited asks for a rename; one left as exported does not", func(t *testing.T) {
 		e, id, it := setup(t)
@@ -130,8 +131,8 @@ func TestUpdateFilesRenames(t *testing.T) {
 			t.Fatalf("result %+v", res)
 		}
 		for _, rf := range res.Refusals {
-			if !strings.Contains(rf.Reason, want[rf.Line]) {
-				t.Errorf("line %d: %q, want %q", rf.Line, rf.Reason, want[rf.Line])
+			if !strings.Contains(rf.Reason.Text, want[rf.Line]) {
+				t.Errorf("line %d: %q, want %q", rf.Line, rf.Reason.Text, want[rf.Line])
 			}
 		}
 	})
@@ -146,8 +147,8 @@ func TestUpdateFilesRenames(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(res.Refusals) != 2 || !strings.Contains(res.Refusals[0].Reason, "filo's own files") ||
-			!strings.Contains(res.Refusals[1].Reason, "filo's own files") {
+		if len(res.Refusals) != 2 || !strings.Contains(res.Refusals[0].Reason.Text, "filo's own files") ||
+			!strings.Contains(res.Refusals[1].Reason.Text, "filo's own files") {
 			t.Errorf("result %+v", res)
 		}
 	})
@@ -160,7 +161,7 @@ func TestUpdateFilesRenames(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(res.Refusals) != 2 || len(res.Pending.Renames) != 0 ||
-			!strings.Contains(res.Refusals[1].Reason, "another row renames a file to its name") {
+			!strings.Contains(res.Refusals[1].Reason.Text, "another row renames a file to its name") {
 			t.Errorf("result %+v", res)
 		}
 	})
@@ -188,8 +189,8 @@ func TestUpdateFilesRenames(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(res.Refusals) != 2 || !strings.Contains(res.Refusals[0].Reason, "moved or renamed since export") ||
-			!strings.Contains(res.Refusals[1].Reason, "made before renaming") || res.Unchanged != 1 {
+		if len(res.Refusals) != 2 || !strings.Contains(res.Refusals[0].Reason.Text, "moved or renamed since export") ||
+			!strings.Contains(res.Refusals[1].Reason.Text, "made before renaming") || res.Unchanged != 1 {
 			t.Errorf("result %+v", res)
 		}
 	})
@@ -300,8 +301,8 @@ func TestUpdateFilesMoves(t *testing.T) {
 			t.Fatalf("refusals %+v", res.Refusals)
 		}
 		for _, rf := range res.Refusals {
-			if !strings.Contains(rf.Reason, want[rf.Line]) {
-				t.Errorf("line %d: %q, want %q", rf.Line, rf.Reason, want[rf.Line])
+			if !strings.Contains(rf.Reason.Text, want[rf.Line]) {
+				t.Errorf("line %d: %q, want %q", rf.Line, rf.Reason.Text, want[rf.Line])
 			}
 		}
 	})
@@ -317,7 +318,7 @@ func TestUpdateFilesMoves(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.Unchanged != 1 || len(res.Refusals) != 1 || !strings.Contains(res.Refusals[0].Reason, "export again") {
+		if res.Unchanged != 1 || len(res.Refusals) != 1 || res.Refusals[0].Reason.Step != next.ExportAgain {
 			t.Errorf("result %+v", res)
 		}
 	})
@@ -326,7 +327,7 @@ func TestUpdateFilesMoves(t *testing.T) {
 		e, id, it := setup(t)
 		res, err := e.s.UpdateFiles(e.ctx, []FilesRow{row(e, 2, id, it["inbox/scan.pdf"], e.root.Path+"/new"),
 			row(e, 3, id, it["archive/scan.pdf"], e.root.Path+"/new")}, now, today, "f.csv", opt)
-		if err != nil || len(res.Refusals) != 2 || !strings.Contains(res.Refusals[0].Reason, "2 rows give a file the name scan.pdf in new/") {
+		if err != nil || len(res.Refusals) != 2 || !strings.Contains(res.Refusals[0].Reason.Text, "2 rows give a file the name scan.pdf in new/") {
 			t.Errorf("result %+v, %v", res, err)
 		}
 	})

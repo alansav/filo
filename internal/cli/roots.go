@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/alansav/filo/internal/locate"
 	"github.com/alansav/filo/internal/reconcile"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/store"
@@ -91,9 +91,9 @@ func (e *env) rootsList(ctx context.Context, dbBefore string, args []string) err
 		files += t.Files
 		bytes += t.Bytes
 	}
-	v.Heading("Roots", view.Where{Roots: paths}, report.Plural(files, "file", "files"), report.Size(bytes))
+	v.Heading("Roots", view.Where{Roots: paths}, view.Plural(files, "file", "files"), report.Size(bytes))
 	v.Blank()
-	report.RootEntries(v, totals)
+	rootEntries(v, totals)
 	return nil
 }
 
@@ -149,7 +149,7 @@ func (e *env) rootsAdd(ctx context.Context, dbBefore string, args []string) erro
 // information; one the new settings skip needs attention, with the roots set command that would scan it again).
 func renderAdded(v *view.Renderer, r store.Root, absorbed []store.Absorbed) (suggested bool) {
 	v.Heading("Root added", view.Where{Roots: []string{r.Path}})
-	v.Count(view.Neutral, v.Join(report.SettingsParts(r.Settings)...))
+	v.Count(view.Neutral, v.Join(settingsParts(r.Settings)...))
 	if r.MountPath != "" {
 		v.CountName(view.Neutral, "on the filesystem mounted at ", r.MountPath,
 			": scans are refused while it is not mounted")
@@ -159,7 +159,7 @@ func renderAdded(v *view.Renderer, r store.Root, absorbed []store.Absorbed) (sug
 	}
 	v.Blank()
 	v.Section(fmt.Sprintf("Took in %s, with %s history and retentions",
-		report.Plural(int64(len(absorbed)), "root", "roots"), pluralWord(len(absorbed), "its", "their")))
+		view.Plural(int64(len(absorbed)), "root", "roots"), pluralWord(len(absorbed), "its", "their")))
 	var skipped []string
 	for _, a := range absorbed {
 		where := v.Path(r.Path, a.Prefix)
@@ -176,7 +176,7 @@ func renderAdded(v *view.Renderer, r store.Root, absorbed []store.Absorbed) (sug
 			// Its path entries were carried over, so only its hidden setting and its name entries are lost.
 			lost := store.Settings{IncludeHidden: a.Settings.IncludeHidden, Ignore: nameEntries(a.Settings.Ignore)}
 			v.CountName(view.Neutral, "", where, "   had other settings ("+
-				v.Join(report.SettingsParts(lost)...)+"): these apply now")
+				v.Join(settingsParts(lost)...)+"): these apply now")
 		default:
 			v.CountName(view.Neutral, "", where, "")
 		}
@@ -242,14 +242,14 @@ func (e *env) rootsSet(ctx context.Context, dbBefore string, args []string) erro
 	v := e.view
 	if now.Settings.Equal(old.Settings) {
 		v.Heading("Settings unchanged", view.Where{Roots: []string{now.Path}})
-		v.Count(view.Neutral, v.Join(report.SettingsParts(now.Settings)...))
+		v.Count(view.Neutral, v.Join(settingsParts(now.Settings)...))
 		return nil
 	}
 	v.Heading("Settings changed", view.Where{Roots: []string{now.Path}})
-	v.Count(view.Neutral, "was   "+v.Join(report.SettingsParts(old.Settings)...))
-	v.Count(view.Done, "now   "+v.Join(report.SettingsParts(now.Settings)...))
+	v.Count(view.Neutral, "was   "+v.Join(settingsParts(old.Settings)...))
+	v.Count(view.Done, "now   "+v.Join(settingsParts(now.Settings)...))
 	if newlySkipped > 0 {
-		v.Count(view.Attention, report.Plural(newlySkipped, "registered file or symlink is", "registered files and symlinks are")+
+		v.Count(view.Attention, view.Plural(newlySkipped, "registered file or symlink is", "registered files and symlinks are")+
 			" now skipped: neither checked nor marked missing")
 	}
 	if now.Settings.IncludeHidden && !old.Settings.IncludeHidden {
@@ -321,16 +321,16 @@ func (e *env) rootsRemove(ctx context.Context, dbBefore string, args []string) e
 			"that command removes its pages", root.Path, ix.Rel(ix.Page()), shellQuote(ix.DirAbs()))
 	}
 	r.Heading("Forget the root", view.Where{}, r.Tilde(root.Path), "no file on disk is touched")
-	facts := []string{report.Plural(p.Files, "file", "files")}
+	facts := []string{view.Plural(p.Files, "file", "files")}
 	if p.Rules > 0 {
-		facts = append(facts, report.Plural(p.Rules, "rule", "rules"))
+		facts = append(facts, view.Plural(p.Rules, "rule", "rules"))
 	}
 	if p.Excluded > 0 {
-		facts = append(facts, report.Plural(p.Excluded, "directory excluded from duplicates",
+		facts = append(facts, view.Plural(p.Excluded, "directory excluded from duplicates",
 			"directories excluded from duplicates"))
 	}
 	if p.FoundMarks > 0 {
-		facts = append(facts, report.Plural(p.FoundMarks, "journal found and not joined", "journals found and not joined"))
+		facts = append(facts, view.Plural(p.FoundMarks, "journal found and not joined", "journals found and not joined"))
 	}
 	r.Count(view.Neutral, r.Join(facts...))
 	for _, sd := range p.Synced {
@@ -342,26 +342,26 @@ func (e *env) rootsRemove(ctx context.Context, dbBefore string, args []string) e
 			"nothing to it, so the other devices keep every decision")
 	}
 	if p.OutsideFiles > 0 {
-		r.Count(view.Neutral, report.Plural(p.OutsideFiles, "file now in another root keeps", "files now in another "+
+		r.Count(view.Neutral, view.Plural(p.OutsideFiles, "file now in another root keeps", "files now in another "+
 			"root keep")+" its record, without its paths in this one")
 	}
 	question := "Forget " + r.Tilde(root.Path) + "?"
 	if n := p.Decisions(); n > 0 {
 		var lost []string
 		if p.Retentions > 0 {
-			lost = append(lost, report.Plural(p.Retentions, "retention", "retentions"))
+			lost = append(lost, view.Plural(p.Retentions, "retention", "retentions"))
 		}
 		if p.FileDates > 0 {
-			lost = append(lost, report.Plural(p.FileDates, "file date", "file dates"))
+			lost = append(lost, view.Plural(p.FileDates, "file date", "file dates"))
 		}
 		if p.Tagged > 0 {
-			lost = append(lost, report.Plural(p.Tagged, "tagged file", "tagged files"))
+			lost = append(lost, view.Plural(p.Tagged, "tagged file", "tagged files"))
 		}
 		r.Blank()
 		r.Warning("this forgets every decision about these files:", r.Join(lost...),
 			"They cannot be got back from Filo: the register as it was is kept as a snapshot, and restoring it "+
 				"(filo snapshots restore) is the only way back.")
-		question = fmt.Sprintf("Forget %s and its %s?", r.Tilde(root.Path), report.Plural(n, "decision", "decisions"))
+		question = fmt.Sprintf("Forget %s and its %s?", r.Tilde(root.Path), view.Plural(n, "decision", "decisions"))
 	}
 	ok, err := e.confirmChange(ctx, question, *yes, nil)
 	if err != nil || !ok {
@@ -370,7 +370,7 @@ func (e *env) rootsRemove(ctx context.Context, dbBefore string, args []string) e
 	if err := s.RemoveRoot(ctx, root.ID); err != nil {
 		return fmt.Errorf("%s: %w", root.Path, err)
 	}
-	r.Outcome("Forgotten", r.Tilde(root.Path), report.Plural(p.Files, "file", "files"))
+	r.Outcome("Forgotten", r.Tilde(root.Path), view.Plural(p.Files, "file", "files"))
 	return nil
 }
 
@@ -378,29 +378,10 @@ func (e *env) rootsRemove(ctx context.Context, dbBefore string, args []string) e
 // not mounted, or gone), by its path as typed, so a root that is not reachable can still be removed or have its
 // ignore list changed. cmd names the command in the refusal of a directory inside a root.
 func rootNamed(ctx context.Context, s *store.Store, arg, cmd string) (store.Root, error) {
-	root, err := s.RootAt(ctx, arg)
-	if errors.Is(err, store.ErrNoRoot) {
-		// A directory inside a root names the root it is in (docs/design/roots.md, "Removing a root").
-		if in, rel, rerr := s.Resolve(ctx, arg); rerr == nil && rel != "" {
-			return store.Root{}, fmt.Errorf("%s is inside the root %s, not a root itself: filo %s takes a root "+
-				"(filo roots lists them)", store.AbsPath(in.Path, rel), in.Path, cmd)
-		}
+	root, err := locate.Root(ctx, s, arg)
+	var inside locate.InsideRootError
+	if errors.As(err, &inside) {
+		return store.Root{}, fmt.Errorf("%s: filo %s takes a root (filo roots lists them)", errText(inside), cmd)
 	}
-	if err == nil || errors.Is(err, store.ErrNoRoot) {
-		return root, err
-	}
-	abs, aerr := filepath.Abs(arg)
-	if aerr != nil {
-		return store.Root{}, aerr
-	}
-	roots, rerr := s.Roots(ctx)
-	if rerr != nil {
-		return store.Root{}, rerr
-	}
-	for _, rt := range roots {
-		if rt.Path == filepath.Clean(abs) {
-			return rt, nil
-		}
-	}
-	return store.Root{}, err
+	return root, err
 }

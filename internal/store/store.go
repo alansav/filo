@@ -19,6 +19,8 @@ import (
 	"github.com/alansav/filo/internal/hasher"
 	"github.com/alansav/filo/internal/tags"
 	_ "modernc.org/sqlite" // registers the "sqlite" database/sql driver
+
+	"github.com/alansav/filo/internal/next"
 )
 
 // DBFileName is the database's file name in the default data directory.
@@ -46,12 +48,12 @@ type Store struct {
 	// changed: this run committed a change to the register, so Close takes a snapshot. Every write goes through
 	// commit or exec, which set it only once the change is committed: a rolled-back transaction changed nothing.
 	changed bool
-	notes   []string // what this run's schema upgrade dropped or changed, for a warning (UpgradeNotes)
+	notes   []next.Reason // what this run's schema upgrade dropped or changed, for a warning (UpgradeNotes)
 }
 
 // UpgradeNotes is what the schema upgrade this run made dropped or changed, a sentence each, for the command to show
 // once as a warning: none when the register was already current.
-func (s *Store) UpgradeNotes() []string { return s.notes }
+func (s *Store) UpgradeNotes() []next.Reason { return s.notes }
 
 // Changed reports whether this run committed a change to the register, which its end takes a snapshot of.
 func (s *Store) Changed() bool { return s.changed }
@@ -117,7 +119,7 @@ func (s *Store) Close() error {
 	var errs []error
 	ctx := context.Background() // an interrupted run still gets its snapshot
 	if s.changed {
-		now := time.Now()
+		now := clock()
 		if err := s.recordWrite(ctx, now); err != nil {
 			errs = append(errs, fmt.Errorf("record the time of this change: %w", err))
 		}
@@ -128,8 +130,23 @@ func (s *Store) Close() error {
 			errs = append(errs, fmt.Errorf("register snapshot failed: %w", err))
 		}
 	}
+	if s.lock != nil { // opened for writing: OpenReadOnly takes no lock and writes nothing
+		if err := s.optimize(ctx); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	errs = append(errs, s.db.Close(), s.lock.release())
 	return errors.Join(errs...)
+}
+
+// optimize gives the query planner its statistics (docs/design/register.md, "Statistics for the query planner"):
+// PRAGMA optimize runs ANALYZE only on the tables whose queries would gain from it, and is usually a no-op. It writes
+// only SQLite's own sqlite_stat tables, which are derived from the register, so it takes no snapshot of its own.
+func (s *Store) optimize(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx, `PRAGMA optimize`); err != nil {
+		return fmt.Errorf("optimize the register: %w", err)
+	}
+	return nil
 }
 
 func lockPath(dbPath string) string { return dbPath + ".lock" }
@@ -293,7 +310,7 @@ func precreate(dbPath string) error {
 
 // initOrCheck creates the register in an empty database or checks (and upgrades) an existing one. It reports
 // whether it changed the database (created it, or upgraded its schema) and what an upgrade dropped or changed.
-func initOrCheck(ctx context.Context, db *sql.DB, dbPath string) (bool, []string, error) {
+func initOrCheck(ctx context.Context, db *sql.DB, dbPath string) (bool, []next.Reason, error) {
 	var tables int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE type = 'table'`).Scan(&tables); err != nil {
 		return false, nil, err
@@ -340,14 +357,14 @@ func create(ctx context.Context, db *sql.DB) error {
 
 // check checks that the database is a Filo register this filo can open, and upgrades an older one, keeping a copy of
 // it as it was first. It returns what the upgrade dropped or changed.
-func check(ctx context.Context, db *sql.DB, dbPath string) ([]string, error) {
+func check(ctx context.Context, db *sql.DB, dbPath string) ([]next.Reason, error) {
 	v, err := checkVersion(ctx, db)
 	if err != nil {
 		return nil, err
 	}
 	// A copy of the database as it was, kept outside the rotation, before anything is changed. No copy, no upgrade.
 	if v < SchemaVersion {
-		if err := snapshotBeforeUpgrade(ctx, db, dbPath, v, time.Now()); err != nil {
+		if err := snapshotBeforeUpgrade(ctx, db, dbPath, v, clock()); err != nil {
 			return nil, err
 		}
 	}
@@ -401,32 +418,30 @@ func checkVersion(ctx context.Context, db *sql.DB) (int, error) {
 
 // upgrade upgrades the database from schema version v to the current one, one migration at a time, and returns
 // what the upgrade dropped or changed. The caller holds the lock and has checked the version (checkVersion).
-func upgrade(ctx context.Context, db *sql.DB, v int) ([]string, error) {
-	var notes []string
+func upgrade(ctx context.Context, db *sql.DB, v int) ([]next.Reason, error) {
+	var notes []next.Reason
 	for ; v < SchemaVersion; v++ {
 		note, err := migrate(ctx, db, v)
 		if err != nil {
 			return nil, err
 		}
-		if note != "" {
-			notes = append(notes, note)
-		}
+		notes = append(notes, note...)
 	}
 	return notes, nil
 }
 
 // migrate upgrades the database from version v to v+1 in one transaction, and returns what the upgrade dropped or
-// changed that the person should hear about ("" for nothing). The caller holds the lock.
-func migrate(ctx context.Context, db *sql.DB, v int) (string, error) {
-	fail := func(err error) (string, error) {
-		return "", fmt.Errorf("upgrade database from version %d to %d: %w", v, v+1, err)
+// changed that the person should hear about. The caller holds the lock.
+func migrate(ctx context.Context, db *sql.DB, v int) ([]next.Reason, error) {
+	fail := func(err error) ([]next.Reason, error) {
+		return nil, fmt.Errorf("upgrade database from version %d to %d: %w", v, v+1, err)
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer tx.Rollback()
-	note := ""
+	var note []next.Reason
 	if v == 7 {
 		if note, err = upgradeNote7(ctx, tx); err != nil {
 			return fail(err)
@@ -520,26 +535,26 @@ func escapeOldIgnores(ctx context.Context, tx *sql.Tx) error {
 // upgradeNote7 counts, before the upgrade to schema 8 drops them, the duplicate decisions not carried out (marks on
 // a copy that is still there with the content it was marked on) and the contents marked separate, which become
 // always (docs/design/duplicates.md, Register).
-func upgradeNote7(ctx context.Context, tx *sql.Tx) (string, error) {
+func upgradeNote7(ctx context.Context, tx *sql.Tx) ([]next.Reason, error) {
 	var marks, separate int64
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM duplicate_marks m JOIN files f ON f.id = m.file_id
 		WHERE f.hash = m.hash AND f.deleted_utc IS NULL`).Scan(&marks); err != nil {
-		return "", err
+		return nil, err
 	}
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM separate_hashes`).Scan(&separate); err != nil {
-		return "", err
+		return nil, err
 	}
-	var parts []string
+	var notes []next.Reason
 	if marks > 0 {
-		parts = append(parts, fmt.Sprintf("the upgrade dropped %d duplicate %s not carried out (kept in the "+
-			"pre-upgrade snapshot); run filo duplicates export again to decide %s", marks, plural(marks, "decision", "decisions"),
-			plural(marks, "it", "them")))
+		notes = append(notes, next.With(fmt.Sprintf("the upgrade dropped %d duplicate %s not carried out (kept in the "+
+			"pre-upgrade snapshot)", marks, plural(marks, "decision", "decisions")),
+			next.DecideDuplicatesAgain, plural(marks, "it", "them")))
 	}
 	if separate > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s now always", separate,
-			plural(separate, "content marked separate is", "contents marked separate are")))
+		notes = append(notes, next.Text(fmt.Sprintf("%d %s now always", separate,
+			plural(separate, "content marked separate is", "contents marked separate are"))))
 	}
-	return strings.Join(parts, "; "), nil
+	return notes, nil
 }
 
 func plural(n int64, one, many string) string {

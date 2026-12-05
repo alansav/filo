@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/sheet"
 	"github.com/alansav/filo/internal/tags"
 )
@@ -148,7 +149,7 @@ type FilesUpdateOptions struct {
 	DryRun    bool
 	Confirm   func(FilesPending) bool // given what is pending, once, when there is any
 	CheckPath func(oldRel, newRel string, includeHidden bool, ignore []string) string
-	CheckDisk func(r Rename) string
+	CheckDisk func(r Rename) next.Reason
 	Moves     bool
 }
 
@@ -174,8 +175,8 @@ type filesRowCheck struct {
 	c       checked
 	ch      TagChange
 	rename  *Rename
-	holder  int64 // a rename refused for a name another file has: that file (0 = none)
-	reasons []string
+	holder  int64         // a rename refused for a name another file has: that file (0 = none)
+	reasons []next.Reason // why it is refused, from each half and then the disk: next.Join makes them one
 }
 
 // UpdateFiles checks each row of a combined CSV against the register with the rules of both a retention and a tags
@@ -233,14 +234,16 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 			continue // checkRow says why, once
 		}
 		tr := TagRow{Line: r.Line, ExportID: r.ExportID, FileID: r.FileID, Tags: r.Tags}
-		var why string
+		var why next.Reason
 		if rc.ch, why, err = checkTagRow(ctx, q, tr, ex, spelled, defs); err != nil {
 			return res, err
 		}
-		if why == "" && len(rc.ch.Added) > 0 {
-			if why, err = untaggable(ctx, q, r.FileID); err != nil {
+		if why == (next.Reason{}) && len(rc.ch.Added) > 0 {
+			u, err := untaggable(ctx, q, r.FileID)
+			if err != nil {
 				return res, err
 			}
+			why = next.Text(u)
 		}
 		rc.reasons = append(rc.reasons, why)
 		if rc.rename, rc.holder, why, err = checkRename(ctx, q, r, settings, own, opt); err != nil {
@@ -256,8 +259,8 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 	for _, rcs := range targets {
 		if len(rcs) > 1 {
 			for _, rc := range rcs {
-				rc.reasons = append(rc.reasons, fmt.Sprintf("%d rows give a file the name %s in %s", len(rcs),
-					rc.rename.Name, dirLabel(rc.rename.Dir)))
+				rc.reasons = append(rc.reasons, next.Text(fmt.Sprintf("%d rows give a file the name %s in %s",
+					len(rcs), rc.rename.Name, dirLabel(rc.rename.Dir))))
 			}
 		}
 	}
@@ -270,12 +273,13 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 	}
 	for _, rc := range checks {
 		if other := renaming[rc.holder]; rc.holder != 0 && other != nil {
-			other.reasons = append(other.reasons, "another row renames a file to its name; rename one at a time")
+			other.reasons = append(other.reasons,
+				next.Text("another row renames a file to its name; rename one at a time"))
 		}
 	}
 	// Last, the disk: still the file the register knows, for a row nothing else refused.
 	for _, rc := range checks {
-		if rc.rename != nil && joinReasons(rc.reasons...) == "" && opt.CheckDisk != nil {
+		if rc.rename != nil && next.Join(rc.reasons...).Text == "" && opt.CheckDisk != nil {
 			rc.reasons = append(rc.reasons, opt.CheckDisk(*rc.rename))
 		}
 	}
@@ -284,7 +288,7 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 	var tagChanges []TagChange
 	for _, rc := range checks {
 		r, c, ch := rc.r, rc.c, rc.ch
-		if reasons := joinReasons(rc.reasons...); reasons != "" {
+		if reason := next.Join(rc.reasons...); reason.Text != "" {
 			p := c.path
 			if p == "" {
 				p = ch.Path
@@ -296,7 +300,8 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 					p = f.AbsPath()
 				}
 			}
-			res.Refusals = append(res.Refusals, Refusal{Line: r.Line, FileID: r.FileID, Path: p, Reason: reasons})
+			res.Refusals = append(res.Refusals, Refusal{Line: r.Line, FileID: r.FileID, Path: p,
+				Reason: reason})
 			continue
 		}
 		tagsChange := len(ch.Added)+len(ch.Removed) > 0
@@ -387,9 +392,9 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 // it is refused; neither for cells left as exported. opt.CheckPath is the new path's rules (package dispose's), for
 // the root's settings. holder is the file that has the new path already, when that is why it is refused.
 func checkRename(ctx context.Context, q querier, r FilesRow, settings map[int64]Settings, own []string,
-	opt FilesUpdateOptions) (rn *Rename, holder int64, why string, err error) {
+	opt FilesUpdateOptions) (rn *Rename, holder int64, why next.Reason, err error) {
 	if !r.HasName && !(r.HasDirectory && opt.Moves) {
-		return nil, 0, "", nil
+		return nil, 0, next.Reason{}, nil
 	}
 	var cell, exportedRel, rootPath sql.NullString
 	var pathID sql.NullInt64
@@ -398,9 +403,9 @@ func checkRename(ctx context.Context, q querier, r FilesRow, settings map[int64]
 		WHERE er.export_id = ? AND er.file_id = ?`, r.ExportID, r.FileID).Scan(&cell, &pathID, &exportedRel,
 		&rootPath); {
 	case errors.Is(err, sql.ErrNoRows):
-		return nil, 0, "", nil // not in the export: the other halves say so
+		return nil, 0, next.Reason{}, nil // not in the export: the other halves say so
 	case err != nil:
-		return nil, 0, "", fmt.Errorf("read export #%d: %w", r.ExportID, err)
+		return nil, 0, next.Reason{}, fmt.Errorf("read export #%d: %w", r.ExportID, err)
 	}
 	nameChanged := r.HasName && !(cell.Valid && r.NameCell == cell.String)
 	// The directory cell as the export wrote it, worked out again from the path it showed (sheet.FileCells).
@@ -413,20 +418,20 @@ func checkRename(ctx context.Context, q querier, r FilesRow, settings map[int64]
 	// file's directory now, so a cell left alone is no change.
 	unrecorded := r.HasDirectory && opt.Moves && !exportedRel.Valid
 	if !nameChanged && !dirChanged && !unrecorded {
-		return nil, 0, "", nil
+		return nil, 0, next.Reason{}, nil
 	}
 	c, present, err := renameCandidate(ctx, q, r.FileID)
 	if err != nil {
-		return nil, 0, "", err
+		return nil, 0, next.Reason{}, err
 	}
 	if unrecorded && present {
 		dirChanged = r.DirectoryCell != sheet.Cell(filepath.Join(c.RootPath, filepath.FromSlash(relDir(c.Path))))
 		if !nameChanged && !dirChanged {
-			return nil, 0, "", nil
+			return nil, 0, next.Reason{}, nil
 		}
 	}
 	if !present {
-		return nil, 0, "no longer present, so it cannot be renamed or moved", nil
+		return nil, 0, next.Text("no longer present, so it cannot be renamed or moved"), nil
 	}
 	old := path.Base(c.Path)
 	rn = &Rename{Candidate: c, Dir: relDir(c.Path), Name: old}
@@ -435,63 +440,63 @@ func checkRename(ctx context.Context, q querier, r FilesRow, settings map[int64]
 		case !cell.Valid && (r.Name == old || r.NameCell == sheet.Cell(old)):
 			// An export from before schema 13 wrote the cell as any display cell; left as it was, it is no change.
 		case !cell.Valid:
-			return nil, 0, fmt.Sprintf("export #%d was made before renaming by the name cell; export again to "+
-				"rename it", r.ExportID), nil
+			return nil, 0, next.With(fmt.Sprintf("export #%d was made before renaming by the name cell",
+				r.ExportID), next.ExportAgain, ""), nil
 		case strings.Contains(r.Name, "/"):
-			return nil, 0, "a new name cannot hold /: to move the file, change its directory cell", nil
+			return nil, 0, next.Text("a new name cannot hold /: to move the file, change its directory cell"), nil
 		default:
 			rn.Name = r.Name // the same as old if only the formula guard changed
 		}
 	}
 	if dirChanged {
 		if !exportedRel.Valid {
-			return nil, 0, fmt.Sprintf("export #%d does not record the directory it showed; export again to move "+
-				"it", r.ExportID), nil
+			return nil, 0, next.With(fmt.Sprintf("export #%d does not record the directory it showed", r.ExportID),
+				next.ExportAgain, ""), nil
 		}
 		dir, why := dirInRoot(c.RootPath, r.DirectoryCell)
 		if why != "" {
-			return nil, 0, why, nil
+			return nil, 0, next.Text(why), nil
 		}
 		rn.Dir = dir
 	}
 	if rn.NewPath() == c.Path {
-		return nil, 0, "", nil
+		return nil, 0, next.Reason{}, nil
 	}
 	if !pathID.Valid || pathID.Int64 != c.PathID {
-		return nil, 0, fmt.Sprintf("moved or renamed since export #%d; export again to rename or move it",
-			r.ExportID), nil
+		return nil, 0, next.With(fmt.Sprintf("moved or renamed since export #%d", r.ExportID), next.ExportAgain,
+			""), nil
 	}
 	if opt.CheckPath != nil {
 		st := settings[c.RootID]
 		if why := opt.CheckPath(c.Path, rn.NewPath(), st.IncludeHidden, st.Ignore); why != "" {
-			return nil, 0, why, nil
+			return nil, 0, next.Text(why), nil
 		}
 	}
 	if rn.Moves() && c.Kind == "symlink" && !filepath.IsAbs(c.LinkTarget) {
-		return nil, 0, fmt.Sprintf("a symlink to %s, a relative target, would point elsewhere from another "+
-			"directory; move it by hand", c.LinkTarget), nil
+		return nil, 0, next.Text(fmt.Sprintf("a symlink to %s, a relative target, would point elsewhere from another "+
+			"directory; move it by hand", c.LinkTarget)), nil
 	}
 	newAbs := filepath.Join(c.RootPath, filepath.FromSlash(rn.NewPath()))
 	for _, o := range own {
 		switch {
 		case newAbs == o:
-			return nil, 0, fmt.Sprintf("%s is the name of one of filo's own files there (its database or a tag "+
-				"index's pages), which no scan records", rn.Name), nil
+			return nil, 0, next.Text(fmt.Sprintf("%s is the name of one of filo's own files there (its database or "+
+				"a tag index's pages), which no scan records", rn.Name)), nil
 		case strings.HasPrefix(newAbs, o+string(filepath.Separator)):
-			return nil, 0, fmt.Sprintf("%s is inside one of filo's own directories (a tag index's pages or the "+
-				"register's snapshots), which no scan records", dirLabel(rn.Dir)), nil
+			return nil, 0, next.Text(fmt.Sprintf("%s is inside one of filo's own directories (a tag index's pages "+
+				"or the register's snapshots), which no scan records", dirLabel(rn.Dir))), nil
 		}
 	}
 	var other int64
 	switch err := q.QueryRowContext(ctx, `SELECT file_id FROM paths WHERE root_id = ? AND path = ?
 		AND valid_to_scan IS NULL`, c.RootID, rn.NewPath()).Scan(&other); {
 	case err == nil && other != c.FileID:
-		return nil, other, fmt.Sprintf("%s is another file's name in %s; rename or move one at a time", rn.Name,
-			dirLabel(rn.Dir)), nil
+		return nil, other, next.Text(fmt.Sprintf("%s is another file's name in %s; rename or move one at a time",
+			rn.Name, dirLabel(rn.Dir))), nil
 	case err != nil && !errors.Is(err, sql.ErrNoRows):
-		return nil, 0, "", fmt.Errorf("read paths: %w", err)
+		return nil, 0, next.Reason{}, fmt.Errorf("read paths: %w", err)
 	}
-	return rn, 0, "", nil
+	return rn, 0, next.Reason{}, nil
 }
 
 // dirLabel is a directory relative to a root, for a message: "the top of the root" for the root itself.
@@ -545,18 +550,6 @@ func untaggable(ctx context.Context, q querier, fileID int64) (string, error) {
 		return "a symlink cannot have tags: give them to the file it points to", nil
 	}
 	return "", nil
-}
-
-// joinReasons joins a row's refusals from its two halves, each once (a file not in the export is refused by both);
-// "" if neither refused it.
-func joinReasons(reasons ...string) string {
-	var out []string
-	for _, r := range reasons {
-		if r != "" && !slices.Contains(out, r) {
-			out = append(out, r)
-		}
-	}
-	return strings.Join(out, "; ")
 }
 
 // ExportKinds returns the kind of each of the given exports that is in the register, so filo update can tell a

@@ -1584,3 +1584,69 @@ Short notes taken out of `design.md` on 2026-11-17, by the section they were in.
 - Before 2026-11-15 the help was hand-wrapped at about 115 columns, and one paragraph was a single 216-column line.
 - An error with a newline was first designed as "split at newlines"; changed on 2026-11-15 after the code review found
   that let a name forge a line.
+
+## Tech health: how item 53 was built
+
+Raised in a review of the code's health on 2026-12-05, before item 47 was started: the register's `events` table had
+no index for its lookups by file and by scan and SQLite had no statistics; the tests slept about 10 seconds for
+snapshot names to differ; deleting a file that changed or could not be read was tested only against a fake register;
+some exported code was unused; the parsers of untrusted input were not fuzzed; the tests never ran with the race
+detector; and CI checked neither for known vulnerabilities nor for an untidy `go.mod`. Items 32 (history.md
+append-only) and 33 (short roadmap items) were folded in. During the work the person asked for two more kinds of
+cleanup, both done in the item rather than left for later: logic out of `internal/cli`, and command-line code (layout,
+hints) out of the lower layers. What Filo does did not change, apart from the few wordings noted below.
+
+Built on branch `tech-health` on 2026-12-05, one slice per session, reviewed once at the end (medium):
+
+- **Slice 1, the docs**: the item on the roadmap, first of the next three; its design in `design/data-model.md`,
+  `design/register.md` and `design/releases.md` (and `design.md`'s stale "schema version 22" fixed); `CLAUDE.md`'s
+  current state shortened, with items 32 and 33 as rules.
+- **Slice 2, the store**: schema 26, `ix_events_file` and `ix_events_scan`; `SeenSince` steered to the file index
+  (`+e.scan_id`; on 200,000 events in one scan, 33 ms by the scan index, 0.1 ms by the file); query-plan tests and a
+  large-register benchmark; closing a register opened for writing runs `PRAGMA optimize`. Benchmark, `benchstat`
+  over 10 runs, `main` (f45a30f) against the slice: a file's events seen since a scan 37.8 ms to 83 µs, a scan's
+  events 13.2 ms to 18 µs, allocations unchanged; `EntriesIn` 1 to 5.6% slower, most likely run-order noise (it
+  reads only paths; not checked). Decided by the person: no baseline file in the repo (it is machine-specific and
+  goes stale); compare by benchmarking `main` again each time.
+- **Slice 3, the tests**: `store.SetClockForTest` names snapshots (on close and before an upgrade), so the CLI's
+  snapshot tests step a clock and no test sleeps (they take 0.44 s); store tests for a delete run (deleted, changed,
+  unreadable, `Finish`); an end-to-end `filo dispose` that catches an edit keeping size and mtime by its hash, and
+  refuses a file it cannot read (exit 1, flagged until a scan, then deleted).
+- **Slice 4, fuzzing**: targets for the sheet and its export cells, the tags cell (a `GuardCell` round trip), the
+  combined CSV, and a journal line and its paths. Each was fuzzed by hand for 20 to 60 seconds; nothing found.
+  `ReadExport` accepts `+1` and `01` as an export ID (harmless; not asserted).
+- **Slice 5, dead code and tooling**: `Pending.Rel`, `DirGroup.AbsDir` and `walk.Problem.Error` removed, then five
+  functions only tests called (their tests now call what the code calls), found with `deadcode`, installed as a
+  one-off and never in `go.mod`; `make check`; CI runs `go mod tidy -diff` and `go mod verify`, `govulncheck` and the
+  tests with `-race` (about 5.5 minutes; all passed locally, the workflow untested on GitHub until the PR). Decided by
+  the person: no Dependabot.
+- **Slice 6, logic out of the CLI**: the person's rule, now in `CLAUDE.md`'s Layout: if a thick client or a web
+  server replaced the CLI, whatever it would have to copy belongs in an internal package. `duplicates apply`'s check
+  and carrying out went to `internal/duplicates`, the check for devices not seen lately to `internal/share`.
+- **Slice 7, the sweep** (the rest of the CLI, done in the item at the person's word): decisions moved to
+  `internal/share` (shared decisions, rules above a synced directory, the journal after a scan and a restore,
+  scanning every root, the index list), new packages `internal/export` (writing an export, checking and reading a CSV
+  given back), `internal/locate` (what a typed path names) and `internal/tagging`, and smaller moves into
+  `dispose`, `duplicates`, `tagindex`, `store` and `info`. Left in the CLI on purpose, as wording or argument
+  parsing: the overlap notes, the journal's next steps, filters, scan-first and completion.
+- **Slice 8, the reverse**: command-line code out of the lower layers. Rendering moved out of `report`, `info` and
+  `find` into the CLI (`report.PolicyAttention` returns a need the CLI words); `internal/complete` moved under
+  `internal/cli`. Hints: designed in `design/terminal-output.md` first; a new `internal/next` (a step as a value,
+  `next.Error`, `next.Reason`), the CLI's one table of wordings, and some 70 sites in 15 packages converted, the
+  store, share, file set, dispose, duplicates, reconcile, export, locate and tagging in turn; then
+  `TestNoHintsOutsideTheCLI`. Wording changed on purpose: the schema 7 upgrade note became two warnings; the
+  hidden-file rename refusal says "by filo" (was "by filo update"); "no copy to keep could be checked" gives its scan
+  hint once, after the parentheses. Found on the way and fixed: removing a policy only rules used said "used by 0
+  files".
+- **Review findings**, all fixed: a move's mkdir error lost its scan step; `export.CheckDevice` named the command
+  itself (`filo %s it there`); the guard missed a command named through a format verb; `tagindex.Add` no longer
+  revived the last removed index that matched (fixed; untested). And, a design question put to the person: plain
+  words for Filo's own actions ("export again", "it needs a new retention", "add it as its own root", "scan the root
+  first", "remove the rules first", "retire it from another device") stayed text in about 20 sites. Decided: they are
+  next steps too, advice about the data stays text; `design/terminal-output.md` says so, "export again" always follows
+  "; ", a combined-CSV row's reasons give the step once at the end (`next.Join`), and the guard also fails on
+  "export again".
+- **Tests**: the indexes' query plans and the benchmark; delete runs in the store and end to end; four fuzz targets;
+  the moved logic's own unit tests in its new packages (duplicates apply, devices not seen, locate, tagging, export);
+  `internal/next`, the CLI's wording of every step, and the plain steps of the store; the guard. Not tested: the CI
+  workflow before its first run on GitHub, and `tagindex.Add`'s revival.

@@ -73,7 +73,7 @@ func (n *node) publish(at time.Time) {
 	n.t.Helper()
 	problems, err := Publish(context.Background(), n.s, at)
 	if err != nil || len(problems) > 0 {
-		n.t.Fatalf("%s: publish: %v %q", n.name, err, problems)
+		n.t.Fatalf("%s: publish: %v %+v", n.name, err, problems)
 	}
 }
 
@@ -373,7 +373,7 @@ func TestPublishTriesAgainWhenADirectoryCannotBeReached(t *testing.T) {
 	problems, err := Publish(ctx, a.s, t0)
 	os.Chmod(a.sync, 0o755)
 	if err != nil || len(problems) == 0 {
-		t.Skipf("the directory could be read anyway (running as root?): %v %q", err, problems)
+		t.Skipf("the directory could be read anyway (running as root?): %v %+v", err, problems)
 	}
 	if a.lines(a.dev().ID) != before {
 		t.Fatal("lines were kept for a directory that could not be reached")
@@ -403,5 +403,22 @@ func TestTagOnAFileWithNoHash(t *testing.T) {
 	dr := b.imp(t0)
 	if got := b.tags("x.pdf"); len(got) != 1 || dr.Waiting != 0 {
 		t.Fatalf("b's tags = %q, waiting %d", got, dr.Waiting)
+	}
+}
+
+// TestFileDecisions: the file decisions among raw journal lines are counted; other kinds and lines that do not parse
+// are not.
+func TestFileDecisions(t *testing.T) {
+	a, _ := pair(t, map[string]string{"bills/gas.pdf": "gas"})
+	before := mustLines(t, a, a.dev().ID)
+	a.set("bills/gas.pdf", "2026-01-01", "7y", t0.Add(time.Minute))
+	var raws [][]byte
+	for _, l := range mustLines(t, a, a.dev().ID) {
+		raws = append(raws, l.Raw)
+	}
+	raws = append(raws, []byte("not a journal line"))
+	if got := FileDecisions(raws); got != 2 { // its file_date and its retention
+		t.Errorf("FileDecisions of %d lines = %d, want 2 (%d lines before, none a file decision)", len(raws), got,
+			len(before))
 	}
 }

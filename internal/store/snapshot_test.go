@@ -106,6 +106,24 @@ func TestSnapName(t *testing.T) {
 	}
 }
 
+// TestSnapshotClock: a run's snapshot is named by the clock a test sets, and named again when the clock is stepped.
+func TestSnapshotClock(t *testing.T) {
+	at := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	defer SetClockForTest(func() time.Time { return at })()
+	db := tempDB(t)
+	mustClose(t, mustOpen(t, Options{DBPath: db}))
+	at = at.Add(time.Second)
+	s := mustOpen(t, Options{DBPath: db})
+	if _, err := s.exec(context.Background(), `INSERT INTO meta (key, value) VALUES ('test', 'written')`); err != nil {
+		t.Fatal(err)
+	}
+	mustClose(t, s)
+	want := []string{"filo-20261205T100000.000Z.db", "filo-20261205T100001.000Z.db"}
+	if got := snapshotNames(t, db); !slices.Equal(got, want) {
+		t.Errorf("snapshots = %v, want %v", got, want)
+	}
+}
+
 func snapshotNames(t *testing.T, db string) []string {
 	t.Helper()
 	entries, err := os.ReadDir(SnapshotDir(db))
@@ -237,9 +255,9 @@ func TestNoSnapshotForARolledBackRun(t *testing.T) {
 }
 
 // TestWritesGoThroughTheHelpers guards the rule that every write in this package goes through commit or exec, so a
-// run that changes the register always gets its snapshot. Creating and upgrading the database (store.go) and Close's
-// own record of the write time (snapshot.go) are the exceptions, and commitRecord, which notes no change, is used only
-// by a scan that found nothing (scan.go).
+// run that changes the register always gets its snapshot. Creating and upgrading the database and the statistics
+// Close gathers (store.go), Close's own record of the write time (snapshot.go) are the exceptions, and commitRecord,
+// which notes no change, is used only by a scan that found nothing (scan.go).
 func TestWritesGoThroughTheHelpers(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {

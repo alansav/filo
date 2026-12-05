@@ -1,19 +1,20 @@
-package find
+package cli
 
 import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/find"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/view"
 )
 
-// Render writes what filo find found, for reading in a terminal (docs/design/finding-files.md): a heading (how many
+// renderFind writes what filo find found, for reading in a terminal (docs/design/finding-files.md): a heading (how many
 // files, their size, the search, where), then every file, never cut, by root and then path, with its modified date
 // and size, and its tags after the path. where names the roots searched and, with one, the directory under it;
 // notScanned, if not "", is the line under the heading that says the list is as of an earlier scan (--no-scan).
 // Nothing found: the heading and, for a search by name or tag, a Next line about it.
-func Render(v *view.Renderer, files []File, q Query, where view.Where, notScanned string) {
+func renderFind(v *view.Renderer, files []find.File, q find.Query, where view.Where, notScanned string) {
 	var facts []string
 	if len(files) == 0 {
 		facts = append(facts, "no files")
@@ -22,7 +23,7 @@ func Render(v *view.Renderer, files []File, q Query, where view.Where, notScanne
 		for _, f := range files {
 			size += f.Size
 		}
-		facts = append(facts, report.Plural(int64(len(files)), "file", "files"), report.Size(size))
+		facts = append(facts, view.Plural(int64(len(files)), "file", "files"), report.Size(size))
 	}
 	if q.Name != "" {
 		facts = append(facts, "named "+q.Name)
@@ -52,30 +53,30 @@ func Render(v *view.Renderer, files []File, q Query, where view.Where, notScanne
 	}
 	rows := make([]view.FileRow, len(files))
 	for i, f := range files {
-		rows[i] = view.FileRow{Root: f.Root, Rel: f.Rel, Cells: []string{modified(f.MtimeNS), report.Size(f.Size)},
-			Note: note(f)}
+		rows[i] = view.FileRow{Root: f.Root, Rel: f.Rel, Cells: []string{findModified(f.MtimeNS), report.Size(f.Size)},
+			Note: findNote(f)}
 	}
 	v.Files(view.FileList{Columns: []view.Column{{Header: "modified"}, {Header: "size", Right: true}}, Rows: rows,
 		ByRoot: true})
 }
 
-// modified is a file's modified date, local; "" when not known.
-func modified(ns int64) string {
+// findModified is a file's modified date, local; "" when not known.
+func findModified(ns int64) string {
 	if ns == 0 {
 		return ""
 	}
 	return time.Unix(0, ns).Local().Format("2006-01-02")
 }
 
-// note says what else a reader should know about a file: its tags, then, in brackets after them so no tag can read
+// findNote says what else a reader should know about a file: its tags, then, in brackets after them so no tag can read
 // as one, filo's notes: that it could not be read, and its other links.
-func note(f File) string {
+func findNote(f find.File) string {
 	var notes []string
 	if f.Unreadable {
 		notes = append(notes, "could not be read")
 	}
 	if f.Links > 0 {
-		notes = append(notes, "and "+report.Plural(int64(f.Links), "hard link", "hard links")+", the same file")
+		notes = append(notes, "and "+view.Plural(int64(f.Links), "hard link", "hard links")+", the same file")
 	}
 	own := strings.Join(notes, "; ")
 	if len(f.Tags) == 0 {

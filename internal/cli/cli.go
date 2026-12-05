@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
@@ -79,7 +80,7 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	case errors.Is(err, errReported):
 		return ExitError
 	default:
-		e.errorLine(err.Error())
+		e.errorLine(errText(err))
 		return ExitError
 	}
 }
@@ -293,7 +294,7 @@ func parseLeading(fs *flag.FlagSet, args []string) ([]string, error) {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil, err
 		}
-		return nil, usageError{err.Error()}
+		return nil, usageError{errText(err)}
 	}
 	return fs.Args(), nil
 }
@@ -310,7 +311,7 @@ func parseInterspersed(fs *flag.FlagSet, args []string) ([]string, error) {
 			if errors.Is(err, flag.ErrHelp) {
 				return nil, err
 			}
-			return nil, usageError{err.Error()}
+			return nil, usageError{errText(err)}
 		}
 		rest := fs.Args()
 		// fs.Parse stops at the first non-flag, or consumes "--" and stops after it.
@@ -353,7 +354,7 @@ func (e *env) open(ctx context.Context, db string) (*store.Store, error) {
 	}
 	// What the schema upgrade this run made dropped or changed, said once (docs/design/duplicates.md, Register).
 	for _, note := range s.UpgradeNotes() {
-		e.errorLine("warning: " + note)
+		e.errorLine("warning: " + says(note))
 	}
 	// Every run reads the synced directories' journals before it changes anything, so what it decides is decided on
 	// what the other devices decided (docs/design/sharing.md, Timing). What it finds is
@@ -361,13 +362,13 @@ func (e *env) open(ctx context.Context, db string) (*store.Store, error) {
 	if e.cmd != "device" {
 		rep, err := e.importAll(ctx, s)
 		if err != nil {
-			e.errorLine("warning: reading the synced directories' journals: " + err.Error())
+			e.errorLine("warning: reading the synced directories' journals: " + errText(err))
 		} else if err := e.warnNotSeen(ctx, s, rep); err != nil {
-			e.errorLine("warning: " + err.Error())
+			e.errorLine("warning: " + errText(err))
 		} else if rep, err = e.takeOwnRestored(ctx, s, rep); err != nil {
-			e.errorLine("warning: " + err.Error())
+			e.errorLine("warning: " + errText(err))
 		} else if rep, err = e.askAhead(ctx, s, rep); err != nil {
-			e.errorLine("warning: " + err.Error())
+			e.errorLine("warning: " + errText(err))
 		}
 		e.imported = rep
 		for _, dr := range rep.Dirs {
@@ -386,10 +387,10 @@ func (e *env) closeStore(s *store.Store) {
 		// directories holding their files (a run that decided nothing finds nothing to write, and writes nothing).
 		problems, err := share.Publish(context.Background(), s, now())
 		if err != nil {
-			problems = append(problems, err.Error())
+			problems = append(problems, next.Because("", err))
 		}
 		for _, p := range problems {
-			e.errorLine("warning: sharing this run's decisions: " + p)
+			e.errorLine("warning: sharing this run's decisions: " + says(p))
 		}
 	}
 	e.refreshIndexes(context.Background(), s) // the run's change is committed: its pages follow, even after Ctrl-C
@@ -398,15 +399,15 @@ func (e *env) closeStore(s *store.Store) {
 		// when it changed: also on the first run after an upgrade).
 		problems, err := share.PublishWritten(context.Background(), s, now())
 		if err != nil {
-			problems = append(problems, err.Error())
+			problems = append(problems, next.Because("", err))
 		}
 		for _, p := range problems {
-			e.errorLine("warning: " + p)
+			e.errorLine("warning: " + says(p))
 		}
 	}
 	if err := s.Close(); err != nil {
 		for _, p := range joinedParts(err) {
-			e.errorLine("warning: " + p.Error())
+			e.errorLine("warning: " + errText(p))
 		}
 	}
 }
@@ -462,7 +463,7 @@ func (e *env) report(ctx context.Context, dbBefore string, args []string) error 
 	if err != nil {
 		return err
 	}
-	r.Render(e.view)
+	renderReport(e.view, r)
 	return e.syncedReport(ctx, s)
 }
 

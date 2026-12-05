@@ -57,7 +57,7 @@ func csvOf(rows ...[4]string) []byte {
 	return []byte(b.String())
 }
 
-func TestReadCSVRefusesOtherCSVs(t *testing.T) {
+func TestParseCSVRefusesOtherCSVs(t *testing.T) {
 	tests := []struct {
 		name string
 		data string
@@ -73,7 +73,7 @@ func TestReadCSVRefusesOtherCSVs(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := ReadCSV(bytes.NewReader([]byte(tc.data))); !errors.Is(err, tc.want) {
+			if _, err := ParseCSV([]byte(tc.data)); !errors.Is(err, tc.want) {
 				t.Errorf("err = %v, want %v", err, tc.want)
 			}
 		})
@@ -92,7 +92,7 @@ var exported = map[int64]map[int64]int64{
 // problems not tied to a group as "line: message".
 func plan(t *testing.T, data []byte) (map[GroupKey]GroupPlan, []string) {
 	t.Helper()
-	p, err := ReadCSV(bytes.NewReader(data))
+	p, err := ParseCSV(data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestPlanGroupRules(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			plans, problems := plan(t, tc.data)
 			g := plans[GroupKey{7, 1}]
-			if g.Status != tc.status || !strings.Contains(g.Reason, tc.reason) || !slices.Equal(g.Keep, tc.keep) ||
+			if g.Status != tc.status || !strings.Contains(g.Reason.Text, tc.reason) || !slices.Equal(g.Keep, tc.keep) ||
 				!slices.Equal(g.Delete, tc.del) || g.Always != tc.alwaysWant {
 				t.Errorf("got %+v, want status %v, reason with %q, keep %v, delete %v, always %v", g, tc.status,
 					tc.reason, tc.keep, tc.del, tc.alwaysWant)
@@ -177,11 +177,11 @@ func TestPlanStructure(t *testing.T) {
 		{"C2: a row duplicated into another group, the original first",
 			append([][4]string{{"7", "1", "1", "keep"}, {"7", "1", "2", "delete"}, {"7", "1", "3", "delete"},
 				{"7", "3", "6", "keep"}, {"7", "3", "7", "delete"}, {"7", "3", "3", "keep"}}, decided2...),
-			[]GroupKey{{7, 1}, {7, 3}}, "export again"},
+			[]GroupKey{{7, 1}, {7, 3}}, "listed more than once"},
 		{"C2: a row duplicated into another group, the copy first",
 			append([][4]string{{"7", "3", "3", "keep"}, {"7", "1", "1", "keep"}, {"7", "1", "2", "delete"},
 				{"7", "1", "3", "delete"}, {"7", "3", "6", "keep"}, {"7", "3", "7", "delete"}}, decided2...),
-			[]GroupKey{{7, 1}, {7, 3}}, "export again"},
+			[]GroupKey{{7, 1}, {7, 3}}, "listed more than once"},
 		{"C2: an export this register does not have",
 			append([][4]string{{"12", "1", "1", "keep"}, {"12", "1", "2", "delete"}}, decided2...),
 			[]GroupKey{{12, 1}}, "export #12 is not a duplicates export of this register"},
@@ -194,7 +194,7 @@ func TestPlanStructure(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			plans, problems := plan(t, csvOf(tc.rows...))
 			for _, k := range tc.refused {
-				if g := plans[k]; g.Status != Refused || !strings.Contains(g.Reason, tc.reason) {
+				if g := plans[k]; g.Status != Refused || !strings.Contains(g.Reason.Text, tc.reason) {
 					t.Errorf("group %v: %+v, want refused with %q", k, g, tc.reason)
 				}
 			}
@@ -212,7 +212,7 @@ func TestPlanStructure(t *testing.T) {
 			[4]string{"7", "1", "3", "delete"}, [4]string{"9", "1", "1", "delete"}, [4]string{"9", "1", "2", "keep"},
 			[4]string{"9", "1", "3", "delete"}))
 		for _, k := range []GroupKey{{7, 1}, {9, 1}} {
-			if g := plans[k]; g.Status != Refused || !strings.Contains(g.Reason, "give it one action") {
+			if g := plans[k]; g.Status != Refused || !strings.Contains(g.Reason.Text, "give it one action") {
 				t.Errorf("group %v = %+v, want refused for its conflicting actions", k, g)
 			}
 		}
@@ -255,7 +255,7 @@ func TestPlanStructure(t *testing.T) {
 	t.Run("a row that cannot be read is a problem of its line, and refuses its group", func(t *testing.T) {
 		plans, problems := plan(t, csvOf([4]string{"7", "1", "x", "keep"}, [4]string{"7", "1", "2", "delete"},
 			[4]string{"7", "1", "3", "delete"}, [4]string{"7", "zz", "4", "keep"}))
-		if g := plans[GroupKey{7, 1}]; g.Status != Refused || !strings.Contains(g.Reason, `id "x"`) {
+		if g := plans[GroupKey{7, 1}]; g.Status != Refused || !strings.Contains(g.Reason.Text, `id "x"`) {
 			t.Errorf("group 1 = %+v, want refused for its unreadable row", g)
 		}
 		if len(problems) != 1 || !strings.Contains(problems[0], `group "zz"`) {
@@ -281,7 +281,7 @@ func TestWriteCSV(t *testing.T) {
 	if err := WriteCSV(&b, testDev, 9, groups, time.UTC); err != nil {
 		t.Fatal(err)
 	}
-	p, err := ReadCSV(bytes.NewReader(b.Bytes()))
+	p, err := ParseCSV(b.Bytes())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +299,7 @@ func TestWriteCSV(t *testing.T) {
 	// As exported, the group with records is partly filled: refused until the new copy has a value.
 	plans, _ := Plan(p, map[int64]map[int64]int64{9: {1: 1, 2: 1, 3: 2, 4: 2, 5: 2}})
 	for _, g := range plans {
-		if g.Key == (GroupKey{9, 2}) && (g.Status != Refused || !strings.Contains(g.Reason, "every copy needs a value")) {
+		if g.Key == (GroupKey{9, 2}) && (g.Status != Refused || !strings.Contains(g.Reason.Text, "every copy needs a value")) {
 			t.Errorf("group 2 as exported = %+v, want refused until the new copy is decided", g)
 		}
 	}
@@ -307,11 +307,11 @@ func TestWriteCSV(t *testing.T) {
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
-// TestReadCSVLimits: ReadCSV reads through package sheet's limits, so a CSV over them is refused whole.
-func TestReadCSVLimits(t *testing.T) {
+// TestParseCSVLimits: ParseCSV reads through package sheet's limits, so a CSV over them is refused whole.
+func TestParseCSVLimits(t *testing.T) {
 	data := "id,export,group,action\n" + strings.Repeat("\n", sheet.MaxRows)
-	if _, err := ReadCSV(strings.NewReader(data)); err == nil || !strings.Contains(err.Error(), "rows") {
-		t.Errorf("ReadCSV with too many rows = %v, want refused", err)
+	if _, err := ParseCSV([]byte(data)); err == nil || !strings.Contains(err.Error(), "rows") {
+		t.Errorf("ParseCSV with too many rows = %v, want refused", err)
 	}
 }
 

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alansav/filo/internal/complete"
+	"github.com/alansav/filo/internal/cli/complete"
 )
 
 // completeIn runs filo __complete for line (up to the cursor) and word (the part bash replaces, as typed), and

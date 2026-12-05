@@ -85,7 +85,7 @@ func TestMigrateFromV10(t *testing.T) {
 		t.Errorf("export_rows.tags after upgrade: %d, %v", tagsCol, err)
 	}
 	if notes := s.UpgradeNotes(); len(notes) != 0 {
-		t.Errorf("UpgradeNotes = %q, want none", notes)
+		t.Errorf("UpgradeNotes = %+v, want none", notes)
 	}
 }
 

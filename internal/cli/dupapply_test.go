@@ -230,7 +230,7 @@ func TestDuplicatesApplyChangedFiles(t *testing.T) {
 		p := d.export("d.csv")
 		d.decide(p, decided)
 		d.write("c/contract.pdf", "contract, signed")
-		d.contains("run", d.run(ExitOK, p), "c/contract.pdf", "changed since the export: export again")
+		d.contains("run", d.run(ExitOK, p), "c/contract.pdf", "changed since the export; export again")
 		d.there("run", all)
 	})
 
@@ -242,7 +242,7 @@ func TestDuplicatesApplyChangedFiles(t *testing.T) {
 			d.write(rel, "contract, v2")
 		}
 		d.filo(ExitOK, "", false, "scan")
-		d.contains("run", d.run(ExitOK, p), "changed since the export: export again")
+		d.contains("run", d.run(ExitOK, p), "changed since the export; export again")
 		d.there("run", all)
 	})
 
@@ -254,7 +254,7 @@ func TestDuplicatesApplyChangedFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 		d.filo(ExitOK, "", false, "scan")
-		d.contains("run", d.run(ExitOK, p), "c/contract.pdf: moved since the export (now ", "contract-old.pdf): export again")
+		d.contains("run", d.run(ExitOK, p), "c/contract.pdf: moved since the export (now ", "contract-old.pdf); export again")
 		d.there("run", map[string]bool{"a/contract.pdf": true, "b/contract.pdf": true, "c/contract-old.pdf": true})
 	})
 

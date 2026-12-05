@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 
 	"github.com/alansav/filo/internal/find"
+	"github.com/alansav/filo/internal/locate"
 	"github.com/alansav/filo/internal/reconcile"
-	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tags"
 	"github.com/alansav/filo/internal/view"
@@ -60,7 +60,7 @@ func (e *env) find(ctx context.Context, dbBefore string, args []string) error {
 				return usageError{l.flag + " needs a tag, such as type:bill or type:"}
 			}
 			if err != nil {
-				return usageError{l.flag + " " + err.Error()}
+				return usageError{l.flag + " " + errText(err)}
 			}
 			*l.to = append(*l.to, ts)
 		}
@@ -101,7 +101,7 @@ func (e *env) find(ctx context.Context, dbBefore string, args []string) error {
 	}
 	files := find.Select(rows, q, tagsOf)
 	if v.Terminal() {
-		find.Render(v, files, q, place.where, notScanned)
+		renderFind(v, files, q, place.where, notScanned)
 		return nil
 	}
 	paths := make([]string, len(files))
@@ -114,7 +114,7 @@ func (e *env) find(ctx context.Context, dbBefore string, args []string) error {
 	}
 	if n := v.PathLines(paths); n > 0 {
 		e.errorLine(fmt.Sprintf("%s escaped and will not match on disk; use -0",
-			pluralWord(n, "1 name was", report.Count(int64(n))+" names were")))
+			pluralWord(n, "1 name was", view.Count(int64(n))+" names were")))
 		return errReported
 	}
 	return nil
@@ -152,8 +152,8 @@ func findPlace(ctx context.Context, s *store.Store, pos []string) (findWhere, er
 	if fi, err := os.Lstat(p); err == nil && fi.Mode()&os.ModeSymlink != 0 {
 		return findWhere{}, usageError{p + " is a symlink: give the directory it points to"}
 	}
-	root, rel, isDir, err := locatePath(ctx, s, p)
-	var outside outsideError
+	root, rel, isDir, err := locate.Path(ctx, s, p)
+	var outside locate.OutsideError
 	if errors.As(err, &outside) {
 		return findWhere{}, usageError{p + " is not inside a root (filo roots lists them)"}
 	}
@@ -173,11 +173,12 @@ func findPlace(ctx context.Context, s *store.Store, pos []string) (findWhere, er
 	} else if !errors.Is(err, store.ErrNotInRegister) {
 		return findWhere{}, err
 	}
-	if has, err := s.HasFilesUnder(ctx, root.ID, rel); err != nil {
+	if err := locate.NotAFile(ctx, s, root, rel); !errors.Is(err, locate.ErrHasFiles) {
+		if errors.Is(err, locate.ErrSkipped) || errors.Is(err, locate.ErrNotScanned) {
+			return findWhere{}, fmt.Errorf("%s is not in the register: it is not on the disk, and no file was ever "+
+				"found under it (check the path)", p)
+		}
 		return findWhere{}, err
-	} else if !has {
-		return findWhere{}, fmt.Errorf("%s is not in the register: it is not on the disk, and no file was ever "+
-			"found under it (check the path)", p)
 	}
 	place.scan = root.Path // gone from the disk: its root's scan finds its files missing
 	return place, nil

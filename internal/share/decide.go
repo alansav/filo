@@ -185,3 +185,14 @@ func later(a, b string) bool {
 	}
 	return a > b
 }
+
+// FileDecisions counts the file decisions among raw journal lines (a line that does not parse is not counted).
+func FileDecisions(raws [][]byte) int64 {
+	var n int64
+	for _, raw := range raws {
+		if l, err := journal.Parse(raw); err == nil && IsFileKind(l.Kind) {
+			n++
+		}
+	}
+	return n
+}

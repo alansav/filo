@@ -8,8 +8,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/alansav/filo/internal/next"
 )
 
 // Restoring a snapshot as the register (docs/design/register-snapshots.md, "Restoring"). PrepareRestore does all the
@@ -45,9 +48,9 @@ type RestoreCounts struct {
 // RestorePlan is what a prepared restore will do, for the question asked before it.
 type RestorePlan struct {
 	Snapshot     SnapshotFile
-	UpgradedFrom int      // the snapshot's schema version when the copy was upgraded; 0 when it was current
-	UpgradeNotes []string // what that upgrade dropped or changed
-	NewDevice    bool     // the snapshot predates device identities (schema 14): restored, this is a new device
+	UpgradedFrom int           // the snapshot's schema version when the copy was upgraded; 0 when it was current
+	UpgradeNotes []next.Reason // what that upgrade dropped or changed
+	NewDevice    bool          // the snapshot predates device identities (schema 14): restored, this is a new device
 	Then         RestoreCounts
 
 	// The current register, read without opening it the way Open does. Current is what Peek found; CurrentProblem
@@ -540,4 +543,23 @@ func (s *Store) Restored(ctx context.Context) (map[string]bool, error) {
 func (s *Store) ClearRestored(ctx context.Context, syncID string) error {
 	_, err := s.exec(ctx, `DELETE FROM meta WHERE key = ?`, metaRestored+syncID)
 	return err
+}
+
+// CurrentText says why the current register could not be read; "" when there is none.
+func (p RestorePlan) CurrentText() string {
+	if p.CurrentProblem != "" {
+		return p.CurrentProblem
+	}
+	v := "schema " + strconv.Itoa(p.CurrentVersion)
+	switch p.Current {
+	case PeekUpgrade:
+		return v + ", older than this filo"
+	case PeekNoMigration:
+		return v + ", too old for this filo"
+	case PeekNewer:
+		return "made by a newer filo, " + v
+	case PeekNotFilo:
+		return "not a filo register"
+	}
+	return "" // PeekMissing: no register
 }

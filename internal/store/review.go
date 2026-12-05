@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/alansav/filo/internal/next"
 )
 
 // Status is where a present file stands in its retention. A file has one status: the first that applies, in the
@@ -265,7 +267,7 @@ type Refusal struct {
 	Line   int
 	FileID int64
 	Path   string // absolute, "" if the file has no current path
-	Reason string
+	Reason next.Reason
 	Group  int64 // a duplicates group refused whole: its group in the CSV, 0 otherwise
 	Export int64 // and the export the group is in
 }
@@ -375,9 +377,9 @@ func readExport(ctx context.Context, tx *sql.Tx, id int64) (exportInfo, error) {
 
 type checked struct {
 	path       string
-	refusal    string // "" = passes
-	unchanged  bool   // as exported, or already the stored values: nothing to do
-	clear      bool   // a blank retention where one is stored
+	refusal    next.Reason // none = passes
+	unchanged  bool        // as exported, or already the stored values: nothing to do
+	clear      bool        // a blank retention where one is stored
 	exportHash sql.NullString
 
 	fileDate, retention, keepUntil   string // the values to store
@@ -392,19 +394,19 @@ type checked struct {
 func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, policies policyCache) (checked, error) {
 	var c checked
 	if !ex.found {
-		c.refusal = fmt.Sprintf("export #%d is not in this register", r.ExportID)
+		c.refusal = next.Text(fmt.Sprintf("export #%d is not in this register", r.ExportID))
 		return c, nil
 	}
 	if ex.kind != ExportFiles {
-		c.refusal = fmt.Sprintf("export #%d is a %s export, not a %s export", r.ExportID, KindName(ex.kind),
-			KindName(ExportFiles))
+		c.refusal = next.Text(fmt.Sprintf("export #%d is a %s export, not a %s export", r.ExportID, KindName(ex.kind),
+			KindName(ExportFiles)))
 		return c, nil
 	}
 	var expDate, expRetention, expKeep sql.NullString
 	err := tx.QueryRowContext(ctx, `SELECT hash, file_date, retention, keep_until FROM export_rows
 		WHERE export_id = ? AND file_id = ?`, r.ExportID, r.FileID).Scan(&c.exportHash, &expDate, &expRetention, &expKeep)
 	if errors.Is(err, sql.ErrNoRows) {
-		c.refusal = fmt.Sprintf("file %d is not in export #%d (rows cannot be added)", r.FileID, r.ExportID)
+		c.refusal = next.Text(fmt.Sprintf("file %d is not in export #%d (rows cannot be added)", r.FileID, r.ExportID))
 		return c, nil
 	}
 	if err != nil {
@@ -429,8 +431,8 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 		if err := lookupPath(); err != nil {
 			return c, err
 		}
-		c.refusal = fmt.Sprintf("keep_until was changed to %q, but filo works it out; change retention instead",
-			r.KeepUntil)
+		c.refusal = next.Text(fmt.Sprintf("keep_until was changed to %q, but filo works it out; change retention "+
+			"instead", r.KeepUntil))
 		return c, nil
 	}
 	c.fileDate, c.retention = r.FileDate, r.Retention
@@ -455,7 +457,7 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 		return c, fmt.Errorf("read file %d: %w", r.FileID, err)
 	}
 	if !present {
-		c.refusal = "no longer present; it is not in the register's current files"
+		c.refusal = next.Text("no longer present; it is not in the register's current files")
 		return c, nil
 	}
 
@@ -471,7 +473,8 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 	}
 	if err == nil && !(lastExport.Valid && lastExport.Int64 == r.ExportID) {
 		if t, perr := time.Parse(time.RFC3339Nano, lastCreated); perr == nil && t.After(ex.created) {
-			c.refusal = fmt.Sprintf("its retention was changed after export #%d; export again", r.ExportID)
+			c.refusal = next.With(fmt.Sprintf("its retention was changed after export #%d", r.ExportID),
+				next.ExportAgain, "")
 			return c, nil
 		}
 	}
@@ -490,8 +493,8 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 	marked := IsMarkedDate(c.fileDate)
 	if marked {
 		if c.fileDate != expDate.String {
-			c.refusal = fmt.Sprintf("file_date %s is marked as read from the file name, but it is not the one "+
-				"exported: remove the ! to use it", c.fileDate)
+			c.refusal = next.Text(fmt.Sprintf("file_date %s is marked as read from the file name, but it is not the "+
+				"one exported: remove the ! to use it", c.fileDate))
 			return c, nil
 		}
 		c.fileDate = storedDate
@@ -503,7 +506,7 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 		c.fileDate = ""
 	}
 	if marked && c.fileDate == "" && IsPeriod(value) {
-		c.refusal = markedDateRefusal(expDate.String)
+		c.refusal = next.Text(markedDateRefusal(expDate.String))
 		return c, nil
 	}
 	if c.fileDate == storedDate && c.retention == c.storedRetention {
@@ -511,15 +514,15 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 		return c, nil
 	}
 	if hash != c.exportHash {
-		c.refusal = fmt.Sprintf("changed since export #%d; export again to set its retention", r.ExportID)
+		c.refusal = next.With(fmt.Sprintf("changed since export #%d", r.ExportID), next.ExportAgain, "")
 		return c, nil
 	}
 	if c.policy && IsPeriod(value) && c.fileDate == "" {
-		c.refusal = NeedsFileDateError{c.retention, value}.Error()
+		c.refusal = next.Text(NeedsFileDateError{c.retention, value}.Error())
 		return c, nil
 	}
 	if c.keepUntil, err = KeepUntil(c.fileDate, value); err != nil {
-		c.refusal = err.Error()
+		c.refusal = next.Text(err.Error())
 		return c, nil
 	}
 	c.clear = c.retention == "" && c.storedRetention != ""

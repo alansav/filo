@@ -10,6 +10,7 @@ import (
 
 	"github.com/alansav/filo/internal/device"
 	"github.com/alansav/filo/internal/journal"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tags"
 )
@@ -22,7 +23,7 @@ import (
 // cursors: one that cannot be written now (not reachable, its journal ahead or forked) keeps them, and is caught up
 // on its own once it can be, while the others move on and are never written again what they have. A directory
 // where this device was retired gets nothing, and its cursors move on. It returns the problems met, one line each.
-func Publish(ctx context.Context, s *store.Store, now time.Time) ([]string, error) {
+func Publish(ctx context.Context, s *store.Store, now time.Time) ([]next.Reason, error) {
 	cur, err := s.Cursors(ctx)
 	if err != nil {
 		return nil, err
@@ -81,7 +82,7 @@ func Publish(ctx context.Context, s *store.Store, now time.Time) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
-	var problems []string
+	var problems []next.Reason
 	failed := map[int64]bool{} // not written now (not reachable, ahead, forked): its cursors stay, to catch up
 	pubs := map[int64]*pub{}
 	var order []*pub
@@ -94,12 +95,12 @@ func Publish(ctx context.Context, s *store.Store, now time.Time) ([]string, erro
 		case err != nil:
 			failed[sd.ID] = true
 			if !quiet {
-				problems = append(problems, sd.Abs()+": "+err.Error()+" (tried again on the next run)")
+				problems = append(problems, next.Text(sd.Abs()+": "+err.Error()+" (tried again on the next run)"))
 			}
-		case problem != "":
+		case problem != (next.Reason{}):
 			failed[sd.ID] = true
 			if !quiet {
-				problems = append(problems, sd.Abs()+": "+problem)
+				problems = append(problems, problem.Prefix(sd.Abs()+": "))
 			}
 		}
 		pubs[sd.ID] = pb // nil: this device does not write there (or cannot now)
@@ -212,7 +213,7 @@ func Publish(ctx context.Context, s *store.Store, now time.Time) ([]string, erro
 	}
 	for _, pb := range order {
 		if err := pb.write(); err != nil {
-			problems = append(problems, pb.sd.Abs()+": "+err.Error()+" (written back on the next run)")
+			problems = append(problems, next.Text(pb.sd.Abs()+": "+err.Error()+" (written back on the next run)"))
 		}
 	}
 	return problems, nil
@@ -251,41 +252,41 @@ type pub struct {
 
 // startPub checks this device's journal in sd (written back if it fell short) and starts writing after its last
 // line; nil, with why, where this device writes nothing.
-func startPub(ctx context.Context, s *store.Store, me store.Device, sd store.SyncedDir) (*pub, string, error) {
+func startPub(ctx context.Context, s *store.Store, me store.Device, sd store.SyncedDir) (*pub, next.Reason, error) {
 	js, err := s.Journals(ctx, sd.ID)
 	if err != nil {
-		return nil, "", err
+		return nil, next.Reason{}, err
 	}
 	for _, j := range js {
 		if j.Dev == me.ID && j.RetiredSeq > 0 {
-			return nil, "", nil // retired there: Import says so
+			return nil, next.Reason{}, nil // retired there: Import says so
 		}
 	}
 	d, err := journal.Open(sd.Abs())
 	if err != nil {
-		return nil, "", err
+		return nil, next.Reason{}, err
 	}
 	defer d.Close()
-	if _, problem, err := checkOwn(ctx, s, d, sd.ID, me); err != nil || problem != "" {
+	if _, problem, err := checkOwn(ctx, s, d, sd.ID, me); err != nil || problem != (next.Reason{}) {
 		return nil, problem, err
 	}
 	kept, err := s.JournalLines(ctx, sd.ID, me.ID)
 	if err != nil || len(kept) == 0 {
-		return nil, "", err
+		return nil, next.Reason{}, err
 	}
 	last, err := journal.Parse(kept[len(kept)-1].Raw)
 	if err != nil {
-		return nil, "", err
+		return nil, next.Reason{}, err
 	}
 	w, err := journal.Resume(me.Key, last)
 	if err != nil {
-		return nil, "", err
+		return nil, next.Reason{}, err
 	}
 	size := int64(len(ownBytes(kept)))
 	return &pub{sd: sd, w: w, kept: kept, ch: store.SyncedChange{SyncedID: sd.ID, Shared: map[string]int64{}},
 		ju:   store.JournalUpdate{Dev: me.ID, Seq: last.Seq, Offset: size},
 		mine: map[[2]string]store.LineRef{}, value: map[[2]string]string{}, fids: map[int64]string{},
-		fresh: map[string]int64{}}, "", nil
+		fresh: map[string]int64{}}, next.Reason{}, nil
 }
 
 // decide adds a line for (the file's) key if value differs from what is in effect for it here.

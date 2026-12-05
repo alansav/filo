@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/dispose"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/sheet"
 	"github.com/alansav/filo/internal/store"
 )
@@ -28,16 +30,16 @@ var (
 	// ErrNotDuplicatesCSV means the header does not have the columns of a duplicates CSV.
 	ErrNotDuplicatesCSV = errors.New("not a filo duplicates CSV: the header needs id, export, group and action columns")
 	// ErrOlderCSV means a duplicates CSV from the first design, with a delete column of Y and N.
-	ErrOlderCSV = errors.New("this CSV is from an older export (a delete column of Y and N): export again")
+	ErrOlderCSV = next.New("this CSV is from an older export (a delete column of Y and N)", next.ExportAgain, "")
 	// ErrFilesCSV means a CSV from filo export (a retention column and no group column), which filo update reads.
-	ErrFilesCSV = errors.New("this is a CSV from filo export: record it with filo update")
+	ErrFilesCSV = next.New("this is a CSV", next.FilesCSVToUpdate, "")
 	// ErrNoAction means a duplicates CSV lost its action column (deleted or renamed in the spreadsheet).
-	ErrNoAction = errors.New("the CSV has no action column; put it back with that name, or export again")
+	ErrNoAction = next.New("the CSV has no action column", next.PutActionBack, "")
 )
 
 // IsDuplicatesCSV reports whether data's header names a duplicates CSV, of this design or the first one: it has a
 // group column and an action or delete column, or a group column and no retention column (one whose action column was
-// lost, which ReadCSV then explains). A CSV from filo export with a group column of the person's own stays one.
+// lost, which ParseCSV then explains). A CSV from filo export with a group column of the person's own stays one.
 func IsDuplicatesCSV(data []byte) bool {
 	sh, _ := sheet.Open(data, "id", "export", "group")
 	return sh != nil && (sh.Has("action") || sh.Has("delete") || !sh.Has("retention"))
@@ -113,24 +115,16 @@ type Row struct {
 	Bad    string // why the row could not be read ("" if it could)
 }
 
-// Parsed is what ReadCSV found.
+// Parsed is what ParseCSV found.
 type Parsed struct {
 	Rows     []Row
 	Problems []sheet.Problem // rows that cannot be tied to a group (their export or group cell cannot be read)
 }
 
-// ReadCSV reads an edited duplicates CSV, as spreadsheets save it (see package sheet). A CSV of the first design, a
-// CSV from filo export, or one without an action column is refused whole. A row whose export or group cannot be read is a
-// problem of its line; a row with another cell that cannot be read is kept, to refuse its group (see Plan).
-func ReadCSV(r io.Reader) (Parsed, error) {
-	data, err := sheet.ReadAll(r)
-	if err != nil {
-		return Parsed{}, err
-	}
-	return ParseCSV(data)
-}
-
-// ParseCSV is ReadCSV on a CSV already read (with sheet.ReadFile or sheet.ReadAll), so it is not copied again.
+// ParseCSV reads an edited duplicates CSV, as spreadsheets save it (see package sheet), already read with
+// sheet.ReadFile or sheet.ReadAll. A CSV of the first design, a CSV from filo export, or one without an action column
+// is refused whole. A row whose export or group cannot be read is a problem of its line; a row with another cell that
+// cannot be read is kept, to refuse its group (see Plan).
 func ParseCSV(data []byte) (Parsed, error) {
 	var p Parsed
 	if len(data) > sheet.MaxSize {
@@ -194,11 +188,11 @@ type GroupPlan struct {
 	Key     GroupKey
 	Lines   []int // the CSV lines of its rows, in order
 	Status  Status
-	Reason  string  // why it is refused
-	Keep    []int64 // decided: the copies to keep (two or more: a set of records)
-	Delete  []int64 // decided: the copies to delete
-	Always  bool    // decided: the content is always
-	Missing []int64 // the copies exported in the group with no row in the CSV: filo duplicates apply checks whether they are gone
+	Reason  next.Reason // why it is refused
+	Keep    []int64     // decided: the copies to keep (two or more: a set of records)
+	Delete  []int64     // decided: the copies to delete
+	Always  bool        // decided: the content is always
+	Missing []int64     // the copies exported in the group with no row in the CSV: filo duplicates apply checks whether they are gone
 }
 
 // Plan applies the group rules (docs/design/duplicates.md) to each group in the CSV, against exported: for each
@@ -214,11 +208,11 @@ func Plan(p Parsed, exported map[int64]map[int64]int64) ([]GroupPlan, []sheet.Pr
 		}
 		return plans[k]
 	}
-	refuse := func(k GroupKey, why string) {
+	refuse := func(k GroupKey, why next.Reason) {
 		g := get(k)
 		g.Status = Refused
-		if !strings.Contains(g.Reason, why) {
-			g.Reason = strings.TrimPrefix(g.Reason+"; "+why, "; ")
+		if !strings.Contains(g.Reason.Text, why.Text) {
+			g.Reason = next.Join(g.Reason, why)
 		}
 	}
 	type fileKey struct{ export, file int64 }
@@ -235,19 +229,19 @@ func Plan(p Parsed, exported map[int64]map[int64]int64) ([]GroupPlan, []sheet.Pr
 		files, known := exported[r.Key.Export]
 		switch {
 		case r.Bad != "":
-			refuse(r.Key, at+r.Bad)
+			refuse(r.Key, next.Text(at+r.Bad))
 			continue
 		case !known:
-			refuse(r.Key, fmt.Sprintf("%sexport #%d is not a duplicates export of this register: export again",
-				at, r.Key.Export))
+			refuse(r.Key, next.With(fmt.Sprintf("%sexport #%d is not a duplicates export of this register", at,
+				r.Key.Export), next.ExportAgain, ""))
 			continue
 		}
 		fk := fileKey{r.Key.Export, r.FileID}
 		want, in := files[r.FileID]
 		if first, dup := seen[fk]; dup {
 			// Every group the file is listed in, and its own, whichever row comes first: sorting must not matter.
-			why := fmt.Sprintf("%sfile %d is listed more than once (first on line %d): export again", at,
-				r.FileID, first.line)
+			why := next.With(fmt.Sprintf("%sfile %d is listed more than once (first on line %d)", at, r.FileID,
+				first.line), next.ExportAgain, "")
 			refuse(r.Key, why)
 			refuse(GroupKey{r.Key.Export, first.group}, why)
 			if in {
@@ -258,12 +252,12 @@ func Plan(p Parsed, exported map[int64]map[int64]int64) ([]GroupPlan, []sheet.Pr
 		seen[fk] = listing{r.Line, r.Key.Group}
 		switch {
 		case !in:
-			refuse(r.Key, fmt.Sprintf("%sfile %d is not in export #%d (added, or pasted from another export): "+
-				"export again", at, r.FileID, r.Key.Export))
+			refuse(r.Key, next.With(fmt.Sprintf("%sfile %d is not in export #%d (added, or pasted from another "+
+				"export)", at, r.FileID, r.Key.Export), next.ExportAgain, ""))
 			continue
 		case want != r.Key.Group:
-			why := fmt.Sprintf("%sfile %d is in group %d of export #%d, not group %d (its group was edited): "+
-				"export again", at, r.FileID, want, r.Key.Export, r.Key.Group)
+			why := next.With(fmt.Sprintf("%sfile %d is in group %d of export #%d, not group %d (its group was "+
+				"edited)", at, r.FileID, want, r.Key.Export, r.Key.Group), next.ExportAgain, "")
 			refuse(r.Key, why)
 			refuse(GroupKey{r.Key.Export, want}, why)
 			continue
@@ -292,7 +286,7 @@ func Plan(p Parsed, exported map[int64]map[int64]int64) ([]GroupPlan, []sheet.Pr
 				why := fmt.Sprintf("file %d is %s on line %d but %s on line %d (exports %d and %d): give it one "+
 					"action", file, ds[0].action, ds[0].line, d.action, d.line, ds[0].key.Export, d.key.Export)
 				for _, x := range ds {
-					refuse(x.key, why)
+					refuse(x.key, next.Text(why))
 				}
 				break
 			}
@@ -342,7 +336,7 @@ func decide(g *GroupPlan, rows []Row) {
 	slices.Sort(g.Keep)
 	slices.Sort(g.Delete)
 	refuse := func(why string) {
-		g.Status, g.Reason, g.Keep, g.Delete = Refused, why, nil, nil
+		g.Status, g.Reason, g.Keep, g.Delete = Refused, next.Text(why), nil, nil
 	}
 	switch {
 	case blank == len(rows):
@@ -358,4 +352,33 @@ func decide(g *GroupPlan, rows []Row) {
 	default:
 		g.Status = Decided
 	}
+}
+
+// DistinctOnDisk merges the copies of each group that are one file on disk (the same file seen through a bind mount in
+// two roots, which the register cannot tell apart), then decides again which are groups (store.DupContent.IsGroup):
+// one left with a single copy, or with only the records of one set, is not. A merged copy is a record if any of its
+// paths is. Copies that cannot be looked at are kept: delete checks again.
+func DistinctOnDisk(groups []store.DupContent) []store.DupContent {
+	out := groups[:0]
+	for _, g := range groups {
+		var copies []store.DupCopy
+	next:
+		for _, c := range g.Copies {
+			for i := range copies {
+				if same, err := dispose.SameFile(copies[i].AbsPath(), c.AbsPath()); err == nil && same {
+					copies[i].Links = append(copies[i].Links, c.AbsPath())
+					if copies[i].RecordSet == 0 {
+						copies[i].RecordSet = c.RecordSet
+					}
+					continue next
+				}
+			}
+			copies = append(copies, c)
+		}
+		g.Copies = copies
+		if g.IsGroup() {
+			out = append(out, g)
+		}
+	}
+	return out
 }

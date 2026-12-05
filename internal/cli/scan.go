@@ -18,6 +18,7 @@ import (
 	"github.com/alansav/filo/internal/reconcile"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/rules"
+	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/view"
 )
@@ -101,60 +102,57 @@ func (e *env) scanAll(ctx context.Context, s *store.Store, opt reconcile.Options
 	v := e.view
 	pr := e.startProgress(&opt)
 	defer pr.stop()
-	failed, attention := 0, false
-	var failedRoots []string
-	var scanned []scannedRoot
-	for i, r := range roots {
-		o := opt
-		o.Target = r.Path
+	attention := false
+	failed, scanned, err := share.ScanRoots(ctx, s, opt, roots, runScan, func(i int, r store.Root) {
 		if len(roots) > 1 {
 			pr.of(i+1, len(roots))
 		}
 		pr.label(r.Path)
-		start := time.Now()
-		sum, err := runScan(ctx, s, o)
+	}, func(rs share.RootScan) {
 		pr.clear()
-		if err != nil && ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if i > 0 {
+		if rs.Index > 0 {
 			v.Blank()
 		}
-		if err != nil {
-			v.Heading("Scan", view.Where{Roots: []string{r.Path}})
-			if errors.Is(err, store.ErrNotMounted) && r.MountPath != "" {
-				v.CountName(view.Refused, "not scanned: the root looks unmounted (", r.MountPath, " is not mounted)")
+		if rs.Err != nil {
+			v.Heading("Scan", view.Where{Roots: []string{rs.Root.Path}})
+			if errors.Is(rs.Err, store.ErrNotMounted) && rs.Root.MountPath != "" {
+				v.CountName(view.Refused, "not scanned: the root looks unmounted (", rs.Root.MountPath, " is not mounted)")
 			} else {
-				v.Count(view.Refused, "not scanned: "+err.Error())
+				v.Count(view.Refused, "not scanned: "+errText(rs.Err))
 			}
-			failed++
-			failedRoots = append(failedRoots, r.Path)
-			continue
+			return
 		}
-		if renderScan(v, sum, time.Since(start)) {
+		if renderScan(v, rs.Summary, rs.Took) {
 			attention = true
 		}
-		scanned = append(scanned, scannedRoot{root: sum.Root, scope: sum.Scope, filoDirs: sum.FiloDirs})
+	})
+	if err != nil {
+		pr.clear()
+		return err
 	}
 	e.syncedAfterScan(ctx, s, scanned)
+	var failedRoots []string
+	for _, r := range failed {
+		failedRoots = append(failedRoots, r.Path)
+	}
 	if len(roots) > 1 {
 		v.Blank()
-		facts := []string{report.Plural(int64(len(roots)), "root", "roots"),
-			report.Count(int64(len(roots)-failed)) + " scanned"}
-		if failed > 0 {
-			facts = append(facts, report.Count(int64(failed))+" failed")
+		facts := []string{view.Plural(int64(len(roots)), "root", "roots"),
+			view.Count(int64(len(roots)-len(failed))) + " scanned"}
+		if len(failed) > 0 {
+			facts = append(facts, view.Count(int64(len(failed)))+" failed")
 		}
 		v.Outcome("Done", facts...)
-	} else if attention || failed > 0 {
+	} else if attention || len(failed) > 0 {
 		v.Blank()
 	}
-	if attention || failed > 0 {
+	if attention || len(failed) > 0 {
 		v.Next("Next: filo report")
 	}
-	if failed > 0 {
+	if len(failed) > 0 {
 		// The reason is on stdout, in its place; one line on stderr too, so a timer that keeps only stderr (filo
 		// scan >/dev/null) still logs which roots failed.
-		e.errorLine(report.Plural(int64(failed), "root", "roots") + " could not be scanned: " +
+		e.errorLine(view.Plural(int64(len(failed)), "root", "roots") + " could not be scanned: " +
 			strings.Join(failedRoots, ", "))
 		return errReported
 	}
@@ -173,7 +171,7 @@ func (e *env) scanTarget(ctx context.Context, s *store.Store, opt reconcile.Opti
 		return err
 	}
 	attention := renderScan(e.view, sum, time.Since(start))
-	e.syncedAfterScan(ctx, s, []scannedRoot{{root: sum.Root, scope: sum.Scope, filoDirs: sum.FiloDirs}})
+	e.syncedAfterScan(ctx, s, []share.Scanned{share.ScannedOf(sum)})
 	if attention {
 		e.view.Blank()
 		e.view.Next("Next: filo report")
@@ -228,7 +226,7 @@ var scanKinds = []scanKind{
 // another filesystem is found by every scan and is not a change.
 func renderScan(v *view.Renderer, sum reconcile.Summary, took time.Duration) bool {
 	v.Heading(fmt.Sprintf("Scan #%d", sum.ScanID), view.Where{Roots: []string{sum.Root}, Under: sum.Scope},
-		report.Plural(int64(sum.Seen), "file seen", "files seen"), duration(took))
+		view.Plural(int64(sum.Seen), "file seen", "files seen"), duration(took))
 	changes, found := 0, 0
 	var rows []view.FileRow
 	for _, k := range scanKinds {
@@ -240,7 +238,7 @@ func renderScan(v *view.Renderer, sum reconcile.Summary, took time.Duration) boo
 			found += n
 		}
 		for _, ev := range sum.Samples[k.event] {
-			rows = append(rows, report.EventRow(sum.Root, ev))
+			rows = append(rows, eventRow(sum.Root, ev))
 		}
 	}
 	set, ties := len(sum.Rules.Dated), len(sum.Rules.Ties)
@@ -254,14 +252,14 @@ func renderScan(v *view.Renderer, sum reconcile.Summary, took time.Duration) boo
 	}
 	for _, k := range scanKinds {
 		if n := k.total(sum); n > 0 && k.text != nil {
-			v.Count(k.mark, report.Count(int64(n))+" "+k.text(n))
+			v.Count(k.mark, view.Count(int64(n))+" "+k.text(n))
 		}
 	}
 	if set > 0 {
-		v.Count(view.Neutral, report.Count(int64(set))+" given a policy by rules")
+		v.Count(view.Neutral, view.Count(int64(set))+" given a policy by rules")
 	}
 	if ties > 0 {
-		v.Count(view.Attention, report.Count(int64(ties))+" not given a policy: "+report.TieWhy(sum.Rules.Ties))
+		v.Count(view.Attention, view.Count(int64(ties))+" not given a policy: "+tieWhy(sum.Rules.Ties))
 	}
 	renderRules(v, sum.Root, sum.Rules)
 	changes += ties // not a change, but a warning: it gets the next step too
@@ -306,10 +304,10 @@ func renderRules(v *view.Renderer, root string, run store.RuleRun) {
 		for i, t := range order {
 			note := ""
 			if t.needs > 0 {
-				note = report.Plural(t.needs, "needs a file_date", "need a file_date")
+				note = view.Plural(t.needs, "needs a file_date", "need a file_date")
 			}
 			rows[i] = view.TableRow{Name: ruleWhere(v, root, t.rule.Dir), Cells: []string{t.rule.Pattern,
-				t.rule.Policy, report.Plural(t.files, "file", "files"), note}}
+				t.rule.Policy, view.Plural(t.files, "file", "files"), note}}
 		}
 		v.Blank()
 		v.Section("Policies set by rules")
@@ -437,10 +435,10 @@ func progressLine(p *reconcile.Progress, of, where string) string {
 	var parts []string
 	switch p.Phase.Load() {
 	case reconcile.PhaseWalking:
-		parts = []string{"walking", report.Plural(p.Walked.Load(), "entry", "entries")}
+		parts = []string{"walking", view.Plural(p.Walked.Load(), "entry", "entries")}
 	case reconcile.PhaseHashing:
 		parts = []string{"hashing",
-			report.Count(p.Hash.Files.Load()) + " / " + report.Count(p.HashFiles.Load()) + " files",
+			view.Count(p.Hash.Files.Load()) + " / " + view.Count(p.HashFiles.Load()) + " files",
 			sizePair(p.Hash.Bytes.Load(), p.HashBytes.Load())}
 	case reconcile.PhaseWriting:
 		parts = []string{"writing the register"}

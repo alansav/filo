@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/alansav/filo/internal/complete"
+	"github.com/alansav/filo/internal/cli/complete"
 )
 
 // TestEveryCommandHasGoldenOutput: each command and subcommand in help.go (the one list of commands) appears as a

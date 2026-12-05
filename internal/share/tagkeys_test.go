@@ -70,7 +70,7 @@ func TestTagKeyDefinitionsAreShared(t *testing.T) {
 		syncFilo(t, a, b)
 		dr := b.imp(at)
 		if got := b.keys(); got != want || dr.Conflicts != 0 || len(dr.Problems) > 0 {
-			t.Fatalf("%s: b's definitions %q (%d conflicts, %q), want %q", name, got, dr.Conflicts, dr.Problems, want)
+			t.Fatalf("%s: b's definitions %+v (%d conflicts, %+v), want %+v", name, got, dr.Conflicts, dr.Problems, want)
 		}
 		before := b.lines(b.dev().ID)
 		b.publish(at)

@@ -7,14 +7,17 @@ import (
 	"fmt"
 )
 
+// eventsOfScanQuery reads a scan's events, through ix_events_scan.
+const eventsOfScanQuery = `SELECT kind, coalesce(file_id, 0), coalesce(path, ''), coalesce(other_path, ''),
+	coalesce(detail, '') FROM events WHERE scan_id = ? ORDER BY id`
+
 // Events returns a scan's events in the order they were recorded.
 func (s *Store) Events(ctx context.Context, scanID int64) ([]Event, error) {
 	out, err := queryAll(ctx, s.db, func(rows *sql.Rows) (Event, error) {
 		var e Event
 		err := rows.Scan(&e.Kind, &e.FileID, &e.Path, &e.OtherPath, &e.Detail)
 		return e, err
-	}, `SELECT kind, coalesce(file_id, 0), coalesce(path, ''), coalesce(other_path, ''),
-		coalesce(detail, '') FROM events WHERE scan_id = ? ORDER BY id`, scanID)
+	}, eventsOfScanQuery, scanID)
 	if err != nil {
 		return nil, fmt.Errorf("read events: %w", err)
 	}

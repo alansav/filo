@@ -142,6 +142,12 @@ func TestRetentionMoveRemove(t *testing.T) {
 	p.contains("gone", p.filo(ExitOK, "", false, "retention").stdout, "Policies   1")
 	p.contains("-y", p.filo(ExitOK, "", false, "retention", "rename", "bills", "invoices", "-y").stdout,
 		"Done   renamed bills to invoices")
+
+	// A policy only a rule uses is refused for its rule, not as used by 0 files.
+	p.filo(ExitOK, "", false, "retention", "add", "tax", "10y")
+	p.filo(ExitOK, "", false, "rules", "add", "--directory", filepath.Join(p.root, "bils"), "--retention", "tax")
+	p.contains("used by a rule", p.filo(ExitError, "", false, "retention", "remove", "tax").stderr,
+		"filo: tax is used by 1 rule: policy in use (filo rules lists them)\n")
 }
 
 // TestRetentionShow: a policy's value and files, those that need a file_date first.

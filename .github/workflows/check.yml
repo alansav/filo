@@ -1,5 +1,6 @@
 # The checks every commit passes (see docs/design/releases.md): gofmt, go vet, staticcheck and the tests, on Linux
-# (macOS waits for roadmap item 50). Run for a pull request that touches the Go sources, the files the tests read
+# (macOS waits for roadmap item 50); then go.mod and go.sum tidy and verified, govulncheck, and the tests again with
+# the race detector. Run for a pull request that touches the Go sources, the files the tests read
 # (the tag index's assets, testdata, the scripts), the Makefile or the workflows, and by release.yml before it
 # builds a release.
 name: check
@@ -50,3 +51,16 @@ jobs:
           "$(go env GOPATH)/bin/staticcheck" ./...
       - name: go test
         run: go test ./...
+      # go.mod and go.sum as go mod tidy leaves them, and the modules downloaded as go.sum has them.
+      - name: go mod tidy and verify
+        run: |
+          go mod tidy -diff
+          go mod verify
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          "$(go env GOPATH)/bin/govulncheck" ./...
+      # The hashing, the scan, filo dispose and the tag index's rendering run goroutines. The race detector needs cgo;
+      # the binary itself stays static (make build).
+      - name: go test -race
+        run: CGO_ENABLED=1 go test -race ./...

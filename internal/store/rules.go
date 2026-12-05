@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/rules"
 )
 
@@ -21,11 +22,11 @@ var (
 	// ErrRuleExists means the directory has a rule with that pattern already (in any case).
 	ErrRuleExists = errors.New("the directory has a rule with that pattern already")
 	// ErrNoRule means the directory has no rule with that pattern.
-	ErrNoRule = errors.New("no rule with that pattern there (filo rules lists them)")
+	ErrNoRule = next.New("no rule with that pattern there", next.ListRules, "")
 	// ErrRuleDir means a rule's directory not in the form the register keeps paths in.
 	ErrRuleDir = errors.New("not a directory relative to its root ('/'-separated, no . or .. and no / at either end)")
 	// ErrRuleRoot means a rule for a root that is not registered.
-	ErrRuleRoot = errors.New("no such root (filo roots lists them)")
+	ErrRuleRoot = next.New("no such root", next.ListRoots, "")
 )
 
 // Rule is a directory rule, with the present files it has dated.

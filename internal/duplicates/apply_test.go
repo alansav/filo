@@ -1,0 +1,227 @@
+package duplicates
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/alansav/filo/internal/fsid"
+	"github.com/alansav/filo/internal/next"
+	"github.com/alansav/filo/internal/store"
+)
+
+// TestCheckGroups: a decided group checked against the disk (step 2): what it will do, or why it is left alone. The
+// end-to-end tests of filo duplicates apply (internal/cli) cover the rest against a real register.
+func TestCheckGroups(t *testing.T) {
+	type copyCase struct {
+		rel       string
+		keepUntil string
+		gone      bool // not on disk
+		deleted   bool // deleted by filo
+		changed   bool // its size on disk differs from the register's
+	}
+	tests := []struct {
+		name         string
+		copies       []copyCase
+		keep, delete []string // rels
+		always       bool
+		want         JobState
+		reason       string // a part of the reason, "" for none
+	}{
+		{"keep one, delete one", []copyCase{{rel: "a/x"}, {rel: "b/x"}}, []string{"a/x"}, []string{"b/x"}, false,
+			JobDelete, ""},
+		{"a copy changed skips the group", []copyCase{{rel: "a/x"}, {rel: "b/x", changed: true}}, []string{"a/x"},
+			[]string{"b/x"}, false, JobSkipped, "changed since the export"},
+		{"the copy to delete gone outside filo", []copyCase{{rel: "a/x"}, {rel: "b/x", gone: true}}, []string{"a/x"},
+			[]string{"b/x"}, false, JobDone, "removed outside filo"},
+		{"the copy to delete deleted by filo", []copyCase{{rel: "a/x"}, {rel: "b/x", deleted: true}}, []string{"a/x"},
+			[]string{"b/x"}, false, JobDone, "deleted by filo"},
+		{"the copy to keep gone", []copyCase{{rel: "a/x", gone: true}, {rel: "b/x"}}, []string{"a/x"}, []string{"b/x"},
+			false, JobSkipped, "no copy would be left"},
+		{"the copy to delete lasts longer", []copyCase{{rel: "a/x", keepUntil: "2027-01-01"},
+			{rel: "b/x", keepUntil: store.Forever}}, []string{"a/x"}, []string{"b/x"}, false, JobRefused, "lasts longer"},
+		{"two kept: a set of records", []copyCase{{rel: "a/x"}, {rel: "b/x"}}, []string{"a/x", "b/x"}, nil, false,
+			JobRecord, ""},
+		{"always", []copyCase{{rel: "a/x"}, {rel: "b/x"}}, nil, nil, true, JobRecord, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			key := GroupKey{Export: 1, Group: 1}
+			p := GroupPlan{Key: key, Lines: []int{2}, Status: Decided, Always: tc.always}
+			ids := map[string]int64{}
+			var group []store.ExportedCopy
+			for i, c := range tc.copies {
+				id := int64(i + 1)
+				ids[c.rel] = id
+				ec := store.ExportedCopy{Group: 1, PathOpen: true}
+				ec.FileID, ec.RootID, ec.RootPath, ec.Path = id, 1, root, c.rel
+				ec.Hash, ec.ReviewedHash, ec.KeepUntil = "h", "h", c.keepUntil
+				if c.deleted {
+					ec.Deleted = "2026-12-01T00:00:00Z"
+				}
+				if !c.gone && !c.deleted {
+					abs := filepath.Join(root, filepath.FromSlash(c.rel))
+					if err := os.MkdirAll(filepath.Dir(abs), 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(abs, []byte("same"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					fi, err := os.Lstat(abs)
+					if err != nil {
+						t.Fatal(err)
+					}
+					ec.Size, ec.MtimeNS = fi.Size(), fi.ModTime().UnixNano()
+					if id, ok := fsid.FromFileInfo(fi); ok {
+						ec.Ino = id.Ino
+					}
+					if c.changed {
+						ec.Size++
+					}
+				}
+				group = append(group, ec)
+			}
+			for _, r := range tc.keep {
+				p.Keep = append(p.Keep, ids[r])
+			}
+			for _, r := range tc.delete {
+				p.Delete = append(p.Delete, ids[r])
+			}
+			roots := []store.Root{{ID: 1, Path: root}}
+			jobs := checkGroups([]GroupPlan{p}, map[int64][]store.ExportedCopy{1: group}, rootChecker(roots))
+			if len(jobs) != 1 {
+				t.Fatalf("%d jobs, want 1", len(jobs))
+			}
+			j := jobs[0]
+			if j.State != tc.want || !strings.Contains(j.Reason.Text, tc.reason) || (tc.reason == "") != (j.Reason.Text == "") {
+				t.Errorf("state %d, reason %q; want %d, %q", j.State, j.Reason.Text, tc.want, tc.reason)
+			}
+		})
+	}
+}
+
+// TestCheckGroupsRootNotThere: a copy whose root cannot be checked is never gone: its group is skipped.
+func TestCheckGroupsRootNotThere(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "unplugged")
+	ec := store.ExportedCopy{Group: 1, PathOpen: true}
+	ec.FileID, ec.RootID, ec.RootPath, ec.Path = 1, 1, missing, "x"
+	p := GroupPlan{Key: GroupKey{Export: 1, Group: 1}, Status: Decided, Keep: []int64{1}}
+	jobs := checkGroups([]GroupPlan{p}, map[int64][]store.ExportedCopy{1: {ec}},
+		rootChecker([]store.Root{{ID: 1, Path: missing}}))
+	if j := jobs[0]; j.State != JobSkipped || !strings.Contains(j.Reason.Text, "is the drive mounted?") {
+		t.Errorf("state %d, reason %q; want skipped, the drive", j.State, j.Reason.Text)
+	}
+}
+
+// TestOnce: two overlapping exports holding the same group with the same actions: the later group does only what the
+// earlier one does not already do.
+func TestOnce(t *testing.T) {
+	cp := func(id int64) store.ExportedCopy {
+		var c store.ExportedCopy
+		c.FileID = id
+		return c
+	}
+	first := &Job{Key: GroupKey{Export: 1, Group: 1}, State: JobDelete, Keep: []store.ExportedCopy{cp(1)},
+		Delete: []store.ExportedCopy{cp(2)}}
+	second := &Job{Key: GroupKey{Export: 2, Group: 4}, State: JobDelete, Keep: []store.ExportedCopy{cp(1)},
+		Delete: []store.ExportedCopy{cp(2)}}
+	always1 := &Job{Key: GroupKey{Export: 1, Group: 2}, State: JobRecord, Always: true, Hash: "h"}
+	always2 := &Job{Key: GroupKey{Export: 2, Group: 5}, State: JobRecord, Always: true, Hash: "h"}
+	once([]*Job{first, second, always1, always2})
+	if first.State != JobDelete || len(first.Delete) != 1 {
+		t.Errorf("first: state %d, %d to delete; want it to delete its copy", first.State, len(first.Delete))
+	}
+	if second.State != JobDone || !strings.Contains(second.Reason.Text, "group 1 of export #1") {
+		t.Errorf("second: state %d, reason %q; want done by group 1 of export #1", second.State, second.Reason.Text)
+	}
+	if always1.State != JobRecord || always2.State != JobDone {
+		t.Errorf("always: states %d, %d; want the first to record, the second done", always1.State, always2.State)
+	}
+}
+
+func TestKeepNote(t *testing.T) {
+	for in, want := range map[string]string{"": "", store.Forever: "forever", "2027-12-31": "until 2027-12-31"} {
+		var c store.Candidate
+		c.KeepUntil = in
+		if got := KeepNote(c); got != want {
+			t.Errorf("KeepNote(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestDistinctOnDiskRecords: copies merged as one file on disk (a bind mount) are decided again: two records of one
+// set plus the same file as one of them seen again is no group, whichever path holds the record; without records it
+// is a group of two.
+func TestDistinctOnDiskRecords(t *testing.T) {
+	root := t.TempDir()
+	in := func(rel string) string { return filepath.Join(root, rel) }
+	for _, rel := range []string{"a", "b", "c"} {
+		if err := os.WriteFile(in(rel), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(fsid.SetForTest(func(p string, real func(string) (fsid.ID, error)) (fsid.ID, error) {
+		if p == in("c") {
+			p = in("a") // c is a seen through a bind mount
+		}
+		id, err := real(p)
+		id.Dev = 1
+		return id, err
+	}))
+	cp := func(rel string, set int64) store.DupCopy {
+		c := store.DupCopy{RecordSet: set}
+		c.RootPath, c.Path = root, rel
+		return c
+	}
+	tests := []struct {
+		name   string
+		copies []store.DupCopy
+		group  bool
+	}{
+		{"records a and b, c the same file as a", []store.DupCopy{cp("a", 1), cp("b", 1), cp("c", 0)}, false},
+		{"the record held on the bind-mounted path", []store.DupCopy{cp("a", 0), cp("b", 1), cp("c", 1)}, false},
+		{"no records: a group of two", []store.DupCopy{cp("a", 0), cp("b", 0), cp("c", 0)}, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := DistinctOnDisk([]store.DupContent{{Hash: "h", Size: 1, Copies: tc.copies}})
+			if (len(got) == 1) != tc.group {
+				t.Errorf("groups after merging = %d, want group %v", len(got), tc.group)
+			}
+			if tc.group && len(got[0].Copies) != 2 {
+				t.Errorf("copies = %d, want 2 (c merged into a)", len(got[0].Copies))
+			}
+		})
+	}
+}
+
+// TestCheckCopySteps: a copy the register no longer knows as exported is skipped with a scan, then an export, as
+// its next step.
+func TestCheckCopySteps(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "f"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	copyAt := func(pathOpen, unreadable bool) store.ExportedCopy {
+		var c store.ExportedCopy
+		c.RootPath, c.Path, c.Hash, c.ReviewedHash = dir, "f", "h", "h"
+		c.PathOpen, c.Unreadable = pathOpen, unreadable
+		return c
+	}
+	noRootProblem := func(int64) string { return "" }
+	for _, tt := range []struct {
+		name string
+		c    store.ExportedCopy
+		want string
+	}{
+		{"back at its path", copyAt(false, false), "back at its path since the last scan"},
+		{"unreadable at the last scan", copyAt(true, true), "the last scan could not read it"},
+	} {
+		st, why := checkCopy(tt.c, noRootProblem)
+		if st != copyNot || why != next.With(tt.want, next.ScanThenExport, "") {
+			t.Errorf("%s: %v %+v, want skipped: %q, then scan and export", tt.name, st, why, tt.want)
+		}
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/retention"
 	"github.com/alansav/filo/internal/store"
 )
@@ -12,15 +13,15 @@ import (
 // not in effect there yet (docs/design/sharing.md, Identity cases, seeding): every file's
 // date, retention and tags, and the settings. On marking, that is everything decided so far; on joining, after the
 // other devices' decisions were taken in, only what differs, which becomes a conflict. It returns the problems met.
-func Seed(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.Time) ([]string, error) {
+func Seed(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.Time) ([]next.Reason, error) {
 	me, err := s.Device(ctx)
 	if err != nil {
 		return nil, err
 	}
 	pb, problem, err := startPub(ctx, s, me, sd)
 	if err != nil || pb == nil {
-		if problem != "" {
-			return []string{sd.Abs() + ": " + problem}, err
+		if problem != (next.Reason{}) {
+			return []next.Reason{problem.Prefix(sd.Abs() + ": ")}, err
 		}
 		return nil, err
 	}
@@ -74,7 +75,7 @@ func Seed(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.Time
 		}
 	}
 	if err := pb.write(); err != nil {
-		return []string{sd.Abs() + ": " + err.Error() + " (written back on the next run)"}, nil
+		return []next.Reason{next.Text(sd.Abs() + ": " + err.Error() + " (written back on the next run)")}, nil
 	}
 	return nil, nil
 }

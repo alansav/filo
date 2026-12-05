@@ -2,14 +2,17 @@ package dispose
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 )
 
@@ -21,7 +24,7 @@ func Rename(ctx context.Context, rec RenameRecorder, c store.Candidate, name str
 }
 
 func CheckRename(c store.Candidate, name string) string {
-	return CheckMove(store.Rename{Candidate: c, Dir: dirOf(c.Path), Name: name})
+	return CheckMove(store.Rename{Candidate: c, Dir: dirOf(c.Path), Name: name}).Text
 }
 
 func dirOf(rel string) string {
@@ -103,7 +106,7 @@ func TestRename(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if o.Done != tc.done || o.Failed != tc.failed || !strings.Contains(o.Reason, tc.want) {
+			if o.Done != tc.done || o.Failed != tc.failed || !strings.Contains(o.Reason.Text, tc.want) {
 				t.Fatalf("outcome %+v, want done %v failed %v reason %q", o, tc.done, tc.failed, tc.want)
 			}
 			if !tc.done {
@@ -138,7 +141,7 @@ func TestRenameNeverReplaces(t *testing.T) {
 	t.Cleanup(func() { beforeRename = nil })
 	rec := &fakeRenames{}
 	o, err := Rename(context.Background(), rec, c, "b.txt", time.Now())
-	if err != nil || o.Done || !strings.Contains(o.Reason, "already exists") || len(rec.names) != 0 {
+	if err != nil || o.Done || !strings.Contains(o.Reason.Text, "already exists") || len(rec.names) != 0 {
 		t.Fatalf("outcome %+v, %v, recorded %v", o, err, rec.names)
 	}
 	if got, _ := os.ReadFile(filepath.Join(root, "b.txt")); string(got) != "someone else's" {
@@ -277,7 +280,7 @@ func TestMove(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if o.Done != tc.done || !strings.Contains(o.Reason, tc.want) || len(o.Made) != tc.made {
+			if o.Done != tc.done || !strings.Contains(o.Reason.Text, tc.want) || len(o.Made) != tc.made {
 				t.Fatalf("outcome %+v, want done %v, reason %q, %d made", o, tc.done, tc.want, tc.made)
 			}
 			for _, p := range tc.there {
@@ -346,5 +349,28 @@ func TestMoveLeavesDirectories(t *testing.T) {
 		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(p))); err != nil {
 			t.Errorf("%s: %v, want it there", p, err)
 		}
+	}
+}
+
+// TestMkdirReason: a move whose directory could not be made keeps the step its error carries (a directory on the
+// path changed: scan), and a plain error's detail is all it says.
+func TestMkdirReason(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want next.Reason
+	}{
+		{"changed", next.With("a directory on its path changed (/r/a)", next.Scan, "").Err(),
+			next.With("could not make the directory to move it into: a directory on its path changed (/r/a)",
+				next.Scan, "")},
+		{"plain", &fs.PathError{Op: "mkdirat", Path: "a", Err: syscall.EACCES},
+			next.Text("could not make the directory to move it into: permission denied")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := mkdirReason(tt.err); got != tt.want {
+				t.Errorf("mkdirReason = %+v, want %+v", got, tt.want)
+			}
+		})
 	}
 }

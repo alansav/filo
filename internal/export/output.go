@@ -1,8 +1,9 @@
-package cli
+// Package export writes the CSVs a person edits and gives back (filo export and filo duplicates export) and checks
+// one given back: where an export may be written, the write itself, and which device a CSV is from.
+package export
 
 import (
 	"bufio"
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -12,42 +13,30 @@ import (
 	"strings"
 
 	"github.com/alansav/filo/internal/journal"
+	"github.com/alansav/filo/internal/next"
+	"github.com/alansav/filo/internal/store"
 )
 
-// askReplace decides whether an export may write csvPath (docs/design/lifespan.md, "An existing FILE is replaced
-// only after asking"). A path that does not exist: go ahead, with asked nil. A regular file: go ahead only if the
-// person says yes at a terminal, with asked the file as it was when they said it; no, or Enter, prints "Nothing
-// exported." and does not go ahead. Without a terminal, for anything that is not a regular file (a directory, a
-// symlink, a device), and for the register at dbPath or one of its companion files, an error. -y does not answer
-// this question: export has no -y.
-func (e *env) askReplace(ctx context.Context, csvPath, dbPath string) (asked fs.FileInfo, ok bool, err error) {
+// Existing checks the file an export would replace at csvPath (docs/design/lifespan.md, "An existing FILE is
+// replaced only after asking"): nil when there is none, so the export goes ahead; the file, to ask about, when it is a
+// regular file; an error for anything else (a directory, a symlink, a device) and for the register at dbPath or one of
+// its companion files.
+func Existing(csvPath, dbPath string) (fs.FileInfo, error) {
 	fi, err := os.Lstat(csvPath)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, true, nil
+		return nil, nil
 	}
 	if err != nil {
-		return nil, false, fmt.Errorf("check %s: %w", csvPath, err)
+		return nil, fmt.Errorf("check %s: %w", csvPath, err)
 	}
 	if !fi.Mode().IsRegular() {
-		return nil, false, fmt.Errorf("%s is not a regular file (a directory, link or device); choose another name",
+		return nil, fmt.Errorf("%s is not a regular file (a directory, link or device); choose another name",
 			csvPath)
 	}
 	if registerFile(fi, csvPath, dbPath) {
-		return nil, false, fmt.Errorf("%s is filo's register or one of its files; choose another name", csvPath)
+		return nil, fmt.Errorf("%s is filo's register or one of its files; choose another name", csvPath)
 	}
-	if !e.canPrompt() {
-		return nil, false, fmt.Errorf("%s already exists; run filo export in a terminal to be asked before it is "+
-			"replaced, or choose another name", csvPath)
-	}
-	yes, err := e.askOne(ctx, "Replace "+e.view.Tilde(csvPath)+"?", nil)
-	if err != nil {
-		return nil, false, interruptedUpdate(err) // "nothing was recorded": true of an export stopped here too
-	}
-	if !yes {
-		e.view.Next("Nothing exported.")
-		return nil, false, nil
-	}
-	return fi, true, nil
+	return fi, nil
 }
 
 // registerFile reports whether fi, found at csvPath, is the register at dbPath, one of its companion files (SQLite's
@@ -64,12 +53,12 @@ func registerFile(fi fs.FileInfo, csvPath, dbPath string) bool {
 	return err == nil && err2 == nil && os.SameFile(dir, snaps)
 }
 
-// writeExport writes csvPath and records the export: record stores it and calls the function it is given with the
+// Write writes csvPath and records the export: record stores it and calls the function it is given with the
 // export's ID, which writes the CSV through writeCSV. With asked nil, csvPath is created and never replaces a file;
 // otherwise the CSV is written to a temporary file next to it and, once the export is recorded, renamed over it if
 // csvPath is still the file asked describes, so a failure or a crash never leaves half a CSV. A failed write leaves
 // the old file as it was (or removes the new one) and records nothing.
-func writeExport(csvPath string, asked fs.FileInfo, record func(write func(int64) error) (int64, error),
+func Write(csvPath string, asked fs.FileInfo, record func(write func(int64) error) (int64, error),
 	writeCSV func(w io.Writer, id int64) error) (int64, error) {
 	var file *os.File
 	var err error
@@ -135,22 +124,61 @@ func stillAsked(csvPath string, asked fs.FileInfo) error {
 	return nil
 }
 
+// CheckPlace refuses an export's CSV inside a git repository, where it could be committed by mistake, or inside a
+// synced directory, where it is copied to every device that shares it, unless inGit or inSynced (--in-git,
+// --in-synced) allows that place (docs/design/lifespan.md). Done before anything else, so a refusal costs nothing.
+func CheckPlace(csvPath string, inGit, inSynced bool) error {
+	if !inGit {
+		repo, err := markedAbove(csvPath, gitMarker, "a git repository")
+		if err != nil {
+			return err
+		}
+		if repo != "" {
+			return next.Wrap(fmt.Errorf("%s is inside a git repository (%s): a CSV there could be committed by "+
+				"mistake", csvPath, repo), next.WriteOutsideGit, "")
+		}
+	}
+	if !inSynced {
+		top, err := markedAbove(csvPath, syncedMarker, "a synced directory")
+		if err != nil {
+			return err
+		}
+		if top != "" {
+			return syncedRefusal(csvPath, top)
+		}
+	}
+	return nil
+}
+
+func syncedRefusal(csvPath, top string) error {
+	return next.Wrap(fmt.Errorf("%s is inside a synced directory (%s): a CSV there is copied to every device that "+
+		"shares it", csvPath, top), next.WriteOutsideSynced, "")
+}
+
+// CheckJoined refuses, unless inSynced, a CSV inside one of the synced directories this device has joined (dirs) even
+// when its mark is missing from the disk (lost, and not written back yet): the register knows it.
+func CheckJoined(csvPath string, inSynced bool, dirs []store.SyncedDir) error {
+	if inSynced {
+		return nil
+	}
+	dir := filepath.Dir(csvPath)
+	if r, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = r
+	}
+	for _, sd := range dirs {
+		if top := sd.Abs(); dir == top || strings.HasPrefix(dir, top+string(filepath.Separator)) {
+			return syncedRefusal(csvPath, top)
+		}
+	}
+	return nil
+}
+
 // The places an export refuses its CSV unless asked (docs/design/lifespan.md, "Never inside a git repository or a
 // synced directory, unless asked for"), each found by what its top directory holds.
 var (
 	gitMarker    = ".git"                                           // a directory, or a worktree's or a submodule's file
 	syncedMarker = filepath.Join(journal.FiloDir, journal.MarkName) // a synced directory's mark, joined here or not
 )
-
-// gitRepoAbove returns the top of the git working tree that holds csvPath's directory, or "" if none does.
-func gitRepoAbove(csvPath string) (string, error) {
-	return markedAbove(csvPath, gitMarker, "a git repository")
-}
-
-// syncedDirAbove returns the top of the synced directory that holds csvPath's directory, or "" if none does.
-func syncedDirAbove(csvPath string) (string, error) {
-	return markedAbove(csvPath, syncedMarker, "a synced directory")
-}
 
 // markedAbove returns the nearest directory holding marker (a path relative to it), csvPath's directory or one above
 // it, or "" if none does. The directory is resolved first (symlinks followed), so a symlink into such a place is no way

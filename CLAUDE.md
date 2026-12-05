@@ -16,22 +16,15 @@ code"); a design decision that changes during the work is changed there on the s
 nothing of it is left in `roadmap.md`, and its build notes (dates, slices, review findings, test lists) go to
 `history.md`, never into the design. So `roadmap.md` only lists work not done, and the design only what exists.
 
+`history.md` is append-only: a new entry goes at the end, dated, and an old one is never rewritten (a correction is a
+new, dated note). A roadmap item holds its value and complexity and a few lines of what and why until it is picked;
+its detailed design is written only then, so the roadmap stays a list to scan and reorder (an item found holding more
+is trimmed when it is reviewed).
+
 ## Current state
 
-Everything the design describes is built (schema 25): scan, register and report (with each root's ignore list); retention through the CSV (`filo export`, `filo update`); `filo dispose [DIR] [-y]`,
-which deletes a file only after it is re-read and found unchanged; register snapshots; duplicates (`filo duplicates
-export`, `filo duplicates apply FILE.csv`, `filo duplicates`); the terminal output (every command prints through
-`internal/view`); named retention policies (`filo retention`); directory rules (`filo rules`); showing and setting a
-file's details (`filo info`, `filo file set`, `filo file get`); finding files (`filo find`); tags (`filo tag`,
-`untag`, `tags`, `find --tag`); tag index pages (`filo indexes`), whose `NAME.html` is a find page with a script
-(tested with Node from `go test`); the combined CSV (`filo export [DIR] -o FILE`, the one CSV for retentions and tags
-since the retention and tags exports were removed), renaming by its `name` cell and moving by its `directory` cell
-(never a hidden file; a move leaves the directories it empties); bash completion (`filo completion bash`, tested with
-bash from `go test`); sharing decisions between devices through synced directories (`filo device`, `filo journal`;
-item 9), each synced tag index written by every device that shares it; the command review (item 45); restoring a
-register snapshot (`filo snapshots`, `filo snapshots restore`; item 43); the build's version and the register's
-schema (`filo version`, `filo --version`) and releases (GoReleaser, run by `.github/workflows/release.yml` on a
-release published by hand; `check.yml` on pull requests; item 22). What is next is in `docs/roadmap.md`, Next three.
+Everything the design describes is built: `docs/design.md` lists the subjects, and `filo help` the commands; the schema
+version is `SchemaVersion` in `internal/store/schema.go`. What is next is in `docs/roadmap.md`, Next three.
 **`internal/dispose` is the only code allowed to change the user's files**: deleting them only from `filo dispose` and
 `filo duplicates apply`, renaming or moving them within their root only from `filo update` (a changed `name` or `directory` cell in the
 combined CSV, making the directories a move needs; `TestOnlyDisposeChangesUserFiles` guards it); everything else stays
@@ -98,6 +91,7 @@ prefix.) The image is built with Claude Code by default (`scripts/dev.sh build`;
   container, and a container built before Node was added needs a rebuild)
 - Vet and lint: `go vet ./...` and `staticcheck ./...`
 - Format: `gofmt -l -w .`
+- All four, as every commit passes them: `make check` (gofmt, vet, staticcheck, tests; stops at the first failure)
 - Throwaway test tree: `scripts/testtree.sh init DIR` then `scripts/testtree.sh mutate DIR`, with DIR under your own
   home directory (for example `~/FiloTest`) or a temp directory. `mutate` makes a directory and a file unreadable;
   `scripts/testtree.sh unlock DIR` undoes that, and is needed before `rm -rf DIR`
@@ -142,8 +136,15 @@ or a change to the design, if a finding looks wrong or out of scope, or if anyth
 ## Layout
 
 - `cmd/filo/`: the command-line entry point, kept thin.
+- `internal/cli/`: only what a command line needs: arguments and flags, prompting, wiring calls together, handing
+  data to `internal/view`, exit codes. The test: if a thick client or a web server replaced the CLI, `internal/cli`
+  would be dropped, so any code they would have to copy out of it (a decision, a check against the disk or the
+  register, a plan, an order, what to warn about) belongs in an internal package, with its tests there. The reverse
+  holds too: no other package names a command or a flag; it returns a `next.Step` for the CLI to word
+  (`internal/cli/next.go`; `TestNoHintsOutsideTheCLI` guards it).
 - `internal/`: the logic, in small packages (walking, hashing, the store, reconcile, report, retention CSV,
-  duplicates CSV, sheet (what spreadsheets do to a CSV), dispose, view (the terminal output: one Renderer and its
+  duplicates CSV, sheet (what spreadsheets do to a CSV), export (writing the `-o` CSVs, and which device a CSV
+  given back is from), dispose, view (the terminal output: one Renderer and its
   components; commands hand it data and never format output themselves)). Keep OS-specific code (hidden files,
   inodes, symlinks, path separators, the terminal's width) behind small functions.
 - `scripts/`: helper scripts (`dev.sh`, `testtree.sh`).

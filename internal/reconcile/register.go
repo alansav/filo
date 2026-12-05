@@ -12,6 +12,7 @@ import (
 
 	"github.com/alansav/filo/internal/fsid"
 	"github.com/alansav/filo/internal/hasher"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/walk"
 )
@@ -26,81 +27,77 @@ type Pending struct {
 	copies  int // CopyTags events
 }
 
-// Rel is the file's path relative to its root.
-func (p *Pending) Rel() string { return p.rel }
-
 // PrepareFile checks that the file at rel in root, which the register has no current path for, can be registered by
 // itself, and hashes it. A file that cannot be is refused with why, in a phrase (no error): one a scan of the root
 // skips (its settings, filo's own files, another filesystem), one that is not a regular file, one that cannot be
 // read, and one that looks moved from a file the register has (the same inode, or the same content, at a path no
 // longer on the disk; the content of a file missing since an earlier scan): a scan pairs those, and filo never
 // guesses. Writing nothing, it can run for every file before any is registered.
-func PrepareFile(ctx context.Context, s *store.Store, root store.Root, rel string) (*Pending, string, error) {
+func PrepareFile(ctx context.Context, s *store.Store, root store.Root, rel string) (*Pending, next.Reason, error) {
 	abs := filepath.Join(root.Path, filepath.FromSlash(rel))
 	if walk.SkipsPath(rel, root.IncludeHidden, root.Ignore) {
-		return nil, "its root's settings skip it (hidden or ignored); filo roots include or filo roots set " +
-			"--include-hidden changes them", nil
+		return nil, next.With("its root's settings skip it (hidden or ignored)", next.ChangeRootSettings, "them"), nil
 	}
 	if own, err := ownPath(ctx, s, abs); err != nil {
-		return nil, "", err
+		return nil, next.Reason{}, err
 	} else if own {
-		return nil, "one of filo's own files", nil
+		return nil, next.Text("one of filo's own files"), nil
 	}
 	started := time.Now()
 	fi, err := os.Lstat(abs)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return nil, "not on the disk", nil
+		return nil, next.Text("not on the disk"), nil
 	case err != nil:
-		return nil, "cannot be looked at: " + err.Error(), nil
+		return nil, next.Text("cannot be looked at: " + err.Error()), nil
 	case fi.Mode()&fs.ModeSymlink != 0:
-		return nil, "a symlink: give the file it points to", nil
+		return nil, next.Text("a symlink: give the file it points to"), nil
 	case !fi.Mode().IsRegular():
-		return nil, "not a regular file", nil
+		return nil, next.Text("not a regular file"), nil
 	}
 	if id, err := fsid.Stat(abs); err != nil {
-		return nil, "cannot be looked at: " + err.Error(), nil
+		return nil, next.Text("cannot be looked at: " + err.Error()), nil
 	} else if rid, err := fsid.Stat(root.Path); err != nil {
-		return nil, "", fmt.Errorf("root %s: %w", root.Path, err)
+		return nil, next.Reason{}, fmt.Errorf("root %s: %w", root.Path, err)
 	} else if id.Dev != rid.Dev {
-		return nil, "on another filesystem than its root, which a scan does not enter", nil
+		return nil, next.Text("on another filesystem than its root, which a scan does not enter"), nil
 	}
 
 	outs, err := hasher.HashAll(ctx, []hasher.Job{{Path: abs, Root: root.Path}}, 1, nil)
 	if err != nil {
-		return nil, "", err
+		return nil, next.Reason{}, err
 	}
 	o := outs[0]
 	if o.Err != nil {
-		return nil, "could not be read: " + o.Err.Error(), nil
+		return nil, next.Text("could not be read: " + o.Err.Error()), nil
 	}
 	if from, err := movedFrom(ctx, s, root, rel, o.Result); err != nil || from != "" {
 		switch {
 		case err != nil:
-			return nil, "", err
+			return nil, next.Reason{}, err
 		case from == abs:
-			return nil, "missing since a scan, and back at this path; run filo scan, which finds it", nil
+			return nil, next.With("missing since a scan, and back at this path", next.ScanFinds, ""), nil
 		}
-		return nil, "looks moved from " + from + "; run filo scan, which pairs it", nil
+		return nil, next.With("looks moved from "+from, next.ScanPairs, ""), nil
 	}
 
 	p := &Pending{root: root, rel: rel, started: started}
 	p.ch.New = []store.NewFile{{Path: rel, Kind: string(walk.KindFile), Size: o.Size, MtimeNS: o.MtimeNS,
 		CtimeNS: o.CtimeNS, Hash: string(o.Sum), Ino: o.Ino}}
 	if p.copies, err = copiesTags(ctx, s, &p.ch, nil); err != nil {
-		return nil, "", err
+		return nil, next.Reason{}, err
 	}
 	if o.Size > 0 {
 		deleted, err := s.DeletedByHash(ctx, []string{string(o.Sum)})
 		if err != nil {
-			return nil, "", err
+			return nil, next.Reason{}, err
 		}
 		if when, ok := deleted[string(o.Sum)]; ok {
 			p.ch.Events = append(p.ch.Events, store.Event{Kind: SameAsDeleted, Path: rel,
 				Detail: "same content as a file filo deleted on " + localDate(when) + "; a new file, it needs a retention"})
 		}
 	}
-	return p, "", nil
+	return p, next.Reason{}, nil
 }
 
 // Register writes a prepared file as a new file, in a scan of its own whose scope is the file, so the next scan

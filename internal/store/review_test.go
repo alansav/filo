@@ -329,8 +329,8 @@ func TestUpdateRetention(t *testing.T) {
 		t.Errorf("refusals = %+v", res.Refusals)
 	}
 	for _, r := range res.Refusals {
-		if w, ok := wantRefused[r.Line]; !ok || !strings.Contains(r.Reason, w) {
-			t.Errorf("line %d refused with %q, want %q", r.Line, r.Reason, w)
+		if w, ok := wantRefused[r.Line]; !ok || !strings.Contains(r.Reason.Text, w) {
+			t.Errorf("line %d refused with %q, want %q", r.Line, r.Reason.Text, w)
 		}
 		if r.Line == 3 && r.Path != filepath.Join(e.root.Path, "edited") {
 			t.Errorf("refusal path = %q", r.Path)
@@ -439,7 +439,7 @@ func TestUpdateRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Refusals) != 1 || !strings.Contains(res.Refusals[0].Reason, "changed after export") {
+	if len(res.Refusals) != 1 || !strings.Contains(res.Refusals[0].Reason.Text, "changed after export") {
 		t.Errorf("stale update = %+v", res)
 	}
 
@@ -561,7 +561,7 @@ func TestUpdateMarkedFileDate(t *testing.T) {
 	}
 	refused := map[int64]string{}
 	for _, r := range res.Refusals {
-		refused[r.FileID] = r.Reason
+		refused[r.FileID] = r.Reason.Text
 	}
 	for _, tc := range tests {
 		id := k[tc.file].FileID

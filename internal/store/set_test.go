@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/alansav/filo/internal/next"
 )
 
 // SetFiles (docs/design/showing-and-setting.md): the CSV's rules, all or nothing, a question only
@@ -84,7 +86,7 @@ func TestSetFiles(t *testing.T) {
 	res = set([]int64{id("b.pdf"), id("c.pdf"), id("gone.pdf")}, SetValues{Retention: "7y", SetRetention: true}, yes)
 	var reasons []string
 	for _, r := range res.Refusals {
-		reasons = append(reasons, r.Path+": "+r.Reason)
+		reasons = append(reasons, r.Path+": "+r.Reason.Text)
 	}
 	if res.Applied || len(reasons) != 2 || !strings.Contains(reasons[0], "c.pdf: retention 7y needs a file_date") ||
 		!strings.Contains(reasons[1], "gone.pdf: missing") {
@@ -92,13 +94,13 @@ func TestSetFiles(t *testing.T) {
 	}
 	for _, tt := range []struct {
 		v    SetValues
-		want string
+		want next.Step
 	}{
-		{SetValues{SetFileDate: true}, "--no-file-date cannot clear it"},
+		{SetValues{SetFileDate: true}, next.KeepFileDate},
 	} {
 		res = set([]int64{id("b.pdf")}, tt.v, yes)
-		if len(res.Refusals) != 1 || !strings.Contains(res.Refusals[0].Reason, tt.want) {
-			t.Errorf("%+v: %+v, want %q", tt.v, res.Refusals, tt.want)
+		if len(res.Refusals) != 1 || res.Refusals[0].Reason.Step != tt.want {
+			t.Errorf("%+v: %+v, want step %v", tt.v, res.Refusals, tt.want)
 		}
 	}
 
@@ -243,7 +245,7 @@ func TestSetDuplicates(t *testing.T) {
 		{[]int64{id("link")}, "only regular files have copies"},
 	} {
 		res = set(tt.ids, DupRecords, yes)
-		if res.Applied || len(res.Refusals) != 1 || !strings.Contains(res.Refusals[0].Reason, tt.want) {
+		if res.Applied || len(res.Refusals) != 1 || !strings.Contains(res.Refusals[0].Reason.Text, tt.want) {
 			t.Errorf("%v: %+v, want %q", tt.ids, res.Refusals, tt.want)
 		}
 	}
@@ -337,7 +339,7 @@ func TestSetDuplicatesWholeContent(t *testing.T) {
 	// An excluded file for records is refused once, not twice.
 	res = set(DupRecords, "backup/e", "a")
 	if len(res.Refusals) != 2 || res.Refusals[0].Path != "a" || res.Refusals[1].Path != "backup/e" ||
-		!strings.Contains(res.Refusals[1].Reason, "excluded") {
+		!strings.Contains(res.Refusals[1].Reason.Text, "excluded") {
 		t.Errorf("refusals = %+v", res.Refusals)
 	}
 

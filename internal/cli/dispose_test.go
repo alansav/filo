@@ -128,6 +128,56 @@ func TestDisposeRoundTrip(t *testing.T) {
 	filo(ExitUsage, "", false, "dispose", in("old"), in("keep"))
 }
 
+// TestDisposeChangedAndUnreadable: the re-check before deleting, against the real register. A file edited to the same
+// size and modification time is found changed only by its hash: its new content is recorded, so it is no longer a
+// candidate and needs a new retention, without a scan. A file that cannot be read is never deleted, and is flagged
+// unreadable until a scan reads it; then it is a candidate again, and deleted.
+func TestDisposeChangedAndUnreadable(t *testing.T) {
+	ct := newCLITest(t)
+	setNow(t, time.Date(2026, 11, 13, 12, 0, 0, 0, time.Local))
+	write, filo, contains, in := ct.write, ct.filo, ct.contains, ct.in
+	write("old/same.txt", "aaaa")
+	write("old/locked.txt", "b")
+	filo(ExitOK, "", false, "roots", "add", ct.root)
+	csvPath := filepath.Join(ct.work, "r.csv")
+	filo(ExitOK, "", false, "export", "-o", csvPath)
+	editCSV(t, csvPath, setRetention(map[string]string{"same.txt": "2026-11-01", "locked.txt": "2026-11-01"}))
+	filo(ExitOK, "", false, "update", csvPath)
+
+	fi, err := os.Lstat(in("old/same.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("old/same.txt", "zzzz")
+	if err := os.Chtimes(in("old/same.txt"), fi.ModTime(), fi.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(in("old/locked.txt"), 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(in("old/locked.txt"), 0o644) })
+
+	r := filo(ExitError, "", false, "dispose", "-y")
+	contains("re-check", r.stdout, "Done   deleted 0 files . freed 0 B", "Skipped 2: nothing was changed",
+		"[!] old/same.txt: changed since its retention was set; it needs a new retention",
+		"[refused] old/locked.txt: cannot be read: permission denied")
+	if !ct.exists("old/same.txt") || !ct.exists("old/locked.txt") {
+		t.Fatal("a file that changed or cannot be read was deleted")
+	}
+	r = filo(ExitOK, "", false, "dispose", "-y")
+	contains("recorded", r.stdout, "No files are past their retention.")
+
+	if err := os.Chmod(in("old/locked.txt"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	filo(ExitOK, "", false, "scan")
+	r = filo(ExitOK, "", false, "dispose", "-y")
+	contains("readable again", r.stdout, "Done   deleted 1 file")
+	if ct.exists("old/locked.txt") || !ct.exists("old/same.txt") {
+		t.Error("after the scan, the file read again was not deleted, or the changed one was")
+	}
+}
+
 // pipeTerminal is a terminal on which nobody ever types.
 type pipeTerminal struct{ *io.PipeReader }
 

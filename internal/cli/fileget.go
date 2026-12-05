@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	"github.com/alansav/filo/internal/info"
+	"github.com/alansav/filo/internal/locate"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/view"
 )
@@ -52,7 +53,7 @@ func (e *env) fileGet(ctx context.Context, dbBefore string, args []string) error
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			e.errorLine(err.Error())
+			e.errorLine(errText(err))
 			failed = true
 			continue
 		}
@@ -113,29 +114,18 @@ func getFile(ctx context.Context, s *store.Store, arg, day string) (info.File, e
 	if err != nil {
 		return info.File{}, err
 	}
-	root, rel, isDir, err := locatePath(ctx, s, p)
-	if err != nil {
-		return info.File{}, err
-	}
-	if isDir {
+	f, err := locate.File(ctx, s, p, day)
+	switch {
+	case errors.Is(err, locate.ErrDirectory):
 		return info.File{}, fmt.Errorf("%s is a directory: filo file get takes files", p)
-	}
-	sh, err := s.ShowFile(ctx, root.ID, rel, day)
-	if errors.Is(err, store.ErrNotInRegister) {
-		if has, err := s.HasFilesUnder(ctx, root.ID, rel); err != nil {
-			return info.File{}, err
-		} else if has {
-			return info.File{}, fmt.Errorf("%s is a directory: filo file get takes files", p)
-		}
-		if skippedBy(rel, root.Settings) {
-			return info.File{}, fmt.Errorf("%s is not in the register: its root's settings skip it", p)
-		}
+	case errors.Is(err, locate.ErrSkipped):
+		return info.File{}, fmt.Errorf("%s is not in the register: its root's settings skip it", p)
+	case errors.Is(err, locate.ErrNotScanned):
 		return info.File{}, fmt.Errorf("%s is not in the register yet: run filo scan", p)
-	}
-	if err != nil {
+	case err != nil:
 		return info.File{}, err
 	}
-	return info.File{Shown: sh}, nil
+	return info.File{Shown: f.Shown}, nil
 }
 
 // fieldFlag is a field of filo file get: a bool flag that, set, records its place among the fields given.

@@ -73,9 +73,9 @@ func TestCSVFromAnotherDevice(t *testing.T) {
 		}
 	}
 	write(strings.Replace(edited, here+".", there+".", 1))
-	refused("mixed devices", ct.env, csv+" mixes rows exported on different devices: export again", "update", csv)
+	refused("mixed devices", ct.env, csv+" mixes rows exported on different devices; export again", "update", csv)
 	write(strings.ReplaceAll(edited, here+".1,", "1,"))
-	refused("plain export numbers", ct.env, csv+" is not an export of this device: export again", "update", csv)
+	refused("plain export numbers", ct.env, csv+" is not an export of this device; export again", "update", csv)
 	write(strings.ReplaceAll(edited, here+".", there+"."))
 	refused("this register, a CSV of the other's", ct.env, "was exported on another device ("+there+")",
 		"update", csv)

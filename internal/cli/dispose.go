@@ -13,6 +13,7 @@ import (
 	"github.com/alansav/filo/internal/dispose"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/retention"
+	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/view"
 )
@@ -89,7 +90,7 @@ func (e *env) dispose(ctx context.Context, dbBefore string, args []string) error
 		total := len(cands)
 		choices := []view.Choice{{Key: "a", Word: "all"}, {Key: "s", Word: "select"}, {Key: "l", Word: "list"},
 			{Key: "n", Word: "none"}}
-		question := fmt.Sprintf("Delete all %s, select one by one, list them all, or none?", report.Count(int64(total)))
+		question := fmt.Sprintf("Delete all %s, select one by one, list them all, or none?", view.Count(int64(total)))
 		yesNo := []view.Choice{{Key: "y", Word: "yes"}, {Key: "n", Word: "no"}}
 	ask:
 		for {
@@ -105,7 +106,7 @@ func (e *env) dispose(ctx context.Context, dbBefore string, args []string) error
 				// Everything deleted is on screen right before the last question (docs/design/terminal-output.md).
 				r.Blank()
 				list.draw(r, 0)
-				sure, err := e.askChoice(ctx, pr, fmt.Sprintf("Delete these %s?", report.Plural(int64(total), "file",
+				sure, err := e.askChoice(ctx, pr, fmt.Sprintf("Delete these %s?", view.Plural(int64(total), "file",
 					"files")), yesNo, "n")
 				if err != nil {
 					return interrupted(err)
@@ -184,7 +185,7 @@ files:
 			deleted++
 			freed += fileBytes(c)
 		} else if err == nil {
-			skips = append(skips, skipped{c.RootPath, c.Path, o.Reason, o.Failed})
+			skips = append(skips, skipped{c.RootPath, c.Path, says(o.Reason), o.Failed})
 			failed = failed || o.Failed
 		}
 		if selecting && err == nil {
@@ -192,9 +193,9 @@ files:
 			case o.Deleted:
 				r.Result(view.Done, "deleted")
 			case o.Failed:
-				r.Result(view.Refused, "not deleted: "+o.Reason)
+				r.Result(view.Refused, "not deleted: "+says(o.Reason))
 			default:
-				r.Result(view.Attention, "not deleted: "+o.Reason)
+				r.Result(view.Attention, "not deleted: "+says(o.Reason))
 			}
 		}
 		if err != nil {
@@ -212,9 +213,9 @@ files:
 	if selecting {
 		r.Blank()
 	}
-	facts := []string{"deleted " + report.Plural(int64(deleted), "file", "files"), "freed " + report.Size(freed)}
+	facts := []string{"deleted " + view.Plural(int64(deleted), "file", "files"), "freed " + report.Size(freed)}
 	if len(removed) > 0 {
-		facts = append(facts, "removed "+report.Plural(int64(len(removed)), "empty directory", "empty directories"))
+		facts = append(facts, "removed "+view.Plural(int64(len(removed)), "empty directory", "empty directories"))
 	}
 	r.Outcome("Done", facts...)
 	if len(skips) > 0 {
@@ -223,25 +224,25 @@ files:
 			ps[i] = view.Problem{Root: sk.root, Rel: sk.rel, Reason: sk.reason, Failed: sk.failed}
 		}
 		r.Blank()
-		r.Problems(fmt.Sprintf("Skipped %s: nothing was changed", report.Count(int64(len(skips)))), view.Attention,
+		r.Problems(fmt.Sprintf("Skipped %s: nothing was changed", view.Count(int64(len(skips)))), view.Attention,
 			ps)
 	}
 	if len(problems) > 0 {
 		ps := make([]view.Problem, len(problems))
 		for i, p := range problems {
-			ps[i] = view.Problem{Reason: p.Error(), Failed: true}
+			ps[i] = view.Problem{Reason: errText(p), Failed: true}
 		}
 		r.Blank()
-		r.Problems(fmt.Sprintf("Directories not removed: %s", report.Count(int64(len(problems)))), view.Attention, ps)
+		r.Problems(fmt.Sprintf("Directories not removed: %s", view.Count(int64(len(problems)))), view.Attention, ps)
 	}
 	if renewed > 0 || left > 0 {
 		r.Blank()
 	}
 	if renewed > 0 {
-		r.Count(view.Neutral, report.Plural(int64(renewed), "file", "files")+" given a new retention")
+		r.Count(view.Neutral, view.Plural(int64(renewed), "file", "files")+" given a new retention")
 	}
 	if left > 0 {
-		r.Count(view.Neutral, report.Plural(int64(left), "file", "files")+" left for later")
+		r.Count(view.Neutral, view.Plural(int64(left), "file", "files")+" left for later")
 	}
 
 	switch {
@@ -342,7 +343,7 @@ func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c 
 		}
 		if !store.IsPolicyRef(rt) {
 			if _, err := store.KeepUntil(c.FileDate, rt); err != nil {
-				r.Result(view.Refused, err.Error())
+				r.Result(view.Refused, errText(err))
 				continue
 			}
 		}
@@ -351,7 +352,7 @@ func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c 
 		if errors.Is(err, store.ErrNoPolicy) || errors.As(err, &needs) {
 			// An unknown policy (this prompt does not create one), or a period policy with no file_date. Any other
 			// error is the register's, and ends the command.
-			r.Result(view.Refused, err.Error())
+			r.Result(view.Refused, errText(err))
 			continue
 		}
 		if err != nil {
@@ -397,9 +398,9 @@ func buildDeleteList(f store.Filter, cands []store.Candidate) *deleteList {
 // draw writes the list. max > 0 shows that many entries and "… N more"; it reports whether anything was left out.
 func (l *deleteList) draw(r *view.Renderer, max int) (cut bool) {
 	r.Heading("Ready to delete", view.Where{Roots: l.roots, Under: l.f.Scope},
-		report.Plural(int64(len(l.expired)), "file", "files"), report.Size(l.exBytes))
+		view.Plural(int64(len(l.expired)), "file", "files"), report.Size(l.exBytes))
 	r.Blank()
-	r.Section("Past their retention", report.Plural(int64(len(l.expired)), "file", "files"), report.Size(l.exBytes))
+	r.Section("Past their retention", view.Plural(int64(len(l.expired)), "file", "files"), report.Size(l.exBytes))
 	r.Files(view.FileList{Columns: []view.Column{{Header: "until"}, {Header: "size", Right: true}},
 		Rows: l.expired, ByRoot: true, Max: max, More: "files", MoreOne: "file"})
 	for _, d := range l.devices {
@@ -477,67 +478,26 @@ func (p *prompter) newline() {
 }
 
 // deleteOrigins notes on the list where a retention came from when another device sharing the file's synced
-// directory decided it, and when each other device was last seen in the synced directories the files are in.
-// It uses what the import at open found: importing again here could apply a decision the candidates, chosen
-// already, do not reflect.
+// directory decided it, and when each other device was last seen in the synced directories the files are in (see
+// share.Origins, from the import at open).
 func (e *env) deleteOrigins(ctx context.Context, s *store.Store, l *deleteList, cands []store.Candidate) error {
-	rep := e.imported
-	if len(rep.Dirs) == 0 {
-		return nil
-	}
-	me, err := s.Device(ctx)
+	from, unknown, err := share.Origins(ctx, s, e.imported, cands)
 	if err != nil {
 		return err
 	}
-	devs, err := s.KnownDevices(ctx)
-	if err != nil {
-		return err
-	}
-	names := map[string]string{}
-	for _, d := range devs {
-		names[d.Dev] = d.Name
-	}
-	inDir := map[int64]bool{}
-	for i, c := range cands {
-		ds, err := s.FileDecisions(ctx, c.FileID)
-		if err != nil {
-			return err
-		}
-		for _, d := range ds {
-			if d.Key == "retention" && d.Dev != me.ID {
-				l.expired[i].Note = "retention from " + names[d.Dev] + ", " + shortTime(d.Decided)
-			}
-		}
-		for _, dr := range rep.Dirs {
-			if dr.Dir.Contains(c.RootID, c.Path) {
-				inDir[dr.Dir.ID] = true
-			}
+	for i, f := range from {
+		if f.Dev != "" {
+			l.expired[i].Note = "retention from " + f.Device + ", " + shortTime(f.Decided)
 		}
 	}
 	now := now()
-	for _, dr := range rep.Dirs {
-		if !inDir[dr.Dir.ID] {
-			continue
+	for _, u := range unknown {
+		when := "never seen there"
+		if u.Known {
+			when = "last seen there " + ago(now.Sub(u.Seen))
 		}
-		in, err := s.KnownDevicesIn(ctx, dr.Dir.ID) // trusted in this synced directory's journal
-		if err != nil {
-			return err
-		}
-		trusted := map[string]bool{}
-		for _, d := range in {
-			trusted[d.Dev] = d.Trusted() && !d.Retired()
-		}
-		for _, j := range dr.Journals {
-			if j.Dev == me.ID || j.RetiredSeq > 0 || !trusted[j.Dev] {
-				continue
-			}
-			when := "never seen there"
-			if t, ok := lastSign(dr, j); ok {
-				when = "last seen there " + ago(now.Sub(t))
-			}
-			l.devices = append(l.devices, fmt.Sprintf("%s %s in %s: what it decided since is not known here",
-				names[j.Dev], when, e.view.Tilde(dr.Dir.Abs())))
-		}
+		l.devices = append(l.devices, fmt.Sprintf("%s %s in %s: what it decided since is not known here",
+			u.Device, when, e.view.Tilde(u.Dir.Abs())))
 	}
 	return nil
 }
@@ -553,7 +513,7 @@ func ago(d time.Duration) string {
 // howLong is a duration, roughly: "3 hours", "12 days".
 func howLong(d time.Duration) string {
 	if d < 48*time.Hour {
-		return report.Plural(int64(d/time.Hour), "hour", "hours")
+		return view.Plural(int64(d/time.Hour), "hour", "hours")
 	}
-	return report.Plural(int64(d/(24*time.Hour)), "day", "days")
+	return view.Plural(int64(d/(24*time.Hour)), "day", "days")
 }

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/alansav/filo/internal/journal"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/retention"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tags"
@@ -15,16 +16,16 @@ import (
 // fileDecisions reads the file decision lines among lines (of trusted devices, cut at any retirement) into ch:
 // each kept with the lines it replaces. A line that does not check is refused (a problem), never applied.
 func fileDecisions(lines []journal.Line, syncedID int64, name func(dev string) string,
-	ch *store.SyncedChange) []string {
-	var problems []string
+	ch *store.SyncedChange) []next.Reason {
+	var problems []next.Reason
 	for _, l := range lines {
 		if !IsFileKind(l.Kind) {
 			continue
 		}
 		d, refs, err := readDecision(syncedID, l)
 		if err != nil {
-			problems = append(problems, fmt.Sprintf("line %d of %s's journal is not applied: %v", l.Seq,
-				name(l.Dev), err))
+			problems = append(problems, next.Because(fmt.Sprintf("line %d of %s's journal is not applied: ", l.Seq,
+				name(l.Dev)), err))
 			continue
 		}
 		d.Decided = l.Time
@@ -41,24 +42,24 @@ func fileDecisions(lines []journal.Line, syncedID int64, name func(dev string) s
 // file is not found yet. Applied changes are recorded with command "journal", so they are never written to this
 // device's journal again. A decision about a file Filo deleted here is done with. It returns how many decisions wait
 // (their file not found yet, missing, or its content not the one decided on), and the problems met.
-func applyDecisions(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.Time) (int, []string, error) {
+func applyDecisions(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.Time) (int, []next.Reason, error) {
 	waiting, problems, again, err := applyOnce(ctx, s, sd, now)
 	if err == nil && again {
 		// A fact gave a shared ID another file here: its decisions apply to it now, not on the next run.
-		var more []string
+		var more []next.Reason
 		waiting, more, _, err = applyOnce(ctx, s, sd, now)
 		problems = append(problems, more...)
 	}
 	return waiting, problems, err
 }
 
-func applyOnce(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.Time) (int, []string, bool, error) {
+func applyOnce(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.Time) (int, []next.Reason, bool, error) {
 	again := false
 	waiting, problems, err := applyGroups(ctx, s, sd, now, &again)
 	return waiting, problems, again, err
 }
 
-func applyGroups(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.Time, again *bool) (int, []string,
+func applyGroups(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.Time, again *bool) (int, []next.Reason,
 	error) {
 	un, err := s.Unapplied(ctx, sd.ID)
 	if err != nil {
@@ -83,7 +84,7 @@ func applyGroups(ctx context.Context, s *store.Store, sd store.SyncedDir, now ti
 		g.last = d
 	}
 	waiting := 0
-	var problems []string
+	var problems []next.Reason
 	today := retention.Today(now)
 	var me store.Device
 	for _, g := range groups {
@@ -101,7 +102,7 @@ func applyGroups(ctx context.Context, s *store.Store, sd store.SyncedDir, now ti
 			if err != nil {
 				return waiting, problems, err
 			}
-			if problem != "" {
+			if problem != (next.Reason{}) {
 				problems = append(problems, problem)
 			}
 			if !done {
@@ -135,8 +136,8 @@ func applyGroups(ctx context.Context, s *store.Store, sd store.SyncedDir, now ti
 		}
 		if other {
 			// Found by content and path, but the file is another shared ID's here: never two, so never applied.
-			problems = append(problems, fmt.Sprintf("%s: a decision names it by another shared ID than this "+
-				"device's: not applied (decide it again to settle it)", g.last.Path))
+			problems = append(problems, next.Text(fmt.Sprintf("%s: a decision names it by another shared ID than this "+
+				"device's: not applied (decide it again to settle it)", g.last.Path)))
 			if err := s.MarkApplied(ctx, sd.ID, g.refs); err != nil {
 				return waiting, problems, err
 			}
@@ -169,7 +170,7 @@ func applyGroups(ctx context.Context, s *store.Store, sd store.SyncedDir, now ti
 		if err != nil {
 			return waiting, problems, err
 		}
-		if problem != "" {
+		if problem != (next.Reason{}) {
 			problems = append(problems, problem)
 		}
 		if !done {
@@ -208,7 +209,7 @@ func matchShared(ctx context.Context, s *store.Store, sd store.SyncedDir, fid st
 // applyOne gives file fileID (values v) the value in effect for key from its current decisions. It reports whether
 // the decisions are applied (false: they wait for their content), and a problem for the person.
 func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur []store.Decision,
-	v store.FileValues, now time.Time, today string) (bool, string, error) {
+	v store.FileValues, now time.Time, today string) (bool, next.Reason, error) {
 	keepUntil := func(k, value string) string {
 		date, ret := v.FileDate, v.Retention
 		if k == keyDate {
@@ -244,7 +245,7 @@ func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur
 			}
 		}
 		if t.Value == "" && t.Key == "" {
-			return true, "", nil
+			return true, next.Reason{}, nil
 		}
 		if value != "" {
 			if tg, err := tags.Parse(value); err == nil {
@@ -252,7 +253,7 @@ func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur
 			}
 		}
 		_, err := s.JournalTag(ctx, fileID, t, value != "", now)
-		return err == nil, "", err
+		return err == nil, next.Reason{}, err
 	}
 	// A date or a retention: only on the content it was decided on.
 	matches := false
@@ -260,33 +261,33 @@ func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur
 		matches = matches || d.Hash == v.Hash
 	}
 	if !matches || v.Hash == "" {
-		return false, "", nil
+		return false, next.Reason{}, nil
 	}
 	sv := store.SetValues{}
 	switch key {
 	case keyDate:
 		if value == v.FileDate {
-			return true, "", nil
+			return true, next.Reason{}, nil
 		}
 		sv.FileDate, sv.SetFileDate = value, true
 	case keyRetention:
 		if value == v.Retention {
-			return true, "", nil
+			return true, next.Reason{}, nil
 		}
 		sv.Retention, sv.SetRetention = value, true
 	default:
-		return true, "", nil
+		return true, next.Reason{}, nil
 	}
 	res, err := s.SetFiles(ctx, []int64{fileID}, sv, now, today, store.SetOptions{Command: store.CommandJournal,
 		Confirm: func(store.SetResult) bool { return true }})
 	if err != nil {
-		return false, "", err
+		return false, next.Reason{}, err
 	}
 	if len(res.Refusals) > 0 {
-		return false, fmt.Sprintf("%s: %s %s not applied yet: %s", res.Refusals[0].Path, key, value,
-			res.Refusals[0].Reason), nil
+		return false, res.Refusals[0].Reason.Prefix(fmt.Sprintf("%s: %s %s not applied yet: ", res.Refusals[0].Path,
+			key, value)), nil
 	}
-	return true, "", nil
+	return true, next.Reason{}, nil
 }
 
 // tagOf is the tag a tag decision is about, from its key: "tag:" key ":" folded value. The spelling comes from the

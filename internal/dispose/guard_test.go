@@ -18,7 +18,7 @@ var ownFiles = map[string]map[string]bool{
 	"internal/store/snapshot.go": {"Remove": true, "Rename": true, "Mkdir": true},
 	"internal/store/restore.go":  {"Remove": true, "Rename": true},
 	"internal/store/store.go":    {"MkdirAll": true},
-	"internal/cli/output.go":     {"Remove": true, "Rename": true},
+	"internal/export/output.go":  {"Remove": true, "Rename": true},
 	"internal/tagindex/write.go": {"Remove": true, "Rename": true, "Mkdir": true},
 	"internal/journal/dir.go":    {"Remove": true, "Rename": true, "Mkdir": true},
 }

@@ -31,15 +31,6 @@ func TestCell(t *testing.T) {
 	}
 }
 
-func TestDropRepeated(t *testing.T) {
-	rows := []string{"a1", "b1", "a2", "c1", "a3"}
-	var refused []string
-	kept := DropRepeated(rows, func(r string) byte { return r[0] }, func(r string) { refused = append(refused, r) })
-	if !slices.Equal(kept, []string{"b1", "c1"}) || !slices.Equal(refused, []string{"a1", "a2", "a3"}) {
-		t.Errorf("kept %v, refused %v; want [b1 c1], [a1 a2 a3]", kept, refused)
-	}
-}
-
 // TestOpen: the separator is found from the header, in any case and order; a file without the columns gives the
 // headers it could read.
 func TestOpen(t *testing.T) {

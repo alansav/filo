@@ -62,7 +62,7 @@ Picked on 2026-12-05, in this order:
 - **Content integrity:** 7a, 7b, 7c, 8
 - **Scans and visibility:** 23, 24, 28, Later a, Later e
 - **Platforms:** 50
-- **Internals and docs:** 25, 26, 32, 33, 9d
+- **Internals and docs:** 25, 26, 9d
 - **Long term:** Later c
 
 ## Items
@@ -293,19 +293,6 @@ Split from item 49 (tag key definitions) on 2026-12-03, the person's idea: rathe
 period is one value and `filo find` and the find page can ask which files cover a date or overlap a range. Builds on the
 tag key definitions (a type is set with `filo tags set`). To plan when picked: the spelling of a period (two dates, a
 month `2026-10`, a year), how a search is written, the register's index for it, and the find page's control.
-
-### Docs
-
-Improvements to the three documents themselves, suggested on 2026-11-17 after the split.
-
-#### 32. history.md append-only (V3, C1)
-New entries go at the end, dated, and old ones are never rewritten, so the past cannot drift the way `design.md`
-did. A rule for `CLAUDE.md`, no code.
-
-#### 33. Short roadmap items until one is picked (V3, C1)
-An item holds its value and complexity and a few lines of what and why; detailed design notes are written only
-once it is chosen, so the roadmap stays a list that can be scanned and reordered. Some items above already hold
-more (carried over from the old open questions); they are trimmed when reviewed. A rule for `CLAUDE.md`, no code.
 
 ### Later a. `filo find`, the query view (V6, C3)
 Viewing the register: `filo find [DIR] [--name GLOB] [--larger SIZE] [--smaller SIZE] [--modified-before DATE]

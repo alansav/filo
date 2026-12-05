@@ -45,8 +45,6 @@ type Problem struct {
 	Err  error
 }
 
-func (p Problem) Error() string { return p.Path + ": " + p.Err.Error() }
-
 // Options control one walk.
 type Options struct {
 	Root          string        // absolute root, symlinks resolved

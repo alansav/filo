@@ -79,7 +79,7 @@ func TestDeleteFileSwappedBeforeUnlink(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if o.Deleted || o.Failed != tc.failed || !strings.Contains(o.Reason, tc.reason) {
+			if o.Deleted || o.Failed != tc.failed || !strings.Contains(o.Reason.Text, tc.reason) {
 				t.Errorf("outcome = %+v, want not deleted, failed %v, reason containing %q", o, tc.failed, tc.reason)
 			}
 			if len(rec.deleted) > 0 {
@@ -102,8 +102,8 @@ func TestDeleteFileSwappedBeforeUnlink(t *testing.T) {
 			if got, err := os.ReadFile(leftPath); err != nil || string(got) != tc.left {
 				t.Errorf("in the private directory: %q, %v; want %q", got, err, tc.left)
 			}
-			if !strings.Contains(o.Reason, leftPath) {
-				t.Errorf("reason %q does not say where it was left (%s)", o.Reason, leftPath)
+			if !strings.Contains(o.Reason.Text, leftPath) {
+				t.Errorf("reason %q does not say where it was left (%s)", o.Reason.Text, leftPath)
 			}
 			if fi, err := os.Stat(filepath.Dir(leftPath)); err != nil || fi.Mode().Perm() != 0o700 {
 				t.Errorf("private directory mode = %v, %v; want 0700", fi, err)
@@ -132,7 +132,7 @@ func TestPrivateDirSwapped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.Deleted || !o.Failed || !strings.Contains(o.Reason, "changed before it was used") {
+	if o.Deleted || !o.Failed || !strings.Contains(o.Reason.Text, "changed before it was used") {
 		t.Errorf("outcome = %+v, want not deleted, failed, the private directory refused", o)
 	}
 	if got, err := os.ReadFile(p); err != nil || string(got) != "content" {
@@ -235,7 +235,7 @@ func TestUnlinkInPrivateFails(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if o.Deleted || !o.Failed || !strings.Contains(o.Reason, "could not be deleted: operation not permitted") {
+			if o.Deleted || !o.Failed || !strings.Contains(o.Reason.Text, "could not be deleted: operation not permitted") {
 				t.Errorf("outcome = %+v, want failed, not deleted", o)
 			}
 			priv := privateDirs(t, filepath.Dir(p))
@@ -248,8 +248,8 @@ func TestUnlinkInPrivateFails(t *testing.T) {
 				}
 				return
 			}
-			if len(priv) != 1 || !strings.Contains(o.Reason, filepath.Join(filepath.Dir(p), priv[0], "f")) {
-				t.Errorf("reason %q does not say where it was left (%v)", o.Reason, priv)
+			if len(priv) != 1 || !strings.Contains(o.Reason.Text, filepath.Join(filepath.Dir(p), priv[0], "f")) {
+				t.Errorf("reason %q does not say where it was left (%v)", o.Reason.Text, priv)
 			}
 		})
 	}

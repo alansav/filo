@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/alansav/filo/internal/next"
 )
 
 // groupFixture is a register with one root (/r, id 1) and one scan, for testing which contents are duplicate groups
@@ -294,10 +296,12 @@ func TestMigrateFromV7(t *testing.T) {
 	if err := s.db.QueryRow(`SELECT group_concat(id) FROM review_batches`).Scan(&batches); err != nil || batches != "1" {
 		t.Errorf("review batches after upgrade = %q (%v), want only 1, the retention update's", batches, err)
 	}
-	want := []string{"the upgrade dropped 1 duplicate decision not carried out (kept in the pre-upgrade snapshot); " +
-		"run filo duplicates export again to decide it; 2 contents marked separate are now always"}
+	want := []next.Reason{
+		next.With("the upgrade dropped 1 duplicate decision not carried out (kept in the pre-upgrade snapshot)",
+			next.DecideDuplicatesAgain, "it"),
+		next.Text("2 contents marked separate are now always")}
 	if got := s.UpgradeNotes(); !slices.Equal(got, want) {
-		t.Errorf("UpgradeNotes = %q, want %q", got, want)
+		t.Errorf("UpgradeNotes = %+v, want %+v", got, want)
 	}
 	if _, err := s.RowCounts(context.Background()); err != nil {
 		t.Errorf("the tables after upgrade: %v", err)
@@ -312,6 +316,6 @@ func TestMigrateFromV7Quiet(t *testing.T) {
 	s := mustOpen(t, Options{DBPath: db})
 	defer mustClose(t, s)
 	if got := s.UpgradeNotes(); len(got) != 0 {
-		t.Errorf("UpgradeNotes = %q, want none", got)
+		t.Errorf("UpgradeNotes = %+v, want none", got)
 	}
 }

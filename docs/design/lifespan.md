@@ -91,9 +91,9 @@ the register and the CSV file the user names; they never touch the files, except
       ID, so two devices of one name, or a name another device's journal made up, never mislead (the person's
       decision, 2026-11-28, from the review); `was exported on another device (k2xq…7m), not on this device` for one
       it never met;
-    - more than one device: `filo: notes.csv mixes rows exported on different devices: export again`;
+    - more than one device: `filo: notes.csv mixes rows exported on different devices; export again`;
     - no row in that form (a CSV exported before export IDs named their device, or one whose `export` column was
-      overwritten): `filo: notes.csv is not an export of this device: export again`. No transition: only the person
+      overwritten): `filo: notes.csv is not an export of this device; export again`. No transition: only the person
       has used Filo, and exporting again costs seconds (the person's decision, 2026-11-28).
   - A row whose cell is not in that form, in a CSV whose other rows are, is refused on its own line (`export "18"
     is not an export ID`), as a cell that does not parse.

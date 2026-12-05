@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/alansav/filo/internal/fsid"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/walk"
 )
 
@@ -247,8 +248,7 @@ func overlap(p string, id fsid.ID, e Root) (string, error) {
 		return "", nil // nested across filesystems: both stay roots
 	}
 	if inside {
-		return "", fmt.Errorf("%w: %s is already inside root %s; scan just that directory with: filo scan %s",
-			ErrRootOverlap, p, e.Path, p)
+		return "", next.Wrap(fmt.Errorf("%w: %s is already inside root %s", ErrRootOverlap, p, e.Path), next.ScanInside, p)
 	}
 	// e is inside p: by path, or below an alias of p (a bind mount).
 	base := p
@@ -312,7 +312,7 @@ func (s *Store) RootAt(ctx context.Context, path string) (Root, error) {
 			return r, nil
 		}
 	}
-	return Root{}, fmt.Errorf("%w: %s is not a root (filo roots lists them)", ErrNoRoot, p)
+	return Root{}, next.Wrap(fmt.Errorf("%w: %s is not a root", ErrNoRoot, p), next.ListRoots, "")
 }
 
 // SetSettings replaces the settings of the root at path (see RootAt) and returns the root as it was and as it is
@@ -373,7 +373,7 @@ func (s *Store) Resolve(ctx context.Context, target string) (Root, string, error
 		}
 	}
 	if base == "" {
-		return Root{}, "", fmt.Errorf("%w: %s; add it with `filo roots add`", ErrNoRoot, p)
+		return Root{}, "", next.Wrap(fmt.Errorf("%w: %s", ErrNoRoot, p), next.AddRoot, "")
 	}
 
 	if err := CheckRoot(best); err != nil {
@@ -388,7 +388,8 @@ func (s *Store) Resolve(ctx context.Context, target string) (Root, string, error
 		return Root{}, "", fmt.Errorf("root %s: %w", best.Path, err)
 	}
 	if tid.Dev != rid.Dev {
-		return Root{}, "", fmt.Errorf("%s is on a different filesystem from root %s; add it as its own root", p, best.Path)
+		return Root{}, "", next.New(fmt.Sprintf("%s is on a different filesystem from root %s", p, best.Path),
+			next.AddOwnRoot, "")
 	}
 
 	rel, err := filepath.Rel(base, p)
@@ -550,4 +551,21 @@ func (s *Store) CountPaths(ctx context.Context, rootID int64, match func(path st
 		return 0, fmt.Errorf("paths of root %d: %w", rootID, err)
 	}
 	return n, nil
+}
+
+// ErrNoDir is a directory of a root, kept in the register (a rule's), that is not a directory on the disk.
+var ErrNoDir = errors.New("no such directory")
+
+// CheckDir checks directory dir of root r on the disk: the register keeps no directories, so an empty one still
+// counts. ErrNoDir if it is gone or not a directory; another error if it cannot be looked at. The caller checks the
+// root first (CheckRoot): a root that cannot be reached cannot be checked.
+func CheckDir(r Root, dir string) error {
+	fi, err := os.Stat(AbsPath(r.Path, dir))
+	switch {
+	case errors.Is(err, os.ErrNotExist) || (err == nil && !fi.IsDir()):
+		return ErrNoDir
+	case err != nil:
+		return err
+	}
+	return nil
 }

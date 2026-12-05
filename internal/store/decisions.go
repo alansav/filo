@@ -648,16 +648,20 @@ func (s *Store) FileEventsSince(ctx context.Context, after int64) ([]FileEvent, 
 		AND e.kind IN ('moved', 'changed', ?) ORDER BY e.id`, after, EventDeleted)
 }
 
+// seenSinceQuery counts the scans after a scan that covered a file and found it unchanged. It looks for the file's
+// events by file (ix_events_file), whatever the statistics: a file has a few, a scan may have thousands, so the + keeps
+// the planner from searching by scan.
+const seenSinceQuery = `SELECT count(*) FROM scans sc JOIN paths p ON p.file_id = ? AND
+	p.valid_to_scan IS NULL AND p.root_id = sc.root_id
+	WHERE sc.id > ? AND sc.kind = 'scan' AND sc.finished_utc IS NOT NULL
+	AND (sc.scope = '' OR p.path = sc.scope OR substr(p.path, 1, length(sc.scope) + 1) = sc.scope || '/')
+	AND NOT EXISTS (SELECT 1 FROM events e WHERE +e.scan_id = sc.id AND e.file_id = ? AND e.kind = 'changed')`
+
 // SeenSince reports whether a scan finished after scan scanID covered the file's root and found it unchanged: an
 // edit seen on two scans in a row, so not a file still being written.
 func (s *Store) SeenSince(ctx context.Context, fileID, scanID int64) (bool, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM scans sc JOIN paths p ON p.file_id = ? AND
-		p.valid_to_scan IS NULL AND p.root_id = sc.root_id
-		WHERE sc.id > ? AND sc.kind = 'scan' AND sc.finished_utc IS NOT NULL
-		AND (sc.scope = '' OR p.path = sc.scope OR substr(p.path, 1, length(sc.scope) + 1) = sc.scope || '/')
-		AND NOT EXISTS (SELECT 1 FROM events e WHERE e.scan_id = sc.id AND e.file_id = ? AND e.kind = 'changed')`,
-		fileID, scanID, fileID).Scan(&n)
+	err := s.db.QueryRowContext(ctx, seenSinceQuery, fileID, scanID, fileID).Scan(&n)
 	return n > 0, err
 }
 

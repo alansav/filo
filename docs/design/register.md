@@ -31,6 +31,10 @@
   `filo` directory is created 0700. The directories above it are not checked.
 - **The schema is not trusted** (2026-11-13): `PRAGMA trusted_schema = OFF` on every connection, so triggers and
   views stored in an altered or swapped database cannot call functions with side effects.
+- **Statistics for the query planner** (item 53): closing a register opened for writing runs `PRAGMA optimize`, which
+  gathers statistics (`ANALYZE`) only for the tables whose queries would gain from them, and is usually a no-op. It
+  writes only SQLite's own `sqlite_stat` tables, so it needs no snapshot of its own; the read-only connection of bash
+  completion never runs it.
 - When the database does not exist yet, Filo creates it with mode 0600, and SQLite gives its WAL and SHM files the
   same mode. An existing database keeps its mode: Filo never changes it.
 - The database, its WAL/SHM/journal files, the lock file and the snapshot directory are never scanned, wherever they

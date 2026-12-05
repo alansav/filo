@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/tags"
 )
 
@@ -103,31 +104,32 @@ func applyTagChanges(ctx context.Context, q *stmtCache, changes []TagChange, now
 // checkTagRow applies the update's rules to the tags half of one row of a combined CSV: what it changes, or why it
 // is refused, a cell that would break its keys' definitions (defs; tags.Check) among them.
 func checkTagRow(ctx context.Context, tx querier, r TagRow, ex exportInfo, spelled map[string]tags.Tag,
-	defs map[string]tags.Key) (TagChange, string, error) {
+	defs map[string]tags.Key) (TagChange, next.Reason, error) {
 	ch := TagChange{FileID: r.FileID}
 	if !ex.found {
-		return ch, fmt.Sprintf("export #%d is not in this register", r.ExportID), nil
+		return ch, next.Text(fmt.Sprintf("export #%d is not in this register", r.ExportID)), nil
 	}
 	if ex.kind != ExportFiles {
-		return ch, fmt.Sprintf("export #%d is a %s export, not a %s export", r.ExportID, KindName(ex.kind),
-			KindName(ExportFiles)), nil
+		return ch, next.Text(fmt.Sprintf("export #%d is a %s export, not a %s export", r.ExportID, KindName(ex.kind),
+			KindName(ExportFiles))), nil
 	}
 	var exported sql.NullString
 	err := tx.QueryRowContext(ctx, `SELECT tags FROM export_rows WHERE export_id = ? AND file_id = ?`, r.ExportID,
 		r.FileID).Scan(&exported)
 	if errors.Is(err, sql.ErrNoRows) {
-		return ch, fmt.Sprintf("file %d is not in export #%d (rows cannot be added)", r.FileID, r.ExportID), nil
+		return ch, next.Text(fmt.Sprintf("file %d is not in export #%d (rows cannot be added)", r.FileID,
+			r.ExportID)), nil
 	}
 	if err != nil {
-		return ch, "", fmt.Errorf("read export #%d: %w", r.ExportID, err)
+		return ch, next.Reason{}, fmt.Errorf("read export #%d: %w", r.ExportID, err)
 	}
 	// A cell left as exported is not a decision, whatever happened to the file since (as for a retention).
 	if sameTags(splitCell(exported.String), r.Tags) {
-		return ch, "", nil
+		return ch, next.Reason{}, nil
 	}
 	var deleted sql.NullString
 	if err := tx.QueryRowContext(ctx, `SELECT deleted_utc FROM files WHERE id = ?`, r.FileID).Scan(&deleted); err != nil {
-		return ch, "", fmt.Errorf("read file %d: %w", r.FileID, err)
+		return ch, next.Reason{}, fmt.Errorf("read file %d: %w", r.FileID, err)
 	}
 	var root, rel string
 	switch err := tx.QueryRowContext(ctx, `SELECT r.path, p.path FROM paths p JOIN roots r ON r.id = p.root_id
@@ -135,28 +137,29 @@ func checkTagRow(ctx context.Context, tx querier, r TagRow, ex exportInfo, spell
 	case err == nil:
 		ch.Path = absPath(root, rel)
 	case !errors.Is(err, sql.ErrNoRows):
-		return ch, "", fmt.Errorf("read file %d: %w", r.FileID, err)
+		return ch, next.Reason{}, fmt.Errorf("read file %d: %w", r.FileID, err)
 	}
 	if deleted.Valid {
-		return ch, "deleted by filo since the export", nil
+		return ch, next.Text("deleted by filo since the export"), nil
 	}
 	have, err := fileTagsIn(ctx, tx, r.FileID)
 	if err != nil {
-		return ch, "", err
+		return ch, next.Reason{}, err
 	}
 	if sameTags(have, r.Tags) {
-		return ch, "", nil // the tags the file has: unchanged, whatever happened since the export (a CSV applied twice)
+		// The tags the file has: unchanged, whatever happened since the export (a CSV applied twice).
+		return ch, next.Reason{}, nil
 	}
 	if JoinTags(have) != exported.String {
-		return ch, fmt.Sprintf("its tags were changed after export #%d (now %s); export again", r.ExportID,
-			cellOrNone(have)), nil
+		return ch, next.With(fmt.Sprintf("its tags were changed after export #%d (now %s)", r.ExportID,
+			cellOrNone(have)), next.ExportAgain, ""), nil
 	}
 	if ms := tags.Check(have, r.Tags, defs); len(ms) > 0 {
-		why := make([]string, len(ms))
+		why := make([]next.Reason, len(ms))
 		for i, m := range ms {
-			why[i] = m.Why
+			why[i] = next.Text(m.Why)
 		}
-		return ch, joinReasons(why...), nil
+		return ch, next.Join(why...), nil
 	}
 	for _, t := range r.Tags {
 		if !slices.ContainsFunc(have, t.Same) {
@@ -165,7 +168,7 @@ func checkTagRow(ctx context.Context, tx querier, r TagRow, ex exportInfo, spell
 			if !ok {
 				var err error
 				if sp, err = spelling(ctx, tx, t); err != nil { // as the run gives it, so a dry run shows the same
-					return ch, "", err
+					return ch, next.Reason{}, err
 				}
 				spelled[sk] = sp
 			}
@@ -177,7 +180,7 @@ func checkTagRow(ctx context.Context, tx querier, r TagRow, ex exportInfo, spell
 			ch.Removed = append(ch.Removed, t)
 		}
 	}
-	return ch, "", nil
+	return ch, next.Reason{}, nil
 }
 
 // splitCell reads a tags cell as export_rows keeps it (JoinTags of tags that were stored, so each parses).
