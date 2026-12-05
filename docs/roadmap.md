@@ -43,7 +43,7 @@ on the other device: a retention by content hash (an edited file needs a new dec
 
 Agreed in the review of 2026-12-01. A single priority order kept going stale (a need found in use rightly goes ahead
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
-grouped by area, in no order, and the next three are picked again when one is done.
+grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
 Picked on 2026-12-05, in this order:
 
@@ -52,97 +52,40 @@ Picked on 2026-12-05, in this order:
 2. **52. Searching by period:** needs a design session first (how a period is written, how a search is written, the
    register's index for it, the find page's control).
 
-## Groups
-
-- **Getting through the backlog** (working through the current CSV): 5a, 5b, 17b
-- **Undo and safety net:** 16, 27a, 27b, 46
-- **File deletes** (privacy, performance and space recovery): 35, 13, 15
-- **Retention policies:** 47, 10, 17a
-- **Organising files:** 52, 21, 18b, 29
-- **Content integrity:** 7a, 7b, 7c, 8
-- **Scans and visibility:** 23, 24, 28, Later a, Later e
-- **Platforms:** 50
-- **Internals and docs:** 25, 26, 9d
-- **Long term:** Later c
-
 ## Items
 
 Each item: what it is, then its value (V) and complexity (C), rough estimates on a scale of 1 to 10, then any notes
-from earlier discussions. Notes are starting points for the design, not decisions, unless they say so.
+from earlier discussions. Notes are starting points for the design, not decisions, unless they say so. Items are
+grouped by kind (agreed 2026-12-05), related items next to each other within a group, in no order of priority.
 
-### 5a. Progress line in the report (V6, C2)
-A line in `filo report` showing how far dating has got: files with a `file_date`, files with a retention, and per
-directory what is left. The report's "Where most need one" list already covers part of the last.
+### New features
 
-### 5b. `filo export --needing-retention` (V6, C2)
-Writes only the files the report counts as needing a retention, so each CSV is shorter and holds only work still to
-do.
+What Filo cannot do at all yet.
 
-### 7a. `filo scan --verify` (V5, C3)
-A scan re-hashes only files whose size, mtime, ctime or inode changed, so bytes that rot in place go unnoticed until
-backups have pruned the good copy. `--verify` re-hashes everything and reports content that changed with nothing
-else changing. The register's hash is the reference, so it finds rot that happened after Filo first hashed a file
-(an edit not yet scanned shows by its mtime, so it is told apart), not corruption from before.
+#### 47. Retention until a trigger (V5, C5)
+Keep a file until something happens (until the car is sold), or for a time after it (one year after the car is sold),
+instead of until a date. Proposed by the person on 2026-11-29, shaped in the review of 2026-12-01, not designed yet:
+a trigger is a fourth kind of retention policy, beside a date, a duration and `forever`. Filo asks regularly whether
+each pending trigger has happened (10 could carry the reminder); a trigger may have an expected date. Once the person
+confirms it happened, the policy's duration runs from that date. While it is pending the file is kept, never
+eligible (fail safe).
 
-### 7b. Checking sidecar hash files (V3, C3)
-Sidecar files (`file.sha256`, `SHA256SUMS`) give a reference from outside, which finds corruption from before the
-first hash. They can be checked against the register's SHA-256 at no extra read (MD5 or SHA-1 sidecars would need
-another read); a mismatch (corruption, or a sidecar left from before an edit) is reported, never resolved. Perhaps a
-separate `filo verify [DIR]`.
-
-### 7c. Vital files and `filo export checksums -o FILE` (V4, C4)
-Making references easy for files that are vital: a "vital" flag on files and one standard `SHA256SUMS` file
-(checkable with `sha256sum -c`) written where the person chooses. Writing a sidecar next to each file was considered
-and is not proposed: it would be a new kind of write into the scanned trees, and each sidecar would arrive at the
-next scan as a new file needing a retention.
-
-### 8. Backup awareness (V6, C8)
-Principle 2 says backups make deletion recoverable; Filo cannot check it. Being in a directory Vorta backs up is a
-weak signal (the backup may not have run, may have failed, or may predate the current content). The strong one is
-"this content is in archive X from date Y": match Borg archive listings (path, size, mtime, perhaps a content hash;
-Borg's listing options to be checked against its documentation) against the register, giving each file a "last seen
-in a backup" date. It may only ever add warnings to `filo dispose` ("in no backup"), never make deleting easier.
-Open: reading Borg directly or through Vorta's settings, the cost of listing a large archive, the repository
-passphrase, and that Borg runs on another machine.
-
-### 9d. Backing up the snapshots (V4, C1)
-A docs task, no code: a note in `design/register-snapshots.md` on getting the snapshots off the machine, so a lost
-disk does not take the register with it. A snapshot is a finished file that nothing opens for writing, so unlike the
-live database it is safe to copy with standard tools: (a) make the snapshot directory a one-way synced directory to
-a machine that is backed up, or (b) back the snapshot directory up directly. Each device's snapshot directory must
-stay its own: a snapshot's name holds only its time, so in a directory shared by two devices each device's rotation
-would prune the other's snapshots, two snapshots taken at once would collide, and a restore could pick up another
-device's register.
-
-### 10. A summary for scheduled scans (V3, C2)
+#### 10. A summary for scheduled scans (V3, C2)
 A short line ("4 files past retention, 2 need a decision") a timer can pass to a desktop notification, so candidates
 do not sit unnoticed. Filo still never deletes on its own. Perhaps with it, a finer split of exit codes.
 
-### 13. Removing empty directories (V5, C4)
-Removing directories that hold no files and were already there (`filo dispose` already removes the directories its own
-run empties, see `design/disposal.md`). Destructive, so through `filo dispose` and `internal/dispose`, for example
-`filo dispose --empty-directories [DIR]`. Proposed: a fresh walk finds the directories with no files at any depth (the
-register does not store directories); the list is shown and Filo asks (or `-y`); each is removed bottom-up with the
-call that refuses a non-empty directory; never a root, a mount point, a directory that could not be read, or one
-under the ignore rules. Open: whether a directory holding only `.DS_Store`, `Thumbs.db` or `desktop.ini` counts as
-empty (today it does not); and that some programs need their empty directories (a maildir's `cur`, `new`, `tmp`;
-`.git/refs/tags`; project skeletons), which argues for listing them and letting the person choose, as `filo dispose`
-does.
+#### 28. Setting up scheduled scans (V5, C2)
+`design/commands.md` leaves scheduling to a systemd user timer; the README has an example, not yet
+tested. Filo could print the unit files ready to install (`Persistent=true`, low CPU and I/O priority); by the
+direction above it does not install them itself.
+Several items lean on regular scans: 10, 27a, 9.
 
-### 15. Where the space goes (V5, C3)
-A report section, or `filo find --sort size`, showing the largest directories and files and how much of it is past
-retention or in duplicates, so the person knows which directory to date first.
-
-### 16. Undoing an update batch (V5, C6)
-Undo a retention CSV applied by mistake. Every batch is already recorded (`review_batches`, `reviews`), so most of
-what it needs is there.
-
-### 17a. Suggested directory rules (V3, C5)
+#### 17a. Suggested directory rules (V3, C5)
 Point out directories where most files already share one policy and offer the `filo rules add` that would cover the
 rest. A suggestion only, never applied on its own. Worth less since records are filed by date
 (`00-records/YYYY/MM/`), where a directory no longer says what kind of file it holds.
 
-### 17b. File rules (V6, C5)
+#### 17b. File rules (V6, C5)
 Rules on file names rather than directories: a rule matches a name pattern (`BritishGas-*-YYYYMMDD.pdf` in
 `00-inbox`) and pre-fills the export with what it proposes: the `name` (`YYYY-MM-DD British Gas Bill Period.pdf`),
 the `directory` (`00-records/YYYY/MM`), the `file_date`, the retention and tags (also from the deferred improvements:
@@ -165,7 +108,14 @@ it: they read the CSV, correct it, and `filo update` lists every rename and move
   CSV stays where the work is done. Directory rules could carry the same (`club-secretary/` gives `custodian:club`), one
   mechanism for both.
 
-### 18b. Project notes and packages, notes and tasks (V5, C9)
+#### 52. Searching by period (V5, C5)
+Split from item 49 (tag key definitions) on 2026-12-03, the person's idea: rather than a range search over two keys
+(`period_from<=2026-03-31`), a declared `period` type held in one tag, `period:2026-10-01-2026-10-31`, so a bill's
+period is one value and `filo find` and the find page can ask which files cover a date or overlap a range. Builds on the
+tag key definitions (a type is set with `filo tags set`). To plan when picked: the spelling of a period (two dates, a
+month `2026-10`, a year), how a search is written, the register's index for it, and the find page's control.
+
+#### 18b. Project notes and packages, notes and tasks (V5, C9)
 Pull a project's files together. By the direction above, Filo writes the list and a standard tool does the copying
 (`filo find --tag "project:trip" -0 | tar --null -T - -czf trip.tgz`), or Filo writes a copy script (21). Filo itself
 never copies files into the scanned trees: the copies would come back as new files and new duplicate groups.
@@ -183,37 +133,19 @@ events could live on a CalDAV server (the person's calendar and task lists), eac
 than in Filo. (Holds were dropped on 2026-11-12: a file that must be kept gets a later retention or `forever`.)
 A large item: broken down into smaller ones when it is picked.
 
-### 21. Script mode (V4, C7)
+#### 29. Links in exports (V5, C3)
+`filo export --links`: a column whose cell opens the file (and, for duplicates, its directory) from the spreadsheet,
+so copies can be checked with a click. Mainly for duplicates. Whether a spreadsheet makes such a cell clickable is to
+be checked in Calc first; the column is display-only, and file names inside it are untrusted.
+
+#### 21. Script mode (V4, C7)
 For the cautious: instead of acting, Filo writes a script that does it, for the person to read and run (`filo dispose
 --script -o FILE`; later empty directories, a revert (27a), a project package (18b)). A script is an `-o` file, so
 it fits the hard rules. The checks at the moment of deleting have to travel with the script (each line re-checks the
 hash with standard tools before `rm`); file names are untrusted, so quoting them safely is the hard part; and Filo
 records what it planned, so the next scan records a file gone with its hash matching as deleted by the script.
 
-### 23. All of a scan's events (V3, C2)
-A scan shows the first 10 events of each kind and `… N more`; the report shows only the latest events overall, so
-the rest of a large scan's events (500 missing after a directory was moved outside the root) cannot be listed.
-Perhaps `filo report --scan N`.
-
-### 24. A root's last whole scan (V3, C1)
-`filo roots` and the report show the last scan, which may have been partial (one directory), so a root can look
-recently checked when most of it was not. Showing the last whole-root scan as well needs one store query.
-
-### 25. Paths inside notes and reasons as structured parts (V2, C4)
-`Problems` and select-mode results (`delete`, `update`) shorten the paths in their reasons where a path starts (at
-the start of the text, or after a space or an opening bracket), so a file name holding ` /data/` is still shortened
-against the root `/data`. The fix is to pass paths in notes and reasons as structured parts (a root and a relative
-path) rather than rewriting text. Shortening notes (an event's detail, a symlink's target) was tried and taken back
-on 2026-11-15: an absolute symlink target read as a relative one, and in a list grouped by root a note was shortened
-against the wrong root.
-
-### 26. Telling a terminal from a character device (V2, C1)
-The prompt check treats standard input as a terminal if it is any character device, so `filo dispose </dev/null`
-asks, reads end of input and deletes nothing (safe, but it should print the no-terminal message instead). A real
-check needs `golang.org/x/term` or `golang.org/x/sys` (already an indirect dependency) used directly: a new direct
-dependency, which needs the person's agreement.
-
-### 27a. `filo revert`: undo a rearrangement (V5, C7)
+#### 27a. `filo revert`: undo a rearrangement (V5, C7)
 A person rearranges files and directories, then after hours or days prefers the old layout: Filo moves things back
 to where they were at an earlier scan. Locations only; content recovery is the job of backups. The data is kept
 already: paths are stored as intervals of scans, so the tree at any scan is known. Deferred on 2026-11-13 (it was the
@@ -222,22 +154,12 @@ ran before the moves, which a timer gives). By the direction above, Filo would w
 rather than move files itself. It can only undo moves Filo paired; conflicts (the old path taken, the file gone or
 unreadable, another filesystem) are reported and skipped, never resolved.
 
-### 27b. Confirming a possible move (V3, C3)
-A scan reports "same name, different content" as a possible move and never pairs it. Confirming it would join the
-two, so the file keeps its history; its content changed, so it still needs a new date.
+#### 46. Which device made each change (V4, C3)
+Raised on 2026-11-29 with per-journal trust (45). Show who made a decision, for example in `filo info`'s history
+("retention set to bills by laptop"), and record it for local decisions too. Shared decisions already carry it:
+every journal line is signed by the device that wrote it.
 
-### 28. Setting up scheduled scans (V5, C2)
-`design/commands.md` leaves scheduling to a systemd user timer; the README has an example, not yet
-tested. Filo could print the unit files ready to install (`Persistent=true`, low CPU and I/O priority); by the
-direction above it does not install them itself.
-Several items lean on regular scans: 10, 27a, 9.
-
-### 29. Links in exports (V5, C3)
-`filo export --links`: a column whose cell opens the file (and, for duplicates, its directory) from the spreadsheet,
-so copies can be checked with a click. Mainly for duplicates. Whether a spreadsheet makes such a cell clickable is to
-be checked in Calc first; the column is display-only, and file names inside it are untrusted.
-
-### 35. Forgetting deleted files (V6, C4)
+#### 35. Forgetting deleted files (V6, C4)
 Raised 2026-11-19, while designing tags. A file Filo deletes keeps its register row forever (`design/disposal.md`:
 "those rows are the history of what Filo deleted"): its name, path, hash, size and retention, its path
 history, events, review and export rows, and its tags. Snapshots hold copies for up to 31 days, and the
@@ -253,20 +175,134 @@ named in the register, which outlives the retention that deleted it.
   register's `freelist` needs a `VACUUM` so forgotten names are really gone from the file; how it fits 9's delete
   records, which other devices read.
 
-### 46. Which device made each change (V4, C3)
-Raised on 2026-11-29 with per-journal trust (45). Show who made a decision, for example in `filo info`'s history
-("retention set to bills by laptop"), and record it for local decisions too. Shared decisions already carry it:
-every journal line is signed by the device that wrote it.
+#### 15. Where the space goes (V5, C3)
+A report section, or `filo find --sort size`, showing the largest directories and files and how much of it is past
+retention or in duplicates, so the person knows which directory to date first.
 
-### 47. Retention until a trigger (V5, C5)
-Keep a file until something happens (until the car is sold), or for a time after it (one year after the car is sold),
-instead of until a date. Proposed by the person on 2026-11-29, shaped in the review of 2026-12-01, not designed yet:
-a trigger is a fourth kind of retention policy, beside a date, a duration and `forever`. Filo asks regularly whether
-each pending trigger has happened (10 could carry the reminder); a trigger may have an expected date. Once the person
-confirms it happened, the policy's duration runs from that date. While it is pending the file is kept, never
-eligible (fail safe).
+#### 7a. `filo scan --verify` (V5, C3)
+A scan re-hashes only files whose size, mtime, ctime or inode changed, so bytes that rot in place go unnoticed until
+backups have pruned the good copy. `--verify` re-hashes everything and reports content that changed with nothing
+else changing. The register's hash is the reference, so it finds rot that happened after Filo first hashed a file
+(an edit not yet scanned shows by its mtime, so it is told apart), not corruption from before.
 
-### 50. macOS support (V4, C5)
+#### 7b. Checking sidecar hash files (V3, C3)
+Sidecar files (`file.sha256`, `SHA256SUMS`) give a reference from outside, which finds corruption from before the
+first hash. They can be checked against the register's SHA-256 at no extra read (MD5 or SHA-1 sidecars would need
+another read); a mismatch (corruption, or a sidecar left from before an edit) is reported, never resolved. Perhaps a
+separate `filo verify [DIR]`.
+
+#### 7c. Vital files and `filo export checksums -o FILE` (V4, C4)
+Making references easy for files that are vital: a "vital" flag on files and one standard `SHA256SUMS` file
+(checkable with `sha256sum -c`) written where the person chooses. Writing a sidecar next to each file was considered
+and is not proposed: it would be a new kind of write into the scanned trees, and each sidecar would arrive at the
+next scan as a new file needing a retention.
+
+#### 8. Backup awareness (V6, C8)
+Principle 2 says backups make deletion recoverable; Filo cannot check it. Being in a directory Vorta backs up is a
+weak signal (the backup may not have run, may have failed, or may predate the current content). The strong one is
+"this content is in archive X from date Y": match Borg archive listings (path, size, mtime, perhaps a content hash;
+Borg's listing options to be checked against its documentation) against the register, giving each file a "last seen
+in a backup" date. It may only ever add warnings to `filo dispose` ("in no backup"), never make deleting easier.
+Open: reading Borg directly or through Vorta's settings, the cost of listing a large archive, the repository
+passphrase, and that Borg runs on another machine.
+
+#### Later c. A UI in place of the CSV (V8, C10)
+Including viewing and editing the register in place. Everything hangs off the stable file ID, so none of it needs the
+register to change shape. Open: the technology; the current preference (2026-12-02) is a
+TUI.
+
+#### Later e. A watcher (V3, C8)
+Seeing changes as they happen (`inotify`/`fanotify`) instead of on the next scan. Rejected (below, "A daemon")
+rejects a daemon unless near-real-time change detection is needed; a scheduled scan does the job, and inotify needs
+one watch per directory and drops events when its queue fills.
+
+### Improvements to existing features
+
+What extends or completes something Filo already does.
+
+#### 5a. Progress line in the report (V6, C2)
+A line in `filo report` showing how far dating has got: files with a `file_date`, files with a retention, and per
+directory what is left. The report's "Where most need one" list already covers part of the last.
+
+#### 5b. `filo export --needing-retention` (V6, C2)
+Writes only the files the report counts as needing a retention, so each CSV is shorter and holds only work still to
+do.
+
+#### 16. Undoing an update batch (V5, C6)
+Undo a retention CSV applied by mistake. Every batch is already recorded (`review_batches`, `reviews`), so most of
+what it needs is there.
+
+#### 27b. Confirming a possible move (V3, C3)
+A scan reports "same name, different content" as a possible move and never pairs it. Confirming it would join the
+two, so the file keeps its history; its content changed, so it still needs a new date.
+
+#### 13. Removing empty directories (V5, C4)
+Removing directories that hold no files and were already there (`filo dispose` already removes the directories its own
+run empties, see `design/disposal.md`). Destructive, so through `filo dispose` and `internal/dispose`, for example
+`filo dispose --empty-directories [DIR]`. Proposed: a fresh walk finds the directories with no files at any depth (the
+register does not store directories); the list is shown and Filo asks (or `-y`); each is removed bottom-up with the
+call that refuses a non-empty directory; never a root, a mount point, a directory that could not be read, or one
+under the ignore rules. Open: whether a directory holding only `.DS_Store`, `Thumbs.db` or `desktop.ini` counts as
+empty (today it does not); and that some programs need their empty directories (a maildir's `cur`, `new`, `tmp`;
+`.git/refs/tags`; project skeletons), which argues for listing them and letting the person choose, as `filo dispose`
+does.
+
+#### 23. All of a scan's events (V3, C2)
+A scan shows the first 10 events of each kind and `… N more`; the report shows only the latest events overall, so
+the rest of a large scan's events (500 missing after a directory was moved outside the root) cannot be listed.
+Perhaps `filo report --scan N`.
+
+#### 24. A root's last whole scan (V3, C1)
+`filo roots` and the report show the last scan, which may have been partial (one directory), so a root can look
+recently checked when most of it was not. Showing the last whole-root scan as well needs one store query.
+
+#### Later a. `filo find`, the query view (V6, C3)
+Viewing the register: `filo find [DIR] [--name GLOB] [--larger SIZE] [--smaller SIZE] [--modified-before DATE]
+[--modified-after DATE] [--status S] [--empty] [--sort size|modified|keep_until]`, cut at N rows in a terminal with
+"… N more", all rows when piped. It filters on what the register holds: size, mtime, `file_date`, `keep_until`,
+status, and first seen (`first_seen_scan`, the register's own date, which a copy or restore cannot reset). Not on
+creation time (many filesystems do not record it, and a copy, restore or sync resets it) or access time (not stored;
+`relatime` and `noatime` mounts make it unreliable, and Filo reads with `O_NOATIME` so as not to disturb it). Empty
+files are shown through it (`--empty`); until then a count line in `filo report` would keep them visible. `filo
+find` with `--name` is built (see `design/finding-files.md`); this adds the other filters. Also later (proposed 2026-11-21): `--include-missing` and `--include-deleted`, since `filo find` lists
+only files present now.
+
+### Bugs
+
+What Filo does wrong today.
+
+#### 26. Telling a terminal from a character device (V2, C1)
+The prompt check treats standard input as a terminal if it is any character device, so `filo dispose </dev/null`
+asks, reads end of input and deletes nothing (safe, but it should print the no-terminal message instead). A real
+check needs `golang.org/x/term` or `golang.org/x/sys` (already an indirect dependency) used directly: a new direct
+dependency, which needs the person's agreement.
+
+#### 25. Paths inside notes and reasons as structured parts (V2, C4)
+`Problems` and select-mode results (`delete`, `update`) shorten the paths in their reasons where a path starts (at
+the start of the text, or after a space or an opening bracket), so a file name holding ` /data/` is still shortened
+against the root `/data`. The fix is to pass paths in notes and reasons as structured parts (a root and a relative
+path) rather than rewriting text. Shortening notes (an event's detail, a symlink's target) was tried and taken back
+on 2026-11-15: an absolute symlink target read as a relative one, and in a list grouped by root a note was shortened
+against the wrong root.
+
+### Documentation
+
+Work on the documents alone, no code.
+
+#### 9d. Backing up the snapshots (V4, C1)
+A docs task, no code: a note in `design/register-snapshots.md` on getting the snapshots off the machine, so a lost
+disk does not take the register with it. A snapshot is a finished file that nothing opens for writing, so unlike the
+live database it is safe to copy with standard tools: (a) make the snapshot directory a one-way synced directory to
+a machine that is backed up, or (b) back the snapshot directory up directly. Each device's snapshot directory must
+stay its own: a snapshot's name holds only its time, so in a directory shared by two devices each device's rotation
+would prune the other's snapshots, two snapshots taken at once would collide, and a restore could pick up another
+device's register.
+
+### Development
+
+How Filo is built, tested and shipped, rather than what it does.
+
+#### 50. macOS support (V4, C5)
 Raised 2026-12-01, when the check workflow first ran the tests on macOS (item 22's pull request): they failed, so
 releases and checks are Linux only until this is done (see `design/releases.md`). Filo builds for macOS, but:
 - **Renaming and moving are refused.** `filo update` renames and moves only with a rename that never replaces a file,
@@ -286,34 +322,6 @@ releases and checks are Linux only until this is done (see `design/releases.md`)
   builds are tested" still needs going through.
 - **When done:** macOS back in `check.yml` and `release.yml`, the darwin builds back in `.goreleaser.yaml`, and the
   README's Install says macOS again. Only a CI run can check each fix; the dev container cannot run macOS.
-
-### 52. Searching by period (V5, C5)
-Split from item 49 (tag key definitions) on 2026-12-03, the person's idea: rather than a range search over two keys
-(`period_from<=2026-03-31`), a declared `period` type held in one tag, `period:2026-10-01-2026-10-31`, so a bill's
-period is one value and `filo find` and the find page can ask which files cover a date or overlap a range. Builds on the
-tag key definitions (a type is set with `filo tags set`). To plan when picked: the spelling of a period (two dates, a
-month `2026-10`, a year), how a search is written, the register's index for it, and the find page's control.
-
-### Later a. `filo find`, the query view (V6, C3)
-Viewing the register: `filo find [DIR] [--name GLOB] [--larger SIZE] [--smaller SIZE] [--modified-before DATE]
-[--modified-after DATE] [--status S] [--empty] [--sort size|modified|keep_until]`, cut at N rows in a terminal with
-"… N more", all rows when piped. It filters on what the register holds: size, mtime, `file_date`, `keep_until`,
-status, and first seen (`first_seen_scan`, the register's own date, which a copy or restore cannot reset). Not on
-creation time (many filesystems do not record it, and a copy, restore or sync resets it) or access time (not stored;
-`relatime` and `noatime` mounts make it unreliable, and Filo reads with `O_NOATIME` so as not to disturb it). Empty
-files are shown through it (`--empty`); until then a count line in `filo report` would keep them visible. `filo
-find` with `--name` is built (see `design/finding-files.md`); this adds the other filters. Also later (proposed 2026-11-21): `--include-missing` and `--include-deleted`, since `filo find` lists
-only files present now.
-
-### Later c. A UI in place of the CSV (V8, C10)
-Including viewing and editing the register in place. Everything hangs off the stable file ID, so none of it needs the
-register to change shape. Open: the technology; the current preference (2026-12-02) is a
-TUI.
-
-### Later e. A watcher (V3, C8)
-Seeing changes as they happen (`inotify`/`fanotify`) instead of on the next scan. Rejected (below, "A daemon")
-rejects a daemon unless near-real-time change detection is needed; a scheduled scan does the job, and inotify needs
-one watch per directory and drops events when its queue fills.
 
 ## Deferred improvements
 
