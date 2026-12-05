@@ -45,11 +45,12 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by area, in no order, and the next three are picked again when one is done.
 
-Picked on 2026-12-05, in this order:
+Picked on 2026-12-05, in this order (53 added ahead the same day, before 47 is started):
 
-1. **47. Retention until a trigger:** needs a design session first (pending and confirmed triggers shared through
+1. **53. Tech health:** designed; built first.
+2. **47. Retention until a trigger:** needs a design session first (pending and confirmed triggers shared through
    the journal; how Filo asks whether a trigger has happened before item 10 exists).
-2. **52. Searching by period:** needs a design session first (how a period is written, how a search is written, the
+3. **52. Searching by period:** needs a design session first (how a period is written, how a search is written, the
    register's index for it, the find page's control).
 
 ## Groups
@@ -62,7 +63,7 @@ Picked on 2026-12-05, in this order:
 - **Content integrity:** 7a, 7b, 7c, 8
 - **Scans and visibility:** 23, 24, 28, Later a, Later e
 - **Platforms:** 50
-- **Internals and docs:** 25, 26, 32, 33, 9d
+- **Internals and docs:** 53, 25, 26, 32, 33, 9d
 - **Long term:** Later c
 
 ## Items
@@ -293,6 +294,14 @@ Split from item 49 (tag key definitions) on 2026-12-03, the person's idea: rathe
 period is one value and `filo find` and the find page can ask which files cover a date or overlap a range. Builds on the
 tag key definitions (a type is set with `filo tags set`). To plan when picked: the spelling of a period (two dates, a
 month `2026-10`, a year), how a search is written, the register's index for it, and the find page's control.
+
+### 53. Tech health (V5, C4)
+Raised in the review of 2026-12-05, before item 47. The register's `events` table has no index for the lookups by
+file and by scan, and nothing gives SQLite statistics; the tests sleep about 10 seconds for snapshot names to
+differ; deleting a file that changed or cannot be read is tested only against a fake register; some exported code
+is unused; the parsers of untrusted input are not fuzzed, the tests never run with the race detector, and CI
+checks neither for known vulnerabilities nor for an untidy `go.mod`. It also takes in items 32 and 33 and shortens
+`CLAUDE.md`'s current state. No change to what Filo does.
 
 ### Docs
 
