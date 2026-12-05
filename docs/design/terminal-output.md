@@ -86,7 +86,8 @@ command's output with them. The examples here are excerpts of them.
   so the output reads as before: `no longer at this path; run filo scan`. What is recorded rather than advised
   stays as it is: an event's detail (`renamed by filo update`) names the command that did it, and "this filo" or
   "not a filo register" name the program, not a step. `TestNoHintsOutsideTheCLI` (`internal/cli`) fails on a
-  `filo GROUP` or a `--flag` in a string literal of any other package, outside its tests and its event details.
+  `filo GROUP` or a `--flag` in a string literal of any other package, outside its tests and the few strings it
+  lists that name a command without being a hint (an event's detail, the kind of a CSV).
 - **Scope: every command**, help and errors included.
 - **The design's examples are the app's output** (2026-12-05), so they cannot drift from it:
   - **Every fenced block under `docs/design/` without a language tag is output**, in every subject file, not only

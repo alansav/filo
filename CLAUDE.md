@@ -139,7 +139,9 @@ or a change to the design, if a finding looks wrong or out of scope, or if anyth
 - `internal/cli/`: only what a command line needs: arguments and flags, prompting, wiring calls together, handing
   data to `internal/view`, exit codes. The test: if a thick client or a web server replaced the CLI, `internal/cli`
   would be dropped, so any code they would have to copy out of it (a decision, a check against the disk or the
-  register, a plan, an order, what to warn about) belongs in an internal package, with its tests there.
+  register, a plan, an order, what to warn about) belongs in an internal package, with its tests there. The reverse
+  holds too: no other package names a command or a flag; it returns a `next.Step` for the CLI to word
+  (`internal/cli/next.go`; `TestNoHintsOutsideTheCLI` guards it).
 - `internal/`: the logic, in small packages (walking, hashing, the store, reconcile, report, retention CSV,
   duplicates CSV, sheet (what spreadsheets do to a CSV), export (writing the `-o` CSVs, and which device a CSV
   given back is from), dispose, view (the terminal output: one Renderer and its

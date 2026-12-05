@@ -3,8 +3,15 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/alansav/filo/internal/next"
@@ -99,4 +106,68 @@ func TestScanAndExportHints(t *testing.T) {
 	}
 	ct.contains("export into git", ct.filo(ExitError, "", false, "export", ct.root, "-o",
 		filepath.Join(repo, "l.csv")).stderr, "could be committed by mistake; write it outside, or pass --in-git\n")
+}
+
+// hintsAllowed are string literals outside the CLI that name a command without being a hint: what is recorded (an
+// event's detail, the command of a batch), a CSV named by the command that writes it, and a hash's domain.
+var hintsAllowed = map[string]string{
+	"content, found by filo dispose": "store: an event's detail",
+	"filo dispose":                   "store: a batch's command",
+	"renamed by filo update":         "store: an event's detail",
+	"moved by filo update":           "store: an event's detail",
+	"filo file set":                  "store: an event's detail",
+	"filo file\x00":                  "share: the domain of a file's shared ID",
+	"not a filo duplicates CSV: the header needs id, export, group and action columns": "duplicates: the CSV's kind",
+}
+
+// TestNoHintsOutsideTheCLI: no package but the CLI and the view names a command (filo GROUP) or a flag in its
+// strings: what to type next is a next.Step, worded by the CLI (docs/design/terminal-output.md, "Hints are the
+// CLI's"). Tests, and the strings of hintsAllowed, are left out.
+func TestNoHintsOutsideTheCLI(t *testing.T) {
+	var groups []string
+	for g := range commandHelps {
+		groups = append(groups, regexp.QuoteMeta(g))
+	}
+	hint := regexp.MustCompile(`\bfilo (` + strings.Join(groups, "|") + `)\b|(^|[\s(])--[a-z][a-z-]+`)
+	used := map[string]bool{}
+	fset := token.NewFileSet()
+	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.IsDir() && (path == filepath.Join("..", "cli") || path == filepath.Join("..", "view")):
+			return filepath.SkipDir
+		case d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go"):
+			return nil
+		}
+		f, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			lit, ok := n.(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return true
+			}
+			s, err := strconv.Unquote(lit.Value)
+			if err != nil || !hint.MatchString(s) {
+				return true
+			}
+			if _, ok := hintsAllowed[s]; ok {
+				used[s] = true
+				return true
+			}
+			t.Errorf("%s: %q names a command or a flag: return a next.Step for the CLI to word", fset.Position(lit.Pos()), s)
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for s, why := range hintsAllowed {
+		if !used[s] {
+			t.Errorf("hintsAllowed holds %q (%s), which no package has any more", s, why)
+		}
+	}
 }
