@@ -405,3 +405,20 @@ func TestTagOnAFileWithNoHash(t *testing.T) {
 		t.Fatalf("b's tags = %q, waiting %d", got, dr.Waiting)
 	}
 }
+
+// TestFileDecisions: the file decisions among raw journal lines are counted; other kinds and lines that do not parse
+// are not.
+func TestFileDecisions(t *testing.T) {
+	a, _ := pair(t, map[string]string{"bills/gas.pdf": "gas"})
+	before := mustLines(t, a, a.dev().ID)
+	a.set("bills/gas.pdf", "2026-01-01", "7y", t0.Add(time.Minute))
+	var raws [][]byte
+	for _, l := range mustLines(t, a, a.dev().ID) {
+		raws = append(raws, l.Raw)
+	}
+	raws = append(raws, []byte("not a journal line"))
+	if got := FileDecisions(raws); got != 2 { // its file_date and its retention
+		t.Errorf("FileDecisions of %d lines = %d, want 2 (%d lines before, none a file decision)", len(raws), got,
+			len(before))
+	}
+}

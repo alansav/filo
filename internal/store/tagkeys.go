@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -232,4 +233,44 @@ func moveKeyDefinition(ctx context.Context, tx execer, from, to string, now time
 		return fmt.Errorf("move the definition of %s to %s: %w", from, to, err)
 	}
 	return nil
+}
+
+// KeysIn is the keys of ts and of defs (a definition set on a key no file has), each once, in order.
+func KeysIn(ts []TagCount, defs []TagKey) []string {
+	var keys []string
+	for _, c := range ts {
+		if c.Tag.Key != "" && !slices.Contains(keys, c.Tag.Key) {
+			keys = append(keys, c.Tag.Key)
+		}
+	}
+	for _, d := range defs {
+		if !slices.Contains(keys, d.Key) {
+			keys = append(keys, d.Key)
+		}
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// UnfitCount is how many problems the files' values of d's key have with d: each value that does not fit its type,
+// and each file with two values of a once key.
+func (d TagKey) UnfitCount(files []KeyFile) int {
+	k := tags.Key{Definition: d.Definition, Allowed: d.Allowed}
+	n := 0
+	for _, f := range files {
+		n += len(k.Unfit(d.Key, f.Values))
+	}
+	return n
+}
+
+// ListValues is a list key's values: those files have, and its allowed values no file has (none), in folded order.
+func (d TagKey) ListValues(values []TagCount) []TagCount {
+	out := slices.Clone(values)
+	for _, a := range d.Allowed {
+		if !slices.ContainsFunc(values, func(c TagCount) bool { return tags.Fold(c.Tag.Value) == tags.Fold(a) }) {
+			out = append(out, TagCount{Tag: tags.Tag{Key: d.Key, Value: a}})
+		}
+	}
+	slices.SortStableFunc(out, func(a, b TagCount) int { return cmp.Compare(a.Tag.Folded(), b.Tag.Folded()) })
+	return out
 }

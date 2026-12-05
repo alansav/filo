@@ -145,3 +145,16 @@ func readSnapshotDir(dir string) ([]fs.DirEntry, error) {
 	}
 	return entries, nil
 }
+
+// WhyNotRestorable says why this filo cannot restore f.
+func (f SnapshotFile) WhyNotRestorable() string {
+	switch {
+	case f.Problem != "":
+		return "it cannot be read (" + f.Problem + ")"
+	case f.State == PeekNoMigration:
+		return "its schema " + strconv.Itoa(f.Version) + " is too old for this filo"
+	case f.State == PeekNewer:
+		return "it was made by a newer filo (schema " + strconv.Itoa(f.Version) + ")"
+	}
+	return "it is not a filo register"
+}

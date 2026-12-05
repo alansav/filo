@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -540,4 +541,23 @@ func (s *Store) Restored(ctx context.Context) (map[string]bool, error) {
 func (s *Store) ClearRestored(ctx context.Context, syncID string) error {
 	_, err := s.exec(ctx, `DELETE FROM meta WHERE key = ?`, metaRestored+syncID)
 	return err
+}
+
+// CurrentText says why the current register could not be read; "" when there is none.
+func (p RestorePlan) CurrentText() string {
+	if p.CurrentProblem != "" {
+		return p.CurrentProblem
+	}
+	v := "schema " + strconv.Itoa(p.CurrentVersion)
+	switch p.Current {
+	case PeekUpgrade:
+		return v + ", older than this filo"
+	case PeekNoMigration:
+		return v + ", too old for this filo"
+	case PeekNewer:
+		return "made by a newer filo, " + v
+	case PeekNotFilo:
+		return "not a filo register"
+	}
+	return "" // PeekMissing: no register
 }

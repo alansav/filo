@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
-	"github.com/alansav/filo/internal/journal"
 	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/view"
@@ -207,22 +205,9 @@ func findSnapshot(files []store.SnapshotFile, arg string) (store.SnapshotFile, e
 	}
 	f := found[0]
 	if !f.Restorable() {
-		return store.SnapshotFile{}, fmt.Errorf("snapshot %s cannot be restored: %s", arg, whyNotRestorable(f))
+		return store.SnapshotFile{}, fmt.Errorf("snapshot %s cannot be restored: %s", arg, f.WhyNotRestorable())
 	}
 	return f, nil
-}
-
-// whyNotRestorable says why this filo cannot restore f.
-func whyNotRestorable(f store.SnapshotFile) string {
-	switch {
-	case f.Problem != "":
-		return "it cannot be read (" + f.Problem + ")"
-	case f.State == store.PeekNoMigration:
-		return "its schema " + strconv.Itoa(f.Version) + " is too old for this filo"
-	case f.State == store.PeekNewer:
-		return "it was made by a newer filo (schema " + strconv.Itoa(f.Version) + ")"
-	}
-	return "it is not a filo register"
 }
 
 // pickSnapshot lists the snapshots, the restorable ones numbered, and asks which to restore; ok is false when the
@@ -280,41 +265,11 @@ func restorePlan(p store.RestorePlan) view.RestorePlan {
 		Now:          view.RestoreCounts(p.Now),
 		Deleted:      p.Deleted,
 		Moved:        p.Moved,
-		Synced:       fileDecisions(p.Synced),
+		Synced:       share.FileDecisions(p.Synced),
 		KeptAs:       p.KeptAs,
 	}
 	if !p.CurrentRead {
-		v.CurrentProblem = currentProblem(p)
+		v.CurrentProblem = p.CurrentText()
 	}
 	return v
-}
-
-// fileDecisions counts the file decisions among raw journal lines (a line that does not parse is not counted).
-func fileDecisions(raws [][]byte) int64 {
-	var n int64
-	for _, raw := range raws {
-		if l, err := journal.Parse(raw); err == nil && share.IsFileKind(l.Kind) {
-			n++
-		}
-	}
-	return n
-}
-
-// currentProblem says why the current register could not be read; "" when there is none.
-func currentProblem(p store.RestorePlan) string {
-	if p.CurrentProblem != "" {
-		return p.CurrentProblem
-	}
-	v := "schema " + strconv.Itoa(p.CurrentVersion)
-	switch p.Current {
-	case store.PeekUpgrade:
-		return v + ", older than this filo"
-	case store.PeekNoMigration:
-		return v + ", too old for this filo"
-	case store.PeekNewer:
-		return "made by a newer filo, " + v
-	case store.PeekNotFilo:
-		return "not a filo register"
-	}
-	return "" // PeekMissing: no register
 }
