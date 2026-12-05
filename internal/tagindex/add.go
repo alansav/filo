@@ -35,13 +35,17 @@ func Add(ctx context.Context, s *store.Store, root store.Root, dir, name string,
 	if err != nil {
 		return store.TagIndex{}, err
 	}
-	for _, old := range all {
+	var again *store.TagIndex // the last that matches (names differing in case can meet when roots merge)
+	for i, old := range all {
 		if old.RootID == root.ID && old.Dir == dir && strings.EqualFold(old.Name, name) && old.RemovedBy != "" {
-			if err := s.SetIndexRemovedBy(ctx, old.ID, ""); err != nil {
-				return store.TagIndex{}, err
-			}
-			return s.TagIndex(ctx, old.ID)
+			again = &all[i]
 		}
+	}
+	if again != nil {
+		if err := s.SetIndexRemovedBy(ctx, again.ID, ""); err != nil {
+			return store.TagIndex{}, err
+		}
+		return s.TagIndex(ctx, again.ID)
 	}
 	ix := store.TagIndex{RootPath: root.Path, Dir: dir, Name: name}
 	for _, p := range []string{ix.Page(), ix.PagesDir()} {
