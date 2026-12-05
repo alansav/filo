@@ -5,6 +5,7 @@ package next
 
 import (
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -83,11 +84,117 @@ const (
 // Valid says whether s is one of the steps, None left out (for a front end's test that it words them all).
 func Valid(s Step) bool { return s > None && s < endSteps }
 
-// Reason is a refusal or a skip reason: its text, then the step that deals with it.
+// Reason is a refusal or a skip reason: its text, then the step that deals with it. A reason made by WithPaths also
+// holds its parts, so a front end can show each path as it shows paths (relative to a root, say) without searching
+// the text; Text is the whole text, paths in full (docs/design/terminal-output.md, Long lists).
 type Reason struct {
-	Text string
-	Step Step
-	Arg  string // the step's argument, if it takes one
+	Text  string
+	Step  Step
+	Arg   string  // the step's argument, if it takes one
+	parts *[]Part // its parts, if it holds paths; a pointer, so a Reason stays comparable
+}
+
+// Path is a path in a reason: a root and a path relative to it ('/' separators). A path in no root has no Root and
+// its whole path as Rel.
+type Path struct{ Root, Rel string }
+
+// Abs is the whole path.
+func (p Path) Abs() string {
+	switch {
+	case p.Root == "":
+		return p.Rel
+	case p.Rel == "" || p.Rel == ".":
+		return p.Root
+	}
+	return filepath.Join(p.Root, filepath.FromSlash(p.Rel))
+}
+
+// Part is a piece of a reason: text, or a path (IsPath).
+type Part struct {
+	Text   string
+	Path   Path
+	IsPath bool
+}
+
+// WithPaths is a reason with paths in it, and its next step (None for none). The template marks each path with %p
+// (a Path among values) and any other value with %s (a string), in order; %% is a %. The template is split here, so
+// a value holding %p is never read as one. A marker with no value of its kind left, or of the wrong kind, reads
+// %!p(MISSING) or %!s(MISSING), as fmt does.
+func WithPaths(template string, s Step, arg string, values ...any) Reason {
+	var parts []Part
+	text := func(t string) {
+		if n := len(parts); n > 0 && !parts[n-1].IsPath {
+			parts[n-1].Text += t
+		} else if t != "" {
+			parts = append(parts, Part{Text: t})
+		}
+	}
+	for {
+		i := strings.IndexByte(template, '%')
+		if i < 0 || i == len(template)-1 {
+			text(template)
+			break
+		}
+		text(template[:i])
+		verb := template[i+1]
+		template = template[i+2:]
+		switch verb {
+		case '%':
+			text("%")
+			continue
+		case 'p':
+			if len(values) > 0 {
+				if p, ok := values[0].(Path); ok {
+					parts = append(parts, Part{Path: p, IsPath: true})
+					values = values[1:]
+					continue
+				}
+			}
+		case 's':
+			if len(values) > 0 {
+				if v, ok := values[0].(string); ok {
+					text(v)
+					values = values[1:]
+					continue
+				}
+			}
+		default:
+			text("%" + string(verb))
+			continue
+		}
+		text("%!" + string(verb) + "(MISSING)")
+	}
+	return withParts(parts, s, arg)
+}
+
+// withParts is the reason of these parts, its Text their whole text.
+func withParts(parts []Part, s Step, arg string) Reason {
+	var b strings.Builder
+	hasPath := false
+	for _, p := range parts {
+		if p.IsPath {
+			b.WriteString(p.Path.Abs())
+			hasPath = true
+		} else {
+			b.WriteString(p.Text)
+		}
+	}
+	r := Reason{Text: b.String(), Step: s, Arg: arg}
+	if hasPath {
+		r.parts = &parts
+	}
+	return r
+}
+
+// Parts is the reason in parts: its text alone if it holds no path.
+func (r Reason) Parts() []Part {
+	if r.parts == nil {
+		if r.Text == "" {
+			return nil
+		}
+		return []Part{{Text: r.Text}}
+	}
+	return slices.Clone(*r.parts)
 }
 
 // Text is a reason with no next step.
@@ -97,24 +204,35 @@ func Text(text string) Reason { return Reason{Text: text} }
 func With(text string, s Step, arg string) Reason { return Reason{Text: text, Step: s, Arg: arg} }
 
 // Prefix is the reason with text before it.
-func (r Reason) Prefix(text string) Reason { r.Text = text + r.Text; return r }
+func (r Reason) Prefix(text string) Reason {
+	if r.parts == nil {
+		r.Text = text + r.Text
+		return r
+	}
+	return withParts(append([]Part{{Text: text}}, *r.parts...), r.Step, r.Arg)
+}
 
 // Join is one reason made of several, for something refused for more than one: each text once, in order, joined by
 // "; ", then the first step among them, said once at the end (a front end shows one step per reason). Empty texts
 // are left out.
 func Join(reasons ...Reason) Reason {
-	var out Reason
+	var step Step
+	var arg string
 	var texts []string
+	var parts []Part
 	for _, r := range reasons {
 		if r.Text != "" && !slices.Contains(texts, r.Text) {
+			if len(texts) > 0 {
+				parts = append(parts, Part{Text: "; "})
+			}
 			texts = append(texts, r.Text)
+			parts = append(parts, r.Parts()...)
 		}
-		if out.Step == None && r.Step != None {
-			out.Step, out.Arg = r.Step, r.Arg
+		if step == None && r.Step != None {
+			step, arg = r.Step, r.Arg
 		}
 	}
-	out.Text = strings.Join(texts, "; ")
-	return out
+	return withParts(parts, step, arg)
 }
 
 // Err is the reason as an error, its step kept.
