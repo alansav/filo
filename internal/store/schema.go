@@ -3,7 +3,7 @@ package store
 // SchemaVersion is the schema this build reads and writes. It is stored in meta.schema_version when a database is
 // created. An older database with a migration in migrations is upgraded when it is opened; any other version is
 // refused.
-const SchemaVersion = 25
+const SchemaVersion = 26
 
 // Meta keys.
 const (
@@ -91,7 +91,7 @@ CREATE TABLE events (
     detail TEXT
 );
 ` + reviewSQL + duplicatesSQL + policiesSQL + rulesSQL + tagsSQL + tagIndexSQL + syncedSQL + decisionsSQL + writersSQL + seenSQL + dirCursorsSQL +
-	removedBySQL + journalTrustSQL + forgetIndexesSQL + tagKeysSQL
+	removedBySQL + journalTrustSQL + forgetIndexesSQL + tagKeysSQL + eventsIndexesSQL
 
 // reviewSQL is the export and review tables, as of schema version 13.
 const reviewSQL = `
@@ -280,7 +280,19 @@ ALTER TABLE export_rows ADD COLUMN name TEXT;
 	// 24 -> 25: tag key definitions (docs/design/tags.md, "Tag key definitions"). New tables, which migrate fills
 	// with each key's definition deduced from all its values here (a mix of dates and others: unknown).
 	24: tagKeysSQL,
+	// 25 -> 26: indexes on events by file and by scan (docs/design/data-model.md): events grows with every scan, and
+	// is looked up both ways. Indexes only.
+	25: eventsIndexesSQL,
 }
+
+// eventsIndexesSQL is the indexes added in schema version 26. events is the table that grows fastest, and is read by
+// file (a file's history, whether a scan saw it change, forgetting files) and by scan (a scan's events, removing a
+// root); without these each lookup reads the whole table. IF NOT EXISTS lets the upgrade tests replay it on a
+// register created with them.
+const eventsIndexesSQL = `
+CREATE INDEX IF NOT EXISTS ix_events_file ON events(file_id);
+CREATE INDEX IF NOT EXISTS ix_events_scan ON events(scan_id);
+`
 
 // tagKeysSQL is the tag key definitions, added in schema version 25 (docs/design/tags.md, "Tag key definitions").
 // tag_keys is each key's definition: its type, and whether a file may have several values of it. set_utc is when the
