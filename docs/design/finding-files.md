@@ -47,12 +47,16 @@ file contents (see `roadmap.md`, Rejected, "Building search"); tags add `--tag` 
   found: the heading and a Next line about the name.
 
   ```
-  Found   3 files . 412 KiB . named *gas* . ~/Documents
+  $ filo find --name '*gas*'
+  Scan #2   6 files seen . under 0.1 s . <root>
+    [ok] no changes
 
-      modified        size
-      2025-01-14    48 KiB   house/gas safety certificate.pdf
-      2026-09-02   180 KiB   received/2026/09/2026-09-02 British Gas Bill for September 2026.pdf
-      2026-10-03   184 KiB   received/2026/10/2026-10-03 British Gas Bill for October 2026.pdf
+  Found   3 files . 37 B . named *gas* . <root>
+
+      modified     size
+      2026-10-14   11 B   house/gas safety certificate.pdf
+      2026-10-02   14 B   received/2026/09/2026-09-02 British Gas Bill.pdf
+      2026-10-03   12 B   received/2026/10/2026-10-03 British Gas Bill.pdf
   ```
 - **Piped**: one absolute path per line, escaped as all output is (see [Commands and scheduling](commands.md), "Output
   cannot act on the terminal"), since a piped list often ends in a terminal (`| less`). Almost every name is unchanged

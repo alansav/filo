@@ -82,31 +82,33 @@ the tool for many). Replaces "Later b, setting dates in place".
   under it, so only titles start at the left edge. Order: File, Retention, Copies. One `Next:` line at the end.
 
   ```
-  [1/3] 2022-01 British Gas.pdf   kept until 2029-01-31 . 184 KB . ~/Documents/bills
+  [1/3] 2022-01 British Gas.pdf   kept until 2029-01-31 . 8 B . <root>/bills
     File
-      path        ~/Documents/bills/2022-01 British Gas.pdf
-      root        ~/Documents
-      size        184 KB
-      modified    2022-02-03 09:14   unchanged since the last scan (2026-11-20)
-      sha256      3f9a1c0e8b2d47f6a9e0c5d1b7a3f2e8c4d6b0a9e1f3c5d7b9a2e4f6c8d0e21e
-      first seen  2026-11-12 (scan #3)
-      moved from  ~/Documents/inbox/british-gas.pdf   2026-11-12 to 2026-11-13   ... 2 more: --history
+      path        <root>/bills/2022-01 British Gas.pdf
+      root        <root>
+      size        8 B
+      modified    <time>   unchanged since the last scan (<today>)
+      sha256      766c1dc754128cd5c2dc5ae2c3e850bb78b97dfb1200e8f938ae6bf5be443f16
+      first seen  <today> (scan #1)
     Retention
       status      kept
-      retention   bills (7y), a policy set by rule bills/*
+      retention   bills (7y)
       file_date   2022-01-31
       keep_until  2029-01-31   in 2 years 2 months
-      reviewed    2026-11-14, by filo update, on this content
+      reviewed    2026-11-20, by filo update, on this content
+    Tags   none
     Copies   1 other file with the same content . counted as a duplicate
-      ~/Backup/bills/2022-01.pdf   until 2029-01-31
+      <root>/backup/2022-01.pdf   no retention
 
-  [2/3] 2025-03 Water.pdf   [!] needs a retention . 61 KB . ~/Documents/bills
-    ...
+  …
+      moved from  <root>/inbox/water.pdf   <today> to <today>
+  …
       status      [!] undated: no retention
-
-  [3/3] 2015-06 Council Tax.pdf   deleted by filo on 2026-11-16 . 90 KB . ~/Documents/bills
-    ...
-
+  …
+  [3/3] notes.txt   [!] missing since <today> (scan #3) . 5 B . <root>
+  …
+      status      [!] missing: run filo scan, if it was moved
+  …
   Next: filo file set FILE --retention R, --file-date DATE or --duplicates always|records (filo help file for more)
   ```
   - **The disk check** is on the `modified` line: an `lstat` compared with the register's size, modified time and
@@ -124,27 +126,19 @@ the tool for many). Replaces "Later b, setting dates in place".
   sections indented under it, one `Next:` line. No retention or copies counts: the contents are listed instead.
 
   ```
-  bills   directory . 3 directories . 14 files . 2.1 MB . ~/Documents
+  $ filo info <root>/bills
+
+  bills   directory . 1 directory . 2 files . 18 B . <root>
     Directory
-      path        ~/Documents/bills
-      root        ~/Documents   reachable . last scan 2026-11-20
-      files       12 present . 1 missing . 1 unreadable . 4 deleted by filo
-    Rules   in the order tried
-      ~/Documents/bills   *Council*   council (3y)
-      ~/Documents/bills   *           bills (7y)
-      ~/Documents         *.pdf       documents (10y)
-    Directories   3
-      2023/     40 files . 1.9 MB   [!] 1 needs a decision
-      2024/     38 files . 1.7 MB
-      scans/    12 files .  30 MB   [!] 12 need a decision
-    Files   14
-      2019-04 Council Tax.pdf      88 KB   [!] expired 2026-11-01
-      2022-01 British Gas.pdf     184 KB   kept until 2029-01-31 . has copies
-      2024-12 Gas.pdf              90 KB   [!] missing since 2026-11-18
-      2025-03 Water.pdf            61 KB   [!] undated
-      locked.pdf                   12 KB   [!] unreadable
-      terms.pdf                     5 KB   forever . a separate record
-      ...
+      path   <root>/bills
+      root   <root>   reachable . last scan <today>
+      files  2 present
+    Rules   none
+    Directories   1
+      2023/   1 file . 8 B   [!] 1 needs a decision
+    Files   2
+      2022-01 British Gas.pdf    8 B   kept until 2029-01-31 . has copies
+      2025-03 Water.pdf         10 B   [!] undated
 
   Next: filo info FILE for one file, filo file set FILE... to change files (filo help file for more)
   ```
@@ -162,18 +156,24 @@ the tool for many). Replaces "Later b, setting dates in place".
     under that directory's block header (agreed 2026-11-20):
 
     ```
-    bills and below   directory . 3 directories . 9 files . 34 MB . ~/Documents
-      ...
-      bills/   3 files
-        2019-04 Council Tax.pdf      88 KB   [!] expired 2026-11-01
-        2022-01 British Gas.pdf     184 KB   kept until 2029-01-31 . has copies
-        2025-03 Water.pdf            61 KB   [!] undated
-      bills/2023/   2 files
-        2023-01 Gas.pdf              95 KB   kept until 2030-01-31
-        2023-02 Gas.pdf              91 KB   [!] undated
-      bills/scans/   2 files . [!] 2 need a decision
-        0001.pdf                     15 MB   [!] undated
-        0002.pdf                     15 MB   [!] undated
+    $ filo info -r <root>
+
+    home and below   directory . 3 directories . 5 files . 39 B . <work>
+      Directory
+        path   <root>
+        root   <root>   reachable . last scan <today>
+        files  4 present . 1 missing
+      Rules   none
+      home/   1 file . [!] 1 needs a decision
+        notes.txt   5 B   [!] missing since <today>
+      home/backup/   1 file . [!] 1 needs a decision
+        2022-01.pdf   8 B   [!] undated . has copies
+      home/bills/   2 files . [!] 1 needs a decision
+        2022-01 British Gas.pdf    8 B   kept until 2029-01-31 . has copies
+        2025-03 Water.pdf         10 B   [!] undated
+      home/bills/2023/   1 file . [!] 1 needs a decision
+        rule * -> bills (7y)
+        2023-01 Gas.pdf   8 B   [!] needs a file_date
     ```
 - **`filo file set`, the agreed output** (2026-11-20). It asks **only when it would replace a value
   already stored** (a different `file_date` or retention, a clear, or a content's existing duplicates decision),
@@ -184,36 +184,45 @@ the tool for many). Replaces "Later b, setting dates in place".
   asking. Replacing a rule's policy is noted on the row ("set by rule *.pdf").
 
   ```
-  Set   file_date 2024-03-31 . retention 7y . 3 files . ~/Documents/receipts
+  $ filo file set <root>/receipts/coffee.pdf <root>/receipts/lunch.pdf <root>/receipts/taxi.pdf --file-date 2024-03-31 --retention 7y
+
+  Set   file_date 2024-03-31 . retention 7y . 3 files . <root>
 
   [!] 1 file has values that would be replaced:
-      file_date                  retention                until
-      was          now           was          now         was          now
-      2024-03-02   2024-03-31    bills (7y)   7y          2031-03-02   2031-03-31   lunch.pdf   (set by rule *.pdf)
+      file_date           retention          until
+      was    now          was          now   was    now
+      none   2024-03-31   bills (7y)   7y    none   2031-03-31
+        receipts/lunch.pdf   (set by rule receipts/*lunch*)
 
     - 1 file gets them for the first time: coffee.pdf
-    - 1 file already has them: taxi.pdf
+    - 1 file has them already: taxi.pdf
 
-  Replace the values of 1 file and set 3? [y/N/l]
-  Done   file_date 2024-03-31 . retention 7y . 2 files changed . 1 unchanged . ~/Documents/receipts
+  Replace the values of 1 file and set 2? [y/N/l]
+
+  Done   file_date 2024-03-31 . retention 7y . 2 files changed . 1 unchanged
   ```
 
   Nothing replaced, so no question:
 
   ```
-  Done   retention bills (7y) . 1 file . ~/Documents/bills
-      retention        until
-      was     now      was    now
-      none    bills    none   2032-03-31   2025-03 Water.pdf
+  $ filo file set <root>/receipts/taxi.pdf --file-date 2024-03-31 --retention 7y
+
+  Done   file_date 2024-03-31 . retention 7y . 1 file changed . <root>
+      file_date           retention    until
+      was    now          was    now   was    now
+      none   2024-03-31   none   7y    none   2031-03-31   receipts/taxi.pdf
   ```
 
   A refusal writes nothing and lists every refused file:
 
   ```
-  [refused] Nothing was changed: 1 of 3 files was refused
-    [refused] coffee.pdf   retention 7y needs a file_date to count from: add --file-date DATE
+  $ filo file set <root>/receipts/coffee.pdf <root>/receipts/lunch.pdf <root>/receipts/taxi.pdf --retention 7y
 
-  Next: filo file set FILE --file-date DATE --retention 7y for that file, or leave it out
+  [refused] Nothing was changed: 2 of 3 files were refused
+    [refused] <root>/receipts/coffee.pdf   retention 7y needs a file_date to count from: add --file-date DATE
+    [refused] <root>/receipts/lunch.pdf   retention 7y needs a file_date to count from: add --file-date DATE
+
+  Next: fix the files above, or leave them out, and run filo file set again
   ```
 
   A file left past its retention is listed after `Done` with the update's typo hint ("Check for a typo, such as 7d
@@ -223,10 +232,12 @@ the tool for many). Replaces "Later b, setting dates in place".
   names the content and every copy it covers:
 
   ```
-  Done   always . 1 content . applies to 3 copies
-      ~/Projects/a/LICENSE   (named)
-      ~/Projects/b/LICENSE
-      ~/Projects/c/LICENSE
+  $ filo file set <root>/projects/a/LICENSE --duplicates always
+
+  Done   always . 1 content . applies to 3 copies . <root>
+      projects/a/LICENSE   (named)
+      projects/b/LICENSE
+      projects/c/LICENSE
     - these copies no longer count as duplicates; filo file set FILE --duplicates counted undoes it
   ```
 - **`filo file get`, the agreed output** (2026-11-20). Read-only, for scripts and quick checks. Fields are
