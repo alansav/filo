@@ -1,7 +1,7 @@
 package cli
 
 import (
-	"github.com/alansav/filo/internal/complete"
+	"github.com/alansav/filo/internal/cli/complete"
 	"github.com/alansav/filo/internal/view"
 )
 
