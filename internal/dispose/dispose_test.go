@@ -653,3 +653,43 @@ func privateDirs(t *testing.T, dir string) []string {
 	}
 	return names
 }
+
+// TestReasonPaths: a directory that is not a real directory is named in its reason as a path in its root, never in
+// the text, so a front end can show it relative to the root; a symlink's target stays text, as written.
+func TestReasonPaths(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on windows")
+	}
+	root := canonicalTemp(t)
+	write(t, filepath.Join(root, "a ", "plain"), "x")
+	if err := os.Symlink("%p elsewhere", filepath.Join(root, "a ", "link")); err != nil {
+		t.Fatal(err)
+	}
+	link, plain := filepath.Join(root, "a ", "link"), filepath.Join(root, "a ", "plain")
+	lfi, _ := os.Lstat(link)
+	pfi, _ := os.Lstat(plain)
+	tests := []struct {
+		name  string
+		got   next.Reason
+		parts []next.Part
+	}{
+		{"a symlink", notRealDir(root, link, onPath, lfi), []next.Part{{Text: "a directory on its path is now a symlink ("},
+			{Path: next.Path{Root: root, Rel: "a /link"}, IsPath: true}, {Text: " to %p elsewhere)"}}},
+		{"a file, on the new path", notRealDir(root, plain, onNewPath, pfi), []next.Part{
+			{Text: "a directory on the new path is no longer a directory ("},
+			{Path: next.Path{Root: root, Rel: "a /plain"}, IsPath: true}, {Text: ")"}}},
+		{"the root itself", notRealDir(root, root, onPath, pfi), []next.Part{
+			{Text: "a directory on its path is no longer a directory ("},
+			{Path: next.Path{Root: root, Rel: "."}, IsPath: true}, {Text: ")"}}},
+		{"in no root", notRealDir("", plain, onPath, pfi), []next.Part{
+			{Text: "a directory on its path is no longer a directory ("}, {Path: next.Path{Rel: plain}, IsPath: true},
+			{Text: ")"}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.got.Parts(); !slices.Equal(got, tc.parts) || tc.got.Step != next.Scan {
+				t.Errorf("parts = %+v, step %v; want %+v", got, tc.got.Step, tc.parts)
+			}
+		})
+	}
+}
