@@ -381,7 +381,7 @@ func rootNamed(ctx context.Context, s *store.Store, arg, cmd string) (store.Root
 	root, err := locate.Root(ctx, s, arg)
 	var inside locate.InsideRootError
 	if errors.As(err, &inside) {
-		return store.Root{}, fmt.Errorf("%s: filo %s takes a root (filo roots lists them)", inside.Error(), cmd)
+		return store.Root{}, fmt.Errorf("%s: filo %s takes a root (filo roots lists them)", errText(inside), cmd)
 	}
 	return root, err
 }

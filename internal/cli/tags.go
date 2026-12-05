@@ -57,7 +57,7 @@ func (e *env) tags(ctx context.Context, dbBefore string, args []string) error {
 		}
 		t, err := tags.Parse(pos[1])
 		if err != nil {
-			return usageError{err.Error()}
+			return usageError{errText(err)}
 		}
 		if t.Key == "" {
 			return usageError{fmt.Sprintf("give a key and a value, as KEY:VALUE (%q has no key)", pos[1])}
@@ -69,7 +69,7 @@ func (e *env) tags(ctx context.Context, dbBefore string, args []string) error {
 		}
 		q, err := tags.ParseRemoval(pos[1])
 		if err != nil {
-			return usageError{err.Error()}
+			return usageError{errText(err)}
 		}
 		if q.Key == "" {
 			return usageError{fmt.Sprintf("give a key, as KEY:VALUE or KEY: (%q has no key)", pos[1])}
@@ -89,7 +89,7 @@ func (e *env) tags(ctx context.Context, dbBefore string, args []string) error {
 func keyArg(arg string) (string, error) {
 	q, err := tags.ParseRemoval(arg)
 	if err != nil {
-		return "", usageError{err.Error()}
+		return "", usageError{errText(err)}
 	}
 	if !q.AnyValue {
 		return "", usageError{fmt.Sprintf("give a key, as key: (%q is a tag)", arg)}
@@ -329,11 +329,11 @@ func keyFacts(r *view.Renderer, d store.TagKey, values []store.TagCount) []strin
 func (e *env) renameTag(ctx context.Context, db, oldArg, newArg string, yes bool) error {
 	old, err := tags.ParseRemoval(oldArg)
 	if err != nil {
-		return usageError{"OLD " + err.Error()}
+		return usageError{"OLD " + errText(err)}
 	}
 	to, err := tags.ParseRemoval(newArg)
 	if err != nil {
-		return usageError{"NEW " + err.Error()}
+		return usageError{"NEW " + errText(err)}
 	}
 	if old.AnyValue != to.AnyValue {
 		return usageError{"give both as key: to rename a key (filo tags rename sendr: sender:), or both as tags"}

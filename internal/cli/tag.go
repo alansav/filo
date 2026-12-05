@@ -47,13 +47,13 @@ func (e *env) tagFiles(ctx context.Context, dbBefore string, args []string, add 
 		if add {
 			tg, err := tags.Parse(t)
 			if err != nil {
-				return usageError{err.Error()}
+				return usageError{errText(err)}
 			}
 			adds = append(adds, tg)
 		} else {
 			q, err := tags.ParseRemoval(t)
 			if err != nil {
-				return usageError{err.Error()}
+				return usageError{errText(err)}
 			}
 			removes = append(removes, q)
 		}

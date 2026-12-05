@@ -60,7 +60,7 @@ func (e *env) find(ctx context.Context, dbBefore string, args []string) error {
 				return usageError{l.flag + " needs a tag, such as type:bill or type:"}
 			}
 			if err != nil {
-				return usageError{l.flag + " " + err.Error()}
+				return usageError{l.flag + " " + errText(err)}
 			}
 			*l.to = append(*l.to, ts)
 		}

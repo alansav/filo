@@ -46,7 +46,7 @@ func (e *env) info(ctx context.Context, dbBefore string, args []string) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			e.errorLine(err.Error())
+			e.errorLine(errText(err))
 			failed = true
 			continue
 		}

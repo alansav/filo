@@ -230,7 +230,7 @@ files:
 	if len(problems) > 0 {
 		ps := make([]view.Problem, len(problems))
 		for i, p := range problems {
-			ps[i] = view.Problem{Reason: p.Error(), Failed: true}
+			ps[i] = view.Problem{Reason: errText(p), Failed: true}
 		}
 		r.Blank()
 		r.Problems(fmt.Sprintf("Directories not removed: %s", view.Count(int64(len(problems)))), view.Attention, ps)
@@ -343,7 +343,7 @@ func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c 
 		}
 		if !store.IsPolicyRef(rt) {
 			if _, err := store.KeepUntil(c.FileDate, rt); err != nil {
-				r.Result(view.Refused, err.Error())
+				r.Result(view.Refused, errText(err))
 				continue
 			}
 		}
@@ -352,7 +352,7 @@ func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c 
 		if errors.Is(err, store.ErrNoPolicy) || errors.As(err, &needs) {
 			// An unknown policy (this prompt does not create one), or a period policy with no file_date. Any other
 			// error is the register's, and ends the command.
-			r.Result(view.Refused, err.Error())
+			r.Result(view.Refused, errText(err))
 			continue
 		}
 		if err != nil {

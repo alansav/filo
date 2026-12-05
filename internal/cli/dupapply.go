@@ -240,7 +240,7 @@ groups:
 	if len(prob) > 0 {
 		ps := make([]view.Problem, len(prob))
 		for i, p := range prob {
-			ps[i] = view.Problem{Reason: p.Error(), Failed: true}
+			ps[i] = view.Problem{Reason: errText(p), Failed: true}
 		}
 		r.Blank()
 		r.Problems(fmt.Sprintf("Directories not removed: %s", view.Count(int64(len(prob)))), view.Attention, ps)

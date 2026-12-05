@@ -33,7 +33,7 @@ func (e *env) askRulesAbove(ctx context.Context, s *store.Store, sd store.Synced
 		p, err := share.PreviewRuleTo(ctx, s, sd, rule, today(), now())
 		preview := "would set a policy on " + view.Plural(int64(p.Dated), "file", "files") + " there now"
 		if err != nil {
-			preview = "cannot be copied there: " + err.Error()
+			preview = "cannot be copied there: " + errText(err)
 		} else if p.Outside > 0 {
 			preview += "; it also covers " + view.Plural(p.Outside, "file", "files") + " outside it, " +
 				"which a move takes it from"
@@ -60,7 +60,7 @@ func (e *env) askRulesAbove(ctx context.Context, s *store.Store, sd store.Synced
 				if !errors.Is(err, share.ErrRuleNotCopied) {
 					return err
 				}
-				r.Count(view.Refused, err.Error())
+				r.Count(view.Refused, errText(err))
 				continue
 			}
 			if choice == "m" {

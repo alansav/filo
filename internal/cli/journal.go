@@ -569,7 +569,7 @@ func deviceDir(ctx context.Context, s *store.Store, kd store.KnownDevice, dirArg
 	sd, err := share.DeviceDir(ctx, s, kd, abs)
 	var several share.SeveralDirsError
 	if errors.As(err, &several) {
-		return sd, usageError{err.Error()}
+		return sd, usageError{errText(err)}
 	}
 	return sd, err
 }
@@ -755,10 +755,10 @@ func (e *env) journalRetire(ctx context.Context, s *store.Store, kd store.KnownD
 func (e *env) syncedAfterScan(ctx context.Context, s *store.Store, scans []share.Scanned) {
 	y := share.SyncAfterScan(ctx, s, scans, now())
 	for _, err := range y.NoteErrs {
-		e.errorLine("warning: noting the synced directories found: " + err.Error())
+		e.errorLine("warning: noting the synced directories found: " + errText(err))
 	}
 	if y.Err != nil {
-		e.errorLine("warning: reading the synced directories' journals: " + y.Err.Error())
+		e.errorLine("warning: reading the synced directories' journals: " + errText(y.Err))
 		return
 	}
 	if y.FoundErr != nil {
@@ -870,7 +870,7 @@ func (e *env) takeOwnRestored(ctx context.Context, s *store.Store, rep share.Rep
 	took := false
 	for _, t := range taken {
 		if t.Err != nil {
-			e.errorLine("warning: " + e.view.Tilde(t.Dir.Abs()) + ": " + t.Err.Error())
+			e.errorLine("warning: " + e.view.Tilde(t.Dir.Abs()) + ": " + errText(t.Err))
 			continue
 		}
 		e.errorLine(view.Plural(int64(t.Lines), "line", "lines") + " of this device's taken in, in " +

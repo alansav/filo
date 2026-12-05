@@ -561,7 +561,7 @@ func ruleDirAttention(root store.Root, dir string, reach error) string {
 	case errors.Is(err, store.ErrNoDir):
 		return "no such directory"
 	case err != nil:
-		return "cannot be checked: " + err.Error()
+		return "cannot be checked: " + errText(err)
 	}
 	return ""
 }

@@ -79,7 +79,7 @@ func Run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	case errors.Is(err, errReported):
 		return ExitError
 	default:
-		e.errorLine(err.Error())
+		e.errorLine(errText(err))
 		return ExitError
 	}
 }
@@ -293,7 +293,7 @@ func parseLeading(fs *flag.FlagSet, args []string) ([]string, error) {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil, err
 		}
-		return nil, usageError{err.Error()}
+		return nil, usageError{errText(err)}
 	}
 	return fs.Args(), nil
 }
@@ -310,7 +310,7 @@ func parseInterspersed(fs *flag.FlagSet, args []string) ([]string, error) {
 			if errors.Is(err, flag.ErrHelp) {
 				return nil, err
 			}
-			return nil, usageError{err.Error()}
+			return nil, usageError{errText(err)}
 		}
 		rest := fs.Args()
 		// fs.Parse stops at the first non-flag, or consumes "--" and stops after it.
@@ -361,13 +361,13 @@ func (e *env) open(ctx context.Context, db string) (*store.Store, error) {
 	if e.cmd != "device" {
 		rep, err := e.importAll(ctx, s)
 		if err != nil {
-			e.errorLine("warning: reading the synced directories' journals: " + err.Error())
+			e.errorLine("warning: reading the synced directories' journals: " + errText(err))
 		} else if err := e.warnNotSeen(ctx, s, rep); err != nil {
-			e.errorLine("warning: " + err.Error())
+			e.errorLine("warning: " + errText(err))
 		} else if rep, err = e.takeOwnRestored(ctx, s, rep); err != nil {
-			e.errorLine("warning: " + err.Error())
+			e.errorLine("warning: " + errText(err))
 		} else if rep, err = e.askAhead(ctx, s, rep); err != nil {
-			e.errorLine("warning: " + err.Error())
+			e.errorLine("warning: " + errText(err))
 		}
 		e.imported = rep
 		for _, dr := range rep.Dirs {
@@ -386,7 +386,7 @@ func (e *env) closeStore(s *store.Store) {
 		// directories holding their files (a run that decided nothing finds nothing to write, and writes nothing).
 		problems, err := share.Publish(context.Background(), s, now())
 		if err != nil {
-			problems = append(problems, err.Error())
+			problems = append(problems, errText(err))
 		}
 		for _, p := range problems {
 			e.errorLine("warning: sharing this run's decisions: " + p)
@@ -398,7 +398,7 @@ func (e *env) closeStore(s *store.Store) {
 		// when it changed: also on the first run after an upgrade).
 		problems, err := share.PublishWritten(context.Background(), s, now())
 		if err != nil {
-			problems = append(problems, err.Error())
+			problems = append(problems, errText(err))
 		}
 		for _, p := range problems {
 			e.errorLine("warning: " + p)
@@ -406,7 +406,7 @@ func (e *env) closeStore(s *store.Store) {
 	}
 	if err := s.Close(); err != nil {
 		for _, p := range joinedParts(err) {
-			e.errorLine("warning: " + p.Error())
+			e.errorLine("warning: " + errText(p))
 		}
 	}
 }

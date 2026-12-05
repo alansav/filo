@@ -118,7 +118,7 @@ func (e *env) scanAll(ctx context.Context, s *store.Store, opt reconcile.Options
 			if errors.Is(rs.Err, store.ErrNotMounted) && rs.Root.MountPath != "" {
 				v.CountName(view.Refused, "not scanned: the root looks unmounted (", rs.Root.MountPath, " is not mounted)")
 			} else {
-				v.Count(view.Refused, "not scanned: "+rs.Err.Error())
+				v.Count(view.Refused, "not scanned: "+errText(rs.Err))
 			}
 			return
 		}

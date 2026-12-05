@@ -33,7 +33,7 @@ func (e *env) rootsIgnore(ctx context.Context, dbBefore string, args []string) e
 		return err
 	}
 	if err := walk.CheckEntry(entry); err != nil {
-		return usageError{err.Error()}
+		return usageError{errText(err)}
 	}
 	s, err := e.open(ctx, *db)
 	if err != nil {

@@ -328,7 +328,7 @@ func renameRows(rs []store.Rename) []view.RenameRow {
 func (e *env) makeRenames(ctx context.Context, s *store.Store, rs []store.Rename) dispose.Renames {
 	out := dispose.MakeRenames(ctx, s, rs, now)
 	if out.FinishErr != nil {
-		e.errorLine(out.FinishErr.Error())
+		e.errorLine(errText(out.FinishErr))
 	}
 	return out
 }

@@ -471,7 +471,7 @@ func (e *env) refreshIndexes(ctx context.Context, s *store.Store) {
 	}
 	outs, err := tagindex.UpdateAll(ctx, s, false, now(), e.othersFor(ctx, s))
 	if err != nil {
-		e.errorLine("the change is made, but the tag indexes were not brought up to date: " + err.Error())
+		e.errorLine("the change is made, but the tag indexes were not brought up to date: " + errText(err))
 		e.indexFailed = true
 		return
 	}
@@ -491,7 +491,7 @@ func (e *env) othersFor(ctx context.Context, s *store.Store) func(store.TagIndex
 	if e.written == nil {
 		w, err := share.ReadWritten(ctx, s)
 		if err != nil {
-			e.errorLine("warning: reading the tag index files other devices wrote: " + err.Error())
+			e.errorLine("warning: reading the tag index files other devices wrote: " + errText(err))
 		}
 		for _, p := range w.Problems {
 			e.errorLine("warning: " + p)
