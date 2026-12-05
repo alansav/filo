@@ -42,11 +42,18 @@ command's output with them. The examples here are excerpts of them.
   - *Needs fixing* (refusals, skips): every item; more than 10 with the same reason collapse into one line with the
     count and the line range (a sorted CSV can refuse every row for one reason). Skips that come from no CSV line are
     always listed one by one. A refused duplicates group shows its number in a group column (and its export only
-    when the CSV mixes exports), and the paths inside a reason are shown relative to the heading's root, like the
-    columns: a reason's text is shortened only where a path starts (at the start of the text, or after a space or an
-    opening bracket), so `/mnt/data/x.pdf` stays whole with the root `/data`. It still rewrites text: a file name
-    holding ` /data/` is shortened too. Notes (an event's detail, a symlink's target) show full paths: shortening them would rewrite text, and an absolute symlink target would read as a
-    relative one.
+    when the CSV mixes exports), and the paths inside a reason are shown like the columns' (relative to the heading's
+    root if they are in it, else in full; decided 2026-12-05, item 25). A reason carries its paths beside its text
+    rather than in it: a reason with paths is made from a template that marks each path with `%p` and any other value
+    (a symlink's target, a policy's name) with `%s` (`the copy kept, %p, changed while this one was being checked`),
+    each path a root and a path relative to it. The template is split when the reason is made, so a value holding
+    `%p` is never read as one. `next.Reason` keeps its text whole too (paths in full), for an error or a log; the CLI
+    hands the reason to the view as text and path parts (`view.Reason`), and the view shows each path through
+    `Path`, the one place lists choose between relative and full, escaped as a name. Text is never searched for a root: rewriting it
+    shortened a directory `a ` holding `data/b.txt` under the root `/data` (`/data/a /data/b.txt`) to `a b.txt`, a
+    file that is not there. Text that is not a path part is shown as it is, so a path that is not passed as one
+    shows in full. Notes (an event's detail, a symlink's target) show full paths: a symlink's target is text as
+    written, and an absolute one would read as a relative one.
   - *What a confirmation covers* (clears, contents always and sets of records, files now past their retention): the
     first 10 and "and N more", and the prompt offers `l` to list everything before answering (`[y/N/l]`).
 - **Width.** A path is never cut, not even with `…`: every path printed is about to be acted on or names something to
@@ -86,7 +93,7 @@ command's output with them. The examples here are excerpts of them.
   more of its ID) is the message's own text. A row refused for more than one reason (a combined CSV's halves) says each
   reason, then its step once. A package says what the next step is as a value of package `internal/next`: a `next.Step`
   (one constant per kind of step, with the one argument some need, such as a path or a policy name), carried by a
-  refusal or a skip reason (`next.Reason`: the text and its step) or by an error (`next.Wrap`, a `next.Error` whose
+  refusal or a skip reason (`next.Reason`: the text, its paths and its step) or by an error (`next.Wrap`, a `next.Error` whose
   message is the error's alone, found again with `errors.As`). The CLI words every step in one table
   (`internal/cli/next.go`), so the output reads as before: `no longer at this path; run filo scan`. What is recorded
   rather than advised stays as it is: an event's detail (`renamed by filo update`) names the command that did it, and
