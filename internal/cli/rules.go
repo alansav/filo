@@ -168,7 +168,7 @@ func (e *env) ruleAdd(ctx context.Context, s *store.Store, arg, pattern, policy 
 		return ruleErr(err, where, pattern)
 	}
 	r := e.view
-	needs := needFileDate(run)
+	needs := run.NeedFileDate()
 	title, set := "Done", "policy set on "
 	if dry {
 		title, set = "Dry run", "policy would be set on "
@@ -207,16 +207,6 @@ func (e *env) ruleAdd(ctx context.Context, s *store.Store, arg, pattern, policy 
 	return nil
 }
 
-// needFileDate counts the files a run set a policy on that need a file_date for it.
-func needFileDate(run store.RuleRun) int {
-	n := 0
-	for _, d := range run.Dated {
-		if d.NeedsFileDate() {
-			n++
-		}
-	}
-	return n
-}
 
 // ruleRunEnd ends the output of add, move and copy: a dry run's files, the ties, and the next step (next, if given;
 // else filling in the file_dates under dir, the directory's absolute path, when needs files need one).
@@ -310,7 +300,7 @@ func (e *env) ruleMove(ctx context.Context, s *store.Store, oldArg, newArg strin
 	n := int64(len(moved))
 	facts := []string{verbDone + " " + report.Plural(n, "rule", "rules") + " from " + oldWhere + " to " + newWhere,
 		set + report.Plural(int64(len(run.Dated)), "file", "files")}
-	needs := needFileDate(run)
+	needs := run.NeedFileDate()
 	if needs > 0 {
 		facts = append(facts, report.Plural(int64(needs), "needs a file_date", "need a file_date"))
 	}

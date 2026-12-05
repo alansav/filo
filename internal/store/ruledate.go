@@ -198,3 +198,14 @@ func (s *Store) RuleTies(ctx context.Context, rootID int64, today string, now ti
 	run, err := dateByRules(ctx, tx, rootID, "", nil, afterScan, today, "", now)
 	return run.Ties, err
 }
+
+// NeedFileDate counts the files the run set a policy on that need a file_date for it.
+func (run RuleRun) NeedFileDate() int {
+	n := 0
+	for _, d := range run.Dated {
+		if d.NeedsFileDate() {
+			n++
+		}
+	}
+	return n
+}

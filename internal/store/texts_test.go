@@ -63,3 +63,30 @@ func TestKeyHelpers(t *testing.T) {
 		t.Errorf("UnfitCount = %d, want 2 (soon, and 2026-02-30)", n)
 	}
 }
+
+// TestNeedsAskingAndFileDate: a policy change asks when it puts files past their date, leaves them without a file
+// date, or takes their keep_until away; a rule run counts the files it gave a period with no file date to count from.
+func TestNeedsAskingAndFileDate(t *testing.T) {
+	for _, tc := range []struct {
+		p    PolicyPreview
+		want bool
+	}{
+		{PolicyPreview{Files: 3}, false},
+		{PolicyPreview{Past: make([]PolicyFile, 1)}, true},
+		{PolicyPreview{NoFileDate: make([]PolicyFile, 1)}, true},
+		{PolicyPreview{LoseDate: make([]PolicyFile, 1)}, true},
+	} {
+		if got := tc.p.NeedsAsking(); got != tc.want {
+			t.Errorf("%+v: %v, want %v", tc.p, got, tc.want)
+		}
+	}
+	dated := func(fileDate, value string) RuleDated {
+		var d RuleDated
+		d.Policy, d.FileDate, d.PolicyValue = "bills", fileDate, value
+		return d
+	}
+	run := RuleRun{Dated: []RuleDated{dated("", "7y"), dated("2026-01-01", "7y"), dated("", Forever)}}
+	if n := run.NeedFileDate(); n != 1 {
+		t.Errorf("NeedFileDate = %d, want 1", n)
+	}
+}

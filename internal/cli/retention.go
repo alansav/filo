@@ -165,11 +165,6 @@ func policyRows(fs []store.PolicyFile) []view.FileRow {
 	return rows
 }
 
-// needsAsking reports whether a change of policy needs a question: it puts files past their date, leaves files
-// without a file_date to count from, or takes their keep_until away.
-func needsAsking(p store.PolicyPreview) bool {
-	return len(p.Past) > 0 || len(p.NoFileDate) > 0 || len(p.LoseDate) > 0
-}
 
 // showPreview writes what a change of policy would do that needs a question, each list cut to max entries (0: all).
 // It reports whether a list was cut, so the question offers l.
@@ -224,7 +219,7 @@ func (e *env) policySet(ctx context.Context, s *store.Store, name, value string,
 		r.Outcome("Unchanged", p.From.Name+" is "+value+" already")
 		return nil
 	}
-	if needsAsking(p) {
+	if p.NeedsAsking() {
 		verb, files := "Change", report.Plural(int64(p.Files), "file", "files")
 		question := fmt.Sprintf("Change %s for %s, leaving %s without a file_date?", p.From.Name, files,
 			report.Count(int64(len(p.NoFileDate))))

@@ -484,3 +484,9 @@ func (s *Store) PolicyFiles(ctx context.Context, name, today string) ([]FileItem
 	}
 	return s.Files(ctx, today, Filter{PolicyID: p.ID})
 }
+
+// NeedsAsking reports whether a change of policy needs a question: it puts files past their date, leaves files
+// without a file_date to count from, or takes their keep_until away.
+func (p PolicyPreview) NeedsAsking() bool {
+	return len(p.Past) > 0 || len(p.NoFileDate) > 0 || len(p.LoseDate) > 0
+}
