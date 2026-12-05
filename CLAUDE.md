@@ -16,22 +16,15 @@ code"); a design decision that changes during the work is changed there on the s
 nothing of it is left in `roadmap.md`, and its build notes (dates, slices, review findings, test lists) go to
 `history.md`, never into the design. So `roadmap.md` only lists work not done, and the design only what exists.
 
+`history.md` is append-only: a new entry goes at the end, dated, and an old one is never rewritten (a correction is a
+new, dated note). A roadmap item holds its value and complexity and a few lines of what and why until it is picked;
+its detailed design is written only then, so the roadmap stays a list to scan and reorder (an item found holding more
+is trimmed when it is reviewed).
+
 ## Current state
 
-Everything the design describes is built (schema 25): scan, register and report (with each root's ignore list); retention through the CSV (`filo export`, `filo update`); `filo dispose [DIR] [-y]`,
-which deletes a file only after it is re-read and found unchanged; register snapshots; duplicates (`filo duplicates
-export`, `filo duplicates apply FILE.csv`, `filo duplicates`); the terminal output (every command prints through
-`internal/view`); named retention policies (`filo retention`); directory rules (`filo rules`); showing and setting a
-file's details (`filo info`, `filo file set`, `filo file get`); finding files (`filo find`); tags (`filo tag`,
-`untag`, `tags`, `find --tag`); tag index pages (`filo indexes`), whose `NAME.html` is a find page with a script
-(tested with Node from `go test`); the combined CSV (`filo export [DIR] -o FILE`, the one CSV for retentions and tags
-since the retention and tags exports were removed), renaming by its `name` cell and moving by its `directory` cell
-(never a hidden file; a move leaves the directories it empties); bash completion (`filo completion bash`, tested with
-bash from `go test`); sharing decisions between devices through synced directories (`filo device`, `filo journal`;
-item 9), each synced tag index written by every device that shares it; the command review (item 45); restoring a
-register snapshot (`filo snapshots`, `filo snapshots restore`; item 43); the build's version and the register's
-schema (`filo version`, `filo --version`) and releases (GoReleaser, run by `.github/workflows/release.yml` on a
-release published by hand; `check.yml` on pull requests; item 22). What is next is in `docs/roadmap.md`, Next three.
+Everything the design describes is built: `docs/design.md` lists the subjects, and `filo help` the commands; the schema
+version is `SchemaVersion` in `internal/store/schema.go`. What is next is in `docs/roadmap.md`, Next three.
 **`internal/dispose` is the only code allowed to change the user's files**: deleting them only from `filo dispose` and
 `filo duplicates apply`, renaming or moving them within their root only from `filo update` (a changed `name` or `directory` cell in the
 combined CSV, making the directories a move needs; `TestOnlyDisposeChangesUserFiles` guards it); everything else stays
