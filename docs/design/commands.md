@@ -64,7 +64,10 @@
      adds or fills a blank, it does not ask, and says what it did.
   7. **Its output and help**: it prints through `internal/view`, ends with a `Next:` line when there is an obvious
      next step, and has its usage lines and flags in `internal/cli/help.go` (checked by `TestHelpListsTheRealFlags`),
-     a line in the `filo help` overview under its area, and completion for its arguments.
+     a line in the `filo help` overview under its area, and completion for its arguments. Its output has a golden
+     file in `internal/cli/testdata`, written by an end-to-end test that shows the command as a `$ filo …` line, and
+     any example of it in the design is an excerpt of that golden file (checked by tests, see [Terminal
+     output](terminal-output.md), "The design's examples are the app's output").
   8. **Its code is named after it**: the CLI file, functions, tests and golden files carry the command's name
      (`dispose.go`, `TestDispose…`, `dispose-list.txt`), so a renamed command renames them too; the register's own
      words (a policy, a synced directory) stay what they are.

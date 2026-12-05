@@ -77,6 +77,21 @@ command's output with them. The examples here are excerpts of them.
   data and hand it to components; they never format output themselves or decide plain or rich, relative or full
   paths. Each component writes whole lines, one write per line.
 - **Scope: every command**, help and errors included.
+- **The design's examples are the app's output** (2026-12-05), so they cannot drift from it:
+  - **Every fenced block under `docs/design/` without a language tag is output**, in every subject file, not only
+    this one: its lines appear, in order and contiguous, in one golden file in `internal/cli/testdata` (whichever
+    holds them). A `…` line stands for any number of lines; trailing spaces are ignored. A block that is not output
+    gets a language tag (the schema is ```` ```sql ````) and is not checked. There is no opt-out for an output
+    example: one written while designing, before the output exists, is replaced by an excerpt of its golden file
+    once the command is built, so the examples show test data (`<root>`, `a.txt`), not made-up files.
+  - **A `$ filo …` line in an example is in the golden file too**, as the test wrote it; where the golden has none
+    (the help pages), the prose says which command the example is.
+  - **`TestDesignExamplesAreGoldenOutput`** (`internal/cli`) reads `docs/design/*.md` and every golden file, and fails
+    with the document, the line and the first line of the example that no golden holds after the lines before it.
+  - **Every command has golden output**: each group and verb listed in `internal/cli/help.go` (the one list of
+    commands) appears as a `$ filo GROUP VERB` line in some golden file, and a test fails when one does not. So every
+    golden file except the help pages shows each command it runs as a `$ filo …` line, written by its test, and a new
+    command cannot skip its golden file (see [Commands](commands.md), rule 7 of a new command).
 
 Examples, from the golden files (plain form, as when piped; `<root>` is the test's root directory; what the person
 typed at a prompt is not echoed):

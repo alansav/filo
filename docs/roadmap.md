@@ -300,13 +300,6 @@ month `2026-10`, a year), how a search is written, the register's index for it, 
 
 Improvements to the three documents themselves, suggested on 2026-11-17 after the split.
 
-#### 30. A test that keeps the design's output examples honest (V6, C3)
-The examples in the design (the subject files under `docs/design/`, most of them in `terminal-output.md`) are
-excerpts of the golden files in `internal/cli/testdata`; they drift again as soon as output changes and the doc is
-not updated. A test could check that every example block under `docs/design/` still appears in a golden file, so a
-change to the output that is not carried into the doc fails the build. A Go test reading a document is a small
-coupling; in return "the design matches the app" becomes a check, not a habit.
-
 #### 32. history.md append-only (V3, C1)
 New entries go at the end, dated, and old ones are never rewritten, so the past cannot drift the way `design.md`
 did. A rule for `CLAUDE.md`, no code.
