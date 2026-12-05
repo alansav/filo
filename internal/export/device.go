@@ -45,7 +45,7 @@ func CheckDevice(ctx context.Context, s *store.Store, path string, data []byte) 
 		}
 		return next.New(fmt.Sprintf("%s was exported on %s, not on this device", path, where), there, ""), false, nil
 	case errors.Is(check, sheet.ErrMixedDevices):
-		return fmt.Errorf("%s mixes rows exported on different devices: export again", path), false, nil
+		return next.New(path+" mixes rows exported on different devices", next.ExportAgain, ""), false, nil
 	}
 	return nil, errors.Is(check, sheet.ErrNotThisDevice), nil
 }
@@ -53,7 +53,7 @@ func CheckDevice(ctx context.Context, s *store.Store, path string, data []byte) 
 // NotThisDevice refuses one of filo's CSVs whose rows name no device: exported before export IDs named one, or its
 // export column overwritten.
 func NotThisDevice(path string) error {
-	return fmt.Errorf("%s is not an export of this device: export again", path)
+	return next.New(path+" is not an export of this device", next.ExportAgain, "")
 }
 
 // FilesExport returns the first of the exports that is a combined one, or 0 if none is.
