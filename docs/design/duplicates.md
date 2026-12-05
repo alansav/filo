@@ -88,7 +88,7 @@ rules, the listing before the question and the check at the moment of deleting b
   cut a retention short.) It also means a kept copy that reaches its own date needs no rule: it outlasts every copy
   deleted, so by then every copy's retention has passed.
 - **`filo duplicates apply FILE.csv [-y] [--dry-run]`** (`--dry-run`: the checks and the overview, then nothing deleted or recorded), in order:
-  1. Read the CSV: a CSV from the first design (a `delete` column) is refused ("this CSV is from an older export:
+  1. Read the CSV: a CSV from the first design (a `delete` column) is refused ("this CSV is from an older export;
      export again"); a combined CSV is refused; one exported on another device is refused (see [Lifespan](lifespan.md),
      "An export ID names its device"); each group's values and structure are checked. A row not in its
      export, or whose `group` is not the export's group for that file (its `group` edited, pasted from another
