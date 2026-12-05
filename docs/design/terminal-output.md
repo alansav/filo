@@ -62,8 +62,9 @@ command's output with them. The examples here are excerpts of them.
   result line after each answer; `q` goes to the summary. Filo asks only when both the question and the answer are in
   a terminal (stdin and stdout): with stdout in a file (`filo dispose > log`) the question could not be seen, so it is
   not asked (2026-11-16, from the code review). Otherwise nothing is recorded or deleted, and one line says so and how
-  to go on. Standard input counts as a terminal when it is a character device, so `filo dispose </dev/null` asks, reads
-  end of input and deletes nothing (a real terminal check needs a dependency).
+  to go on. Standard input is a terminal only when its window size can be read, as for stdout, so another character
+  device is not one: `filo dispose </dev/null` does not ask, and says there is no terminal to ask in. Where the window
+  size cannot be read (Windows), any character device is trusted as a terminal.
 - **Components** (package `internal/view`). One `Renderer` holds what every component needs: the escaping writer
   (see "Output cannot act on the terminal"), whether this is a terminal, colour, the width, the home directory and
   the roots. The components are its methods: `Heading` and `Outcome` (the title line), `Section` (title, totals at

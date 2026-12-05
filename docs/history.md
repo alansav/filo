@@ -1650,3 +1650,14 @@ Built on branch `tech-health` on 2026-12-05, one slice per session, reviewed onc
   the moved logic's own unit tests in its new packages (duplicates apply, devices not seen, locate, tagging, export);
   `internal/next`, the CLI's wording of every step, and the plain steps of the store; the guard. Not tested: the CI
   workflow before its first run on GitHub, and `tagindex.Add`'s revival.
+
+## Item 26, telling a terminal from a character device: already fixed
+
+2026-12-05. Roadmap item 26 said a question was asked whenever standard input was a character device, so `filo dispose
+</dev/null` asked, and that a real check needed `golang.org/x/term`. The bug had been gone since 2026-11-15 (5ff3016,
+the terminal output components): `canPrompt` asks only when stdin's window size can be read (`view.Size`, the
+`TIOCGWINSZ` ioctl through the standard library's `syscall`), which fails on `/dev/null`, so it says there is no
+terminal to ask in, and no dependency was added. The item, and the design's line describing the bug, had not been
+updated. Branch `terminal-check`: the design now says what is built, `TestRealTerminal` pins the check (`/dev/null`, a
+file, a pipe, a buffer) and `TestDisposeFromDevNull` runs it end to end (it fails against the old mode-only check), and
+the item is removed. No code changed, so no review was run.
