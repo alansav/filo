@@ -18,6 +18,7 @@ import (
 	"github.com/alansav/filo/internal/reconcile"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/rules"
+	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/view"
 )
@@ -103,7 +104,7 @@ func (e *env) scanAll(ctx context.Context, s *store.Store, opt reconcile.Options
 	defer pr.stop()
 	failed, attention := 0, false
 	var failedRoots []string
-	var scanned []scannedRoot
+	var scanned []share.Scanned
 	for i, r := range roots {
 		o := opt
 		o.Target = r.Path
@@ -134,7 +135,7 @@ func (e *env) scanAll(ctx context.Context, s *store.Store, opt reconcile.Options
 		if renderScan(v, sum, time.Since(start)) {
 			attention = true
 		}
-		scanned = append(scanned, scannedRoot{root: sum.Root, scope: sum.Scope, filoDirs: sum.FiloDirs})
+		scanned = append(scanned, share.Scanned{Root: sum.Root, Scope: sum.Scope, FiloDirs: sum.FiloDirs})
 	}
 	e.syncedAfterScan(ctx, s, scanned)
 	if len(roots) > 1 {
@@ -173,7 +174,7 @@ func (e *env) scanTarget(ctx context.Context, s *store.Store, opt reconcile.Opti
 		return err
 	}
 	attention := renderScan(e.view, sum, time.Since(start))
-	e.syncedAfterScan(ctx, s, []scannedRoot{{root: sum.Root, scope: sum.Scope, filoDirs: sum.FiloDirs}})
+	e.syncedAfterScan(ctx, s, []share.Scanned{{Root: sum.Root, Scope: sum.Scope, FiloDirs: sum.FiloDirs}})
 	if attention {
 		e.view.Blank()
 		e.view.Next("Next: filo report")

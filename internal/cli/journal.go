@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -558,58 +557,22 @@ func (e *env) journalDevice(ctx context.Context, dbBefore, sub string, args []st
 	return e.journalRetire(ctx, s, kd, sd, *yes)
 }
 
-// deviceDir is the synced directory a trust, untrust or retire acts in: DIR when given (a synced directory this
-// device joined), or else the one synced directory where kd has a journal.
+// deviceDir is the synced directory a trust, untrust or retire acts in (see share.DeviceDir): DIR when given, or
+// else the one synced directory where kd has a journal.
 func deviceDir(ctx context.Context, s *store.Store, kd store.KnownDevice, dirArg string) (store.SyncedDir, error) {
+	abs := ""
 	if dirArg != "" {
-		abs, err := syncedDirArg(dirArg, false)
-		if err != nil {
+		var err error
+		if abs, err = syncedDirArg(dirArg, false); err != nil {
 			return store.SyncedDir{}, err
 		}
-		dirs, err := s.SyncedDirs(ctx)
-		if err != nil {
-			return store.SyncedDir{}, err
-		}
-		for _, d := range dirs {
-			if d.Abs() == abs && d.State == store.SyncedJoined {
-				return d, nil
-			}
-		}
-		return store.SyncedDir{}, fmt.Errorf("%s is not a synced directory this device joined (filo journal lists them)", abs)
 	}
-	in, err := share.Where(ctx, s, kd.Dev)
-	if err != nil {
-		return store.SyncedDir{}, err
+	sd, err := share.DeviceDir(ctx, s, kd, abs)
+	var several share.SeveralDirsError
+	if errors.As(err, &several) {
+		return sd, usageError{err.Error()}
 	}
-	switch len(in) {
-	case 0:
-		return store.SyncedDir{}, fmt.Errorf("%s has no journal in a synced directory this device joined", kd.Name)
-	case 1:
-		return in[0], nil
-	}
-	return store.SyncedDir{}, usageError{fmt.Sprintf("%s has a journal in %d synced directories: give the DIR "+
-		"(trust is per synced directory; filo journal lists them)", kd.Name, len(in))}
-}
-
-// journalOrder is the order filo journal lists a synced directory's devices in (docs/design/sharing.md,
-// "Commands"): this device first, then the others by name, by ID where names are the same. It sorts a copy.
-func journalOrder(js []store.JournalState, me string, byDev map[string]store.KnownDevice) []store.JournalState {
-	out := slices.Clone(js)
-	slices.SortFunc(out, func(a, b store.JournalState) int {
-		switch {
-		case a.Dev == b.Dev:
-			return 0
-		case a.Dev == me:
-			return -1
-		case b.Dev == me:
-			return 1
-		}
-		if c := strings.Compare(byDev[a.Dev].Name, byDev[b.Dev].Name); c != 0 {
-			return c
-		}
-		return strings.Compare(a.Dev, b.Dev)
-	})
-	return out
+	return sd, err
 }
 
 // renderDevices writes the devices of one synced directory: each one's name and key fingerprint, whether it is
@@ -627,7 +590,7 @@ func (e *env) renderDevices(dr share.DirReport, me string, devs []store.KnownDev
 		}
 	}
 	var fields []view.Field
-	for _, j := range journalOrder(dr.Journals, me, byDev) {
+	for _, j := range share.JournalOrder(dr.Journals, me, byDev) {
 		if j.Seq == 0 && j.Dev != me {
 			continue // only its standing here (vouched for): no journal of its read yet
 		}
@@ -788,20 +751,13 @@ func (e *env) journalRetire(ctx context.Context, s *store.Store, kd store.KnownD
 	return nil
 }
 
-// syncedAfterScan notes the marks the scans found and reads the journals, then says in one line what needs the
-// person, if anything (filo journal has the rest). A problem here never fails the scan.
-func (e *env) syncedAfterScan(ctx context.Context, s *store.Store, sums []scannedRoot) {
-	now := now()
-	for _, sr := range sums {
-		root, err := s.RootAt(ctx, sr.root)
-		if err != nil {
-			continue
-		}
-		if err := share.NoteMarks(ctx, s, root, sr.scope, sr.filoDirs, now); err != nil {
-			e.errorLine("warning: noting the synced directories found: " + err.Error())
-		}
+// syncedAfterScan notes the marks the scans found and reads the journals (share.AfterScan), then says in one line
+// what needs the person, if anything (filo journal has the rest). A problem here never fails the scan.
+func (e *env) syncedAfterScan(ctx context.Context, s *store.Store, scans []share.Scanned) {
+	rep, noteErrs, err := share.AfterScan(ctx, s, scans, now())
+	for _, err := range noteErrs {
+		e.errorLine("warning: noting the synced directories found: " + err.Error())
 	}
-	rep, err := e.importAll(ctx, s)
 	if err != nil {
 		e.errorLine("warning: reading the synced directories' journals: " + err.Error())
 		return
@@ -810,20 +766,15 @@ func (e *env) syncedAfterScan(ctx context.Context, s *store.Store, sums []scanne
 	if err != nil {
 		return
 	}
-	strange, conflicts := 0, 0
-	for _, d := range rep.Dirs {
-		strange += len(d.Strange)
-		conflicts += d.Conflicts
-	}
 	var facts []string
 	if n := rep.Problems(); n > 0 {
 		facts = append(facts, report.Plural(int64(n), "problem", "problems"))
 	}
-	if strange > 0 {
-		facts = append(facts, report.Plural(int64(strange), "device not trusted", "devices not trusted"))
+	if n := rep.Strange(); n > 0 {
+		facts = append(facts, report.Plural(int64(n), "device not trusted", "devices not trusted"))
 	}
-	if conflicts > 0 {
-		facts = append(facts, report.Plural(int64(conflicts), "decision in conflict", "decisions in conflict"))
+	if n := rep.Conflicts(); n > 0 {
+		facts = append(facts, report.Plural(int64(n), "decision in conflict", "decisions in conflict"))
 	}
 	if len(found) > 0 {
 		facts = append(facts, report.Plural(int64(len(found)), "mark found", "marks found"))
@@ -835,12 +786,6 @@ func (e *env) syncedAfterScan(ctx context.Context, s *store.Store, sums []scanne
 	r.Blank()
 	r.Outcome("Synced", facts...)
 	r.Next("Next: filo journal")
-}
-
-// scannedRoot is what syncedAfterScan needs of one scan: where it was, and the directories holding .filo.
-type scannedRoot struct {
-	root, scope string
-	filoDirs    []string
 }
 
 // syncedReport writes the report's Synced part: each joined synced directory's problems, and the marks found.
@@ -913,63 +858,34 @@ func (e *env) warnNotSeen(ctx context.Context, s *store.Store, rep share.Report)
 	return nil
 }
 
-// takeOwnRestored takes this device's own newer journal lines in without asking in each synced directory whose
-// restored mark the register carries (put back by filo snapshots restore; docs/design/sharing.md, Identity cases), so
-// a timer does not stall on the question, and clears a directory's mark once this run has read it: only the first
-// sync that reads it after a restore is spared the question, and copy detection stays for every other case. A
-// directory not read this run (not found, not mounted) keeps its mark; a mark of a directory no longer joined is
-// cleared. Said on stderr, as the other notes of an import, so a timer's log keeps it. A synced directory where the
-// lines cannot be taken in (a fork: two machines write as this device) is warned about and left as it is, so
-// askAhead asks about it as about any other. A dry run changes nothing and leaves the marks. It returns the report as
-// it is after.
+// takeOwnRestored takes this device's own newer journal lines in without asking where the register was restored from
+// a snapshot (share.TakeOwnRestored), so a timer does not stall on the question. Said on stderr, as the other notes
+// of an import, so a timer's log keeps it. A synced directory where the lines cannot be taken in is warned about and
+// left as it is, so askAhead asks about it as about any other. A dry run changes nothing and leaves the marks. It
+// returns the report as it is after.
 func (e *env) takeOwnRestored(ctx context.Context, s *store.Store, rep share.Report) (share.Report, error) {
 	if e.dryRun || e.cmd == "__complete" {
 		return rep, nil
 	}
-	marked, err := s.Restored(ctx)
-	if err != nil || len(marked) == 0 {
-		return rep, err
-	}
-	taken := false
-	joined := map[string]bool{}
-	for _, dr := range rep.Dirs {
-		id := dr.Dir.SyncID
-		joined[id] = true
-		if !marked[id] || !dr.Read {
+	taken, err := share.TakeOwnRestored(ctx, s, rep, now())
+	took := false
+	for _, t := range taken {
+		if t.Err != nil {
+			e.errorLine("warning: " + e.view.Tilde(t.Dir.Abs()) + ": " + t.Err.Error())
 			continue
 		}
-		if dr.Ahead {
-			n, problems, err := takeOwn(ctx, s, dr.Dir, now())
-			if err != nil {
-				e.errorLine("warning: " + e.view.Tilde(dr.Dir.Abs()) + ": " + err.Error())
-			} else {
-				e.errorLine(report.Plural(int64(n), "line", "lines") + " of this device's taken in, in " +
-					e.view.Tilde(dr.Dir.Abs()) + ": the register was restored from a snapshot")
-				for _, p := range problems {
-					e.errorLine("warning: " + p)
-				}
-				taken = true
-			}
+		e.errorLine(report.Plural(int64(t.Lines), "line", "lines") + " of this device's taken in, in " +
+			e.view.Tilde(t.Dir.Abs()) + ": the register was restored from a snapshot")
+		for _, p := range t.Problems {
+			e.errorLine("warning: " + p)
 		}
-		if err := s.ClearRestored(ctx, id); err != nil {
-			return rep, err
-		}
+		took = true
 	}
-	for id := range marked {
-		if !joined[id] {
-			if err := s.ClearRestored(ctx, id); err != nil {
-				return rep, err
-			}
-		}
-	}
-	if !taken {
-		return rep, nil
+	if err != nil || !took {
+		return rep, err
 	}
 	return e.importAll(ctx, s)
 }
-
-// takeOwn is share.TakeOwn (a variable so a test can make it fail).
-var takeOwn = share.TakeOwn
 
 // askAhead asks, for each synced directory where this device's journal holds lines its register does not, which it
 // is (docs/design/sharing.md, Identity cases): the register was restored from a snapshot or a backup (those lines are
@@ -980,12 +896,7 @@ func (e *env) askAhead(ctx context.Context, s *store.Store, rep share.Report) (s
 	if !e.canPrompt() || e.cmd == "__complete" || e.dryRun {
 		return rep, nil
 	}
-	var ahead []store.SyncedDir
-	for _, dr := range rep.Dirs {
-		if dr.Ahead {
-			ahead = append(ahead, dr.Dir)
-		}
-	}
+	ahead := rep.Ahead()
 	if len(ahead) == 0 {
 		return rep, nil
 	}
