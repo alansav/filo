@@ -102,60 +102,57 @@ func (e *env) scanAll(ctx context.Context, s *store.Store, opt reconcile.Options
 	v := e.view
 	pr := e.startProgress(&opt)
 	defer pr.stop()
-	failed, attention := 0, false
-	var failedRoots []string
-	var scanned []share.Scanned
-	for i, r := range roots {
-		o := opt
-		o.Target = r.Path
+	attention := false
+	failed, scanned, err := share.ScanRoots(ctx, s, opt, roots, runScan, func(i int, r store.Root) {
 		if len(roots) > 1 {
 			pr.of(i+1, len(roots))
 		}
 		pr.label(r.Path)
-		start := time.Now()
-		sum, err := runScan(ctx, s, o)
+	}, func(rs share.RootScan) {
 		pr.clear()
-		if err != nil && ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if i > 0 {
+		if rs.Index > 0 {
 			v.Blank()
 		}
-		if err != nil {
-			v.Heading("Scan", view.Where{Roots: []string{r.Path}})
-			if errors.Is(err, store.ErrNotMounted) && r.MountPath != "" {
-				v.CountName(view.Refused, "not scanned: the root looks unmounted (", r.MountPath, " is not mounted)")
+		if rs.Err != nil {
+			v.Heading("Scan", view.Where{Roots: []string{rs.Root.Path}})
+			if errors.Is(rs.Err, store.ErrNotMounted) && rs.Root.MountPath != "" {
+				v.CountName(view.Refused, "not scanned: the root looks unmounted (", rs.Root.MountPath, " is not mounted)")
 			} else {
-				v.Count(view.Refused, "not scanned: "+err.Error())
+				v.Count(view.Refused, "not scanned: "+rs.Err.Error())
 			}
-			failed++
-			failedRoots = append(failedRoots, r.Path)
-			continue
+			return
 		}
-		if renderScan(v, sum, time.Since(start)) {
+		if renderScan(v, rs.Summary, rs.Took) {
 			attention = true
 		}
-		scanned = append(scanned, share.Scanned{Root: sum.Root, Scope: sum.Scope, FiloDirs: sum.FiloDirs})
+	})
+	if err != nil {
+		pr.clear()
+		return err
 	}
 	e.syncedAfterScan(ctx, s, scanned)
+	var failedRoots []string
+	for _, r := range failed {
+		failedRoots = append(failedRoots, r.Path)
+	}
 	if len(roots) > 1 {
 		v.Blank()
 		facts := []string{report.Plural(int64(len(roots)), "root", "roots"),
-			report.Count(int64(len(roots)-failed)) + " scanned"}
-		if failed > 0 {
-			facts = append(facts, report.Count(int64(failed))+" failed")
+			report.Count(int64(len(roots)-len(failed))) + " scanned"}
+		if len(failed) > 0 {
+			facts = append(facts, report.Count(int64(len(failed)))+" failed")
 		}
 		v.Outcome("Done", facts...)
-	} else if attention || failed > 0 {
+	} else if attention || len(failed) > 0 {
 		v.Blank()
 	}
-	if attention || failed > 0 {
+	if attention || len(failed) > 0 {
 		v.Next("Next: filo report")
 	}
-	if failed > 0 {
+	if len(failed) > 0 {
 		// The reason is on stdout, in its place; one line on stderr too, so a timer that keeps only stderr (filo
 		// scan >/dev/null) still logs which roots failed.
-		e.errorLine(report.Plural(int64(failed), "root", "roots") + " could not be scanned: " +
+		e.errorLine(report.Plural(int64(len(failed)), "root", "roots") + " could not be scanned: " +
 			strings.Join(failedRoots, ", "))
 		return errReported
 	}
@@ -174,7 +171,7 @@ func (e *env) scanTarget(ctx context.Context, s *store.Store, opt reconcile.Opti
 		return err
 	}
 	attention := renderScan(e.view, sum, time.Since(start))
-	e.syncedAfterScan(ctx, s, []share.Scanned{{Root: sum.Root, Scope: sum.Scope, FiloDirs: sum.FiloDirs}})
+	e.syncedAfterScan(ctx, s, []share.Scanned{share.ScannedOf(sum)})
 	if attention {
 		e.view.Blank()
 		e.view.Next("Next: filo report")

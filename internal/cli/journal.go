@@ -754,18 +754,18 @@ func (e *env) journalRetire(ctx context.Context, s *store.Store, kd store.KnownD
 // syncedAfterScan notes the marks the scans found and reads the journals (share.AfterScan), then says in one line
 // what needs the person, if anything (filo journal has the rest). A problem here never fails the scan.
 func (e *env) syncedAfterScan(ctx context.Context, s *store.Store, scans []share.Scanned) {
-	rep, noteErrs, err := share.AfterScan(ctx, s, scans, now())
-	for _, err := range noteErrs {
+	y := share.SyncAfterScan(ctx, s, scans, now())
+	for _, err := range y.NoteErrs {
 		e.errorLine("warning: noting the synced directories found: " + err.Error())
 	}
-	if err != nil {
-		e.errorLine("warning: reading the synced directories' journals: " + err.Error())
+	if y.Err != nil {
+		e.errorLine("warning: reading the synced directories' journals: " + y.Err.Error())
 		return
 	}
-	found, err := share.FoundMarks(ctx, s)
-	if err != nil {
+	if y.FoundErr != nil {
 		return
 	}
+	rep, found := y.Report, y.Found
 	var facts []string
 	if n := rep.Problems(); n > 0 {
 		facts = append(facts, report.Plural(int64(n), "problem", "problems"))
