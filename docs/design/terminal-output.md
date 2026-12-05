@@ -76,6 +76,17 @@ command's output with them. The examples here are excerpts of them.
   `Next`. Commands build the
   data and hand it to components; they never format output themselves or decide plain or rich, relative or full
   paths. Each component writes whole lines, one write per line.
+- **Hints are the CLI's** (decided 2026-12-05, item 53): what to type next (`run filo scan`, `filo journal lists
+  them`, `use --db`, `pass --in-git`) names a command or a flag, and only the command line has those; another front
+  end would offer a button. So no package outside `internal/cli` and `internal/view` puts a command or a flag in a
+  message. A package says what the next step is as a value of package `internal/next`: a `next.Step` (one constant
+  per kind of step, with the one argument some need, such as a path or a policy name), carried by a refusal or a
+  skip reason (`next.Reason`: the text and its step) or by an error (`next.Wrap`, a `next.Error` whose message is
+  the error's alone, found again with `errors.As`). The CLI words every step in one table (`internal/cli/next.go`),
+  so the output reads as before: `no longer at this path; run filo scan`. What is recorded rather than advised
+  stays as it is: an event's detail (`renamed by filo update`) names the command that did it, and "this filo" or
+  "not a filo register" name the program, not a step. `TestNoHintsOutsideTheCLI` (`internal/cli`) fails on a
+  `filo GROUP` or a `--flag` in a string literal of any other package, outside its tests and its event details.
 - **Scope: every command**, help and errors included.
 - **The design's examples are the app's output** (2026-12-05), so they cannot drift from it:
   - **Every fenced block under `docs/design/` without a language tag is output**, in every subject file, not only
