@@ -112,7 +112,7 @@ func TestWithPaths(t *testing.T) {
 		{"a value holding %p is text", "now a symlink (%p to %s)", []any{Path{"/data", "a"}, "x%py"},
 			"now a symlink (/data/a to x%py)",
 			[]Part{{Text: "now a symlink ("}, {Path: Path{"/data", "a"}, IsPath: true}, {Text: " to x%py)"}}},
-		{"%% and other verbs", "100%% %d%", nil, "100% %d%", []Part{{Text: "100% %d%"}}},
+		{"%% and other verbs", "100%% %d%é%", nil, "100% %d%é%", []Part{{Text: "100% %d%é%"}}},
 		{"a missing value", "at %p and %s", []any{"a"}, "at %!p(MISSING) and a",
 			[]Part{{Text: "at %!p(MISSING) and a"}}},
 		{"the root itself, and a path in no root", "%p, %p", []any{Path{"/data", "."}, Path{"", "/x/y"}}, "/data, /x/y",
@@ -134,12 +134,12 @@ func TestWithPaths(t *testing.T) {
 func TestPartsCarried(t *testing.T) {
 	p := Path{Root: "/data", Rel: "x"}
 	r := WithPaths("kept %p", testStep, "a", p).Prefix("b: ")
-	want := []Part{{Text: "b: "}, {Text: "kept "}, {Path: p, IsPath: true}}
+	want := []Part{{Text: "b: kept "}, {Path: p, IsPath: true}}
 	if r.Text != "b: kept /data/x" || r.Step != testStep || !slices.Equal(r.Parts(), want) {
 		t.Errorf("Prefix = %q %v, parts %+v", r.Text, r.Step, r.Parts())
 	}
 	j := Join(Text("one"), WithPaths("kept %p", None, "", p), Text("one"))
-	want = []Part{{Text: "one"}, {Text: "; "}, {Text: "kept "}, {Path: p, IsPath: true}}
+	want = []Part{{Text: "one; kept "}, {Path: p, IsPath: true}}
 	if j.Text != "one; kept /data/x" || !slices.Equal(j.Parts(), want) {
 		t.Errorf("Join = %q, parts %+v", j.Text, j.Parts())
 	}
@@ -158,8 +158,7 @@ func TestCat(t *testing.T) {
 	p := Path{Root: "/data", Rel: "x"}
 	r := Cat(Text("none ("), WithPaths("%p: ", None, "", p), With("gone", testStep, "a"), Text("; gone"),
 		With(")", testStep+1, "b"))
-	want := []Part{{Text: "none ("}, {Path: p, IsPath: true}, {Text: ": "}, {Text: "gone"}, {Text: "; gone"},
-		{Text: ")"}}
+	want := []Part{{Text: "none ("}, {Path: p, IsPath: true}, {Text: ": gone; gone)"}}
 	if r.Text != "none (/data/x: gone; gone)" || r.Step != testStep || r.Arg != "a" || !slices.Equal(r.Parts(), want) {
 		t.Errorf("Cat = %q, step %v %q, parts %+v", r.Text, r.Step, r.Arg, r.Parts())
 	}

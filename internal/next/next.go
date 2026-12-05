@@ -122,13 +122,7 @@ type Part struct {
 // %!p(MISSING) or %!s(MISSING), as fmt does.
 func WithPaths(template string, s Step, arg string, values ...any) Reason {
 	var parts []Part
-	text := func(t string) {
-		if n := len(parts); n > 0 && !parts[n-1].IsPath {
-			parts[n-1].Text += t
-		} else if t != "" {
-			parts = append(parts, Part{Text: t})
-		}
-	}
+	text := func(t string) { parts = append(parts, Part{Text: t}) }
 	for {
 		i := strings.IndexByte(template, '%')
 		if i < 0 || i == len(template)-1 {
@@ -137,6 +131,11 @@ func WithPaths(template string, s Step, arg string, values ...any) Reason {
 		}
 		text(template[:i])
 		verb := template[i+1]
+		if verb != '%' && verb != 'p' && verb != 's' {
+			text("%") // not a marker: the % and what follows are text
+			template = template[i+1:]
+			continue
+		}
 		template = template[i+2:]
 		switch verb {
 		case '%':
@@ -158,30 +157,36 @@ func WithPaths(template string, s Step, arg string, values ...any) Reason {
 					continue
 				}
 			}
-		default:
-			text("%" + string(verb))
-			continue
 		}
 		text("%!" + string(verb) + "(MISSING)")
 	}
 	return withParts(parts, s, arg)
 }
 
-// withParts is the reason of these parts, its Text their whole text.
+// withParts is the reason of these parts, its Text their whole text. Texts next to each other become one part, and
+// empty ones are left out, so the same reason always has the same parts.
 func withParts(parts []Part, s Step, arg string) Reason {
 	var b strings.Builder
+	var out []Part
 	hasPath := false
 	for _, p := range parts {
-		if p.IsPath {
+		switch n := len(out); {
+		case p.IsPath:
 			b.WriteString(p.Path.Abs())
 			hasPath = true
-		} else {
+			out = append(out, p)
+		case p.Text == "":
+		case n > 0 && !out[n-1].IsPath:
 			b.WriteString(p.Text)
+			out[n-1].Text += p.Text
+		default:
+			b.WriteString(p.Text)
+			out = append(out, p)
 		}
 	}
 	r := Reason{Text: b.String(), Step: s, Arg: arg}
 	if hasPath {
-		r.parts = &parts
+		r.parts = &out
 	}
 	return r
 }
