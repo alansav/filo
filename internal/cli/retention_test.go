@@ -171,11 +171,11 @@ func TestRetentionUsage(t *testing.T) {
 // TestRetentionGolden: a session of filo retention, in plain text.
 func TestRetentionGolden(t *testing.T) {
 	p := newPolicyTest(t)
-	p.filo(ExitOK, "", false, "retention", "add", "last-year", "2025-12-31")
 	var out string
 	run := func(stdin string, terminal bool, args ...string) {
 		out += "$ filo " + strings.Join(args, " ") + "\n\n" + p.filo(ExitOK, stdin, terminal, args...).stdout + "\n"
 	}
+	run("", false, "retention", "add", "last-year", "2025-12-31")
 	run("", false, "retention")
 	run("", false, "retention", "info", "bills")
 	run("y\n", true, "retention", "set", "bills", "3y")

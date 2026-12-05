@@ -68,3 +68,9 @@ func TestCompletionScriptInBash(t *testing.T) {
 		}
 	}
 }
+
+// TestCompletionBashGolden: the script filo completion bash prints.
+func TestCompletionBashGolden(t *testing.T) {
+	ct := newCLITest(t)
+	golden(t, "completion-bash.txt", ct.root, "$ filo completion bash\n"+ct.filo(ExitOK, "", false, "completion", "bash").stdout)
+}

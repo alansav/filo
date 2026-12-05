@@ -1,0 +1,13 @@
+$ filo file get ~/receipts/coffee.pdf --retention
+7y
+
+$ filo file get ~/receipts/coffee.pdf --retention --keep-until
+retention    7y
+keep_until   2031-03-31
+
+$ filo file get ~/receipts/*.pdf --retention --keep-until
+    retention    keep_until
+    7y           2031-03-31   ~/receipts/coffee.pdf
+    2030-02-28   2030-02-28   ~/receipts/lunch.pdf
+    forever      forever      ~/receipts/taxi.pdf
+

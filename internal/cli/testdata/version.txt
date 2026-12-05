@@ -1,0 +1,5 @@
+$ filo version
+filo   v0.1.0
+    commit    821e34402b38   2026-12-01 22:21
+    database  ~/filo.db
+    schema    25   created <today>
