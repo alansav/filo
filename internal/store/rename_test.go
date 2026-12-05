@@ -318,7 +318,7 @@ func TestUpdateFilesMoves(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if res.Unchanged != 1 || len(res.Refusals) != 1 || !strings.Contains(res.Refusals[0].Reason.Text, "export again") {
+		if res.Unchanged != 1 || len(res.Refusals) != 1 || res.Refusals[0].Reason.Step != next.ExportAgain {
 			t.Errorf("result %+v", res)
 		}
 	})

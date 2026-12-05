@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/alansav/filo/internal/next"
 )
 
 // Named retention policies (docs/design/lifespan.md, docs/design/named-retention-policies.md): the register and store,
@@ -647,8 +649,8 @@ func TestOldCSVAfterMove(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(res.Refusals) != 1 || res.Refusals[0].Reason.Text != "its retention was changed after export #"+
-			strconv.FormatInt(ex, 10)+"; export again" || res.PoliciesCreated != 0 {
+		want := next.With("its retention was changed after export #"+strconv.FormatInt(ex, 10), next.ExportAgain, "")
+		if len(res.Refusals) != 1 || res.Refusals[0].Reason != want || res.PoliciesCreated != 0 {
 			t.Errorf("rename %v: %+v, want the row refused and no policy created", rename, res)
 		}
 		if a := e.files("2026-11-16")["a"]; a.Policy != "bills" {

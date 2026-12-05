@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/tags"
 )
 
@@ -202,7 +203,7 @@ func TestUpdateTags(t *testing.T) {
 			{Line: 8, ExportID: id, FileID: 999, Tags: cell(t, "x")},
 		}, false, nil)
 		want := map[int]string{
-			2: "its tags were changed after export #1 (now later); export again",
+			2: "its tags were changed after export #1 (now later)", // then export again (its step)
 			3: "deleted by filo since the export",
 			4: "export #99 is not in this register",
 			5: "export #2 is a tags export, not a combined export",
@@ -212,6 +213,9 @@ func TestUpdateTags(t *testing.T) {
 		for _, rf := range res.Refusals {
 			if w, ok := want[rf.Line]; !ok || !strings.Contains(rf.Reason.Text, w) {
 				t.Errorf("line %d refused: %q, want %q", rf.Line, rf.Reason.Text, w)
+			}
+			if rf.Line == 2 && rf.Reason.Step != next.ExportAgain {
+				t.Errorf("line 2 refused with step %v, want export again", rf.Reason.Step)
 			}
 			delete(want, rf.Line)
 		}

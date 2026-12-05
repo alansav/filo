@@ -14,7 +14,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alansav/filo/internal/duplicates"
 	"github.com/alansav/filo/internal/next"
+	"github.com/alansav/filo/internal/store"
 )
 
 // TestHintsWordEveryStep: every step a package can return has its wording here (docs/design/terminal-output.md,
@@ -76,6 +78,31 @@ func TestStoreHints(t *testing.T) {
 	ct.contains("no such file", ct.filo(ExitError, "", false, "duplicates", "include",
 		filepath.Join(ct.root, "zz")).stderr,
 		"not a file in the register, nor an excluded directory: check the path, or run filo scan\n")
+}
+
+// TestPlainStepHints: errors whose next step is one of Filo's own actions in plain words, worded as before they
+// carried a step (the "; export again" of duplicates and its ": export again" made one).
+func TestPlainStepHints(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"no other scan", store.ErrNoOtherScan, "files that moved out of it name its scans, and no other root has " +
+			"been scanned: scan the root they are in first"},
+		{"rules there", store.RulesThereError{Rules: make([]store.Rule, 2)}, "2 rules: it has rules already: remove them first, or add the " +
+			"rules by hand"},
+		{"another filesystem", next.New("/r/m is on a different filesystem from root /r", next.AddOwnRoot, ""),
+			"/r/m is on a different filesystem from root /r; add it as its own root"},
+		{"an older duplicates CSV", duplicates.ErrOlderCSV, "this CSV is from an older export (a delete column of " +
+			"Y and N); export again"},
+		{"no action column", duplicates.ErrNoAction, "the CSV has no action column; put it back with that name, or " +
+			"export again"},
+	} {
+		if got := errText(tt.err); got != tt.want {
+			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
+		}
+	}
 }
 
 // TestDuplicatesHints: a combined CSV given to filo duplicates apply is refused with where it goes.

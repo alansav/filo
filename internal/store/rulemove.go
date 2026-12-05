@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/alansav/filo/internal/next"
 )
 
 // Moving and copying directory rules (docs/design/lifespan.md, docs/design/directory-rules.md, filo rules move and
@@ -16,7 +18,7 @@ var (
 	// ErrNoRulesToMove means a move or copy from a directory with no rules at or below it.
 	ErrNoRulesToMove = errors.New("no rules at or below it")
 	// ErrRulesThere means a move or copy to a directory that has rules at or below it: they are never merged.
-	ErrRulesThere = errors.New("it has rules already: remove them first, or add the rules by hand")
+	ErrRulesThere = next.New("it has rules already", next.RemoveRulesFirst, "")
 	// ErrRuleInside means a move or copy of a directory's rules to itself or a directory inside it.
 	ErrRuleInside = errors.New("it is the directory moved from, or inside it")
 )

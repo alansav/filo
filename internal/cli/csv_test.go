@@ -215,7 +215,7 @@ func TestRetentionRoundTrip(t *testing.T) {
 	filo(ExitOK, "", false, "scan")
 	editCSV(t, r3, setRetention(map[string]string{"c.txt": "2027-06-30"}))
 	contains("changed", filo(ExitError, "", false, "update", r3).stdout,
-		"docs/c.txt: changed since export #3; export again to set its retention")
+		"docs/c.txt: changed since export #3; export again")
 	wantDates("changed", map[string]string{"docs/2023-03 invoice.pdf": "2026-11-10 changed"})
 	contains("delete after a change", filo(ExitOK, "", false, "dispose").stdout, "No files are past their retention.")
 

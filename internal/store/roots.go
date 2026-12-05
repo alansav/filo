@@ -388,7 +388,8 @@ func (s *Store) Resolve(ctx context.Context, target string) (Root, string, error
 		return Root{}, "", fmt.Errorf("root %s: %w", best.Path, err)
 	}
 	if tid.Dev != rid.Dev {
-		return Root{}, "", fmt.Errorf("%s is on a different filesystem from root %s; add it as its own root", p, best.Path)
+		return Root{}, "", next.New(fmt.Sprintf("%s is on a different filesystem from root %s", p, best.Path),
+			next.AddOwnRoot, "")
 	}
 
 	rel, err := filepath.Rel(base, p)

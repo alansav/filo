@@ -27,13 +27,16 @@ const (
 	ListIndexes  // the tag indexes
 
 	// Roots and scans.
-	AddRoot         // add the path as a root
-	ScanInside      // scan the directory inside a root (Arg: its path)
-	ScanToRead      // scan, so the file is read
-	ScanIfMoved     // scan, if the file was moved
-	CheckPathOrScan // check the path given, or scan
-	GiveFileDate    // give a file_date along with the retention
-	KeepFileDate    // a file_date cannot be cleared while the retention counts from it
+	AddRoot          // add the path as a root
+	AddOwnRoot       // a path on another filesystem than the root it is in: add it as its own root
+	ScanTheirRoot    // scan the root the files are in first
+	RemoveRulesFirst // a directory with rules already: remove them first, or add the rules by hand
+	ScanInside       // scan the directory inside a root (Arg: its path)
+	ScanToRead       // scan, so the file is read
+	ScanIfMoved      // scan, if the file was moved
+	CheckPathOrScan  // check the path given, or scan
+	GiveFileDate     // give a file_date along with the retention
+	KeepFileDate     // a file_date cannot be cleared while the retention counts from it
 
 	// Synced directories and devices.
 	ListJournals              // the devices and synced directories, which the journal command lists

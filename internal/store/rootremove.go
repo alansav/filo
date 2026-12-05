@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+
+	"github.com/alansav/filo/internal/next"
 )
 
 // Removing a root (docs/design/roots.md, "Removing a root"): the register forgets it as if it had never been added.
@@ -16,8 +18,8 @@ var ErrRootHasIndex = errors.New("a tag index has its pages inside it")
 
 // ErrNoOtherScan refuses removing a root when files outside it still name its scans (they moved out of it) and no
 // other root has a scan to name instead.
-var ErrNoOtherScan = errors.New("files that moved out of it name its scans, and no other root has been scanned: " +
-	"scan the root they are in first")
+var ErrNoOtherScan = next.New("files that moved out of it name its scans, and no other root has been scanned",
+	next.ScanTheirRoot, "")
 
 // RootRemoval is what removing a root forgets, counted.
 type RootRemoval struct {
