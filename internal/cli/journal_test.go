@@ -792,11 +792,7 @@ func TestJournalGolden(t *testing.T) {
 	}
 	lap.filo(ExitOK, "", false, "device", "name", "laptop")
 	desk.filo(ExitOK, "", false, "device", "name", "desktop")
-	// The devices are listed by ID, which is random: the desktop gets new ones until its ID sorts after the laptop's.
 	lapID := deviceLine(t, lap.filo(ExitOK, "", false, "device").stdout, "ID")
-	for deviceLine(t, desk.filo(ExitOK, "", false, "device").stdout, "ID") < lapID {
-		desk.filo(ExitOK, "", false, "device", "new", "-y")
-	}
 	lap.filo(ExitOK, "", false, "roots", "add", lap.root)
 	desk.filo(ExitOK, "", false, "roots", "add", desk.root)
 	lap.env["HOME"], desk.env["HOME"] = lap.root, desk.root // paths show as ~/Sync
