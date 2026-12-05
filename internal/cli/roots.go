@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/alansav/filo/internal/locate"
 	"github.com/alansav/filo/internal/reconcile"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/store"
@@ -378,29 +378,10 @@ func (e *env) rootsRemove(ctx context.Context, dbBefore string, args []string) e
 // not mounted, or gone), by its path as typed, so a root that is not reachable can still be removed or have its
 // ignore list changed. cmd names the command in the refusal of a directory inside a root.
 func rootNamed(ctx context.Context, s *store.Store, arg, cmd string) (store.Root, error) {
-	root, err := s.RootAt(ctx, arg)
-	if errors.Is(err, store.ErrNoRoot) {
-		// A directory inside a root names the root it is in (docs/design/roots.md, "Removing a root").
-		if in, rel, rerr := s.Resolve(ctx, arg); rerr == nil && rel != "" {
-			return store.Root{}, fmt.Errorf("%s is inside the root %s, not a root itself: filo %s takes a root "+
-				"(filo roots lists them)", store.AbsPath(in.Path, rel), in.Path, cmd)
-		}
+	root, err := locate.Root(ctx, s, arg)
+	var inside locate.InsideRootError
+	if errors.As(err, &inside) {
+		return store.Root{}, fmt.Errorf("%s: filo %s takes a root (filo roots lists them)", inside.Error(), cmd)
 	}
-	if err == nil || errors.Is(err, store.ErrNoRoot) {
-		return root, err
-	}
-	abs, aerr := filepath.Abs(arg)
-	if aerr != nil {
-		return store.Root{}, aerr
-	}
-	roots, rerr := s.Roots(ctx)
-	if rerr != nil {
-		return store.Root{}, rerr
-	}
-	for _, rt := range roots {
-		if rt.Path == filepath.Clean(abs) {
-			return rt, nil
-		}
-	}
-	return store.Root{}, err
+	return root, err
 }

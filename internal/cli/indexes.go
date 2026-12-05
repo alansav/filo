@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/alansav/filo/internal/locate"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
@@ -93,14 +94,7 @@ func indexDir(ctx context.Context, s *store.Store, arg string) (store.Root, stri
 	if err != nil {
 		return store.Root{}, "", err
 	}
-	fi, err := os.Stat(p)
-	switch {
-	case err != nil:
-		return store.Root{}, "", fmt.Errorf("%s: %w", p, err)
-	case !fi.IsDir():
-		return store.Root{}, "", fmt.Errorf("%s is not a directory: an index is for a directory's files", p)
-	}
-	return s.Resolve(ctx, p)
+	return locate.IndexDir(ctx, s, p)
 }
 
 func (e *env) indexAdd(ctx context.Context, s *store.Store, arg, name string) error {
@@ -320,39 +314,13 @@ func findIndex(ctx context.Context, s *store.Store, arg, name string, gone bool)
 	if err != nil {
 		return store.TagIndex{}, err
 	}
-	var root store.Root
-	var dir string
-	root, dir, err = indexDir(ctx, s, p)
-	if err != nil && gone {
-		// Not a directory on a root that can be reached (gone, or on a drive not mounted): found by its path alone.
-		root, dir, err = s.Locate(ctx, p)
+	ix, err := locate.Index(ctx, s, p, name, gone)
+	var several locate.SeveralIndexesError
+	if errors.As(err, &several) {
+		return ix, usageError{fmt.Sprintf("%s has %d indexes, %s: give one with --page", several.Where,
+			len(several.Names), joinAnd(several.Names))}
 	}
-	if err != nil {
-		return store.TagIndex{}, err
-	}
-	all, err := s.TagIndexes(ctx)
-	if err != nil {
-		return store.TagIndex{}, err
-	}
-	var here []store.TagIndex
-	var names []string
-	for _, ix := range all {
-		if ix.RootID == root.ID && ix.Dir == dir && (name == "" || strings.EqualFold(ix.Name, name)) {
-			here = append(here, ix)
-			names = append(names, ix.Name)
-		}
-	}
-	where := store.AbsPath(root.Path, dir)
-	switch {
-	case len(here) == 1:
-		return here[0], nil
-	case len(here) == 0 && name != "":
-		return store.TagIndex{}, fmt.Errorf("%s has no index named %s (filo indexes lists them)", where, name)
-	case len(here) == 0:
-		return store.TagIndex{}, fmt.Errorf("%s has no index (filo indexes lists them)", where)
-	}
-	return store.TagIndex{}, usageError{fmt.Sprintf("%s has %d indexes, %s: give one with --page", where, len(here),
-		joinAnd(names))}
+	return ix, err
 }
 
 func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string, yes bool) error {

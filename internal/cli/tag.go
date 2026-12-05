@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alansav/filo/internal/locate"
 	"github.com/alansav/filo/internal/reconcile"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/store"
@@ -337,8 +338,8 @@ func tagTargetOf(ctx context.Context, s *store.Store, p string, add bool) (tagTa
 	case !fi.Mode().IsRegular():
 		return tagTarget{}, "not a regular file", nil
 	}
-	root, rel, _, err := locatePath(ctx, s, p)
-	if errors.As(err, new(outsideError)) {
+	root, rel, _, err := locate.Path(ctx, s, p)
+	if errors.As(err, new(locate.OutsideError)) {
 		return tagTarget{}, "outside every root", nil
 	}
 	if err != nil {

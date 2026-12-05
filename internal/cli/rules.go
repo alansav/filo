@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/alansav/filo/internal/locate"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/rules"
 	"github.com/alansav/filo/internal/share"
@@ -113,14 +114,7 @@ func ruleDir(ctx context.Context, s *store.Store, arg string, gone bool) (store.
 	if err != nil {
 		return store.Root{}, "", err
 	}
-	fi, statErr := os.Stat(p)
-	switch {
-	case statErr == nil && !fi.IsDir():
-		return store.Root{}, "", fmt.Errorf("%s is not a directory: a rule is for a directory's files", p)
-	case statErr == nil || !gone:
-		return s.Resolve(ctx, p)
-	}
-	return s.Locate(ctx, p)
+	return locate.RuleDir(ctx, s, p, gone)
 }
 
 // ruleWhere names a rule's directory in a line: relative to its root, or the root itself for "".

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alansav/filo/internal/locate"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/retention"
 	"github.com/alansav/filo/internal/store"
@@ -254,27 +255,29 @@ func (e *env) fileID(ctx context.Context, s *store.Store, arg string) (int64, *s
 	refuse := func(why string) (int64, *setRefusal, error) {
 		return 0, &setRefusal{path: p, reason: why}, nil
 	}
-	root, rel, isDir, err := locatePath(ctx, s, p)
-	if errors.As(err, new(outsideError)) {
+	root, rel, isDir, err := locate.Path(ctx, s, p)
+	if errors.As(err, new(locate.OutsideError)) {
 		return refuse("outside every root")
 	}
 	if err != nil {
 		return 0, nil, err
 	}
+	const directory = "a directory: filo file set takes files (filo rules gives a directory's files a policy)"
 	if isDir {
-		return refuse("a directory: filo file set takes files (filo rules gives a directory's files a policy)")
+		return refuse(directory)
 	}
 	sh, err := s.ShowFile(ctx, root.ID, rel, today())
 	if errors.Is(err, store.ErrNotInRegister) {
-		if has, err := s.HasFilesUnder(ctx, root.ID, rel); err != nil {
-			return 0, nil, err
-		} else if has {
-			return refuse("a directory: filo file set takes files (filo rules gives a directory's files a policy)")
-		}
-		if skippedBy(rel, root.Settings) {
+		switch err := locate.NotAFile(ctx, s, root, rel); {
+		case errors.Is(err, locate.ErrHasFiles):
+			return refuse(directory)
+		case errors.Is(err, locate.ErrSkipped):
 			return refuse("not in the register: its root's settings skip it")
+		case errors.Is(err, locate.ErrNotScanned):
+			return refuse("not in the register yet: run filo scan")
+		default:
+			return 0, nil, err
 		}
-		return refuse("not in the register yet: run filo scan")
 	}
 	if err != nil {
 		return 0, nil, err
