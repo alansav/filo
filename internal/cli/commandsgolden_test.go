@@ -18,7 +18,15 @@ func TestEveryCommandHasGoldenOutput(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no golden files: %v", err)
 	}
-	shown := map[string]bool{} // "roots" and "roots add" for a line $ filo roots add DIR
+	known := map[string]bool{} // every command and subcommand in help.go: "roots", "roots add"
+	for _, h := range commandHelps {
+		for _, p := range h.pages() {
+			for _, u := range complete.Usages(p.usage) {
+				known[strings.Join(u.Words, " ")] = true
+			}
+		}
+	}
+	shown := map[string]bool{} // "roots add" for a line $ filo roots add DIR, "roots" only for $ filo roots
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
@@ -31,27 +39,24 @@ func TestEveryCommandHasGoldenOutput(t *testing.T) {
 				continue
 			}
 			lines++
-			shown[w[2]] = true
-			if len(w) > 3 {
+			if len(w) > 3 && known[w[2]+" "+w[3]] {
 				shown[w[2]+" "+w[3]] = true
+			} else {
+				shown[w[2]] = true
 			}
 		}
 		if lines == 0 && !strings.HasPrefix(filepath.Base(f), "help") {
 			t.Errorf("%s: no $ filo line: a golden file shows the commands it runs", f)
 		}
 	}
-	var missing []string
-	for _, h := range commandHelps {
-		for _, p := range h.pages() {
-			for _, u := range complete.Usages(p.usage) {
-				if cmd := strings.Join(u.Words, " "); !shown[cmd] && !slices.Contains(missing, cmd) {
-					missing = append(missing, cmd)
-				}
-			}
-		}
-	}
-	if len(commandHelps) == 0 {
+	if len(known) == 0 {
 		t.Fatal("no commands in help.go")
+	}
+	var missing []string
+	for cmd := range known {
+		if !shown[cmd] {
+			missing = append(missing, cmd)
+		}
 	}
 	slices.Sort(missing)
 	for _, cmd := range missing {
