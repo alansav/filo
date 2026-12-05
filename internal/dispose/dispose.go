@@ -17,6 +17,7 @@ import (
 
 	"github.com/alansav/filo/internal/fsid"
 	"github.com/alansav/filo/internal/hasher"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 )
 
@@ -30,10 +31,10 @@ type Recorder interface {
 // Outcome is what happened to one candidate.
 type Outcome struct {
 	Deleted bool
-	Done    bool     // a rename or move: the file was moved
-	Made    []string // a move: the directories made for it (absolute)
-	Reason  string   // why it was not deleted (or renamed); "" if it was
-	Failed  bool     // it could not be read, deleted or renamed (the command then exits 1)
+	Done    bool        // a rename or move: the file was moved
+	Made    []string    // a move: the directories made for it (absolute)
+	Reason  next.Reason // why it was not deleted (or renamed); none if it was
+	Failed  bool        // it could not be read, deleted or renamed (the command then exits 1)
 }
 
 // Disposer deletes candidates and remembers the directories it took entries from.
@@ -82,7 +83,7 @@ func (d *Disposer) Delete(ctx context.Context, c store.Candidate) (Outcome, erro
 // delete is Delete, with guard (if not nil) asked about the file (its absolute path, and its name in the open
 // directory that holds it) at the last look before the removal; false stops it.
 func (d *Disposer) delete(ctx context.Context, c store.Candidate,
-	guard func(p string, dir *os.Root, name string) (string, bool)) (Outcome, error) {
+	guard func(p string, dir *os.Root, name string) (next.Reason, bool)) (Outcome, error) {
 	if err := ctx.Err(); err != nil {
 		return Outcome{}, err
 	}
@@ -94,10 +95,10 @@ func (d *Disposer) delete(ctx context.Context, c store.Candidate,
 	// swapped for a symlink meanwhile can then never redirect a look, a read or the removal outside the root.
 	dir, why, err := openDir(c.RootPath, filepath.FromSlash(c.Path))
 	switch {
-	case why != "":
+	case why != (next.Reason{}):
 		return skip(why), nil
 	case errors.Is(err, fs.ErrNotExist):
-		return skip("no longer at this path; run filo scan"), nil
+		return skip(next.With("no longer at this path", next.Scan, "")), nil
 	case err != nil:
 		return d.unreadable(ctx, c, err)
 	}
@@ -106,7 +107,7 @@ func (d *Disposer) delete(ctx context.Context, c store.Candidate,
 	fi, err := dir.Lstat(name)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return skip("no longer at this path; run filo scan"), nil
+		return skip(next.With("no longer at this path", next.Scan, "")), nil
 	case err != nil:
 		return d.unreadable(ctx, c, err)
 	}
@@ -114,41 +115,41 @@ func (d *Disposer) delete(ctx context.Context, c store.Candidate,
 		return o, nil
 	}
 	if !sameIno(c.Ino, ino(fi)) {
-		return skip("replaced by another file since the last scan; run filo scan"), nil
+		return skip(next.With("replaced by another file since the last scan", next.Scan, "")), nil
 	}
 
 	if c.Kind == "symlink" {
 		target, err := dir.Readlink(name)
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) {
-				return skip("no longer at this path; run filo scan"), nil
+				return skip(next.With("no longer at this path", next.Scan, "")), nil
 			}
 			return d.unreadable(ctx, c, err)
 		}
 		if target != c.LinkTarget {
-			return skip(fmt.Sprintf("the symlink now points to %s, not %s; run filo scan", target, c.LinkTarget)), nil
+			return skip(next.With(fmt.Sprintf("the symlink now points to %s, not %s", target, c.LinkTarget), next.Scan, "")), nil
 		}
 	} else {
 		// The quick check: a different size or modification time means the content changed, without reading it.
 		if fi.Size() != c.Size || fi.ModTime().UnixNano() != c.MtimeNS {
 			if c.DuplicateOf != "" {
-				return skip("changed since the export; export again"), nil
+				return skip(next.Text("changed since the export; export again")), nil
 			}
-			return skip("changed since its retention was set; run filo scan, then give it a new retention"), nil
+			return skip(next.With("changed since its retention was set", next.ScanThenRetention, "")), nil
 		}
 		res, err := hasher.FileIn(ctx, dir.Root, name)
 		switch {
 		case ctx.Err() != nil:
 			return Outcome{}, ctx.Err()
 		case errors.Is(err, fs.ErrNotExist):
-			return skip("no longer at this path; run filo scan"), nil
+			return skip(next.With("no longer at this path", next.Scan, "")), nil
 		case errors.Is(err, hasher.ErrChanged), errors.Is(err, hasher.ErrNotRegular):
-			return skip("changed while it was being checked; run filo scan"), nil
+			return skip(next.With("changed while it was being checked", next.Scan, "")), nil
 		case err != nil:
 			return d.unreadable(ctx, c, err)
 		}
 		if !sameIno(c.Ino, res.Ino) {
-			return skip("replaced by another file since the last scan; run filo scan"), nil
+			return skip(next.With("replaced by another file since the last scan", next.Scan, "")), nil
 		}
 		if string(res.Sum) != c.ReviewedHash {
 			if err := d.rec.Changed(ctx, c, store.FileUpdate{FileID: c.FileID, Size: res.Size, MtimeNS: res.MtimeNS,
@@ -156,9 +157,9 @@ func (d *Disposer) delete(ctx context.Context, c store.Candidate,
 				return Outcome{}, err
 			}
 			if c.DuplicateOf != "" {
-				return skip("changed since the export; export again"), nil
+				return skip(next.Text("changed since the export; export again")), nil
 			}
-			return skip("changed since its retention was set; it needs a new retention"), nil
+			return skip(next.Text("changed since its retention was set; it needs a new retention")), nil
 		}
 		fi = nil // compare the final lstat with what was read
 		c.Size, c.MtimeNS = res.Size, res.MtimeNS
@@ -171,16 +172,16 @@ func (d *Disposer) delete(ctx context.Context, c store.Candidate,
 	// The directories are checked again: hashing a large file takes long enough for one to be swapped for a symlink,
 	// or moved out of the root with the open directory in it. Either way the file is no longer at its recorded path.
 	if !dir.stillAt() {
-		return skip("changed while it was being checked; run filo scan"), nil
+		return skip(next.With("changed while it was being checked", next.Scan, "")), nil
 	}
 	last, err := dir.Lstat(name)
 	if err != nil {
-		return skip("changed while it was being checked; run filo scan"), nil
+		return skip(next.With("changed while it was being checked", next.Scan, "")), nil
 	}
 	if _, bad := sameKind(c, last); bad || !sameIno(c.Ino, ino(last)) ||
 		(c.Kind == "file" && (last.Size() != c.Size || last.ModTime().UnixNano() != c.MtimeNS)) ||
 		(fi != nil && !last.ModTime().Equal(fi.ModTime())) {
-		return skip("changed while it was being checked; run filo scan"), nil
+		return skip(next.With("changed while it was being checked", next.Scan, "")), nil
 	}
 	if guard != nil {
 		if why, ok := guard(p, dir.Root, name); !ok {
@@ -194,15 +195,15 @@ func (d *Disposer) delete(ctx context.Context, c store.Candidate,
 	var changed *changedError
 	switch err := removeVerified(dir.Root, name, p, last); {
 	case errors.As(err, &changed) && changed.left == "":
-		return skip("changed as it was being deleted, so it was put back, not deleted; run filo scan"), nil
+		return skip(next.With("changed as it was being deleted, so it was put back, not deleted", next.Scan, "")), nil
 	case errors.As(err, &changed) && changed.cause != nil:
-		return Outcome{Reason: "could not be deleted: " + store.ErrDetail(changed.cause) + "; and could not be put " +
-			"back: it is now " + changed.left + "; move it back or delete it yourself", Failed: true}, nil
+		return Outcome{Reason: next.Text("could not be deleted: " + store.ErrDetail(changed.cause) + "; and could not be put " +
+			"back: it is now " + changed.left + "; move it back or delete it yourself"), Failed: true}, nil
 	case errors.As(err, &changed):
-		return Outcome{Reason: "changed as it was being deleted, and could not be put back: it is now " + changed.left +
-			"; look at it, then move it back or delete it yourself", Failed: true}, nil
+		return Outcome{Reason: next.Text("changed as it was being deleted, and could not be put back: it is now " + changed.left +
+			"; look at it, then move it back or delete it yourself"), Failed: true}, nil
 	case err != nil:
-		return Outcome{Reason: "could not be deleted: " + store.ErrDetail(err), Failed: true}, nil
+		return Outcome{Reason: next.Text("could not be deleted: " + store.ErrDetail(err)), Failed: true}, nil
 	}
 	if err := d.rec.Deleted(ctx, c, d.now()); err != nil {
 		return Outcome{Deleted: true}, fmt.Errorf("%w (%s was deleted; the next scan will report it missing)", err, p)
@@ -218,8 +219,8 @@ func (d *Disposer) delete(ctx context.Context, c store.Candidate,
 // Directories above the root are not checked: the root was resolved when it was added, and a symlink above it (a home
 // directory moved to another disk) moves the whole root, which scans handle.
 func within(c store.Candidate) (string, Outcome, bool) {
-	altered := Outcome{Reason: "its recorded path is not inside its root; the register may have been altered, so " +
-		"it is not deleted", Failed: true}
+	altered := Outcome{Reason: next.Text("its recorded path is not inside its root; the register may have been altered, so " +
+		"it is not deleted"), Failed: true}
 	rel := filepath.FromSlash(c.Path)
 	if c.Path == "" || !filepath.IsLocal(rel) || filepath.Clean(rel) != rel || !filepath.IsAbs(c.RootPath) ||
 		filepath.Clean(c.RootPath) != c.RootPath {
@@ -229,7 +230,7 @@ func within(c store.Candidate) (string, Outcome, bool) {
 	if !inside(p, c.RootPath) {
 		return "", altered, false
 	}
-	if why, _ := realDirs(c.RootPath, rel); why != "" {
+	if why, _ := realDirs(c.RootPath, rel); why != (next.Reason{}) {
 		return "", skip(why), false
 	}
 	return p, Outcome{}, true
@@ -238,7 +239,7 @@ func within(c store.Candidate) (string, Outcome, bool) {
 // realDirs checks, with lstat, that the root and every directory below it down to the file at rel are real directories,
 // not symlinks. It returns why not, or ok false if a directory could not be looked at (gone or unreadable; the caller's
 // lstat of the file reports that).
-func realDirs(root, rel string) (why string, ok bool) {
+func realDirs(root, rel string) (why next.Reason, ok bool) {
 	dir := root
 	parts := strings.Split(filepath.Dir(rel), string(filepath.Separator))
 	if filepath.Dir(rel) == "." {
@@ -250,13 +251,13 @@ func realDirs(root, rel string) (why string, ok bool) {
 		}
 		fi, err := os.Lstat(dir)
 		if err != nil {
-			return "", false
+			return next.Reason{}, false
 		}
-		if why := notRealDir(dir, fi); why != "" {
+		if why := notRealDir(dir, fi); why != (next.Reason{}) {
 			return why, true
 		}
 	}
-	return "", true
+	return next.Reason{}, true
 }
 
 // heldDir is the open directory that holds a file, with what lstat saw of each directory on the way down to it.
@@ -277,7 +278,7 @@ type dirAt struct {
 func (h *heldDir) stillAt() bool {
 	for _, d := range h.chain {
 		fi, err := os.Lstat(d.path)
-		if err != nil || notRealDir(d.path, fi) != "" || !os.SameFile(fi, d.fi) {
+		if err != nil || notRealDir(d.path, fi) != (next.Reason{}) || !os.SameFile(fi, d.fi) {
 			return false
 		}
 	}
@@ -289,21 +290,21 @@ func (h *heldDir) stillAt() bool {
 // that lstat saw (same device and inode; opening it follows a symlink that stays inside the one above, so one
 // swapped in after the lstat is caught here). It returns the open directory; why says what changed on the path (a
 // skip, as realDirs words it), and err that a directory is gone or cannot be opened.
-func openDir(root, rel string) (*heldDir, string, error) {
+func openDir(root, rel string) (*heldDir, next.Reason, error) {
 	fi, err := os.Lstat(root)
 	if err != nil {
-		return nil, "", err
+		return nil, next.Reason{}, err
 	}
-	if why := notRealDir(root, fi); why != "" {
+	if why := notRealDir(root, fi); why != (next.Reason{}) {
 		return nil, why, nil
 	}
 	dir, err := os.OpenRoot(root)
 	if err != nil {
-		return nil, "", err
+		return nil, next.Reason{}, err
 	}
 	if got, err := dir.Stat("."); err != nil || !os.SameFile(fi, got) {
 		dir.Close()
-		return nil, "a directory on its path changed (" + root + "); run filo scan", err
+		return nil, next.With("a directory on its path changed ("+root+")", next.Scan, ""), err
 	}
 	chain := []dirAt{{root, fi}}
 	parts := strings.Split(rel, string(filepath.Separator))
@@ -312,46 +313,46 @@ func openDir(root, rel string) (*heldDir, string, error) {
 		path = filepath.Join(path, part)
 		sub, fi, why, err := openSub(dir, part, path)
 		dir.Close()
-		if why != "" || err != nil {
+		if why != (next.Reason{}) || err != nil {
 			return nil, why, err
 		}
 		dir = sub
 		chain = append(chain, dirAt{path, fi})
 	}
-	return &heldDir{Root: dir, name: parts[len(parts)-1], chain: chain}, "", nil
+	return &heldDir{Root: dir, name: parts[len(parts)-1], chain: chain}, next.Reason{}, nil
 }
 
 // openSub opens the directory name in parent (path is its absolute path, for messages) if it is a real directory,
 // and the one lstat saw (returned with it).
-func openSub(parent *os.Root, name, path string) (*os.Root, fs.FileInfo, string, error) {
+func openSub(parent *os.Root, name, path string) (*os.Root, fs.FileInfo, next.Reason, error) {
 	fi, err := parent.Lstat(name)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, next.Reason{}, err
 	}
-	if why := notRealDir(path, fi); why != "" {
+	if why := notRealDir(path, fi); why != (next.Reason{}) {
 		return nil, nil, why, nil
 	}
 	sub, err := parent.OpenRoot(name)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, next.Reason{}, err
 	}
 	if got, err := sub.Stat("."); err != nil || !os.SameFile(fi, got) {
 		sub.Close()
-		return nil, nil, "a directory on its path changed (" + path + "); run filo scan", err
+		return nil, nil, next.With("a directory on its path changed ("+path+")", next.Scan, ""), err
 	}
-	return sub, fi, "", nil
+	return sub, fi, next.Reason{}, nil
 }
 
 // notRealDir says why the directory at path, as lstat saw it (fi), is not a real directory, or "".
-func notRealDir(path string, fi fs.FileInfo) string {
+func notRealDir(path string, fi fs.FileInfo) next.Reason {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
 		target, _ := os.Readlink(path)
-		return "a directory on its path is now a symlink (" + path + " to " + target + "); run filo scan"
+		return next.With("a directory on its path is now a symlink ("+path+" to "+target+")", next.Scan, "")
 	case !fi.IsDir():
-		return "a directory on its path is no longer a directory (" + path + "); run filo scan"
+		return next.With("a directory on its path is no longer a directory ("+path+")", next.Scan, "")
 	}
-	return ""
+	return next.Reason{}
 }
 
 func (d *Disposer) unreadable(ctx context.Context, c store.Candidate, err error) (Outcome, error) {
@@ -359,18 +360,18 @@ func (d *Disposer) unreadable(ctx context.Context, c store.Candidate, err error)
 	if rerr := d.rec.Unreadable(ctx, c, why); rerr != nil {
 		return Outcome{}, rerr
 	}
-	return Outcome{Reason: why, Failed: true}, nil
+	return Outcome{Reason: next.Text(why), Failed: true}, nil
 }
 
-func skip(reason string) Outcome { return Outcome{Reason: reason} }
+func skip(reason next.Reason) Outcome { return Outcome{Reason: reason} }
 
 // sameKind reports a candidate that is no longer the kind of file it was.
 func sameKind(c store.Candidate, fi fs.FileInfo) (Outcome, bool) {
 	switch {
 	case c.Kind == "symlink" && fi.Mode()&fs.ModeSymlink == 0:
-		return skip("no longer a symlink; run filo scan"), true
+		return skip(next.With("no longer a symlink", next.Scan, "")), true
 	case c.Kind != "symlink" && !fi.Mode().IsRegular():
-		return skip("no longer a regular file; run filo scan"), true
+		return skip(next.With("no longer a regular file", next.Scan, "")), true
 	}
 	return Outcome{}, false
 }
@@ -443,13 +444,13 @@ func pruneDir(root, dir string) error {
 		return errKept
 	}
 	parent, why, err := openDir(root, rel)
-	if why != "" || err != nil {
+	if why != (next.Reason{}) || err != nil {
 		return errKept
 	}
 	defer parent.Close()
 	name := parent.name
 	sub, _, why, err := openSub(parent.Root, name, dir)
-	if why != "" || err != nil {
+	if why != (next.Reason{}) || err != nil {
 		return errKept
 	}
 	f, err := sub.Open(".")
@@ -486,9 +487,9 @@ func (k *Kept) Candidate() store.Candidate { return k.c }
 // CheckKept checks, without changing anything, that c is still at its path as the same file, can be read, and
 // re-hashes to c.ReviewedHash. It returns the kept copy, or why it cannot be one ("" with a nil Kept never happens).
 // The error is for a cancelled run.
-func CheckKept(ctx context.Context, c store.Candidate) (*Kept, string, error) {
+func CheckKept(ctx context.Context, c store.Candidate) (*Kept, next.Reason, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, "", err
+		return nil, next.Reason{}, err
 	}
 	p, o, ok := within(c)
 	if !ok {
@@ -496,56 +497,56 @@ func CheckKept(ctx context.Context, c store.Candidate) (*Kept, string, error) {
 	}
 	dir, why, err := openDir(c.RootPath, filepath.FromSlash(c.Path))
 	switch {
-	case why != "":
+	case why != (next.Reason{}):
 		return nil, why, nil
 	case errors.Is(err, fs.ErrNotExist):
-		return nil, "no longer at this path", nil
+		return nil, next.Text("no longer at this path"), nil
 	case err != nil:
-		return nil, "cannot be looked at: " + store.ErrDetail(err), nil
+		return nil, next.Text("cannot be looked at: " + store.ErrDetail(err)), nil
 	}
 	defer dir.Close()
 	name := dir.name
 	fi, err := dir.Lstat(name)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return nil, "no longer at this path", nil
+		return nil, next.Text("no longer at this path"), nil
 	case err != nil:
-		return nil, "cannot be looked at: " + store.ErrDetail(err), nil
+		return nil, next.Text("cannot be looked at: " + store.ErrDetail(err)), nil
 	}
 	if o, bad := sameKind(c, fi); bad {
 		return nil, o.Reason, nil
 	}
 	if !sameIno(c.Ino, ino(fi)) {
-		return nil, "replaced by another file since the last scan", nil
+		return nil, next.Text("replaced by another file since the last scan"), nil
 	}
 	if fi.Size() != c.Size || fi.ModTime().UnixNano() != c.MtimeNS {
-		return nil, "changed since the last scan", nil
+		return nil, next.Text("changed since the last scan"), nil
 	}
 	res, err := hasher.FileIn(ctx, dir.Root, name)
 	switch {
 	case ctx.Err() != nil:
-		return nil, "", ctx.Err()
+		return nil, next.Reason{}, ctx.Err()
 	case errors.Is(err, fs.ErrNotExist):
-		return nil, "no longer at this path", nil
+		return nil, next.Text("no longer at this path"), nil
 	case errors.Is(err, hasher.ErrChanged), errors.Is(err, hasher.ErrNotRegular):
-		return nil, "changed while it was being checked", nil
+		return nil, next.Text("changed while it was being checked"), nil
 	case err != nil:
-		return nil, "cannot be read: " + store.ErrDetail(err), nil
+		return nil, next.Text("cannot be read: " + store.ErrDetail(err)), nil
 	}
 	if !sameIno(c.Ino, res.Ino) {
-		return nil, "replaced by another file since the last scan", nil
+		return nil, next.Text("replaced by another file since the last scan"), nil
 	}
 	if c.ReviewedHash == "" || string(res.Sum) != c.ReviewedHash {
-		return nil, "its content is no longer the same", nil
+		return nil, next.Text("its content is no longer the same"), nil
 	}
-	return &Kept{c: c, path: p, size: res.Size, mtime: res.MtimeNS, ino: res.Ino}, "", nil
+	return &Kept{c: c, path: p, size: res.Size, mtime: res.MtimeNS, ino: res.Ino}, next.Reason{}, nil
 }
 
 // still looks at the kept copy again: still a real file at its path, with the inode, size and modification time it
 // had when it was read.
-func (k *Kept) still() (string, bool) {
-	gone := "the copy kept, " + k.path + ", changed while this one was being checked; run filo scan"
-	if why, ok := realDirs(k.c.RootPath, filepath.FromSlash(k.c.Path)); !ok || why != "" {
+func (k *Kept) still() (next.Reason, bool) {
+	gone := next.With("the copy kept, "+k.path+", changed while this one was being checked", next.Scan, "")
+	if why, ok := realDirs(k.c.RootPath, filepath.FromSlash(k.c.Path)); !ok || why != (next.Reason{}) {
 		return gone, false
 	}
 	fi, err := os.Lstat(k.path)
@@ -553,14 +554,14 @@ func (k *Kept) still() (string, bool) {
 		fi.ModTime().UnixNano() != k.mtime {
 		return gone, false
 	}
-	return "", true
+	return next.Reason{}, true
 }
 
 // DeleteDuplicate deletes c, a copy decided on in a duplicates CSV, through the same check as Delete (against the
 // content exported), as long as kept still holds the same content: kept is looked at again right before the removal.
 func (d *Disposer) DeleteDuplicate(ctx context.Context, c store.Candidate, kept *Kept) (Outcome, error) {
 	if kept == nil || c.ReviewedHash == "" || c.ReviewedHash != kept.c.ReviewedHash {
-		return skip("no copy of the same content is kept"), nil
+		return skip(next.Text("no copy of the same content is kept")), nil
 	}
 	if p, _, ok := within(c); ok {
 		if why, ok := notSameFile(p, kept.path); !ok {
@@ -568,7 +569,7 @@ func (d *Disposer) DeleteDuplicate(ctx context.Context, c store.Candidate, kept 
 		}
 	}
 	c.DuplicateOf = kept.path
-	return d.delete(ctx, c, func(p string, dir *os.Root, name string) (string, bool) {
+	return d.delete(ctx, c, func(p string, dir *os.Root, name string) (next.Reason, bool) {
 		if why, ok := kept.still(); !ok {
 			return why, false
 		}
@@ -578,7 +579,7 @@ func (d *Disposer) DeleteDuplicate(ctx context.Context, c store.Candidate, kept 
 		// Live, after the kept copy's look: a hard link made meanwhile is seen.
 		fi, err := dir.Lstat(name)
 		if err != nil {
-			return "could not be looked at: " + store.ErrDetail(err) + "; run filo scan", false
+			return next.With("could not be looked at: "+store.ErrDetail(err)+"", next.Scan, ""), false
 		}
 		if why, ok := onlyLink(fi); !ok {
 			return why, false
@@ -590,40 +591,40 @@ func (d *Disposer) DeleteDuplicate(ctx context.Context, c store.Candidate, kept 
 // OnlyLink checks, live, that the file at p has no other hard link: deleting one of two links frees nothing, so a
 // copy with hard links can be kept but not deleted (docs/design/duplicates.md). Where the link count is not known
 // (an OS filo cannot read it on), it is not taken to be one.
-func OnlyLink(p string) (string, bool) {
+func OnlyLink(p string) (next.Reason, bool) {
 	fi, err := os.Lstat(p)
 	if err != nil {
-		return "could not be looked at: " + store.ErrDetail(err) + "; run filo scan", false
+		return next.With("could not be looked at: "+store.ErrDetail(err)+"", next.Scan, ""), false
 	}
 	return onlyLink(fi)
 }
 
 // onlyLink is OnlyLink on what an lstat of the file saw.
-func onlyLink(fi fs.FileInfo) (string, bool) {
+func onlyLink(fi fs.FileInfo) (next.Reason, bool) {
 	switch {
 	case fsid.Links(fi) == 0:
-		return "its hard links cannot be counted on this system, so it is not deleted", false
+		return next.Text("its hard links cannot be counted on this system, so it is not deleted"), false
 	case fsid.Links(fi) > 1:
-		return "has another hard link, so deleting it frees nothing: a copy with hard links can be kept but not " +
-			"deleted", false
+		return next.Text("has another hard link, so deleting it frees nothing: a copy with hard links can be kept but not " +
+			"deleted"), false
 	}
-	return "", true
+	return next.Reason{}, true
 }
 
 // notSameFile checks, live, that two paths are not one file: a hard link in the same root, or the same file seen
 // through a bind mount in two roots (the register cannot tell, since it keeps no device numbers). Unlinking one
 // would then remove the other. If either cannot be looked at, they are not taken to be different.
-func notSameFile(p, kept string) (string, bool) {
+func notSameFile(p, kept string) (next.Reason, bool) {
 	a, errA := fsid.Stat(p)
 	b, errB := fsid.Stat(kept)
 	switch {
 	case errA != nil || errB != nil:
-		return "could not be compared with the copy kept, " + kept + "; run filo scan", false
+		return next.With("could not be compared with the copy kept, "+kept+"", next.Scan, ""), false
 	case a.Ino != 0 && a == b:
-		return "is the same file as the copy kept, " + kept + " (a hard link or a bind mount), so deleting it " +
-			"would delete both", false
+		return next.Text("is the same file as the copy kept, " + kept + " (a hard link or a bind mount), so deleting it " +
+			"would delete both"), false
 	}
-	return "", true
+	return next.Reason{}, true
 }
 
 // SameFile reports whether two paths are one file on disk (same device and inode), looked at now. An error means

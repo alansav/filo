@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/alansav/filo/internal/next"
 )
 
 // Status is where a present file stands in its retention. A file has one status: the first that applies, in the
@@ -265,7 +267,7 @@ type Refusal struct {
 	Line   int
 	FileID int64
 	Path   string // absolute, "" if the file has no current path
-	Reason string
+	Reason next.Reason
 	Group  int64 // a duplicates group refused whole: its group in the CSV, 0 otherwise
 	Export int64 // and the export the group is in
 }

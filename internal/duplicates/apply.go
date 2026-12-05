@@ -13,6 +13,7 @@ import (
 
 	"github.com/alansav/filo/internal/dispose"
 	"github.com/alansav/filo/internal/fsid"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/sheet"
 	"github.com/alansav/filo/internal/store"
 )
@@ -38,7 +39,7 @@ type Job struct {
 	Size         int64
 	Hash         string // the content exported
 	State        JobState
-	Reason       string
+	Reason       next.Reason
 	Root, Rel    string // the copy the reason is about, if any
 	Always       bool
 	Keep, Delete []store.ExportedCopy // present on disk as exported
@@ -164,40 +165,40 @@ const (
 // of deleting): it must be at its exported path, the same file, with the size and modification time the register
 // has for the content exported. A file whose directory can be read and that is not in it is gone; one that cannot be
 // checked never is.
-func checkCopy(c store.ExportedCopy, rootWhy func(int64) string) (copyState, string) {
+func checkCopy(c store.ExportedCopy, rootWhy func(int64) string) (copyState, next.Reason) {
 	if c.Deleted != "" {
-		return copyGone, "deleted by filo"
+		return copyGone, next.Text("deleted by filo")
 	}
 	if why := rootWhy(c.RootID); why != "" {
-		return copyNot, "can't check it: " + why
+		return copyNot, next.Text("can't check it: " + why)
 	}
 	fi, err := os.Lstat(c.AbsPath())
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		if c.OtherPath != "" {
-			return copyNot, "moved since the export (now " + c.OtherPath + "): export again"
+			return copyNot, next.Text("moved since the export (now " + c.OtherPath + "): export again")
 		}
-		return copyGone, "removed outside filo"
+		return copyGone, next.Text("removed outside filo")
 	case err != nil:
-		return copyNot, "can't check it: " + store.ErrDetail(err)
+		return copyNot, next.Text("can't check it: " + store.ErrDetail(err))
 	case c.OtherPath != "" && !c.PathOpen:
-		return copyNot, "moved since the export (now " + c.OtherPath + "): export again"
+		return copyNot, next.Text("moved since the export (now " + c.OtherPath + "): export again")
 	case !c.PathOpen:
-		return copyNot, "back at its path since the last scan: run filo scan, then export again"
+		return copyNot, next.With("back at its path since the last scan", next.ScanThenExport, "")
 	case !fi.Mode().IsRegular():
-		return copyNot, "no longer a regular file: export again"
+		return copyNot, next.Text("no longer a regular file: export again")
 	case c.Unreadable:
-		return copyNot, "the last scan could not read it: run filo scan, then export again"
+		return copyNot, next.With("the last scan could not read it", next.ScanThenExport, "")
 	case c.Hash != c.ReviewedHash:
-		return copyNot, "changed since the export: export again"
+		return copyNot, next.Text("changed since the export: export again")
 	}
 	if id, ok := fsid.FromFileInfo(fi); ok && c.Ino != 0 && id.Ino != c.Ino {
-		return copyNot, "replaced by another file since the export: run filo scan, then export again"
+		return copyNot, next.With("replaced by another file since the export", next.ScanThenExport, "")
 	}
 	if fi.Size() != c.Size || fi.ModTime().UnixNano() != c.MtimeNS {
-		return copyNot, "changed since the export: export again"
+		return copyNot, next.Text("changed since the export: export again")
 	}
-	return copyThere, ""
+	return copyThere, next.Reason{}
 }
 
 // checkGroups turns each group's plan into what will be done with it, checking every decided group against the disk
@@ -229,11 +230,11 @@ func checkGroups(plans []GroupPlan, copies map[int64][]store.ExportedCopy, rootW
 			j.State = JobBlank
 			continue
 		case Refused:
-			j.State, j.Reason = JobRefused, p.Reason
+			j.State, j.Reason = JobRefused, next.Text(p.Reason)
 			continue
 		}
 		if len(group) == 0 {
-			j.State, j.Reason = JobRefused, "not in its export: export again"
+			j.State, j.Reason = JobRefused, next.Text("not in its export: export again")
 			continue
 		}
 		checkGroup(j, p, group, rootWhy)
@@ -258,7 +259,7 @@ func once(jobs []*Job) {
 		}
 		if j.Always {
 			if k, ok := always[j.Hash]; ok {
-				j.State, j.Reason = JobDone, "the same content as "+where(k)+", which makes it always"
+				j.State, j.Reason = JobDone, next.Text("the same content as "+where(k)+", which makes it always")
 				continue
 			}
 			always[j.Hash] = j.Key
@@ -294,14 +295,14 @@ func once(jobs []*Job) {
 		case j.Records:
 			j.State = JobRecord
 		default:
-			j.State, j.Reason = JobDone, "the same as "+where(earlier)+", which does it"
+			j.State, j.Reason = JobDone, next.Text("the same as "+where(earlier)+", which does it")
 		}
 	}
 }
 
 // checkGroup checks a decided group's copies against the disk and works out what is left to do.
 func checkGroup(j *Job, p GroupPlan, group []store.ExportedCopy, rootWhy func(int64) string) {
-	skip := func(c store.ExportedCopy, why string) {
+	skip := func(c store.ExportedCopy, why next.Reason) {
 		j.State, j.Reason, j.Root, j.Rel = JobSkipped, why, c.RootPath, c.Path
 	}
 	set := func(ids []int64) map[int64]bool {
@@ -320,9 +321,9 @@ func checkGroup(j *Job, p GroupPlan, group []store.ExportedCopy, rootWhy func(in
 			skip(c, why)
 			return
 		case st == copyGone:
-			j.Gone = append(j.Gone, GoneCopy{c, why})
+			j.Gone = append(j.Gone, GoneCopy{c, why.Text})
 		case missing[c.FileID]:
-			skip(c, "its row was deleted from the CSV, but the file is still there: put the row back, or export again")
+			skip(c, next.Text("its row was deleted from the CSV, but the file is still there: put the row back, or export again"))
 			return
 		case p.Always, toKeep[c.FileID]:
 			keep = append(keep, c)
@@ -345,15 +346,15 @@ func checkGroup(j *Job, p GroupPlan, group []store.ExportedCopy, rootWhy func(in
 		j.Always = true
 		switch {
 		case len(keep) == 0:
-			j.State, j.Reason = JobDone, "every copy is gone ("+goneWhy(nil)+")"
+			j.State, j.Reason = JobDone, next.Text("every copy is gone ("+goneWhy(nil)+")")
 		case keep[0].Always:
-			j.State, j.Reason = JobDone, "already done: the content is marked always"
+			j.State, j.Reason = JobDone, next.Text("already done: the content is marked always")
 		default:
 			j.State = JobRecord
 		}
 		return
 	case len(keep) == 0 && len(del) == 0:
-		j.State, j.Reason = JobDone, "every copy is gone ("+goneWhy(nil)+")"
+		j.State, j.Reason = JobDone, next.Text("every copy is gone ("+goneWhy(nil)+")")
 		return
 	case len(keep) == 0:
 		g := j.Gone[0]
@@ -363,7 +364,7 @@ func checkGroup(j *Job, p GroupPlan, group []store.ExportedCopy, rootWhy func(in
 				break
 			}
 		}
-		skip(g.ExportedCopy, "no copy would be left: the copy to keep is gone ("+g.Why+")")
+		skip(g.ExportedCopy, next.Text("no copy would be left: the copy to keep is gone ("+g.Why+")"))
 		return
 	}
 	// A copy on a period policy with no file_date has a retention whose end is not known yet, which no copy kept can
@@ -372,12 +373,12 @@ func checkGroup(j *Job, p GroupPlan, group []store.ExportedCopy, rootWhy func(in
 	for _, c := range del {
 		switch {
 		case c.NeedsFileDate():
-			j.State, j.Reason, j.Root, j.Rel = JobRefused, "needs a file_date first: its policy "+c.Policy+" ("+
-				c.PolicyValue+") counts from it", c.RootPath, c.Path
+			j.State, j.Reason, j.Root, j.Rel = JobRefused, next.Text("needs a file_date first: its policy "+c.Policy+" ("+
+				c.PolicyValue+") counts from it"), c.RootPath, c.Path
 			return
 		case c.Policy != "" && c.PolicyValue == "":
-			j.State, j.Reason, j.Root, j.Rel = JobRefused, "its policy "+c.Policy+" has no value yet: give it one "+
-				"first (filo retention set "+c.Policy+" VALUE)", c.RootPath, c.Path
+			j.State, j.Reason, j.Root, j.Rel = JobRefused, next.With("its policy "+c.Policy+" has no value yet: give it "+
+				"one first", next.SetPolicyValue, c.Policy), c.RootPath, c.Path
 			return
 		}
 	}
@@ -390,8 +391,8 @@ func checkGroup(j *Job, p GroupPlan, group []store.ExportedCopy, rootWhy func(in
 	}
 	for _, c := range del {
 		if !store.LastsAtLeast(best.KeepUntil, c.KeepUntil) {
-			j.State, j.Reason, j.Root, j.Rel = JobRefused, "lasts longer ("+KeepNote(c.Candidate)+") than every "+
-				"copy kept: keep it instead, or keep both", c.RootPath, c.Path
+			j.State, j.Reason, j.Root, j.Rel = JobRefused, next.Text("lasts longer ("+KeepNote(c.Candidate)+") than every "+
+				"copy kept: keep it instead, or keep both"), c.RootPath, c.Path
 			return
 		}
 	}
@@ -403,12 +404,12 @@ func checkGroup(j *Job, p GroupPlan, group []store.ExportedCopy, rootWhy func(in
 		j.State = JobRecord
 	case len(keep) < len(p.Keep):
 		// Records asked for, but one copy to keep is left: a set of one keeps nothing out.
-		j.State, j.Reason = JobDone, "one copy to keep is left, the others gone ("+goneWhy(toKeep)+
-			"): nothing to record"
+		j.State, j.Reason = JobDone, next.Text("one copy to keep is left, the others gone ("+goneWhy(toKeep)+
+			"): nothing to record")
 	case len(j.Gone) == 0:
-		j.State, j.Reason = JobDone, "already done: the "+strconv.Itoa(len(keep))+" copies are kept as separate files"
+		j.State, j.Reason = JobDone, next.Text("already done: the "+strconv.Itoa(len(keep))+" copies are kept as separate files")
 	default:
-		j.State, j.Reason = JobDone, "already done: the copies to delete are gone ("+goneWhy(toDelete)+")"
+		j.State, j.Reason = JobDone, next.Text("already done: the copies to delete are gone ("+goneWhy(toDelete)+")")
 	}
 	if j.State != JobDelete {
 		return
@@ -428,7 +429,7 @@ func checkGroup(j *Job, p GroupPlan, group []store.ExportedCopy, rootWhy func(in
 		unreadable, why = c, store.ErrDetail(err)
 	}
 	if !readable {
-		skip(unreadable, "cannot be read, so it cannot be the copy kept: "+why)
+		skip(unreadable, next.Text("cannot be read, so it cannot be the copy kept: "+why))
 		return
 	}
 	for _, c := range del {
@@ -466,13 +467,14 @@ type Result struct {
 	Freed    int64
 	Recorded bool
 	Skips    []Skip
-	Whole    string // the group was skipped before anything was done, with this reason
+	Whole    next.Reason // the group was skipped before anything was done, with this reason
 }
 
 // Skip is a copy not deleted at the last moment, or a group skipped whole (no Root or Rel).
 type Skip struct {
-	Root, Rel, Reason string
-	Failed            bool
+	Root, Rel string
+	Reason    next.Reason
+	Failed    bool
 }
 
 // CarryOut does one group of state JobDelete or JobRecord (step 4): a content always or a set of records is stored;
@@ -496,13 +498,13 @@ func CarryOut(ctx context.Context, s *store.Store, d *dispose.Disposer, j *Job, 
 	}
 	if kept == nil {
 		res.Whole = why
-		res.Skips = append(res.Skips, Skip{Reason: j.Name + ": " + why})
+		res.Skips = append(res.Skips, Skip{Reason: why.Prefix(j.Name + ": ")})
 		return res, nil
 	}
 	// The retention rule, against the copy actually kept.
 	for _, c := range j.Delete {
 		if !store.LastsAtLeast(kept.Candidate().KeepUntil, c.KeepUntil) {
-			res.Whole = "the copy kept, " + kept.Path() + ", does not last as long (" + KeepNote(c.Candidate) + ")"
+			res.Whole = next.Text("the copy kept, " + kept.Path() + ", does not last as long (" + KeepNote(c.Candidate) + ")")
 			res.Skips = append(res.Skips, Skip{Root: c.RootPath, Rel: c.Path, Reason: res.Whole})
 			return res, nil
 		}
@@ -539,7 +541,7 @@ func recordSet(ctx context.Context, s *store.Store, j *Job, res *Result, now fun
 
 // findKept checks the copies to keep on disk, longest retention first, and returns the first that is still the
 // content exported, or why none is. A copy that is, on disk, the same file as a copy to delete never counts.
-func findKept(ctx context.Context, j *Job) (*dispose.Kept, string, error) {
+func findKept(ctx context.Context, j *Job) (*dispose.Kept, next.Reason, error) {
 	keep := slices.Clone(j.Keep)
 	slices.SortStableFunc(keep, func(a, b store.ExportedCopy) int {
 		switch {
@@ -550,24 +552,34 @@ func findKept(ctx context.Context, j *Job) (*dispose.Kept, string, error) {
 		}
 		return 0
 	})
-	var whys []string
+	var whys []next.Reason
 copies:
 	for _, k := range keep {
 		kept, why, err := dispose.CheckKept(ctx, k.Candidate)
 		if err != nil {
-			return nil, "", err
+			return nil, next.Reason{}, err
 		}
 		if kept == nil {
-			whys = append(whys, k.AbsPath()+": "+why)
+			whys = append(whys, why.Prefix(k.AbsPath()+": "))
 			continue
 		}
 		for _, c := range j.Delete {
 			if same, err := dispose.SameFile(kept.Path(), c.AbsPath()); err == nil && same {
-				whys = append(whys, k.AbsPath()+": the same file as "+c.AbsPath()+" (a hard link or a bind mount)")
+				whys = append(whys, next.Text(k.AbsPath()+": the same file as "+c.AbsPath()+" (a hard link or a bind mount)"))
 				continue copies
 			}
 		}
-		return kept, "", nil
+		return kept, next.Reason{}, nil
 	}
-	return nil, "no copy to keep could be checked, so none is deleted (" + strings.Join(whys, "; ") + ")", nil
+	// Each copy's reason in the parentheses; the first next step, if any, after them (they are alike: scan again).
+	texts := make([]string, len(whys))
+	why := next.Text("")
+	for i, w := range whys {
+		texts[i] = w.Text
+		if why.Step == next.None {
+			why.Step, why.Arg = w.Step, w.Arg
+		}
+	}
+	why.Text = "no copy to keep could be checked, so none is deleted (" + strings.Join(texts, "; ") + ")"
+	return nil, why, nil
 }

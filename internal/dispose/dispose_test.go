@@ -102,7 +102,7 @@ func TestDelete(t *testing.T) {
 		{name: "unchanged", deleted: true, rec: "deleted"},
 		{name: "symlink unchanged", symlink: true, deleted: true, rec: "deleted"},
 		{name: "bigger", change: func(t *testing.T, p string) { write(t, p, "longer content") },
-			reason: "changed since its retention was set; run filo scan", rec: "none"},
+			reason: "changed since its retention was set", rec: "none"},
 		{name: "same size and mtime, other content", change: func(t *testing.T, p string) {
 			fi, _ := os.Stat(p)
 			write(t, p, "tsetnoc")
@@ -186,7 +186,7 @@ func TestDelete(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if o.Deleted != tc.deleted || o.Failed != tc.failed || !strings.Contains(o.Reason, tc.reason) {
+			if o.Deleted != tc.deleted || o.Failed != tc.failed || !strings.Contains(o.Reason.Text, tc.reason) {
 				t.Errorf("outcome = %+v, want deleted %v, failed %v, reason containing %q", o, tc.deleted, tc.failed,
 					tc.reason)
 			}
@@ -345,7 +345,7 @@ func TestDeleteOnlyInsideRoot(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if o.Deleted || o.Failed != tc.failed || !strings.Contains(o.Reason, tc.reason) {
+			if o.Deleted || o.Failed != tc.failed || !strings.Contains(o.Reason.Text, tc.reason) {
 				t.Errorf("outcome = %+v, want failed %v and %q", o, tc.failed, tc.reason)
 			}
 			if _, err := os.Stat(tc.kept); err != nil {
@@ -391,7 +391,7 @@ func TestDeleteDirSwappedDuringCheck(t *testing.T) {
 	}
 	t.Cleanup(func() { beforeRemove = nil })
 	o, err := New(&fakeRec{}, time.Now).Delete(context.Background(), c)
-	if err != nil || o.Deleted || !strings.Contains(o.Reason, "changed while it was being checked") {
+	if err != nil || o.Deleted || !strings.Contains(o.Reason.Text, "changed while it was being checked") {
 		t.Errorf("Delete = %+v, %v; want skipped as changed", o, err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "moved", "f")); err != nil {
@@ -437,9 +437,9 @@ func TestCheckKept(t *testing.T) {
 			}
 			switch {
 			case tt.want == "" && kept == nil:
-				t.Errorf("not kept: %s", why)
-			case tt.want != "" && (kept != nil || !strings.Contains(why, tt.want)):
-				t.Errorf("CheckKept = %v, %q; want not kept, %q", kept, why, tt.want)
+				t.Errorf("not kept: %s", why.Text)
+			case tt.want != "" && (kept != nil || !strings.Contains(why.Text, tt.want)):
+				t.Errorf("CheckKept = %v, %q; want not kept, %q", kept, why.Text, tt.want)
 			}
 		})
 	}
@@ -492,7 +492,7 @@ func TestDeleteDuplicate(t *testing.T) {
 			write(t, filepath.Join(root, "dup"), "same")
 			kept, why, err := CheckKept(ctx, candidate(t, root, "keep"))
 			if err != nil || kept == nil {
-				t.Fatalf("CheckKept: %q, %v", why, err)
+				t.Fatalf("CheckKept: %q, %v", why.Text, err)
 			}
 			c := candidate(t, root, "dup")
 			c.FileID = 2
@@ -514,7 +514,7 @@ func TestDeleteDuplicate(t *testing.T) {
 			switch {
 			case tt.want == "" && (!o.Deleted || dupErr == nil):
 				t.Errorf("DeleteDuplicate = %+v; want the copy deleted", o)
-			case tt.want != "" && (o.Deleted || dupErr != nil || !strings.Contains(o.Reason, tt.want)):
+			case tt.want != "" && (o.Deleted || dupErr != nil || !strings.Contains(o.Reason.Text, tt.want)):
 				t.Errorf("DeleteDuplicate = %+v (copy to delete: %v); want skipped, %q", o, dupErr, tt.want)
 			}
 		})
@@ -602,7 +602,7 @@ func TestDeleteDirMovedOutOfRoot(t *testing.T) {
 	}
 	t.Cleanup(func() { beforeRemove = nil })
 	o, err := New(&fakeRec{}, time.Now).Delete(context.Background(), c)
-	if err != nil || o.Deleted || !strings.Contains(o.Reason, "changed while it was being checked") {
+	if err != nil || o.Deleted || !strings.Contains(o.Reason.Text, "changed while it was being checked") {
 		t.Errorf("Delete = %+v, %v; want skipped as changed", o, err)
 	}
 	if _, err := os.Stat(filepath.Join(outside, "a", "b", "big.bin")); err != nil {
@@ -619,7 +619,7 @@ func TestDeleteDuplicateLinkAfterKeptLook(t *testing.T) {
 	write(t, filepath.Join(root, "dup"), "same")
 	kept, why, err := CheckKept(ctx, candidate(t, root, "keep"))
 	if err != nil || kept == nil {
-		t.Fatalf("CheckKept: %q, %v", why, err)
+		t.Fatalf("CheckKept: %q, %v", why.Text, err)
 	}
 	afterKeptLook = func(string) {
 		if err := os.Link(filepath.Join(root, "dup"), filepath.Join(root, "dup-link")); err != nil {
@@ -628,7 +628,7 @@ func TestDeleteDuplicateLinkAfterKeptLook(t *testing.T) {
 	}
 	t.Cleanup(func() { afterKeptLook = nil })
 	o, err := New(&fakeRec{}, time.Now).DeleteDuplicate(ctx, candidate(t, root, "dup"), kept)
-	if err != nil || o.Deleted || !strings.Contains(o.Reason, "has another hard link") {
+	if err != nil || o.Deleted || !strings.Contains(o.Reason.Text, "has another hard link") {
 		t.Errorf("DeleteDuplicate = %+v, %v; want skipped for the hard link", o, err)
 	}
 }

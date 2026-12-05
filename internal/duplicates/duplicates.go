@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/alansav/filo/internal/dispose"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/sheet"
 	"github.com/alansav/filo/internal/store"
 )
@@ -31,7 +32,7 @@ var (
 	// ErrOlderCSV means a duplicates CSV from the first design, with a delete column of Y and N.
 	ErrOlderCSV = errors.New("this CSV is from an older export (a delete column of Y and N): export again")
 	// ErrFilesCSV means a CSV from filo export (a retention column and no group column), which filo update reads.
-	ErrFilesCSV = errors.New("this is a CSV from filo export: record it with filo update")
+	ErrFilesCSV = next.New("this is a CSV", next.FilesCSVToUpdate, "")
 	// ErrNoAction means a duplicates CSV lost its action column (deleted or renamed in the spreadsheet).
 	ErrNoAction = errors.New("the CSV has no action column; put it back with that name, or export again")
 )

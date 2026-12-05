@@ -185,7 +185,7 @@ files:
 			deleted++
 			freed += fileBytes(c)
 		} else if err == nil {
-			skips = append(skips, skipped{c.RootPath, c.Path, o.Reason, o.Failed})
+			skips = append(skips, skipped{c.RootPath, c.Path, says(o.Reason), o.Failed})
 			failed = failed || o.Failed
 		}
 		if selecting && err == nil {
@@ -193,9 +193,9 @@ files:
 			case o.Deleted:
 				r.Result(view.Done, "deleted")
 			case o.Failed:
-				r.Result(view.Refused, "not deleted: "+o.Reason)
+				r.Result(view.Refused, "not deleted: "+says(o.Reason))
 			default:
-				r.Result(view.Attention, "not deleted: "+o.Reason)
+				r.Result(view.Attention, "not deleted: "+says(o.Reason))
 			}
 		}
 		if err != nil {

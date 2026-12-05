@@ -210,8 +210,8 @@ func TestUpdateTags(t *testing.T) {
 			8: "file 999 is not in export #1 (rows cannot be added)",
 		}
 		for _, rf := range res.Refusals {
-			if w, ok := want[rf.Line]; !ok || !strings.Contains(rf.Reason, w) {
-				t.Errorf("line %d refused: %q, want %q", rf.Line, rf.Reason, w)
+			if w, ok := want[rf.Line]; !ok || !strings.Contains(rf.Reason.Text, w) {
+				t.Errorf("line %d refused: %q, want %q", rf.Line, rf.Reason.Text, w)
 			}
 			delete(want, rf.Line)
 		}

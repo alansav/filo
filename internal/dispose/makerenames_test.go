@@ -40,7 +40,7 @@ func TestMakeRenames(t *testing.T) {
 		t.Fatalf("renames of files not there: %+v", out)
 	}
 	for _, nm := range append(out.Skipped, out.Failed...) {
-		if nm.Reason == "" {
+		if nm.Reason.Text == "" {
 			t.Errorf("%s not made, with no reason", nm.Path)
 		}
 	}

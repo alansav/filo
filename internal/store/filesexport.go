@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/sheet"
 	"github.com/alansav/filo/internal/tags"
 )
@@ -148,7 +149,7 @@ type FilesUpdateOptions struct {
 	DryRun    bool
 	Confirm   func(FilesPending) bool // given what is pending, once, when there is any
 	CheckPath func(oldRel, newRel string, includeHidden bool, ignore []string) string
-	CheckDisk func(r Rename) string
+	CheckDisk func(r Rename) next.Reason
 	Moves     bool
 }
 
@@ -176,6 +177,7 @@ type filesRowCheck struct {
 	rename  *Rename
 	holder  int64 // a rename refused for a name another file has: that file (0 = none)
 	reasons []string
+	disk    next.Reason // the disk check's refusal, the row's only one when there is one: its next step is the row's
 }
 
 // UpdateFiles checks each row of a combined CSV against the register with the rules of both a retention and a tags
@@ -276,7 +278,8 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 	// Last, the disk: still the file the register knows, for a row nothing else refused.
 	for _, rc := range checks {
 		if rc.rename != nil && joinReasons(rc.reasons...) == "" && opt.CheckDisk != nil {
-			rc.reasons = append(rc.reasons, opt.CheckDisk(*rc.rename))
+			rc.disk = opt.CheckDisk(*rc.rename)
+			rc.reasons = append(rc.reasons, rc.disk.Text)
 		}
 	}
 
@@ -296,7 +299,8 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 					p = f.AbsPath()
 				}
 			}
-			res.Refusals = append(res.Refusals, Refusal{Line: r.Line, FileID: r.FileID, Path: p, Reason: reasons})
+			res.Refusals = append(res.Refusals, Refusal{Line: r.Line, FileID: r.FileID, Path: p,
+				Reason: next.With(reasons, rc.disk.Step, rc.disk.Arg)})
 			continue
 		}
 		tagsChange := len(ch.Added)+len(ch.Removed) > 0

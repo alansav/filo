@@ -43,6 +43,16 @@ const (
 	IncludeToShare            // include the excluded directory, to share its inclusion
 	RemoveIndexPages          // remove the pages a removed tag index left (Arg: its directory)
 
+	// Deleting and renaming.
+	Scan              // scan again: the file or a directory on its path changed since the last scan
+	ScanThenRetention // scan, then give the file a new retention
+	ScanAndExport     // scan, then export again
+
+	// Duplicates.
+	ScanThenExport   // scan, then export the duplicates again
+	SetPolicyValue   // give the policy a value (Arg: its name)
+	FilesCSVToUpdate // a combined CSV, given where a duplicates CSV goes: record it with the update
+
 	endSteps // after the last step: Valid stops here
 )
 

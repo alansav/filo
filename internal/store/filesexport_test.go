@@ -162,8 +162,8 @@ func TestUpdateFiles(t *testing.T) {
 		if len(res.Refusals) != 3 || res.Set != 1 || len(res.TagsChanged) != 1 {
 			t.Fatalf("result %+v", res)
 		}
-		if !strings.Contains(res.Refusals[0].Reason, "file_date") || !strings.Contains(res.Refusals[1].Reason,
-			"symlink") || strings.Count(res.Refusals[2].Reason, "not in this register") != 1 {
+		if !strings.Contains(res.Refusals[0].Reason.Text, "file_date") || !strings.Contains(res.Refusals[1].Reason.Text,
+			"symlink") || strings.Count(res.Refusals[2].Reason.Text, "not in this register") != 1 {
 			t.Errorf("refusals %+v", res.Refusals)
 		}
 		if e.tagList(it["b"].FileID) != "" || retentionOf(e, it["link"].FileID) != "" {
@@ -177,7 +177,7 @@ func TestUpdateFiles(t *testing.T) {
 		ex := e.oldExport("tags")
 		res, err := e.s.UpdateFiles(e.ctx, []FilesRow{row(2, ex, it["b"], "", "", "urgent")}, now, today, "f.csv",
 			FilesUpdateOptions{})
-		if err != nil || len(res.Refusals) != 1 || !strings.Contains(res.Refusals[0].Reason, "is a tags export, not a combined export") {
+		if err != nil || len(res.Refusals) != 1 || !strings.Contains(res.Refusals[0].Reason.Text, "is a tags export, not a combined export") {
 			t.Errorf("result %+v, %v", res, err)
 		}
 	})

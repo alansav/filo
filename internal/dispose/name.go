@@ -53,8 +53,8 @@ func hidden(name string) bool { return strings.HasPrefix(name, ".") }
 func CheckPath(oldRel, newRel string, includeHidden bool, ignore []string) string {
 	oldParts, newParts := strings.Split(oldRel, "/"), strings.Split(newRel, "/")
 	if hiddenPart(oldParts) {
-		return "a hidden file, or one in a hidden directory, is never renamed or moved by filo update; rename or " +
-			"move it by hand if you mean to"
+		return "a hidden file, or one in a hidden directory, is never renamed or moved by filo; rename or move " +
+			"it by hand if you mean to"
 	}
 	if hiddenPart(newParts) {
 		return "a rename or move never hides a file (a name or directory starting with . is hidden); rename or move " +

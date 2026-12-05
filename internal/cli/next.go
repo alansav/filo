@@ -34,6 +34,14 @@ var hints = map[next.Step]string{
 	next.NewDeviceIDHere:           " (filo device new gives this one a new ID)",
 	next.IncludeToShare:            " (filo duplicates include it to share that)",
 	next.RemoveIndexPages:          ": filo indexes remove %s removes them",
+
+	next.Scan:              "; run filo scan",
+	next.ScanThenRetention: "; run filo scan, then give it a new retention",
+	next.ScanAndExport:     "; run filo scan and export again",
+
+	next.ScanThenExport:   ": run filo scan, then export again",
+	next.SetPolicyValue:   " (filo retention set %s VALUE)",
+	next.FilesCSVToUpdate: " from filo export: record it with filo update",
 }
 
 // hint words a next step, "" for none.

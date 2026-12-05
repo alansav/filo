@@ -491,7 +491,7 @@ func TestUpdatePolicies(t *testing.T) {
 	t.Run("B1, B2: an existing policy; a period with no file_date refuses the row", func(t *testing.T) {
 		e, ex := setup(t)
 		res := update(e, []RetentionRow{row(e, ex, "a", "2019-03-14", "bills"), row(e, ex, "b", "", "bills")}, nil)
-		if res.Set != 1 || len(res.Refusals) != 1 || res.Refusals[0].Reason != "retention bills (7y) needs a file_date" {
+		if res.Set != 1 || len(res.Refusals) != 1 || res.Refusals[0].Reason.Text != "retention bills (7y) needs a file_date" {
 			t.Fatalf("result = %+v", res)
 		}
 		a := e.files(today)["a"]
@@ -563,7 +563,7 @@ func TestUpdatePolicies(t *testing.T) {
 		}
 		// E3: clearing the file_date of a file on a period policy is refused.
 		res = update(e, []RetentionRow{row(e, ex2, "a", "", "bills")}, nil)
-		if len(res.Refusals) != 1 || res.Refusals[0].Reason != "retention bills (7y) needs a file_date" {
+		if len(res.Refusals) != 1 || res.Refusals[0].Reason.Text != "retention bills (7y) needs a file_date" {
 			t.Errorf("clearing file_date: %+v", res)
 		}
 		// B4: a retention of its own, then back to the policy.
@@ -647,7 +647,7 @@ func TestOldCSVAfterMove(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(res.Refusals) != 1 || res.Refusals[0].Reason != "its retention was changed after export #"+
+		if len(res.Refusals) != 1 || res.Refusals[0].Reason.Text != "its retention was changed after export #"+
 			strconv.FormatInt(ex, 10)+"; export again" || res.PoliciesCreated != 0 {
 			t.Errorf("rename %v: %+v, want the row refused and no policy created", rename, res)
 		}

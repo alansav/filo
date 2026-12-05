@@ -21,7 +21,7 @@ func Rename(ctx context.Context, rec RenameRecorder, c store.Candidate, name str
 }
 
 func CheckRename(c store.Candidate, name string) string {
-	return CheckMove(store.Rename{Candidate: c, Dir: dirOf(c.Path), Name: name})
+	return CheckMove(store.Rename{Candidate: c, Dir: dirOf(c.Path), Name: name}).Text
 }
 
 func dirOf(rel string) string {
@@ -103,7 +103,7 @@ func TestRename(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if o.Done != tc.done || o.Failed != tc.failed || !strings.Contains(o.Reason, tc.want) {
+			if o.Done != tc.done || o.Failed != tc.failed || !strings.Contains(o.Reason.Text, tc.want) {
 				t.Fatalf("outcome %+v, want done %v failed %v reason %q", o, tc.done, tc.failed, tc.want)
 			}
 			if !tc.done {
@@ -138,7 +138,7 @@ func TestRenameNeverReplaces(t *testing.T) {
 	t.Cleanup(func() { beforeRename = nil })
 	rec := &fakeRenames{}
 	o, err := Rename(context.Background(), rec, c, "b.txt", time.Now())
-	if err != nil || o.Done || !strings.Contains(o.Reason, "already exists") || len(rec.names) != 0 {
+	if err != nil || o.Done || !strings.Contains(o.Reason.Text, "already exists") || len(rec.names) != 0 {
 		t.Fatalf("outcome %+v, %v, recorded %v", o, err, rec.names)
 	}
 	if got, _ := os.ReadFile(filepath.Join(root, "b.txt")); string(got) != "someone else's" {
@@ -277,7 +277,7 @@ func TestMove(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if o.Done != tc.done || !strings.Contains(o.Reason, tc.want) || len(o.Made) != tc.made {
+			if o.Done != tc.done || !strings.Contains(o.Reason.Text, tc.want) || len(o.Made) != tc.made {
 				t.Fatalf("outcome %+v, want done %v, reason %q, %d made", o, tc.done, tc.want, tc.made)
 			}
 			for _, p := range tc.there {

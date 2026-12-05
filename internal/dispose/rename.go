@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/alansav/filo/internal/fsid"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 )
 
@@ -59,7 +60,7 @@ func (m *Mover) Move(ctx context.Context, rn store.Rename) (Outcome, error) {
 		return o, nil
 	}
 	defer l.close()
-	changed := skip("changed since the last scan; run filo scan and export again")
+	changed := skip(next.With("changed since the last scan", next.ScanAndExport, ""))
 	if beforeRename != nil {
 		beforeRename(l.path)
 	}
@@ -69,7 +70,7 @@ func (m *Mover) Move(ctx context.Context, rn store.Rename) (Outcome, error) {
 	made, err := l.makeDirs()
 	if err != nil {
 		l.unmake(made)
-		return Outcome{Reason: "could not make the directory to move it into: " + store.ErrDetail(err),
+		return Outcome{Reason: next.Text("could not make the directory to move it into: " + store.ErrDetail(err)),
 			Failed: true}, nil
 	}
 	old := l.src.name
@@ -77,18 +78,18 @@ func (m *Mover) Move(ctx context.Context, rn store.Rename) (Outcome, error) {
 	switch {
 	case err == nil:
 	case errors.Is(err, errNoReplace):
-		o = Outcome{Reason: err.Error(), Failed: true}
+		o = Outcome{Reason: next.Text(err.Error()), Failed: true}
 	case errors.Is(err, syscall.EEXIST) && !rn.Moves() && strings.EqualFold(rn.Name, old):
-		o = Outcome{Reason: "this filesystem ignores case, so the new name counts as taken; rename it by hand",
+		o = Outcome{Reason: next.Text("this filesystem ignores case, so the new name counts as taken; rename it by hand"),
 			Failed: true}
 	case errors.Is(err, syscall.EEXIST):
 		o = l.taken()
 	case errors.Is(err, syscall.EXDEV):
-		o = Outcome{Reason: "the new directory is on another filesystem; a move stays on the root's", Failed: true}
+		o = Outcome{Reason: next.Text("the new directory is on another filesystem; a move stays on the root's"), Failed: true}
 	case errors.Is(err, fs.ErrNotExist):
 		o = changed
 	default:
-		o = Outcome{Reason: "could not be moved: " + store.ErrDetail(err), Failed: true}
+		o = Outcome{Reason: next.Text("could not be moved: " + store.ErrDetail(err)), Failed: true}
 	}
 	if err != nil {
 		l.unmake(made)
@@ -109,13 +110,13 @@ func (m *Mover) Move(ctx context.Context, rn store.Rename) (Outcome, error) {
 // one the register knows at its path: through the directory opened from the root down, the same kind, inode, size
 // and modification time as the last scan recorded (a symlink: its own, and its target). Each directory of the new
 // path that exists must be a real directory on the root's filesystem, and no other file may have the new name there.
-func CheckMove(rn store.Rename) string {
+func CheckMove(rn store.Rename) next.Reason {
 	l, o, ok := lookBeforeMove(rn)
 	if !ok {
 		return o.Reason
 	}
 	l.close()
-	return ""
+	return next.Reason{}
 }
 
 // moveLook is what the look before a move found: the open directory that holds the file and what lstat saw of it
@@ -139,7 +140,7 @@ func (l *moveLook) close() {
 }
 
 func (l *moveLook) taken() Outcome {
-	return skip(fmt.Sprintf("a file named %s already exists there; nothing was replaced", l.rn.Name))
+	return skip(next.Text(fmt.Sprintf("a file named %s already exists there; nothing was replaced", l.rn.Name)))
 }
 
 // makeDirs makes the missing directories, each in the one above it, opened and checked to be the very directory
@@ -154,8 +155,8 @@ func (l *moveLook) makeDirs() ([]string, error) {
 		}
 		made = append(made, p)
 		sub, fi, why, err := openSub(l.dst.Root, name, p)
-		if why != "" {
-			err = errors.New(why)
+		if why != (next.Reason{}) {
+			err = why.Err()
 		}
 		if err != nil {
 			return made, err
@@ -193,29 +194,29 @@ func (l *moveLook) unmake(made []string) {
 func lookBeforeMove(rn store.Rename) (*moveLook, Outcome, bool) {
 	c, name := rn.Candidate, rn.Name
 	if !canRename {
-		return nil, Outcome{Reason: errNoReplace.Error(), Failed: true}, false
+		return nil, Outcome{Reason: next.Text(errNoReplace.Error()), Failed: true}, false
 	}
 	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\x00") {
-		return nil, Outcome{Reason: fmt.Sprintf("%q is not a file name", name), Failed: true}, false
+		return nil, Outcome{Reason: next.Text(fmt.Sprintf("%q is not a file name", name)), Failed: true}, false
 	}
 	p, o, ok := within(c)
 	if !ok {
 		if o.Failed {
-			o.Reason = "its recorded path is not inside its root; the register may have been altered, so it is not " +
-				"moved"
+			o.Reason = next.Text("its recorded path is not inside its root; the register may have been altered, so it is not " +
+				"moved")
 		}
 		return nil, o, false
 	}
 	if rn.Dir != "" && (!filepath.IsLocal(filepath.FromSlash(rn.Dir)) || path.Clean(rn.Dir) != rn.Dir) {
-		return nil, Outcome{Reason: fmt.Sprintf("%q is not a directory inside the root", rn.Dir), Failed: true}, false
+		return nil, Outcome{Reason: next.Text(fmt.Sprintf("%q is not a directory inside the root", rn.Dir)), Failed: true}, false
 	}
-	changed := skip("changed since the last scan; run filo scan and export again")
+	changed := skip(next.With("changed since the last scan", next.ScanAndExport, ""))
 	failed := func(err error) Outcome {
-		return Outcome{Reason: "could not be moved: " + store.ErrDetail(err), Failed: true}
+		return Outcome{Reason: next.Text("could not be moved: " + store.ErrDetail(err)), Failed: true}
 	}
 	src, why, err := openDir(c.RootPath, filepath.FromSlash(c.Path))
 	switch {
-	case why != "":
+	case why != (next.Reason{}):
 		return nil, skip(why), false
 	case errors.Is(err, fs.ErrNotExist):
 		return nil, changed, false
@@ -250,7 +251,7 @@ func lookBeforeMove(rn store.Rename) (*moveLook, Outcome, bool) {
 		// A file on another filesystem than its root's (one mounted inside it) can never be moved by a rename: said
 		// now, before anything is made.
 		if rootFi, err := os.Lstat(c.RootPath); err == nil && devOf(rootFi) != devOf(fi) {
-			return stop(Outcome{Reason: "it is on another filesystem than its root's; a move stays on the root's",
+			return stop(Outcome{Reason: next.Text("it is on another filesystem than its root's; a move stays on the root's"),
 				Failed: true})
 		}
 		if o, ok := l.openDst(); !ok {
@@ -270,11 +271,11 @@ func lookBeforeMove(rn store.Rename) (*moveLook, Outcome, bool) {
 // down, each step a real directory and on the root's filesystem.
 func (l *moveLook) openDst() (Outcome, bool) {
 	root := l.rn.RootPath
-	other := Outcome{Reason: "the new directory is on another filesystem mounted inside the root; a move stays on " +
-		"the root's", Failed: true}
+	other := Outcome{Reason: next.Text("the new directory is on another filesystem mounted inside the root; a move stays on " +
+		"the root's"), Failed: true}
 	rootFi, err := os.Lstat(root)
 	if err != nil {
-		return Outcome{Reason: "could not be moved: " + store.ErrDetail(err), Failed: true}, false
+		return Outcome{Reason: next.Text("could not be moved: " + store.ErrDetail(err)), Failed: true}, false
 	}
 	parts := strings.Split(l.rn.Dir, "/")
 	if l.rn.Dir == "" {
@@ -284,14 +285,14 @@ func (l *moveLook) openDst() (Outcome, bool) {
 	var dst *heldDir
 	if len(parts) == 0 {
 		h, why, err := openDir(root, "x")
-		if why != "" || err != nil {
-			return Outcome{Reason: "could not be moved: the root cannot be opened", Failed: true}, false
+		if why != (next.Reason{}) || err != nil {
+			return Outcome{Reason: next.Text("could not be moved: the root cannot be opened"), Failed: true}, false
 		}
 		dst = h
 	} else {
 		h, why, err := openDir(root, filepath.FromSlash(parts[0]))
-		if why != "" || err != nil {
-			return Outcome{Reason: "could not be moved: the root cannot be opened", Failed: true}, false
+		if why != (next.Reason{}) || err != nil {
+			return Outcome{Reason: next.Text("could not be moved: the root cannot be opened"), Failed: true}, false
 		}
 		dst = h
 		p := root
@@ -304,11 +305,12 @@ func (l *moveLook) openDst() (Outcome, bool) {
 			}
 			if err != nil {
 				dst.Close()
-				return Outcome{Reason: "could not be moved: " + store.ErrDetail(err), Failed: true}, false
+				return Outcome{Reason: next.Text("could not be moved: " + store.ErrDetail(err)), Failed: true}, false
 			}
-			if why := notRealDir(p, fi); why != "" {
+			if why := notRealDir(p, fi); why != (next.Reason{}) {
 				dst.Close()
-				return skip(strings.Replace(why, "a directory on its path", "a directory on the new path", 1)), false
+				why.Text = strings.Replace(why.Text, "a directory on its path", "a directory on the new path", 1)
+				return skip(why), false
 			}
 			if devOf(fi) != devOf(rootFi) {
 				dst.Close()
@@ -316,13 +318,13 @@ func (l *moveLook) openDst() (Outcome, bool) {
 			}
 			if onDisk, ok := nameOnDisk(dst.Root, name, fi); !ok {
 				dst.Close()
-				return Outcome{Reason: fmt.Sprintf("the directory %s is named %s on disk, and this filesystem ignores "+
-					"case; give the directory as it is named", name, onDisk), Failed: true}, false
+				return Outcome{Reason: next.Text(fmt.Sprintf("the directory %s is named %s on disk, and this filesystem ignores "+
+					"case; give the directory as it is named", name, onDisk)), Failed: true}, false
 			}
 			sub, fi, why, err := openSub(dst.Root, name, p)
 			dst.Close()
-			if why != "" || err != nil {
-				return Outcome{Reason: "could not be moved: a directory on the new path changed", Failed: true}, false
+			if why != (next.Reason{}) || err != nil {
+				return Outcome{Reason: next.Text("could not be moved: a directory on the new path changed"), Failed: true}, false
 			}
 			dst = &heldDir{Root: sub, chain: append(dst.chain, dirAt{p, fi})}
 		}
@@ -385,7 +387,7 @@ type Renames struct {
 // NotMoved is a rename or move not made, and why.
 type NotMoved struct {
 	store.Rename
-	Reason string
+	Reason next.Reason
 }
 
 // Done is how many renames and moves were made.

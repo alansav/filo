@@ -70,3 +70,14 @@ func TestStoreHints(t *testing.T) {
 		filepath.Join(ct.root, "zz")).stderr,
 		"not a file in the register, nor an excluded directory: check the path, or run filo scan\n")
 }
+
+// TestDuplicatesHints: a combined CSV given to filo duplicates apply is refused with where it goes.
+func TestDuplicatesHints(t *testing.T) {
+	ct := newCLITest(t)
+	ct.write("f", "x")
+	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
+	csv := filepath.Join(ct.work, "l.csv")
+	ct.filo(ExitOK, "", false, "export", ct.root, "-o", csv)
+	ct.contains("a combined CSV", ct.filo(ExitError, "", false, "duplicates", "apply", csv).stderr,
+		"l.csv: this is a CSV from filo export: record it with filo update\n")
+}

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/alansav/filo/internal/fsid"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 )
 
@@ -94,8 +95,8 @@ func TestCheckGroups(t *testing.T) {
 				t.Fatalf("%d jobs, want 1", len(jobs))
 			}
 			j := jobs[0]
-			if j.State != tc.want || !strings.Contains(j.Reason, tc.reason) || (tc.reason == "") != (j.Reason == "") {
-				t.Errorf("state %d, reason %q; want %d, %q", j.State, j.Reason, tc.want, tc.reason)
+			if j.State != tc.want || !strings.Contains(j.Reason.Text, tc.reason) || (tc.reason == "") != (j.Reason.Text == "") {
+				t.Errorf("state %d, reason %q; want %d, %q", j.State, j.Reason.Text, tc.want, tc.reason)
 			}
 		})
 	}
@@ -109,8 +110,8 @@ func TestCheckGroupsRootNotThere(t *testing.T) {
 	p := GroupPlan{Key: GroupKey{Export: 1, Group: 1}, Status: Decided, Keep: []int64{1}}
 	jobs := checkGroups([]GroupPlan{p}, map[int64][]store.ExportedCopy{1: {ec}},
 		rootChecker([]store.Root{{ID: 1, Path: missing}}))
-	if j := jobs[0]; j.State != JobSkipped || !strings.Contains(j.Reason, "is the drive mounted?") {
-		t.Errorf("state %d, reason %q; want skipped, the drive", j.State, j.Reason)
+	if j := jobs[0]; j.State != JobSkipped || !strings.Contains(j.Reason.Text, "is the drive mounted?") {
+		t.Errorf("state %d, reason %q; want skipped, the drive", j.State, j.Reason.Text)
 	}
 }
 
@@ -132,8 +133,8 @@ func TestOnce(t *testing.T) {
 	if first.State != JobDelete || len(first.Delete) != 1 {
 		t.Errorf("first: state %d, %d to delete; want it to delete its copy", first.State, len(first.Delete))
 	}
-	if second.State != JobDone || !strings.Contains(second.Reason, "group 1 of export #1") {
-		t.Errorf("second: state %d, reason %q; want done by group 1 of export #1", second.State, second.Reason)
+	if second.State != JobDone || !strings.Contains(second.Reason.Text, "group 1 of export #1") {
+		t.Errorf("second: state %d, reason %q; want done by group 1 of export #1", second.State, second.Reason.Text)
 	}
 	if always1.State != JobRecord || always2.State != JobDone {
 		t.Errorf("always: states %d, %d; want the first to record, the second done", always1.State, always2.State)
@@ -193,5 +194,34 @@ func TestDistinctOnDiskRecords(t *testing.T) {
 				t.Errorf("copies = %d, want 2 (c merged into a)", len(got[0].Copies))
 			}
 		})
+	}
+}
+
+// TestCheckCopySteps: a copy the register no longer knows as exported is skipped with a scan, then an export, as
+// its next step.
+func TestCheckCopySteps(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "f"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	copyAt := func(pathOpen, unreadable bool) store.ExportedCopy {
+		var c store.ExportedCopy
+		c.RootPath, c.Path, c.Hash, c.ReviewedHash = dir, "f", "h", "h"
+		c.PathOpen, c.Unreadable = pathOpen, unreadable
+		return c
+	}
+	noRootProblem := func(int64) string { return "" }
+	for _, tt := range []struct {
+		name string
+		c    store.ExportedCopy
+		want string
+	}{
+		{"back at its path", copyAt(false, false), "back at its path since the last scan"},
+		{"unreadable at the last scan", copyAt(true, true), "the last scan could not read it"},
+	} {
+		st, why := checkCopy(tt.c, noRootProblem)
+		if st != copyNot || why != next.With(tt.want, next.ScanThenExport, "") {
+			t.Errorf("%s: %v %+v, want skipped: %q, then scan and export", tt.name, st, why, tt.want)
+		}
 	}
 }

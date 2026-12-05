@@ -10,6 +10,7 @@ import (
 	"github.com/alansav/filo/internal/dispose"
 	"github.com/alansav/filo/internal/duplicates"
 	"github.com/alansav/filo/internal/export"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/sheet"
 	"github.com/alansav/filo/internal/store"
@@ -205,7 +206,7 @@ groups:
 			recorded++
 		}
 		for _, sk := range res.Skips {
-			skips = append(skips, view.Problem{Group: int(j.Key.Group), Root: sk.Root, Rel: sk.Rel, Reason: sk.Reason,
+			skips = append(skips, view.Problem{Group: int(j.Key.Group), Root: sk.Root, Rel: sk.Rel, Reason: says(sk.Reason),
 				Failed: sk.Failed})
 			failed = failed || sk.Failed
 		}
@@ -344,12 +345,12 @@ func (l *dupList) draw(r *view.Renderer, max int) (cut bool) {
 		if j.State != duplicates.JobRefused && j.State != duplicates.JobSkipped {
 			continue
 		}
-		p := view.Problem{Group: int(j.Key.Group), Line: j.Line, Reason: prefix(j) + j.Reason,
+		p := view.Problem{Group: int(j.Key.Group), Line: j.Line, Reason: prefix(j) + says(j.Reason),
 			Failed: j.State == duplicates.JobRefused}
 		if j.Rel != "" {
 			p.Root, p.Rel = j.Root, j.Rel
 		} else if j.Name != "" {
-			p.Reason = prefix(j) + j.Name + ": " + j.Reason
+			p.Reason = prefix(j) + j.Name + ": " + says(j.Reason)
 		}
 		ps = append(ps, p)
 	}
@@ -357,7 +358,7 @@ func (l *dupList) draw(r *view.Renderer, max int) (cut bool) {
 	for _, j := range l.Jobs {
 		if j.State == duplicates.JobDone {
 			notes = append(notes, func() {
-				r.Count(view.Neutral, "group "+strconv.FormatInt(j.Key.Group, 10)+"   "+prefix(j)+j.Name+": "+j.Reason)
+				r.Count(view.Neutral, "group "+strconv.FormatInt(j.Key.Group, 10)+"   "+prefix(j)+j.Name+": "+says(j.Reason))
 			})
 		}
 		if j.State == duplicates.JobDelete || j.State == duplicates.JobRecord {
@@ -392,8 +393,8 @@ func (l *dupList) draw(r *view.Renderer, max int) (cut bool) {
 // show writes the result under a select-mode item.
 func showResult(res duplicates.Result, r *view.Renderer) {
 	switch {
-	case res.Whole != "":
-		r.Result(view.Attention, "skipped: "+res.Whole)
+	case res.Whole != (next.Reason{}):
+		r.Result(view.Attention, "skipped: "+says(res.Whole))
 		return
 	case res.Deleted > 0:
 		r.Result(view.Done, "deleted "+view.Plural(int64(res.Deleted), "copy", "copies"))
@@ -406,6 +407,6 @@ func showResult(res duplicates.Result, r *view.Renderer) {
 		if sk.Failed {
 			m = view.Refused
 		}
-		r.ResultFile(m, "not deleted", sk.Root, sk.Rel, sk.Reason)
+		r.ResultFile(m, "not deleted", sk.Root, sk.Rel, says(sk.Reason))
 	}
 }
