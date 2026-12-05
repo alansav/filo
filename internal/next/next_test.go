@@ -153,3 +153,17 @@ func TestPartsCarried(t *testing.T) {
 		t.Error("a reason with paths equals no reason")
 	}
 }
+
+func TestCat(t *testing.T) {
+	p := Path{Root: "/data", Rel: "x"}
+	r := Cat(Text("none ("), WithPaths("%p: ", None, "", p), With("gone", testStep, "a"), Text("; gone"),
+		With(")", testStep+1, "b"))
+	want := []Part{{Text: "none ("}, {Path: p, IsPath: true}, {Text: ": "}, {Text: "gone"}, {Text: "; gone"},
+		{Text: ")"}}
+	if r.Text != "none (/data/x: gone; gone)" || r.Step != testStep || r.Arg != "a" || !slices.Equal(r.Parts(), want) {
+		t.Errorf("Cat = %q, step %v %q, parts %+v", r.Text, r.Step, r.Arg, r.Parts())
+	}
+	if r := Cat(Text("a"), Text("b")); r != Text("ab") {
+		t.Errorf("Cat of texts = %+v", r)
+	}
+}

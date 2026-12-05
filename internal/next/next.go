@@ -235,6 +235,21 @@ func Join(reasons ...Reason) Reason {
 	return withParts(parts, step, arg)
 }
 
+// Cat is one reason made of several written one after another, as they are (no separator, nothing left out), the
+// first step among them its own: for a reason that starts or ends with another's text.
+func Cat(reasons ...Reason) Reason {
+	var step Step
+	var arg string
+	var parts []Part
+	for _, r := range reasons {
+		parts = append(parts, r.Parts()...)
+		if step == None && r.Step != None {
+			step, arg = r.Step, r.Arg
+		}
+	}
+	return withParts(parts, step, arg)
+}
+
 // Err is the reason as an error, its step kept.
 func (r Reason) Err() error { return New(r.Text, r.Step, r.Arg) }
 
