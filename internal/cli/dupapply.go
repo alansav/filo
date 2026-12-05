@@ -9,6 +9,7 @@ import (
 
 	"github.com/alansav/filo/internal/dispose"
 	"github.com/alansav/filo/internal/duplicates"
+	"github.com/alansav/filo/internal/export"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/sheet"
 	"github.com/alansav/filo/internal/store"
@@ -24,7 +25,7 @@ func (e *env) applyDuplicates(ctx context.Context, s *store.Store, csvPath strin
 		return fmt.Errorf("open %s: %w", csvPath, err)
 	}
 	// A CSV from another device is refused as such first, whatever else is wrong with it.
-	foreign, noDevice, err := csvDevice(ctx, s, csvPath, data)
+	foreign, noDevice, err := export.CheckDevice(ctx, s, csvPath, data)
 	if err != nil {
 		return err
 	}
@@ -36,7 +37,7 @@ func (e *env) applyDuplicates(ctx context.Context, s *store.Store, csvPath strin
 		return fmt.Errorf("%s: %w", csvPath, err)
 	}
 	if noDevice {
-		return notThisDevice(csvPath)
+		return export.NotThisDevice(csvPath)
 	}
 	checked, err := duplicates.Check(ctx, s, parsed)
 	if err != nil {

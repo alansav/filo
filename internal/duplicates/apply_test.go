@@ -149,3 +149,49 @@ func TestKeepNote(t *testing.T) {
 		}
 	}
 }
+
+// TestDistinctOnDiskRecords: copies merged as one file on disk (a bind mount) are decided again: two records of one
+// set plus the same file as one of them seen again is no group, whichever path holds the record; without records it
+// is a group of two.
+func TestDistinctOnDiskRecords(t *testing.T) {
+	root := t.TempDir()
+	in := func(rel string) string { return filepath.Join(root, rel) }
+	for _, rel := range []string{"a", "b", "c"} {
+		if err := os.WriteFile(in(rel), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(fsid.SetForTest(func(p string, real func(string) (fsid.ID, error)) (fsid.ID, error) {
+		if p == in("c") {
+			p = in("a") // c is a seen through a bind mount
+		}
+		id, err := real(p)
+		id.Dev = 1
+		return id, err
+	}))
+	cp := func(rel string, set int64) store.DupCopy {
+		c := store.DupCopy{RecordSet: set}
+		c.RootPath, c.Path = root, rel
+		return c
+	}
+	tests := []struct {
+		name   string
+		copies []store.DupCopy
+		group  bool
+	}{
+		{"records a and b, c the same file as a", []store.DupCopy{cp("a", 1), cp("b", 1), cp("c", 0)}, false},
+		{"the record held on the bind-mounted path", []store.DupCopy{cp("a", 0), cp("b", 1), cp("c", 1)}, false},
+		{"no records: a group of two", []store.DupCopy{cp("a", 0), cp("b", 0), cp("c", 0)}, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := DistinctOnDisk([]store.DupContent{{Hash: "h", Size: 1, Copies: tc.copies}})
+			if (len(got) == 1) != tc.group {
+				t.Errorf("groups after merging = %d, want group %v", len(got), tc.group)
+			}
+			if tc.group && len(got[0].Copies) != 2 {
+				t.Errorf("copies = %d, want 2 (c merged into a)", len(got[0].Copies))
+			}
+		})
+	}
+}

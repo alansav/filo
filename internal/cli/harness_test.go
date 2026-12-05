@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/alansav/filo/internal/export"
 )
 
 // cliTest runs filo in-process against a throwaway register (work/filo.db, through FILO_DB) and a tree under
@@ -26,11 +28,9 @@ func newCLITest(t *testing.T) *cliTest {
 	skipWindows(t)
 	sameDevice(t, nil)
 	work := canonicalTemp(t)
-	for _, find := range []func(string) (string, error){gitRepoAbove, syncedDirAbove} {
-		if top, err := find(filepath.Join(work, "x.csv")); err != nil || top != "" {
-			t.Fatalf("the temporary directory %s is inside a git repository or a synced directory (%s, %v): "+
-				"exports refuse it; set TMPDIR outside both", work, top, err)
-		}
+	if err := export.CheckPlace(filepath.Join(work, "x.csv"), false, false); err != nil {
+		t.Fatalf("the temporary directory %s is inside a git repository or a synced directory (%v): exports "+
+			"refuse it; set TMPDIR outside both", work, err)
 	}
 	db := filepath.Join(work, "filo.db")
 	return &cliTest{t: t, ctx: context.Background(), env: map[string]string{"FILO_DB": db}, work: work,

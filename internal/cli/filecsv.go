@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	pathpkg "path"
@@ -11,9 +10,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/alansav/filo/internal/dispose"
+	"github.com/alansav/filo/internal/export"
 	"github.com/alansav/filo/internal/filecsv"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/store"
@@ -24,43 +23,24 @@ import (
 // export's checks and its scan: every present file under DIR (or every root) with its retention and its tags.
 func (e *env) exportFiles(ctx context.Context, s *store.Store, f store.Filter, where view.Where, csvPath string,
 	asked fs.FileInfo, notScanned string) error {
-	items, err := s.FilesItems(ctx, today(), f)
+	res, err := export.Files(ctx, s, f, csvPath, asked, today(), now())
 	if err != nil {
 		return err
 	}
-	suggested := markNameDates(len(items), func(i int) *store.FileItem { return &items[i].FileItem })
-	filecsv.SetNameCells(items) // recorded, so an edited name cell asks for a rename
 	v := e.view
-	if len(items) == 0 {
+	if res.Files == 0 {
 		v.Heading("Export", where, "no files")
 		notScannedLine(v, notScanned)
 		v.Next("Nothing exported.")
 		return nil
 	}
-	me, err := s.Device(ctx) // the export IDs name it (docs/design/lifespan.md, "An export ID names its device")
-	if err != nil {
-		return err
-	}
-	id, err := writeExport(csvPath, asked, func(write func(int64) error) (int64, error) {
-		return s.RecordFilesExport(ctx, csvPath, now(), items, write)
-	}, func(w io.Writer, id int64) error { return filecsv.WriteCSV(w, me.ID, id, items, time.Local) })
-	if err != nil {
-		return err
-	}
-	undated, tagged := 0, 0
-	for _, it := range items {
-		if it.Retention == "" {
-			undated++
-		}
-		if len(it.Tags) > 0 {
-			tagged++
-		}
-	}
-	v.Heading(fmt.Sprintf("Export #%d", id), where, report.Plural(int64(len(items)), "file", "files"))
+	id, undated, tagged, suggested := res.ID, res.Undated, res.Tagged, res.Suggested
+	n := res.Files
+	v.Heading(fmt.Sprintf("Export #%d", id), where, report.Plural(int64(n), "file", "files"))
 	v.Blank()
 	v.Count(view.Neutral, report.Count(int64(undated))+" without a retention, "+
-		report.Count(int64(len(items)-undated))+" with one")
-	v.Count(view.Neutral, report.Count(int64(tagged))+" tagged, "+report.Count(int64(len(items)-tagged))+
+		report.Count(int64(n-undated))+" with one")
+	v.Count(view.Neutral, report.Count(int64(tagged))+" tagged, "+report.Count(int64(n-tagged))+
 		" without a tag")
 	markedLine(v, suggested)
 	notScannedLine(v, notScanned)
@@ -68,32 +48,6 @@ func (e *env) exportFiles(ctx context.Context, s *store.Store, f store.Filter, w
 	v.Next("Next: fill in retention (7y, 18m, forever or a date) and tags (key:value or a bare value, separated " +
 		"by ;), or correct a name or a directory, then filo update " + shellQuote(csvPath))
 	return nil
-}
-
-// filesExports reports whether any of the exports is a combined one, and the first such.
-func filesExports(ctx context.Context, s *store.Store, exports []int64) (int64, error) {
-	kinds, err := s.ExportKinds(ctx, exports)
-	if err != nil {
-		return 0, err
-	}
-	for _, id := range exports {
-		if kinds[id] == store.ExportFiles {
-			return id, nil
-		}
-	}
-	return 0, nil
-}
-
-// lostColumn refuses a CSV without its column named missing whose rows name a combined export: a combined CSV that
-// lost that column (deleted or renamed in the spreadsheet), named so rather than as "not a filo CSV"
-// (docs/design/tags.md, "The combined CSV"). It returns nil when no row names a combined export.
-func lostColumn(ctx context.Context, s *store.Store, path string, exports []int64, missing string) error {
-	id, err := filesExports(ctx, s, exports)
-	if err != nil || id == 0 {
-		return err
-	}
-	return fmt.Errorf("%s is from export #%d, a CSV with both retention and tags, but it has no %s column; put "+
-		"it back with that name, or export again with filo export", path, id, missing)
 }
 
 // updateFiles is filo update FILE for a combined CSV: both halves of each row, asking once before anything is

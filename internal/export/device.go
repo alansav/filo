@@ -1,0 +1,81 @@
+package export
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/alansav/filo/internal/duplicates"
+	"github.com/alansav/filo/internal/sheet"
+	"github.com/alansav/filo/internal/store"
+)
+
+// CheckDevice refuses a CSV of filo's exported on another device (docs/design/lifespan.md, "An export ID names its
+// device"): export numbers are the register's own, so a CSV from another device would be read against this one's
+// exports. It is run before the CSV is parsed, so the person is told first. refused is the CSV refused as a whole:
+// exported on another device (named when this register met it in a synced directory's journal, then its ID; the
+// name comes from that journal, so it is printed escaped as every text), with what to do there by the kind of CSV,
+// or mixing devices. noDevice is a CSV with rows of which none names a device, which the caller refuses with
+// NotThisDevice once it knows the CSV is one of filo's exports (otherwise its columns say what it is not).
+func CheckDevice(ctx context.Context, s *store.Store, path string, data []byte) (refused error, noDevice bool,
+	err error) {
+	me, err := s.Device(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	check := sheet.CheckDevice(data, me.ID)
+	var foreign *sheet.ForeignError
+	switch {
+	case errors.As(check, &foreign):
+		where := "another device (" + foreign.Device + ")"
+		devs, err := s.KnownDevices(ctx)
+		if err != nil {
+			return nil, false, err
+		}
+		for _, d := range devs {
+			if d.Dev == foreign.Device { // the ID too: two devices may share a name, and a journal makes it up
+				where = d.Name + " (" + d.Dev + ")"
+			}
+		}
+		verb := "update"
+		if duplicates.IsDuplicatesCSV(data) {
+			verb = "duplicates apply"
+		}
+		return fmt.Errorf("%s was exported on %s, not on this device: filo %s it there", path, where, verb), false, nil
+	case errors.Is(check, sheet.ErrMixedDevices):
+		return fmt.Errorf("%s mixes rows exported on different devices: export again", path), false, nil
+	}
+	return nil, errors.Is(check, sheet.ErrNotThisDevice), nil
+}
+
+// NotThisDevice refuses one of filo's CSVs whose rows name no device: exported before export IDs named one, or its
+// export column overwritten.
+func NotThisDevice(path string) error {
+	return fmt.Errorf("%s is not an export of this device: export again", path)
+}
+
+// FilesExport returns the first of the exports that is a combined one, or 0 if none is.
+func FilesExport(ctx context.Context, s *store.Store, exports []int64) (int64, error) {
+	kinds, err := s.ExportKinds(ctx, exports)
+	if err != nil {
+		return 0, err
+	}
+	for _, id := range exports {
+		if kinds[id] == store.ExportFiles {
+			return id, nil
+		}
+	}
+	return 0, nil
+}
+
+// LostColumn refuses a CSV without its column named missing whose rows name a combined export: a combined CSV that
+// lost that column (deleted or renamed in the spreadsheet), named so rather than as "not a filo CSV"
+// (docs/design/tags.md, "The combined CSV"). It returns nil when no row names a combined export.
+func LostColumn(ctx context.Context, s *store.Store, path string, exports []int64, missing string) error {
+	id, err := FilesExport(ctx, s, exports)
+	if err != nil || id == 0 {
+		return err
+	}
+	return fmt.Errorf("%s is from export #%d, a CSV with both retention and tags, but it has no %s column; put "+
+		"it back with that name, or export again with filo export", path, id, missing)
+}

@@ -141,7 +141,8 @@ or a change to the design, if a finding looks wrong or out of scope, or if anyth
   would be dropped, so any code they would have to copy out of it (a decision, a check against the disk or the
   register, a plan, an order, what to warn about) belongs in an internal package, with its tests there.
 - `internal/`: the logic, in small packages (walking, hashing, the store, reconcile, report, retention CSV,
-  duplicates CSV, sheet (what spreadsheets do to a CSV), dispose, view (the terminal output: one Renderer and its
+  duplicates CSV, sheet (what spreadsheets do to a CSV), export (writing the `-o` CSVs, and which device a CSV
+  given back is from), dispose, view (the terminal output: one Renderer and its
   components; commands hand it data and never format output themselves)). Keep OS-specific code (hidden files,
   inodes, symlinks, path separators, the terminal's width) behind small functions.
 - `scripts/`: helper scripts (`dev.sh`, `testtree.sh`).

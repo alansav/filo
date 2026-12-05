@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/dispose"
 	"github.com/alansav/filo/internal/sheet"
 	"github.com/alansav/filo/internal/store"
 )
@@ -350,4 +351,33 @@ func decide(g *GroupPlan, rows []Row) {
 	default:
 		g.Status = Decided
 	}
+}
+
+// DistinctOnDisk merges the copies of each group that are one file on disk (the same file seen through a bind mount in
+// two roots, which the register cannot tell apart), then decides again which are groups (store.DupContent.IsGroup):
+// one left with a single copy, or with only the records of one set, is not. A merged copy is a record if any of its
+// paths is. Copies that cannot be looked at are kept: delete checks again.
+func DistinctOnDisk(groups []store.DupContent) []store.DupContent {
+	out := groups[:0]
+	for _, g := range groups {
+		var copies []store.DupCopy
+	next:
+		for _, c := range g.Copies {
+			for i := range copies {
+				if same, err := dispose.SameFile(copies[i].AbsPath(), c.AbsPath()); err == nil && same {
+					copies[i].Links = append(copies[i].Links, c.AbsPath())
+					if copies[i].RecordSet == 0 {
+						copies[i].RecordSet = c.RecordSet
+					}
+					continue next
+				}
+			}
+			copies = append(copies, c)
+		}
+		g.Copies = copies
+		if g.IsGroup() {
+			out = append(out, g)
+		}
+	}
+	return out
 }
