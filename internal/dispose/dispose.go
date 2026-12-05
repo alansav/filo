@@ -351,12 +351,12 @@ const (
 )
 
 // notRealDir says why the directory at path (absolute, in root), as lstat saw it (fi), is not a real directory, or
-// no reason; where is onPath or onNewPath. A symlink's target is shown as it is written.
+// no reason; where is onPath or onNewPath. A symlink's target is a path in no root: shown whole, as it is written.
 func notRealDir(root, path, where string, fi fs.FileInfo) next.Reason {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
 		target, _ := os.Readlink(path)
-		return next.WithPaths("%s is now a symlink (%p to %s)", next.Scan, "", where, at(root, path), target)
+		return next.WithPaths("%s is now a symlink (%p to %p)", next.Scan, "", where, at(root, path), next.Path{Rel: target})
 	case !fi.IsDir():
 		return next.WithPaths("%s is no longer a directory (%p)", next.Scan, "", where, at(root, path))
 	}
@@ -407,12 +407,12 @@ func sameIno(a, b uint64) bool { return a == 0 || b == 0 || a == b }
 // PruneDirs removes the directories this run emptied: a directory a file was deleted from, if it now has no entries at
 // all (hidden ones included), then each parent that removal emptied, stopping below the root. A directory that was
 // already empty, or that the run deleted nothing from, is never touched. It returns the directories removed, deepest
-// first, and any directory that looked empty but could not be removed.
-func (d *Disposer) PruneDirs() (removed []string, problems []error) { return pruneDirs(d.dirs) }
+// first, and why each directory that looked empty could not be removed (the directory as a path in its root).
+func (d *Disposer) PruneDirs() (removed []string, problems []next.Reason) { return pruneDirs(d.dirs) }
 
 // pruneDirs removes each directory of dirs (each mapped to its root) that has no entries at all, then each parent
 // that removal emptied, stopping below the root (see PruneDirs).
-func pruneDirs(dirs map[string]string) (removed []string, problems []error) {
+func pruneDirs(dirs map[string]string) (removed []string, problems []next.Reason) {
 	byDepth := map[int][]string{}
 	root := map[string]string{}
 	maxDepth := 0
@@ -434,8 +434,8 @@ func pruneDirs(dirs map[string]string) (removed []string, problems []error) {
 			if err := pruneDir(root[dir], dir); err != nil {
 				// Something appeared in it, or it cannot be removed: either way it stays.
 				if !errors.Is(err, errKept) && !errors.Is(err, fs.ErrExist) && !isNotEmpty(err) {
-					problems = append(problems,
-						fmt.Errorf("could not remove the empty directory %s: %s", dir, store.ErrDetail(err)))
+					problems = append(problems, next.WithPaths("could not remove the empty directory %p: %s", next.None,
+						"", at(root[dir], dir), store.ErrDetail(err)))
 				}
 				continue
 			}

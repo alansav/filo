@@ -655,7 +655,7 @@ func privateDirs(t *testing.T, dir string) []string {
 }
 
 // TestReasonPaths: a directory that is not a real directory is named in its reason as a path in its root, never in
-// the text, so a front end can show it relative to the root; a symlink's target stays text, as written.
+// the text, so a front end can show it relative to the root; a symlink's target is a path in no root, as written.
 func TestReasonPaths(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlinks need privileges on windows")
@@ -674,7 +674,8 @@ func TestReasonPaths(t *testing.T) {
 		parts []next.Part
 	}{
 		{"a symlink", notRealDir(root, link, onPath, lfi), []next.Part{{Text: "a directory on its path is now a symlink ("},
-			{Path: next.Path{Root: root, Rel: "a /link"}, IsPath: true}, {Text: " to %p elsewhere)"}}},
+			{Path: next.Path{Root: root, Rel: "a /link"}, IsPath: true}, {Text: " to "},
+			{Path: next.Path{Rel: "%p elsewhere"}, IsPath: true}, {Text: ")"}}},
 		{"a file, on the new path", notRealDir(root, plain, onNewPath, pfi), []next.Part{
 			{Text: "a directory on the new path is no longer a directory ("},
 			{Path: next.Path{Root: root, Rel: "a /plain"}, IsPath: true}, {Text: ")"}}},
@@ -691,5 +692,29 @@ func TestReasonPaths(t *testing.T) {
 				t.Errorf("parts = %+v, step %v; want %+v", got, tc.got.Step, tc.parts)
 			}
 		})
+	}
+}
+
+// TestPruneDirsProblemPath: a directory emptied but not removable is named in its reason as a path in its root.
+func TestPruneDirsProblemPath(t *testing.T) {
+	root := canonicalTemp(t)
+	write(t, filepath.Join(root, "a", "b", "f"), "x")
+	d := New(&fakeRec{}, time.Now)
+	if o, err := d.Delete(context.Background(), candidate(t, root, "a/b/f")); err != nil || !o.Deleted {
+		t.Fatalf("delete: %+v, %v", o, err)
+	}
+	if err := os.Chmod(filepath.Join(root, "a"), 0o555); err != nil { // b cannot be removed from a
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(filepath.Join(root, "a"), 0o755) })
+	if f, err := os.CreateTemp(filepath.Join(root, "a"), "probe"); err == nil { // root ignores the mode
+		f.Close()
+		t.Skip("directory modes are not enforced here")
+	}
+	removed, problems := d.PruneDirs()
+	want := []next.Part{{Text: "could not remove the empty directory "},
+		{Path: next.Path{Root: root, Rel: "a/b"}, IsPath: true}, {Text: ": permission denied"}}
+	if len(removed) != 0 || len(problems) != 1 || !slices.Equal(problems[0].Parts(), want) {
+		t.Errorf("PruneDirs = %v, %+v; want only %+v", removed, problems, want)
 	}
 }

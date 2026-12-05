@@ -231,7 +231,7 @@ files:
 	if len(problems) > 0 {
 		ps := make([]view.Problem, len(problems))
 		for i, p := range problems {
-			ps[i] = view.Problem{Reason: view.Says(errText(p)), Failed: true}
+			ps[i] = view.Problem{Reason: reasonOf(p), Failed: true}
 		}
 		r.Blank()
 		r.Problems(fmt.Sprintf("Directories not removed: %s", view.Count(int64(len(problems)))), view.Attention, ps)
