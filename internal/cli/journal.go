@@ -873,47 +873,19 @@ func (e *env) syncedReport(ctx context.Context, s *store.Store) error {
 // decodeKey is a device's key fingerprint from its stored public key.
 func decodeKey(key string) (string, error) { return share.FingerprintOf(key) }
 
-// notSeenAfter is how long a trusted device may go unseen in its synced directories before every command warns
-// about it, and how long a "no" to retiring it lasts (docs/design/sharing.md, Timing).
-const notSeenAfter = 30 * 24 * time.Hour
-
-// warnNotSeen warns about each trusted device (not this one, not retired) not seen for notSeenAfter in any synced
-// directory it shares, unless the question was put off; in a terminal it asks whether to retire it, saying what that
-// means. A no, or no terminal, puts the question off for notSeenAfter on this device; -y never answers it.
+// warnNotSeen warns about each trusted device not seen for share.NotSeenAfter in its synced directories (see
+// share.NotSeen); in a terminal it asks whether to retire it, saying what that means. A no, or no terminal, puts the
+// question off for share.NotSeenAfter on this device; -y never answers it.
 func (e *env) warnNotSeen(ctx context.Context, s *store.Store, rep share.Report) error {
-	if len(rep.Dirs) == 0 {
-		return nil
-	}
-	me, err := s.Device(ctx)
-	if err != nil {
-		return err
-	}
 	now := now()
-	last := map[string]time.Time{} // each device's latest sign of life, in any synced directory
-	for _, dr := range rep.Dirs {
-		for _, j := range dr.Journals {
-			if j.Dev == me.ID || j.RetiredSeq > 0 {
-				continue
-			}
-			if t, ok := lastSign(dr, j); ok && t.After(last[j.Dev]) {
-				last[j.Dev] = t // no known time at all: never warned about as unseen
-			}
-		}
-	}
-	devs, err := s.KnownDevices(ctx)
+	unseen, err := share.NotSeen(ctx, s, rep, now)
 	if err != nil {
 		return err
 	}
-	for _, kd := range devs {
-		seen, ok := last[kd.Dev]
-		if !ok || !kd.Trusted() || kd.Retired() || now.Sub(seen) < notSeenAfter {
-			continue
-		}
-		if until, err := time.Parse(time.RFC3339, kd.SnoozedUntil); err == nil && now.Before(until) {
-			continue
-		}
+	for _, u := range unseen {
+		kd := u.Device
 		e.errorLine(fmt.Sprintf("%s has not been seen in its synced directories for %s: if it is gone, filo "+
-			"journal retire %s DIR, in each synced directory where it is", kd.Name, howLong(now.Sub(seen)), kd.Name))
+			"journal retire %s DIR, in each synced directory where it is", kd.Name, howLong(now.Sub(u.Seen)), kd.Name))
 		retire := false
 		if e.canPrompt() && !e.dryRun { // a dry run asks nothing it would act on
 			r := e.view
@@ -925,21 +897,8 @@ func (e *env) warnNotSeen(ctx context.Context, s *store.Store, rep share.Report)
 			}
 		}
 		if retire {
-			in, err := share.Where(ctx, s, kd.Dev)
-			if err != nil {
+			if err := share.RetireEverywhere(ctx, s, kd, now); err != nil {
 				return err
-			}
-			for _, sd := range in { // a device gone is retired in every synced directory where it has a journal
-				d, err := share.DeviceIn(ctx, s, kd, sd)
-				if err != nil {
-					return err
-				}
-				if d.Retired() {
-					continue
-				}
-				if err := share.Retire(ctx, s, d, sd, now); err != nil {
-					return err
-				}
 			}
 			e.view.Next(kd.Name + " retired.")
 			continue
@@ -947,28 +906,11 @@ func (e *env) warnNotSeen(ctx context.Context, s *store.Store, rep share.Report)
 		if e.dryRun { // a dry run writes nothing, a snooze neither: the warning comes again on the next run
 			continue
 		}
-		kd.SnoozedUntil = now.Add(notSeenAfter).UTC().Format(time.RFC3339)
-		if _, err := s.ApplySynced(ctx, store.SyncedChange{Devices: []store.KnownDevice{kd}}); err != nil {
+		if err := share.PutOff(ctx, s, kd, now); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-// lastSign is the latest sign of life of journal j's device in synced directory dr: its status file's time, or else
-// its last line's; false when neither can be read.
-func lastSign(dr share.DirReport, j store.JournalState) (time.Time, bool) {
-	if st, ok := dr.Status[j.Dev]; ok {
-		if t, err := time.Parse(time.RFC3339, st.Seen); err == nil {
-			return t, true
-		}
-	}
-	if l, err := journal.Parse(j.Last); err == nil {
-		if t, err := time.Parse(time.RFC3339, l.Time); err == nil {
-			return t, true
-		}
-	}
-	return time.Time{}, false
 }
 
 // takeOwnRestored takes this device's own newer journal lines in without asking in each synced directory whose

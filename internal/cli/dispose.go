@@ -13,6 +13,7 @@ import (
 	"github.com/alansav/filo/internal/dispose"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/retention"
+	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/view"
 )
@@ -532,7 +533,7 @@ func (e *env) deleteOrigins(ctx context.Context, s *store.Store, l *deleteList, 
 				continue
 			}
 			when := "never seen there"
-			if t, ok := lastSign(dr, j); ok {
+			if t, ok := share.LastSign(dr, j); ok {
 				when = "last seen there " + ago(now.Sub(t))
 			}
 			l.devices = append(l.devices, fmt.Sprintf("%s %s in %s: what it decided since is not known here",
