@@ -604,7 +604,7 @@ func TestReportGolden(t *testing.T) {
 	out = regexp.MustCompile(`\d{4}-\d\d-\d\d \d\d:\d\d`).ReplaceAllString(out, "<time>")
 	out = strings.ReplaceAll(out, ct.root, "<root>") // the root first: it is inside the work directory
 	out = strings.ReplaceAll(out, ct.work, "<work>")
-	golden(t, "report.txt", ct.root, out)
+	golden(t, "report.txt", ct.root, "$ filo report\n"+out)
 }
 
 // errOut is a stdout that fails every write, as a full disk or a closed pipe does.

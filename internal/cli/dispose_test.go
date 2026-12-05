@@ -204,12 +204,12 @@ func TestDisposeGolden(t *testing.T) {
 		"summer holiday in the south of France with the whole family, day 3.mp4": "2025-09-01"}))
 	filo(ExitOK, "", false, "update", rcsv)
 
-	golden(t, "dispose-list.txt", root, filo(ExitOK, "", false, "dispose").stdout)
+	golden(t, "dispose-list.txt", root, "$ filo dispose\n"+filo(ExitOK, "", false, "dispose").stdout)
 	// Select (files come in path order): delete the notes, give the tax return a new retention, quit at the video.
-	golden(t, "dispose-select.txt", root, filo(ExitOK, "s\nd\nr\n2030-01-01\nq\n", true, "dispose").stdout)
+	golden(t, "dispose-select.txt", root, "$ filo dispose\n"+filo(ExitOK, "s\nd\nr\n2030-01-01\nq\n", true, "dispose").stdout)
 	// -y, with the video changed since its retention was set.
 	write("video/2015/summer holiday in the south of France with the whole family, day 3.mp4", "edited")
-	golden(t, "dispose-yes.txt", root, filo(ExitOK, "", false, "dispose", "-y").stdout)
+	golden(t, "dispose-yes.txt", root, "$ filo dispose -y\n"+filo(ExitOK, "", false, "dispose", "-y").stdout)
 }
 
 // termOut is a stdout that says it is a terminal, so the output is cut to an overview as in a real one.

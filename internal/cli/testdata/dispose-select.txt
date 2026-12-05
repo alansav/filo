@@ -1,3 +1,4 @@
+$ filo dispose
 Ready to delete   3 files . 20 B . <root>
 
 Past their retention                                             3 files . 20 B

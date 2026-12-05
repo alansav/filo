@@ -42,7 +42,7 @@ func TestInfoGolden(t *testing.T) {
 		ct.in("bills/2025-03 Water.pdf"), ct.in("notes.txt")).stdout
 	out = regexp.MustCompile(`\d{4}-\d\d-\d\d \d\d:\d\d`).ReplaceAllString(out, "<time>")
 	out = strings.ReplaceAll(out, time.Now().Format(time.DateOnly), "<today>")
-	golden(t, "info.txt", ct.root, out)
+	golden(t, "info.txt", ct.root, "$ filo info <root>/bills/2022-01 British Gas.pdf <root>/bills/2025-03 Water.pdf <root>/notes.txt\n\n"+out)
 }
 
 // TestInfo: the lookups, the flags and the errors.

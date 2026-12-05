@@ -279,14 +279,14 @@ func TestUpdateGolden(t *testing.T) {
 	filo(ExitOK, "", false, "export", "-o", rcsv)
 	editCSV(t, rcsv, accepting(setRetention(map[string]string{"2023-01-01 coffee.pdf": "7d", "2019-03.pdf": "2027-02-29",
 		"old draft.txt": "7y", "2020 return.pdf": "forever"})))
-	golden(t, "update-dry.txt", root, filo(ExitError, "", false, "update", "--dry-run", rcsv).stdout)
-	golden(t, "update.txt", root, filo(ExitError, "", false, "update", rcsv).stdout)
+	golden(t, "update-dry.txt", root, "$ filo update --dry-run r.csv\n"+filo(ExitError, "", false, "update", "--dry-run", rcsv).stdout)
+	golden(t, "update.txt", root, "$ filo update r.csv\n"+filo(ExitError, "", false, "update", rcsv).stdout)
 	// A new export shows the stored retentions; blanking two clears them: listed, l lists them again in full, then
 	// yes.
 	r2 := filepath.Join(work, "r2.csv")
 	filo(ExitOK, "", false, "export", "-o", r2)
 	editCSV(t, r2, setRetention(map[string]string{"2020 return.pdf": "", "2023-01-01 coffee.pdf": ""}))
-	golden(t, "update-clear.txt", root, filo(ExitOK, "l\ny\n", true, "update", r2).stdout)
+	golden(t, "update-clear.txt", root, "$ filo update r2.csv\n"+filo(ExitOK, "l\ny\n", true, "update", r2).stdout)
 }
 
 // TestCSVTooLarge: filo update and filo duplicates apply refuse a CSV over sheet.MaxSize in one line, without

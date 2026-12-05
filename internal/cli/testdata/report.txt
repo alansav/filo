@@ -1,3 +1,4 @@
+$ filo report
 Register   6 files . 65 B . <root>
 
 Roots

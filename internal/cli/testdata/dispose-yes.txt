@@ -1,3 +1,4 @@
+$ filo dispose -y
 Ready to delete   1 file . 5 B . <root>
 
 Past their retention   1 file . 5 B

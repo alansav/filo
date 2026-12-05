@@ -1,3 +1,4 @@
+$ filo update r2.csv
 Update   r2.csv . export #2 . 4 rows . <root>
 
 [!] 2 retentions are cleared by a blank cell:

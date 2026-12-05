@@ -406,11 +406,11 @@ func TestDuplicatesApplyGolden(t *testing.T) {
 	d.decide(p, map[string]string{"2020/terms.pdf": "keep", "2021/terms.pdf": "k", "a/LICENSE": "always",
 		"b/LICENSE": "a", "c/LICENSE": "always", "a/contract.pdf": "keep", "b/contract.pdf": "delete",
 		"c/contract.pdf": "d", "a/report.pdf": "delete", "c/report.pdf": "delete"})
-	golden(t, "duplicates-apply-yes.txt", d.root, d.run(ExitError, p))
-	golden(t, "duplicates-apply-again.txt", d.root, d.run(ExitError, p))
+	golden(t, "duplicates-apply-yes.txt", d.root, "$ filo duplicates apply -y d.csv\n"+d.run(ExitError, p))
+	golden(t, "duplicates-apply-again.txt", d.root, "$ filo duplicates apply -y d.csv\n"+d.run(ExitError, p))
 
 	d.decide(p, map[string]string{"a/notes.txt": "keep", "b/notes.txt": "delete", "a/report.pdf": "keep"})
-	golden(t, "duplicates-apply-select.txt", d.root, d.filo(ExitOK, "s\ns\nd\n", true, "duplicates", "apply", p).stdout)
+	golden(t, "duplicates-apply-select.txt", d.root, "$ filo duplicates apply d.csv\n"+d.filo(ExitOK, "s\ns\nd\n", true, "duplicates", "apply", p).stdout)
 }
 
 // TestDuplicatesApplyReviewFindings: the cases found in the code review of slice 3 (2026-11-16).

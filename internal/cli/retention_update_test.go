@@ -33,7 +33,7 @@ func TestUpdatePolicies(t *testing.T) {
 			"they have no value yet: their files need a retention until filo retention set NAME VALUE",
 			"Apply the update? Nothing is recorded otherwise. [y/N/l]", "[ok] 2 policies created: bils, payslip", "[ok] 1 file given a retention",
 			"[!] 3 files put on a policy with no value yet: they need a retention until it has one")
-		golden(t, "update-policies.txt", ct.root, out)
+		golden(t, "update-policies.txt", ct.root, "$ filo update r.csv\n"+out)
 
 		// The export shows each file's policy (2019-03.pdf's file_date was read from its name); an untouched CSV of
 		// it is unchanged, not refused.

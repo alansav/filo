@@ -1,3 +1,4 @@
+$ filo duplicates apply -y d.csv
 Duplicates   d.csv . export #1 . 5 groups . <root>
 
 Won't touch

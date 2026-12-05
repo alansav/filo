@@ -209,7 +209,7 @@ func TestIndexRemoveAway(t *testing.T) {
 	r = ct.filo(ExitOK, "n\n", true, "indexes", "remove", filepath.Join(disk, "bills"))
 	ct.contains("declined", r.stdout, "Remove the index anyway, leaving its files? [y/N]", "Nothing changed.")
 	r = ct.filo(ExitOK, "y\n", true, "indexes", "remove", filepath.Join(disk, "bills"))
-	golden(t, "indexes-remove-away.txt", ct.work, r.stdout)
+	golden(t, "indexes-remove-away.txt", ct.work, "$ filo indexes remove <root>/disk/bills\n"+r.stdout)
 	if _, err := os.Stat(filepath.Join(disk, "bills", "index.html")); err != nil {
 		t.Errorf("the pages of an unreachable root were touched: %v", err)
 	}

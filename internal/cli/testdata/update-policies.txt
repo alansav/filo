@@ -1,3 +1,4 @@
+$ filo update r.csv
 Update   r.csv . export #1 . 4 rows . <root>
 
 New policies                                                  2 . bils, payslip
