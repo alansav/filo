@@ -47,11 +47,9 @@ grouped by area, in no order, and the next three are picked again when one is do
 
 Picked on 2026-12-05, in this order:
 
-1. **30. A test that keeps the design's output examples honest:** small, and it guards the output the next two
-   change.
-2. **47. Retention until a trigger:** needs a design session first (pending and confirmed triggers shared through
+1. **47. Retention until a trigger:** needs a design session first (pending and confirmed triggers shared through
    the journal; how Filo asks whether a trigger has happened before item 10 exists).
-3. **52. Searching by period:** needs a design session first (how a period is written, how a search is written, the
+2. **52. Searching by period:** needs a design session first (how a period is written, how a search is written, the
    register's index for it, the find page's control).
 
 ## Groups
@@ -64,7 +62,7 @@ Picked on 2026-12-05, in this order:
 - **Content integrity:** 7a, 7b, 7c, 8
 - **Scans and visibility:** 23, 24, 28, Later a, Later e
 - **Platforms:** 50
-- **Internals and docs:** 25, 26, 30, 32, 33, 9d
+- **Internals and docs:** 25, 26, 32, 33, 9d
 - **Long term:** Later c
 
 ## Items
