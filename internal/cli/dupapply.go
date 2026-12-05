@@ -206,7 +206,7 @@ groups:
 			recorded++
 		}
 		for _, sk := range res.Skips {
-			skips = append(skips, view.Problem{Group: int(j.Key.Group), Root: sk.Root, Rel: sk.Rel, Reason: says(sk.Reason),
+			skips = append(skips, view.Problem{Group: int(j.Key.Group), Root: sk.Root, Rel: sk.Rel, Reason: view.Says(says(sk.Reason)),
 				Failed: sk.Failed})
 			failed = failed || sk.Failed
 		}
@@ -241,7 +241,7 @@ groups:
 	if len(prob) > 0 {
 		ps := make([]view.Problem, len(prob))
 		for i, p := range prob {
-			ps[i] = view.Problem{Reason: errText(p), Failed: true}
+			ps[i] = view.Problem{Reason: view.Says(errText(p)), Failed: true}
 		}
 		r.Blank()
 		r.Problems(fmt.Sprintf("Directories not removed: %s", view.Count(int64(len(prob)))), view.Attention, ps)
@@ -333,7 +333,7 @@ func (l *dupList) draw(r *view.Renderer, max int) (cut bool) {
 
 	var ps []view.Problem
 	for _, p := range l.Problems {
-		ps = append(ps, view.Problem{Line: p.Line, Reason: p.Msg, Failed: true})
+		ps = append(ps, view.Problem{Line: p.Line, Reason: view.Says(p.Msg), Failed: true})
 	}
 	prefix := func(j *duplicates.Job) string {
 		if len(l.Exports) > 1 {
@@ -345,12 +345,12 @@ func (l *dupList) draw(r *view.Renderer, max int) (cut bool) {
 		if j.State != duplicates.JobRefused && j.State != duplicates.JobSkipped {
 			continue
 		}
-		p := view.Problem{Group: int(j.Key.Group), Line: j.Line, Reason: prefix(j) + says(j.Reason),
+		p := view.Problem{Group: int(j.Key.Group), Line: j.Line, Reason: view.Says(prefix(j) + says(j.Reason)),
 			Failed: j.State == duplicates.JobRefused}
 		if j.Rel != "" {
 			p.Root, p.Rel = j.Root, j.Rel
 		} else if j.Name != "" {
-			p.Reason = prefix(j) + j.Name + ": " + says(j.Reason)
+			p.Reason = view.Says(prefix(j) + j.Name + ": " + says(j.Reason))
 		}
 		ps = append(ps, p)
 	}
@@ -407,6 +407,6 @@ func showResult(res duplicates.Result, r *view.Renderer) {
 		if sk.Failed {
 			m = view.Refused
 		}
-		r.ResultFile(m, "not deleted", sk.Root, sk.Rel, says(sk.Reason))
+		r.ResultFile(m, "not deleted", sk.Root, sk.Rel, view.Says(says(sk.Reason)))
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -194,7 +195,7 @@ func TestProblems(t *testing.T) {
 	many := func(n int) []Problem {
 		var ps []Problem
 		for i := range n {
-			ps = append(ps, Problem{Line: i + 2, Root: "/home/u/Documents", Rel: "f", Reason: "in the wrong group"})
+			ps = append(ps, Problem{Line: i + 2, Root: "/home/u/Documents", Rel: "f", Reason: Says("in the wrong group")})
 		}
 		return ps
 	}
@@ -204,19 +205,19 @@ func TestProblems(t *testing.T) {
 		want string
 	}{
 		{"one by one", []Problem{
-			{Line: 7, Root: "/home/u/Documents", Rel: "invoices/2019.pdf", Reason: "retention 7y needs a file_date"},
-			{Line: 31, Root: "/home/u/Documents", Rel: "notes/old.txt", Reason: "changed since the export"}},
+			{Line: 7, Root: "/home/u/Documents", Rel: "invoices/2019.pdf", Reason: Says("retention 7y needs a file_date")},
+			{Line: 31, Root: "/home/u/Documents", Rel: "notes/old.txt", Reason: Says("changed since the export")}},
 			"" +
 				"Refused\n" +
 				"  [refused] line 7    invoices/2019.pdf: retention 7y needs a file_date\n" +
 				"  [refused] line 31   notes/old.txt: changed since the export\n"},
 		{"ten with one reason stay listed", many(10), ""},
 		{"more than ten collapse", append(many(11), Problem{Line: 40, Root: "/home/u/Documents", Rel: "g",
-			Reason: "other"}), "" +
+			Reason: Says("other")}), "" +
 			"Refused\n" +
 			"  [refused] lines 2-12   11 rows   in the wrong group\n" +
 			"  [refused] line 40   g: other\n"},
-		{"no line or group", []Problem{{Root: "/home/u/Documents", Rel: "tax/2017.pdf", Reason: "changed"}},
+		{"no line or group", []Problem{{Root: "/home/u/Documents", Rel: "tax/2017.pdf", Reason: Says("changed")}},
 			"Refused\n  [refused] tax/2017.pdf: changed\n"},
 	}
 	for _, tt := range tests {
@@ -296,7 +297,7 @@ func TestRichDiffersOnlyInMarkers(t *testing.T) {
 		r.Count(Done, "1 done")
 		r.Count(Neutral, "1 left")
 		r.Note(Attention, "look")
-		r.Problems("Skipped", Attention, []Problem{{Root: "/home/u/Documents", Rel: "z", Reason: "changed"}})
+		r.Problems("Skipped", Attention, []Problem{{Root: "/home/u/Documents", Rel: "z", Reason: Says("changed")}})
 		r.Item(1, 2, "past its retention", "1 B")
 		r.ItemPath("delete", "/home/u/Documents", "z", "")
 		r.Result(Done, "deleted")
@@ -336,7 +337,7 @@ func TestSkipsNeverCollapse(t *testing.T) {
 	r, b := plainView()
 	var ps []Problem
 	for i := range 12 {
-		ps = append(ps, Problem{Root: "/r", Rel: "f" + string(rune('a'+i)), Reason: "changed"})
+		ps = append(ps, Problem{Root: "/r", Rel: "f" + string(rune('a'+i)), Reason: Says("changed")})
 	}
 	r.Problems("Skipped", Attention, ps)
 	for i := range 12 {
@@ -428,7 +429,7 @@ func TestNamesShowTrailingSpace(t *testing.T) {
 	r.Heading("Ready", Where{Roots: []string{"/r "}, Under: "dir "}, "1 file")
 	r.Dup(DupGroup{Name: "m", Each: "1 B", Keep: []Copy{{Root: "/r ", Rel: "a"}},
 		Delete: []Copy{{Root: "/r ", Rel: "b", Symlinks: []string{"/r /link "}}}})
-	r.ResultFile(Done, "deleted", "/r ", "b ", "")
+	r.ResultFile(Done, "deleted", "/r ", "b ", Reason{})
 	r.Files(FileList{Rows: []FileRow{{Root: "/other ", Rel: "c"}}, ByRoot: true})
 	for _, want := range []string{"Ready   1 file . /r\\x20, under dir\\x20/\n", "the symlink /r /link\\x20 points",
 		"[ok] deleted b\\x20\n", "  /other\\x20\n"} {
@@ -441,8 +442,8 @@ func TestNamesShowTrailingSpace(t *testing.T) {
 // TestFailedMarker: in a list of skips, a failure keeps the refused marker.
 func TestFailedMarker(t *testing.T) {
 	r, b := plainView()
-	r.Problems("Skipped", Attention, []Problem{{Root: "/r", Rel: "a", Reason: "changed"},
-		{Root: "/r", Rel: "b", Reason: "permission denied", Failed: true}})
+	r.Problems("Skipped", Attention, []Problem{{Root: "/r", Rel: "a", Reason: Says("changed")},
+		{Root: "/r", Rel: "b", Reason: Says("permission denied"), Failed: true}})
 	for _, want := range []string{"[!] /r/a: changed", "[refused] /r/b: permission denied"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("lacks %q:\n%s", want, b.String())
@@ -570,8 +571,8 @@ func TestShortenRootSlash(t *testing.T) {
 	r, b := plainView()
 	r.Heading("H", Where{Roots: []string{"/"}})
 	b.Reset()
-	r.Problems("Skipped", Attention, []Problem{{Root: "/", Rel: "data/b.pdf", Reason: "the copy kept, /data/a.pdf, " +
-		"has a shorter retention"}})
+	r.Problems("Skipped", Attention, []Problem{{Root: "/", Rel: "data/b.pdf", Reason: Says("the copy kept, /data/a.pdf, " +
+		"has a shorter retention")}})
 	if !strings.Contains(b.String(), "the copy kept, /data/a.pdf, has a shorter retention") {
 		t.Errorf("got %q", b.String())
 	}
@@ -591,7 +592,7 @@ func TestShortenOnlyWherePathsStart(t *testing.T) {
 		r, b := plainView()
 		r.Heading("H", Where{Roots: []string{"/data"}})
 		b.Reset()
-		r.Problems("Skipped", Attention, []Problem{{Reason: tc.reason}})
+		r.Problems("Skipped", Attention, []Problem{{Reason: Says(tc.reason)}})
 		if !strings.Contains(b.String(), tc.want+"\n") {
 			t.Errorf("reason %q: got %q, want it to end in %q", tc.reason, b.String(), tc.want)
 		}
@@ -724,5 +725,57 @@ func TestRange(t *testing.T) {
 	}
 	if got := term.Range("2024-01-04", "2026-11-30"); got != "2024-01-04 … 2026-11-30" {
 		t.Errorf("terminal: %q", got)
+	}
+}
+
+// TestReasonPaths: a path in a reason is shown as lists show paths, relative to the heading's root if it is in it,
+// else in full, and escaped as a name; the text around it is shown as it is.
+func TestReasonPaths(t *testing.T) {
+	tests := []struct {
+		name   string
+		reason Reason
+		want   string
+	}{
+		{"in the heading's root", Says("the copy kept, ").Path("/data", "a /data/b.txt").Text(", changed"),
+			"the copy kept, a /data/b.txt, changed"},
+		{"in another root", Says("now ").Path("/other", "x"), "now /other/x"},
+		{"the root itself", Says("changed (").Path("/data", ".").Text(")"), "changed (/data)"},
+		{"in no root", Says("now ").Path("", "/mnt/x"), "now /mnt/x"},
+		{"a trailing space shows", Says("kept ").Path("/data", "b "), `kept b\x20`},
+		{"a control character is escaped", Says("kept ").Path("/data", "b\nc"), `kept b\nc`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r, b := plainView()
+			r.Heading("H", Where{Roots: []string{"/data"}})
+			b.Reset()
+			r.Problems("Skipped", Attention, []Problem{{Reason: tt.reason}})
+			if want := "Skipped\n  [!] " + tt.want + "\n"; b.String() != want {
+				t.Errorf("got %q, want %q", b.String(), want)
+			}
+			b.Reset()
+			r.ResultFile(Done, "kept", "/data", "f", tt.reason)
+			if want := "        [ok] kept f: " + tt.want + "\n"; b.String() != want {
+				t.Errorf("ResultFile: got %q, want %q", b.String(), want)
+			}
+		})
+	}
+}
+
+// TestReasonPathsCollapse: rows refused for the same text about different paths are different reasons, so they do
+// not collapse into one line; the same text about the same path does.
+func TestReasonPathsCollapse(t *testing.T) {
+	r, b := plainView()
+	var ps []Problem
+	for i := range 11 {
+		ps = append(ps, Problem{Line: i + 2, Reason: Says("moved to ").Path("/data", "x")})
+		ps = append(ps, Problem{Line: i + 20, Reason: Says("moved to ").Path("/data", "y"+strconv.Itoa(i))})
+	}
+	r.Problems("Refused", Refused, ps)
+	if got := strings.Count(b.String(), "\n"); got != 1+1+11 {
+		t.Errorf("%d lines, want a title, one collapsed line and 11 single ones:\n%s", got, b.String())
+	}
+	if !strings.Contains(b.String(), "lines 2-12   11 rows   moved to /data/x\n") {
+		t.Errorf("no collapsed line:\n%s", b.String())
 	}
 }

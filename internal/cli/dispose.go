@@ -221,7 +221,7 @@ files:
 	if len(skips) > 0 {
 		ps := make([]view.Problem, len(skips))
 		for i, sk := range skips {
-			ps[i] = view.Problem{Root: sk.root, Rel: sk.rel, Reason: sk.reason, Failed: sk.failed}
+			ps[i] = view.Problem{Root: sk.root, Rel: sk.rel, Reason: view.Says(sk.reason), Failed: sk.failed}
 		}
 		r.Blank()
 		r.Problems(fmt.Sprintf("Skipped %s: nothing was changed", view.Count(int64(len(skips)))), view.Attention,
@@ -230,7 +230,7 @@ files:
 	if len(problems) > 0 {
 		ps := make([]view.Problem, len(problems))
 		for i, p := range problems {
-			ps[i] = view.Problem{Reason: errText(p), Failed: true}
+			ps[i] = view.Problem{Reason: view.Says(errText(p)), Failed: true}
 		}
 		r.Blank()
 		r.Problems(fmt.Sprintf("Directories not removed: %s", view.Count(int64(len(problems)))), view.Attention, ps)
