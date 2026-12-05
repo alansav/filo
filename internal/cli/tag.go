@@ -82,7 +82,7 @@ func (e *env) tagFiles(ctx context.Context, dbBefore string, args []string, add 
 		r.Note(view.Refused, "Nothing was changed: "+strconv.Itoa(len(refused))+" of "+
 			view.Plural(int64(len(refused)+len(targets)), "file was refused", "files were refused"))
 		for _, rf := range refused {
-			r.CountName(view.Refused, "", rf.Path, "   "+rf.Reason)
+			r.CountName(view.Refused, "", rf.Path, "   "+says(rf.Reason))
 		}
 		r.Blank()
 		r.Next("Next: fix the files above, or leave them out, and run filo " + cmd + " again")

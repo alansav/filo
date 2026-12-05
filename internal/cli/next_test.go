@@ -81,3 +81,22 @@ func TestDuplicatesHints(t *testing.T) {
 	ct.contains("a combined CSV", ct.filo(ExitError, "", false, "duplicates", "apply", csv).stderr,
 		"l.csv: this is a CSV from filo export: record it with filo update\n")
 }
+
+// TestScanAndExportHints: the hints of reconcile and export, worded as before they were next steps.
+func TestScanAndExportHints(t *testing.T) {
+	ct := newCLITest(t)
+	ct.write(".h/f", "x")
+	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
+	hidden := filepath.Join(ct.root, ".h")
+	ct.contains("scan a skipped directory", ct.filo(ExitError, "", false, "scan", hidden).stderr,
+		hidden+"; filo roots include or filo roots set --include-hidden changes that\n")
+	ct.contains("tag a skipped file", ct.filo(ExitError, "", false, "tag", filepath.Join(hidden, "f"), "a").stdout,
+		"its root's settings skip it (hidden or ignored); filo roots include or filo roots set --include-hidden "+
+			"changes them\n")
+	repo := filepath.Join(ct.work, "repo")
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ct.contains("export into git", ct.filo(ExitError, "", false, "export", ct.root, "-o",
+		filepath.Join(repo, "l.csv")).stderr, "could be committed by mistake; write it outside, or pass --in-git\n")
+}

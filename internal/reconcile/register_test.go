@@ -14,7 +14,7 @@ func (e *env) prepare(rel string) (*Pending, string) {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	return p, why
+	return p, why.Text
 }
 
 // TestRegisterFile: a file filo tag registers by itself is a new file, in a scan whose scope is the file, with its

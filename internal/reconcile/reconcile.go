@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/alansav/filo/internal/hasher"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tags"
 	"github.com/alansav/filo/internal/walk"
@@ -137,8 +138,8 @@ func Scan(ctx context.Context, s *store.Store, opt Options) (Summary, error) {
 		return Summary{}, err
 	}
 	if scope != "" && walk.SkipsPath(scope, root.IncludeHidden, root.Ignore) {
-		return Summary{}, fmt.Errorf("%w: %s; filo roots include or filo roots set --include-hidden changes that",
-			ErrScopeSkipped, store.AbsPath(root.Path, scope))
+		return Summary{}, next.Wrap(fmt.Errorf("%w: %s", ErrScopeSkipped, store.AbsPath(root.Path, scope)),
+			next.ChangeRootSettings, "that")
 	}
 	knownList, err := s.Known(ctx, root.ID)
 	if err != nil {
@@ -178,9 +179,9 @@ func Scan(ctx context.Context, s *store.Store, opt Options) (Summary, error) {
 			}
 		}
 		if covered > 0 {
-			return Summary{}, fmt.Errorf("%w in %s, which is on the filesystem mounted at %s, but %d files are known "+
-				"there; is the right disk mounted? If they really are gone, use --allow-empty",
-				ErrEmptyWalk, filepath.Join(root.Path, filepath.FromSlash(scope)), root.MountPath, covered)
+			return Summary{}, next.Wrap(fmt.Errorf("%w in %s, which is on the filesystem mounted at %s, but %d files "+
+				"are known there; is the right disk mounted?", ErrEmptyWalk, filepath.Join(root.Path,
+				filepath.FromSlash(scope)), root.MountPath, covered), next.AllowEmpty, "")
 		}
 	}
 

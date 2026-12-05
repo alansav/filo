@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/alansav/filo/internal/journal"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 )
 
@@ -133,8 +134,8 @@ func CheckPlace(csvPath string, inGit, inSynced bool) error {
 			return err
 		}
 		if repo != "" {
-			return fmt.Errorf("%s is inside a git repository (%s): a CSV there could be committed by mistake; "+
-				"write it outside, or pass --in-git", csvPath, repo)
+			return next.Wrap(fmt.Errorf("%s is inside a git repository (%s): a CSV there could be committed by "+
+				"mistake", csvPath, repo), next.WriteOutsideGit, "")
 		}
 	}
 	if !inSynced {
@@ -150,8 +151,8 @@ func CheckPlace(csvPath string, inGit, inSynced bool) error {
 }
 
 func syncedRefusal(csvPath, top string) error {
-	return fmt.Errorf("%s is inside a synced directory (%s): a CSV there is copied to every device that shares it; "+
-		"write it outside, or pass --in-synced", csvPath, top)
+	return next.Wrap(fmt.Errorf("%s is inside a synced directory (%s): a CSV there is copied to every device that "+
+		"shares it", csvPath, top), next.WriteOutsideSynced, "")
 }
 
 // CheckJoined refuses, unless inSynced, a CSV inside one of the synced directories this device has joined (dirs) even

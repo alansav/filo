@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/walk"
 )
@@ -193,9 +194,9 @@ func Index(ctx context.Context, s *store.Store, p, name string, gone bool) (stor
 	case len(here) == 1:
 		return here[0], nil
 	case len(here) == 0 && name != "":
-		return store.TagIndex{}, fmt.Errorf("%s has no index named %s (filo indexes lists them)", where, name)
+		return store.TagIndex{}, next.Wrap(fmt.Errorf("%s has no index named %s", where, name), next.ListIndexes, "")
 	case len(here) == 0:
-		return store.TagIndex{}, fmt.Errorf("%s has no index (filo indexes lists them)", where)
+		return store.TagIndex{}, next.Wrap(fmt.Errorf("%s has no index", where), next.ListIndexes, "")
 	}
 	return store.TagIndex{}, SeveralIndexesError{Where: where, Names: names}
 }

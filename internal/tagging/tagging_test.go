@@ -73,8 +73,8 @@ func TestTargets(t *testing.T) {
 		t.Errorf("refused = %+v, want the directory, the file not there and the path outside", refused)
 	}
 	for _, r := range refused {
-		if w, ok := want[r.Path]; ok && !strings.HasPrefix(r.Reason, w) {
-			t.Errorf("%s refused: %q, want %q", r.Path, r.Reason, w)
+		if w, ok := want[r.Path]; ok && !strings.HasPrefix(r.Reason.Text, w) {
+			t.Errorf("%s refused: %q, want %q", r.Path, r.Reason.Text, w)
 		}
 	}
 	if _, refused, err := Targets(ctx, s, []string{in("b.txt")}, false, today); err != nil || len(refused) != 1 {

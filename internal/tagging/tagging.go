@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alansav/filo/internal/locate"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/reconcile"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tags"
@@ -28,7 +29,10 @@ type Target struct {
 func (t Target) Path() string { return filepath.Join(t.Root.Path, filepath.FromSlash(t.Rel)) }
 
 // Refused is a file that cannot be tagged, and why.
-type Refused struct{ Path, Reason string }
+type Refused struct {
+	Path   string
+	Reason next.Reason
+}
 
 // Targets finds the files at paths (absolute): each once, even by two paths (a symlinked directory). A file that
 // cannot be tagged (or untagged) is refused with why: not on the disk, a symlink, a directory, not a regular file,
@@ -50,7 +54,7 @@ func Targets(ctx context.Context, s *store.Store, paths []string, add bool, toda
 		}
 		seen[p] = true
 		t, why, err := target(ctx, s, p, add, today)
-		if why == "" && err == nil {
+		if why == (next.Reason{}) && err == nil {
 			if at[place{t.Root.ID, t.Rel}] {
 				continue
 			}
@@ -62,7 +66,7 @@ func Targets(ctx context.Context, s *store.Store, paths []string, add bool, toda
 			}
 			return nil, nil, err
 		}
-		if why != "" {
+		if why != (next.Reason{}) {
 			refused = append(refused, Refused{Path: p, Reason: why})
 			continue
 		}
@@ -72,43 +76,43 @@ func Targets(ctx context.Context, s *store.Store, paths []string, add bool, toda
 }
 
 // target finds the file at p to tag (add) or untag, or says why it cannot be.
-func target(ctx context.Context, s *store.Store, p string, add bool, today string) (Target, string, error) {
+func target(ctx context.Context, s *store.Store, p string, add bool, today string) (Target, next.Reason, error) {
 	fi, err := os.Lstat(p)
 	switch {
 	case err != nil:
-		return Target{}, "not on the disk", nil
+		return Target{}, next.Text("not on the disk"), nil
 	case fi.Mode()&os.ModeSymlink != 0:
-		return Target{}, "a symlink: give the file it points to", nil
+		return Target{}, next.Text("a symlink: give the file it points to"), nil
 	case fi.IsDir():
-		return Target{}, "a directory: filo tag takes files", nil
+		return Target{}, next.With("a directory", next.TagTakesFiles, ""), nil
 	case !fi.Mode().IsRegular():
-		return Target{}, "not a regular file", nil
+		return Target{}, next.Text("not a regular file"), nil
 	}
 	root, rel, _, err := locate.Path(ctx, s, p)
 	if errors.As(err, new(locate.OutsideError)) {
-		return Target{}, "outside every root", nil
+		return Target{}, next.Text("outside every root"), nil
 	}
 	if err != nil {
-		return Target{}, "", err
+		return Target{}, next.Reason{}, err
 	}
 	t := Target{Root: root, Rel: rel}
 	sh, err := s.ShowFile(ctx, root.ID, rel, today)
 	switch {
 	case err == nil && sh.Present && sh.RootID == root.ID && sh.Path == rel:
 		t.ID = sh.FileID
-		return t, "", nil
+		return t, next.Reason{}, nil
 	case err != nil && !errors.Is(err, store.ErrNotInRegister):
-		return Target{}, "", err
+		return Target{}, next.Reason{}, err
 	case !add:
-		return Target{}, "not in the register at this path: it has no tags", nil
+		return Target{}, next.Text("not in the register at this path: it has no tags"), nil
 	}
 	// Not at this path in the register now: a file filo has not seen yet, registered by itself.
 	pending, why, err := reconcile.PrepareFile(ctx, s, root, rel)
-	if err != nil || why != "" {
+	if err != nil || why != (next.Reason{}) {
 		return Target{}, why, err
 	}
 	t.pending = pending
-	return t, "", nil
+	return t, next.Reason{}, nil
 }
 
 // Result is what Apply did.

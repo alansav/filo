@@ -42,6 +42,15 @@ var hints = map[next.Step]string{
 	next.ScanThenExport:   ": run filo scan, then export again",
 	next.SetPolicyValue:   " (filo retention set %s VALUE)",
 	next.FilesCSVToUpdate: " from filo export: record it with filo update",
+
+	next.ChangeRootSettings: "; filo roots include or filo roots set --include-hidden changes %s",
+	next.ScanFinds:          "; run filo scan, which finds it",
+	next.ScanPairs:          "; run filo scan, which pairs it",
+	next.AllowEmpty:         " If they really are gone, use --allow-empty",
+	next.TagTakesFiles:      ": filo tag takes files",
+	next.WriteOutsideGit:    "; write it outside, or pass --in-git",
+	next.WriteOutsideSynced: "; write it outside, or pass --in-synced",
+	next.PutColumnBack:      "; put it back with that name, or export again with filo export",
 }
 
 // hint words a next step, "" for none.

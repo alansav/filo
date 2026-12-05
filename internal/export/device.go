@@ -7,6 +7,7 @@ import (
 
 	"github.com/alansav/filo/internal/duplicates"
 	"github.com/alansav/filo/internal/filecsv"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/sheet"
 	"github.com/alansav/filo/internal/store"
 )
@@ -77,8 +78,8 @@ func LostColumn(ctx context.Context, s *store.Store, path string, exports []int6
 	if err != nil || id == 0 {
 		return err
 	}
-	return fmt.Errorf("%s is from export #%d, a CSV with both retention and tags, but it has no %s column; put "+
-		"it back with that name, or export again with filo export", path, id, missing)
+	return next.Wrap(fmt.Errorf("%s is from export #%d, a CSV with both retention and tags, but it has no %s column",
+		path, id, missing), next.PutColumnBack, "")
 }
 
 // ErrDuplicatesCSV is a duplicates CSV given to filo update, which records retentions and tags only: it is carried

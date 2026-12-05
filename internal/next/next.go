@@ -53,6 +53,16 @@ const (
 	SetPolicyValue   // give the policy a value (Arg: its name)
 	FilesCSVToUpdate // a combined CSV, given where a duplicates CSV goes: record it with the update
 
+	// Scanning, registering and exporting.
+	ChangeRootSettings // the root's settings skip it: include it, or the hidden files (Arg: "them" or "that")
+	ScanFinds          // scan: it finds the file back at its path
+	ScanPairs          // scan: it pairs the file with the one it looks moved from
+	AllowEmpty         // a scan that finds nothing where files were known: allow it, if they are gone
+	TagTakesFiles      // a directory given to tag: it takes files
+	WriteOutsideGit    // a CSV inside a git repository: write it outside, or allow it
+	WriteOutsideSynced // a CSV inside a synced directory: write it outside, or allow it
+	PutColumnBack      // a combined CSV lost a column: put it back, or export again
+
 	endSteps // after the last step: Valid stops here
 )
 
