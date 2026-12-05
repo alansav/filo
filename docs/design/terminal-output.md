@@ -91,7 +91,8 @@ command's output with them. The examples here are excerpts of them.
   - **Every command has golden output**: each group and verb listed in `internal/cli/help.go` (the one list of
     commands) appears as a `$ filo GROUP VERB` line in some golden file, and a test fails when one does not. So every
     golden file except the help pages shows each command it runs as a `$ filo …` line, written by its test, and a new
-    command cannot skip its golden file (see [Commands](commands.md), rule 7 of a new command).
+    command cannot skip its golden file (see [Commands](commands.md), rule 7 of a new command). A full run of the
+    tests also fails on a golden file that no test compared, so one left behind by a removed test does not count.
 
 Examples, from the golden files (plain form, as when piped; `<root>` is the test's root directory; what the person
 typed at a prompt is not echoed):

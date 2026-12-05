@@ -168,6 +168,7 @@ var updateGolden = flag.Bool("update-golden", false, "rewrite the golden files i
 // golden compares out, with root shown as <root>, with testdata/name, or rewrites it with -update-golden.
 func golden(t *testing.T, name, root, out string) {
 	t.Helper()
+	useGolden(name)
 	got := strings.ReplaceAll(out, root, "<root>")
 	path := filepath.Join("testdata", name)
 	if *updateGolden {
