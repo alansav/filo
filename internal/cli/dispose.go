@@ -478,67 +478,26 @@ func (p *prompter) newline() {
 }
 
 // deleteOrigins notes on the list where a retention came from when another device sharing the file's synced
-// directory decided it, and when each other device was last seen in the synced directories the files are in.
-// It uses what the import at open found: importing again here could apply a decision the candidates, chosen
-// already, do not reflect.
+// directory decided it, and when each other device was last seen in the synced directories the files are in (see
+// share.Origins, from the import at open).
 func (e *env) deleteOrigins(ctx context.Context, s *store.Store, l *deleteList, cands []store.Candidate) error {
-	rep := e.imported
-	if len(rep.Dirs) == 0 {
-		return nil
-	}
-	me, err := s.Device(ctx)
+	from, unknown, err := share.Origins(ctx, s, e.imported, cands)
 	if err != nil {
 		return err
 	}
-	devs, err := s.KnownDevices(ctx)
-	if err != nil {
-		return err
-	}
-	names := map[string]string{}
-	for _, d := range devs {
-		names[d.Dev] = d.Name
-	}
-	inDir := map[int64]bool{}
-	for i, c := range cands {
-		ds, err := s.FileDecisions(ctx, c.FileID)
-		if err != nil {
-			return err
-		}
-		for _, d := range ds {
-			if d.Key == "retention" && d.Dev != me.ID {
-				l.expired[i].Note = "retention from " + names[d.Dev] + ", " + shortTime(d.Decided)
-			}
-		}
-		for _, dr := range rep.Dirs {
-			if dr.Dir.Contains(c.RootID, c.Path) {
-				inDir[dr.Dir.ID] = true
-			}
+	for i, f := range from {
+		if f.Dev != "" {
+			l.expired[i].Note = "retention from " + f.Device + ", " + shortTime(f.Decided)
 		}
 	}
 	now := now()
-	for _, dr := range rep.Dirs {
-		if !inDir[dr.Dir.ID] {
-			continue
+	for _, u := range unknown {
+		when := "never seen there"
+		if u.Known {
+			when = "last seen there " + ago(now.Sub(u.Seen))
 		}
-		in, err := s.KnownDevicesIn(ctx, dr.Dir.ID) // trusted in this synced directory's journal
-		if err != nil {
-			return err
-		}
-		trusted := map[string]bool{}
-		for _, d := range in {
-			trusted[d.Dev] = d.Trusted() && !d.Retired()
-		}
-		for _, j := range dr.Journals {
-			if j.Dev == me.ID || j.RetiredSeq > 0 || !trusted[j.Dev] {
-				continue
-			}
-			when := "never seen there"
-			if t, ok := share.LastSign(dr, j); ok {
-				when = "last seen there " + ago(now.Sub(t))
-			}
-			l.devices = append(l.devices, fmt.Sprintf("%s %s in %s: what it decided since is not known here",
-				names[j.Dev], when, e.view.Tilde(dr.Dir.Abs())))
-		}
+		l.devices = append(l.devices, fmt.Sprintf("%s %s in %s: what it decided since is not known here",
+			u.Device, when, e.view.Tilde(u.Dir.Abs())))
 	}
 	return nil
 }
