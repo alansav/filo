@@ -57,3 +57,5 @@ Remove index   received/index.html . 9 files . <root>
 Remove the index and its 9 files? [y/N] 
 Done   removed received/index.html and received/.index/
 
+$ filo indexes add received
+filo: <root>/received/index.html exists already: give another name with --page

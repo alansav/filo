@@ -10,7 +10,8 @@ import (
 
 // TestIndexesGolden: filo indexes in a terminal (docs/design/tag-index-pages.md): none yet, adding one, a second
 // name on the same directory, the list, a page edited by hand flagged after the next change, refreshing, and
-// removing one with a file that is not Filo's in it.
+// removing one with a file that is not Filo's in it, and adding one where a file that is not Filo's has its page's
+// name.
 func TestIndexesGolden(t *testing.T) {
 	ct := newTagTest(t)
 	filo, in, root := ct.filo, ct.in, ct.root
@@ -53,13 +54,19 @@ func TestIndexesGolden(t *testing.T) {
 	}
 	step(ExitError, "y\n", "indexes remove . --page tags", "indexes", "remove", root, "--page", "tags")
 	step(ExitOK, "y\n", "indexes remove received", "indexes", "remove", in("received"))
-	golden(t, "indexes.txt", root, out.String())
-
 	for _, rel := range []string{"tags.html", ".tags/style.css", "received/index.html", "received/.index"} {
 		if ct.exists(rel) {
 			t.Errorf("%s is still there after remove", rel)
 		}
 	}
+
+	// A page that would replace a file that is not Filo's: refused, on stderr.
+	if err := os.WriteFile(in("received/index.html"), []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r = filo(ExitError, "", true, "indexes", "add", in("received"))
+	out.WriteString("$ filo indexes add received\n" + r.stdout + r.stderr)
+	golden(t, "indexes.txt", root, out.String())
 	if !ct.exists(".tags/notes.txt") {
 		t.Error("a file that is not Filo's was removed")
 	}
