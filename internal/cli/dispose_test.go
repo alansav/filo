@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/alansav/filo/internal/store"
+	"github.com/alansav/filo/internal/view"
 )
 
 // TestDisposeRoundTrip runs filo dispose the ways a person would: without a terminal, declined, file by file (delete,
@@ -209,6 +210,82 @@ func TestDisposeInterruptedAtPrompt(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "a.txt")); err != nil {
 		t.Errorf("a.txt is gone after an interrupted prompt: %v", err)
+	}
+}
+
+// TestRealTerminal checks that a character device that is not a terminal, such as /dev/null, is not one to ask in,
+// while isTerminal, which only looks at the file's mode, takes it for one.
+func TestRealTerminal(t *testing.T) {
+	if !view.CanCheck {
+		t.Skip("the window size cannot be read here, so a character device is trusted")
+	}
+	devNull, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer devNull.Close()
+	file, err := os.Create(filepath.Join(t.TempDir(), "f"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pr.Close()
+	defer pw.Close()
+	tests := []struct {
+		name       string
+		f          any
+		isTerminal bool
+		real       bool
+	}{
+		{"/dev/null", devNull, true, false},
+		{"a file", file, false, false},
+		{"a pipe", pr, false, false},
+		{"a buffer", &bytes.Buffer{}, false, false},
+		{"a writer that says it is a terminal", &fakeTerminal{}, true, true},
+	}
+	for _, tt := range tests {
+		if got := isTerminal(tt.f); got != tt.isTerminal {
+			t.Errorf("isTerminal(%s) = %v, want %v", tt.name, got, tt.isTerminal)
+		}
+		if got := realTerminal(tt.f); got != tt.real {
+			t.Errorf("realTerminal(%s) = %v, want %v", tt.name, got, tt.real)
+		}
+	}
+}
+
+// TestDisposeFromDevNull checks that filo dispose </dev/null, its question visible on a terminal, does not ask but
+// says there is no terminal to ask in, and deletes nothing.
+func TestDisposeFromDevNull(t *testing.T) {
+	if !view.CanCheck {
+		t.Skip("the window size cannot be read here, so a character device is trusted")
+	}
+	ct := newCLITest(t)
+	setNow(t, time.Date(2026, 11, 13, 12, 0, 0, 0, time.Local))
+	ctx, env, work, root := ct.ctx, ct.env, ct.work, ct.root
+	ct.write("a.txt", "a")
+	run(t, ctx, env, "roots", "add", root)
+	csvPath := filepath.Join(work, "r.csv")
+	run(t, ctx, env, "export", "-o", csvPath)
+	editCSV(t, csvPath, setRetention(map[string]string{"a.txt": "2026-11-01"}))
+	run(t, ctx, env, "update", csvPath)
+
+	devNull, err := os.Open(os.DevNull)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer devNull.Close()
+	var out termOut
+	var errb bytes.Buffer
+	code := Run(ctx, []string{"dispose"}, devNull, &out, &errb, func(k string) string { return env[k] })
+	if code != ExitOK || !strings.Contains(out.String(), "Nothing deleted: there is no terminal to ask in") {
+		t.Errorf("code %d, stdout %q, stderr %q; want 0 and no terminal to ask in", code, out.String(), errb.String())
+	}
+	if _, err := os.Stat(filepath.Join(root, "a.txt")); err != nil {
+		t.Errorf("a.txt is gone after dispose </dev/null: %v", err)
 	}
 }
 
