@@ -148,14 +148,15 @@ var hintsAllowed = map[string]string{
 }
 
 // TestNoHintsOutsideTheCLI: no package but the CLI and the view names a command (filo GROUP, or filo % with the
-// command filled in by a format verb) or a flag in its strings: what to type next is a next.Step, worded by the CLI
-// (docs/design/terminal-output.md, "Hints are the CLI's"). Tests, and the strings of hintsAllowed, are left out.
+// command filled in by a format verb), says "export again" (a step in plain words) or names a flag in its strings:
+// what to do next is a next.Step, worded by the CLI (docs/design/terminal-output.md, "Hints are the CLI's"). Tests,
+// and the strings of hintsAllowed, are left out.
 func TestNoHintsOutsideTheCLI(t *testing.T) {
 	var groups []string
 	for g := range commandHelps {
 		groups = append(groups, regexp.QuoteMeta(g))
 	}
-	hint := regexp.MustCompile(`\bfilo (` + strings.Join(groups, "|") + `)\b|\bfilo %|(^|[\s(])--[a-z][a-z-]+`)
+	hint := regexp.MustCompile(`\bfilo (` + strings.Join(groups, "|") + `)\b|\bfilo %|\bexport again\b|(^|[\s(])--[a-z][a-z-]+`)
 	used := map[string]bool{}
 	fset := token.NewFileSet()
 	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
@@ -184,7 +185,8 @@ func TestNoHintsOutsideTheCLI(t *testing.T) {
 				used[s] = true
 				return true
 			}
-			t.Errorf("%s: %q names a command or a flag: return a next.Step for the CLI to word", fset.Position(lit.Pos()), s)
+			t.Errorf("%s: %q names a command, a flag or a next step: return a next.Step for the CLI to "+
+				"word", fset.Position(lit.Pos()), s)
 			return true
 		})
 		return nil
