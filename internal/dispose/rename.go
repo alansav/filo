@@ -70,8 +70,7 @@ func (m *Mover) Move(ctx context.Context, rn store.Rename) (Outcome, error) {
 	made, err := l.makeDirs()
 	if err != nil {
 		l.unmake(made)
-		return Outcome{Reason: next.Text("could not make the directory to move it into: " + store.ErrDetail(err)),
-			Failed: true}, nil
+		return Outcome{Reason: mkdirReason(err), Failed: true}, nil
 	}
 	old := l.src.name
 	err = renameBetween(l.src.Root, old, l.dst.Root, rn.Name)
@@ -169,6 +168,13 @@ func (l *moveLook) makeDirs() ([]string, error) {
 	}
 	l.missing = nil
 	return made, nil
+}
+
+// mkdirReason is why a move failed when making a directory it needs failed with err, the step err carries kept
+// (a directory on the path changed: scan).
+func mkdirReason(err error) next.Reason {
+	s, arg := next.Of(err)
+	return next.With("could not make the directory to move it into: "+store.ErrDetail(err), s, arg)
 }
 
 // dstParts are the directories of the new path that existed at the look, relative to the root.

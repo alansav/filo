@@ -2,14 +2,17 @@ package dispose
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 )
 
@@ -346,5 +349,28 @@ func TestMoveLeavesDirectories(t *testing.T) {
 		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(p))); err != nil {
 			t.Errorf("%s: %v, want it there", p, err)
 		}
+	}
+}
+
+// TestMkdirReason: a move whose directory could not be made keeps the step its error carries (a directory on the
+// path changed: scan), and a plain error's detail is all it says.
+func TestMkdirReason(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want next.Reason
+	}{
+		{"changed", next.With("a directory on its path changed (/r/a)", next.Scan, "").Err(),
+			next.With("could not make the directory to move it into: a directory on its path changed (/r/a)",
+				next.Scan, "")},
+		{"plain", &fs.PathError{Op: "mkdirat", Path: "a", Err: syscall.EACCES},
+			next.Text("could not make the directory to move it into: permission denied")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := mkdirReason(tt.err); got != tt.want {
+				t.Errorf("mkdirReason = %+v, want %+v", got, tt.want)
+			}
+		})
 	}
 }
