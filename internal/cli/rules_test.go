@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -253,7 +254,8 @@ func TestScanRulesGolden(t *testing.T) {
 }
 
 // TestReportRules: filo report's Retention section counts the files with a policy set by rules, lists the files no
-// rule could give one with the rules that tie on them, and names filo rules add in its next step.
+// rule could give one with the rules that tie on them, and names filo rules add in its next step (golden
+// report-rules.txt).
 func TestReportRules(t *testing.T) {
 	rt := newRuleTest(t)
 	bank := rt.in("bank")
@@ -262,7 +264,11 @@ func TestReportRules(t *testing.T) {
 	rt.filo(ExitOK, "", false, rule("add", bank, "*bank*", "banking")...)
 	rt.write("bank/new-2024-bank.pdf", "4")
 	rt.filo(ExitOK, "", false, "scan")
-	out := strings.ReplaceAll(rt.filo(ExitOK, "", false, "report").stdout, rt.root, "<root>")
+	out := "$ filo report\n" + rt.filo(ExitOK, "", false, "report").stdout
+	out = regexp.MustCompile(`\d{4}-\d\d-\d\d \d\d:\d\d`).ReplaceAllString(out, "<time>")
+	out = strings.ReplaceAll(out, rt.root, "<root>") // the root first: it is inside the work directory
+	out = strings.ReplaceAll(out, rt.work, "<work>")
+	golden(t, "report-rules.txt", rt.root, out)
 	rt.contains("report", out, "  - 4 with a policy set by directory rules (filo rules)",
 		"  [!] 1 not given a policy: two rules match it equally\n    bank/new-2024-bank.pdf   rules of bank: *2024*, *bank*",
 		"Next: filo export [DIR] -o FILE, then filo update FILE, or filo rules add --directory DIR --retention POLICY")
