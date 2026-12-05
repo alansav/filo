@@ -69,6 +69,9 @@ func TestWrittenFiles(t *testing.T) {
 	if !slices.Equal(got["index.html"], []string{h}) || !slices.Equal(got[".index"], []string{""}) {
 		t.Fatalf("b reads %v, want a's files", got)
 	}
+	if o := w.Others(bix); !slices.Equal(o["index.html"], []string{h}) {
+		t.Errorf("Others = %v, want For's", o)
+	}
 	if w.For(store.TagIndex{RootID: b.rootID(), Dir: "", Name: "index"}) != nil {
 		t.Error("an index outside the synced directory has files of other devices")
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/alansav/filo/internal/device"
 	"github.com/alansav/filo/internal/journal"
 	"github.com/alansav/filo/internal/store"
+	"github.com/alansav/filo/internal/tagindex"
 )
 
 // The written files (docs/design/tag-index-pages.md, "A tag index in a synced directory"): every device that shares
@@ -174,6 +175,10 @@ func (w Written) LastBy(ix store.TagIndex, page string) (name, at string) {
 	}
 	return name, at
 }
+
+// Others is, for each index, the files the other trusted devices sharing its synced directory list as written for
+// it, as tagindex.Update and UpdateAll take them.
+func (w Written) Others(ix store.TagIndex) tagindex.Others { return tagindex.Others(w.For(ix)) }
 
 // ReadWritten reads the written files of the other devices in every joined synced directory: only those of devices
 // trusted and not retired, each checked with its device's key as a journal is. A written file of a device this one

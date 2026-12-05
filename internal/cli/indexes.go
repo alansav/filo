@@ -498,5 +498,5 @@ func (e *env) othersFor(ctx context.Context, s *store.Store) func(store.TagIndex
 		}
 		e.written = &w
 	}
-	return func(ix store.TagIndex) tagindex.Others { return tagindex.Others(e.written.For(ix)) }
+	return e.written.Others
 }
