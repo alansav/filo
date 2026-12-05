@@ -237,9 +237,9 @@ func TestNoSnapshotForARolledBackRun(t *testing.T) {
 }
 
 // TestWritesGoThroughTheHelpers guards the rule that every write in this package goes through commit or exec, so a
-// run that changes the register always gets its snapshot. Creating and upgrading the database (store.go) and Close's
-// own record of the write time (snapshot.go) are the exceptions, and commitRecord, which notes no change, is used only
-// by a scan that found nothing (scan.go).
+// run that changes the register always gets its snapshot. Creating and upgrading the database and the statistics
+// Close gathers (store.go), Close's own record of the write time (snapshot.go) are the exceptions, and commitRecord,
+// which notes no change, is used only by a scan that found nothing (scan.go).
 func TestWritesGoThroughTheHelpers(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {

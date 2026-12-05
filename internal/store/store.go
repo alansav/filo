@@ -128,8 +128,23 @@ func (s *Store) Close() error {
 			errs = append(errs, fmt.Errorf("register snapshot failed: %w", err))
 		}
 	}
+	if s.lock != nil { // opened for writing: OpenReadOnly takes no lock and writes nothing
+		if err := s.optimize(ctx); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	errs = append(errs, s.db.Close(), s.lock.release())
 	return errors.Join(errs...)
+}
+
+// optimize gives the query planner its statistics (docs/design/register.md, "Statistics for the query planner"):
+// PRAGMA optimize runs ANALYZE only on the tables whose queries would gain from it, and is usually a no-op. It writes
+// only SQLite's own sqlite_stat tables, which are derived from the register, so it takes no snapshot of its own.
+func (s *Store) optimize(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx, `PRAGMA optimize`); err != nil {
+		return fmt.Errorf("optimize the register: %w", err)
+	}
+	return nil
 }
 
 func lockPath(dbPath string) string { return dbPath + ".lock" }

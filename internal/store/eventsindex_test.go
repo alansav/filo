@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -80,6 +81,44 @@ func TestEventsLookupsUseTheirIndexes(t *testing.T) {
 				t.Errorf("events is not searched through %s*:\n%s", tc.index, strings.Join(plan, "\n"))
 			}
 		})
+	}
+}
+
+// TestCloseGathersStatistics: closing a register opened for writing runs PRAGMA optimize, which gives the query
+// planner statistics on the tables queried through an index; closing one opened read only does not.
+func TestCloseGathersStatistics(t *testing.T) {
+	ctx := context.Background()
+	db := tempDB(t)
+	s := mustOpen(t, Options{DBPath: db})
+	r, err := s.AddRoot(ctx, tree(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []NewFile
+	for i := range 50 {
+		files = append(files, NewFile{Path: fmt.Sprintf("f%d.txt", i), Kind: "file", Size: 1, MtimeNS: 1, Hash: "h"})
+	}
+	if _, err := s.ApplyScan(ctx, ScanRecord{RootID: r.ID, Started: time.Now()}, Changes{New: files}); err != nil {
+		t.Fatal(err)
+	}
+	mustClose(t, s)
+	if stats := rawStrings(t, db, `SELECT DISTINCT tbl FROM sqlite_stat1 ORDER BY 1`); len(stats) == 0 {
+		t.Error("no statistics after closing a register opened for writing")
+	}
+
+	rawExec(t, db, `DELETE FROM sqlite_stat1`)
+	ro, err := OpenReadOnly(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ro.Events(ctx, 1); err != nil { // a query through an index
+		t.Fatal(err)
+	}
+	if err := ro.Close(); err != nil {
+		t.Fatalf("close read only: %v", err)
+	}
+	if stats := rawStrings(t, db, `SELECT tbl FROM sqlite_stat1`); len(stats) > 0 {
+		t.Errorf("statistics written by a register opened read only: %v", stats)
 	}
 }
 
