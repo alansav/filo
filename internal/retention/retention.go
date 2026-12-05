@@ -98,9 +98,6 @@ func NewDateReader(today string) DateReader {
 	return DateReader{latest: t.AddDate(0, 0, 30).Format(dateLayout)}
 }
 
-// DateFromName reads a file_date from a file name against today (YYYY-MM-DD); see DateReader.Read.
-func DateFromName(name, today string) string { return NewDateReader(today).Read(name) }
-
 // Read reads a file_date from a file name, or returns "". Accepted, with a non-digit (or the start or end of the name)
 // on both sides: YYYY-MM-DD (also with _ or . as the separator), YYYYMMDD, and YYYY-MM (also _ or .), which gives the
 // last day of that month so a file is never kept for less time than meant. The date must be real and between

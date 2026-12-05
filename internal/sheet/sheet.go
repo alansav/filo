@@ -295,24 +295,6 @@ func checkLimits(data []byte, sep byte, headerOnly bool) error {
 	return nil
 }
 
-// DropRepeated returns rows without any row whose key appears more than once, calling refused for each copy
-// dropped: a row listed twice is never guessed at.
-func DropRepeated[T any, K comparable](rows []T, key func(T) K, refused func(T)) []T {
-	n := map[K]int{}
-	for _, r := range rows {
-		n[key(r)]++
-	}
-	var kept []T
-	for _, r := range rows {
-		if n[key(r)] > 1 {
-			refused(r)
-			continue
-		}
-		kept = append(kept, r)
-	}
-	return kept
-}
-
 // HasAll reports whether cols has every one of names.
 func HasAll(cols map[string]int, names ...string) bool {
 	for _, n := range names {

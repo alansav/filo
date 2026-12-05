@@ -95,8 +95,8 @@ func TestMatch(t *testing.T) {
 		{"photo", "photo.jpg", false},
 	}
 	for _, tc := range tests {
-		if got := Match(tc.pattern, tc.name); got != tc.want {
-			t.Errorf("Match(%q, %q) = %v, want %v", tc.pattern, tc.name, got, tc.want)
+		if got := match([]rune(Key(tc.pattern)), []rune(strings.ToLower(tc.name))); got != tc.want {
+			t.Errorf("match(%q, %q) = %v, want %v", tc.pattern, tc.name, got, tc.want)
 		}
 	}
 }
@@ -133,7 +133,7 @@ func TestResolve(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			res := Resolve(example, tc.rel)
+			res := NewSet(example).Resolve(tc.rel)
 			var ties []int64
 			for _, r := range res.Ties {
 				ties = append(ties, r.ID)
@@ -165,7 +165,7 @@ func TestResolveQuestionMark(t *testing.T) {
 		{"scans/ba.pdf", 0, []int64{3, 5, 2}}, // *a*, *b* and ?* all count 1 (sorted by pattern)
 	}
 	for _, tc := range tests {
-		res := Resolve(rs, tc.rel)
+		res := NewSet(rs).Resolve(tc.rel)
 		var ties []int64
 		for _, r := range res.Ties {
 			ties = append(ties, r.ID)

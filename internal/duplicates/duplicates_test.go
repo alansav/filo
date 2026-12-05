@@ -57,7 +57,7 @@ func csvOf(rows ...[4]string) []byte {
 	return []byte(b.String())
 }
 
-func TestReadCSVRefusesOtherCSVs(t *testing.T) {
+func TestParseCSVRefusesOtherCSVs(t *testing.T) {
 	tests := []struct {
 		name string
 		data string
@@ -73,7 +73,7 @@ func TestReadCSVRefusesOtherCSVs(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := ReadCSV(bytes.NewReader([]byte(tc.data))); !errors.Is(err, tc.want) {
+			if _, err := ParseCSV([]byte(tc.data)); !errors.Is(err, tc.want) {
 				t.Errorf("err = %v, want %v", err, tc.want)
 			}
 		})
@@ -92,7 +92,7 @@ var exported = map[int64]map[int64]int64{
 // problems not tied to a group as "line: message".
 func plan(t *testing.T, data []byte) (map[GroupKey]GroupPlan, []string) {
 	t.Helper()
-	p, err := ReadCSV(bytes.NewReader(data))
+	p, err := ParseCSV(data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +281,7 @@ func TestWriteCSV(t *testing.T) {
 	if err := WriteCSV(&b, testDev, 9, groups, time.UTC); err != nil {
 		t.Fatal(err)
 	}
-	p, err := ReadCSV(bytes.NewReader(b.Bytes()))
+	p, err := ParseCSV(b.Bytes())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,11 +307,11 @@ func TestWriteCSV(t *testing.T) {
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
-// TestReadCSVLimits: ReadCSV reads through package sheet's limits, so a CSV over them is refused whole.
-func TestReadCSVLimits(t *testing.T) {
+// TestParseCSVLimits: ParseCSV reads through package sheet's limits, so a CSV over them is refused whole.
+func TestParseCSVLimits(t *testing.T) {
 	data := "id,export,group,action\n" + strings.Repeat("\n", sheet.MaxRows)
-	if _, err := ReadCSV(strings.NewReader(data)); err == nil || !strings.Contains(err.Error(), "rows") {
-		t.Errorf("ReadCSV with too many rows = %v, want refused", err)
+	if _, err := ParseCSV([]byte(data)); err == nil || !strings.Contains(err.Error(), "rows") {
+		t.Errorf("ParseCSV with too many rows = %v, want refused", err)
 	}
 }
 

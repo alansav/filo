@@ -37,7 +37,7 @@ var (
 
 // IsDuplicatesCSV reports whether data's header names a duplicates CSV, of this design or the first one: it has a
 // group column and an action or delete column, or a group column and no retention column (one whose action column was
-// lost, which ReadCSV then explains). A CSV from filo export with a group column of the person's own stays one.
+// lost, which ParseCSV then explains). A CSV from filo export with a group column of the person's own stays one.
 func IsDuplicatesCSV(data []byte) bool {
 	sh, _ := sheet.Open(data, "id", "export", "group")
 	return sh != nil && (sh.Has("action") || sh.Has("delete") || !sh.Has("retention"))
@@ -113,24 +113,16 @@ type Row struct {
 	Bad    string // why the row could not be read ("" if it could)
 }
 
-// Parsed is what ReadCSV found.
+// Parsed is what ParseCSV found.
 type Parsed struct {
 	Rows     []Row
 	Problems []sheet.Problem // rows that cannot be tied to a group (their export or group cell cannot be read)
 }
 
-// ReadCSV reads an edited duplicates CSV, as spreadsheets save it (see package sheet). A CSV of the first design, a
-// CSV from filo export, or one without an action column is refused whole. A row whose export or group cannot be read is a
-// problem of its line; a row with another cell that cannot be read is kept, to refuse its group (see Plan).
-func ReadCSV(r io.Reader) (Parsed, error) {
-	data, err := sheet.ReadAll(r)
-	if err != nil {
-		return Parsed{}, err
-	}
-	return ParseCSV(data)
-}
-
-// ParseCSV is ReadCSV on a CSV already read (with sheet.ReadFile or sheet.ReadAll), so it is not copied again.
+// ParseCSV reads an edited duplicates CSV, as spreadsheets save it (see package sheet), already read with
+// sheet.ReadFile or sheet.ReadAll. A CSV of the first design, a CSV from filo export, or one without an action column
+// is refused whole. A row whose export or group cannot be read is a problem of its line; a row with another cell that
+// cannot be read is kept, to refuse its group (see Plan).
 func ParseCSV(data []byte) (Parsed, error) {
 	var p Parsed
 	if len(data) > sheet.MaxSize {

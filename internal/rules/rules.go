@@ -99,13 +99,9 @@ func Length(p string) int {
 	return n
 }
 
-// Match reports whether name matches pattern, in any case: * is any run of characters, ? one character, and every
-// other character only itself (a [ in a name is a [, not a class).
-func Match(pattern, name string) bool {
-	return match([]rune(Key(pattern)), []rune(strings.ToLower(name)))
-}
-
-// match is Match on a pattern and a name already in lower case, as runes.
+// match reports whether name matches pattern, both already in lower case (the pattern as Key gives it), as runes: *
+// is any run of characters, ? one character, and every other character only itself (a [ in a name is a [, not a
+// class).
 func match(p, s []rune) bool {
 	pi, si := 0, 0
 	star, mark := -1, 0 // the last * seen, and where in s it started matching
@@ -186,10 +182,6 @@ func NewSet(rs []Rule) Set {
 	}
 	return s
 }
-
-// Resolve works out the rule for the file at rel ('/'-separated, relative to the root) from the rules of its root.
-// To resolve many files, build a Set once and use its Resolve.
-func Resolve(rs []Rule, rel string) Result { return NewSet(rs).Resolve(rel) }
 
 // Resolve works out the rule for the file at rel ('/'-separated, relative to the root).
 func (s Set) Resolve(rel string) Result {

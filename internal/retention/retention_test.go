@@ -77,7 +77,7 @@ func TestParseRetention(t *testing.T) {
 	}
 }
 
-func TestDateFromName(t *testing.T) {
+func TestDateReaderRead(t *testing.T) {
 	const today = "2026-11-11" // so the latest date read is 2026-12-11
 	tests := map[string]string{
 		"2023-03-14 invoice.pdf":                 "2023-03-14",
@@ -114,8 +114,8 @@ func TestDateFromName(t *testing.T) {
 		if got := r.Read(name); got != want {
 			t.Errorf("Read(%q) = %q, want %q", name, got, want)
 		}
-		if got := DateFromName(name, today); got != want {
-			t.Errorf("DateFromName(%q) = %q, want %q", name, got, want)
+		if got := NewDateReader(today).Read(name); got != want {
+			t.Errorf("Read(%q) = %q, want %q", name, got, want)
 		}
 	}
 	if got := NewDateReader("not a day").Read("2023-03-14.pdf"); got != "" {

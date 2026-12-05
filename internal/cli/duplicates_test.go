@@ -170,7 +170,7 @@ func TestDuplicatesCSVRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsed, err := duplicates.ReadCSV(bytes.NewReader(data))
+	parsed, err := duplicates.ParseCSV(data)
 	if err != nil {
 		t.Fatal(err)
 	}
