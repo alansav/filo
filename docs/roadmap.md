@@ -8,7 +8,7 @@ Filo does today is in `design.md` and the subject files under `design/`; how it 
 stays here while it is discussed and designed. When work on it starts, its design moves into its subject's file under
 `design/` (the first commit of its branch); when it is complete, nothing of it is left here. Items keep their numbers,
 so gaps in the numbering are work already done, or ideas rejected (see Rejected, at the end: 14 is deleting to the
-trash; 6 and 20 were rejected in the review of 2026-12-01). Last updated: 2026-12-03.
+trash; 6 and 20 were rejected in the review of 2026-12-01). Last updated: 2026-12-05.
 
 ## Direction
 
@@ -45,7 +45,14 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by area, in no order, and the next three are picked again when one is done.
 
-None picked yet: the next three are chosen again with the person.
+Picked on 2026-12-05, in this order:
+
+1. **30. A test that keeps the design's output examples honest:** small, and it guards the output the next two
+   change.
+2. **47. Retention until a trigger:** needs a design session first (pending and confirmed triggers shared through
+   the journal; how Filo asks whether a trigger has happened before item 10 exists).
+3. **52. Searching by period:** needs a design session first (how a period is written, how a search is written, the
+   register's index for it, the find page's control).
 
 ## Groups
 
@@ -293,11 +300,12 @@ month `2026-10`, a year), how a search is written, the register's index for it, 
 
 Improvements to the three documents themselves, suggested on 2026-11-17 after the split.
 
-#### 30. A test that keeps design.md's output examples honest (V6, C3)
-The examples in `design.md` are excerpts of the golden files in `internal/cli/testdata`; they drift again as soon
-as output changes and the doc is not updated. A test could check that every example block in `design.md` still
-appears in a golden file, so a change to the output that is not carried into the doc fails the build. A Go test
-reading a document is a small coupling; in return "design.md matches the app" becomes a check, not a habit.
+#### 30. A test that keeps the design's output examples honest (V6, C3)
+The examples in the design (the subject files under `docs/design/`, most of them in `terminal-output.md`) are
+excerpts of the golden files in `internal/cli/testdata`; they drift again as soon as output changes and the doc is
+not updated. A test could check that every example block under `docs/design/` still appears in a golden file, so a
+change to the output that is not carried into the doc fails the build. A Go test reading a document is a small
+coupling; in return "the design matches the app" becomes a check, not a habit.
 
 #### 32. history.md append-only (V3, C1)
 New entries go at the end, dated, and old ones are never rewritten, so the past cannot drift the way `design.md`
