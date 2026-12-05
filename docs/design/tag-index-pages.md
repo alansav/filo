@@ -22,7 +22,8 @@ on the person's phone opens the file).
   ```
 
   ```
-  filo: bills/index.html exists already: give another name with --page
+  $ filo indexes add received
+  filo: <root>/received/index.html exists already: give another name with --page
   ```
 - **`filo indexes`** lists them, by root and then path, with their files, tags and when their pages were last
   written; one whose last writing failed is flagged with why.
@@ -232,11 +233,11 @@ on the person's phone opens the file).
     in a synced directory a `·` line with the devices it is shared with (trusted, not retired; this one marked):
 
     ```
-    Indexes   2 · ~/Documents, ~/Sync
+    $ filo indexes
+    Indexes   1 . ~
 
-      Documents/bills/index.html   214 files    9 tags   written 2026-11-22 14:03
-      Sync/index.html              512 files   41 tags   written 2026-11-28 14:03 by laptop
-        · in the synced directory ~/Sync, with desktop (this device) and laptop
+      Sync/index.html   1 file   0 tags   written <time> by laptop
+        - in the synced directory ~/Sync, with desktop (this device) and laptop
     ```
   - **The shared setting** `index:DIR//NAME` holds `1` for an index kept and `""` for one removed; a value item 9
     wrote (the writer's ID, or `-`) reads as kept. An index removed on one device and kept on another in a conflict

@@ -251,9 +251,10 @@ the tool for many). Replaces "Later b, setting dates in place".
     built: see `filo file get`, as built, above.)
 
     ```
-    retention    keep_until
-    7y           2031-03-31   ~/Documents/receipts/coffee.pdf
-                 2030-02-28   ~/Documents/receipts/lunch.pdf
-    forever      forever      ~/Documents/receipts/taxi.pdf
+    $ filo file get ~/receipts/*.pdf --retention --keep-until
+        retention    keep_until
+        7y           2031-03-31   ~/receipts/coffee.pdf
+        2030-02-28   2030-02-28   ~/receipts/lunch.pdf
+        forever      forever      ~/receipts/taxi.pdf
     ```
   - A path the register does not know: the error line on stderr, the other files still printed, exit status 1.
