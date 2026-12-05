@@ -273,15 +273,17 @@ func refusalProblems(roots []string, problems []sheet.Problem, refusals []store.
 		out = append(out, view.Problem{Line: p.Line, Reason: view.Says(p.Msg)})
 	}
 	for _, rf := range refusals {
-		p := view.Problem{Line: rf.Line, Group: int(rf.Group), Reason: reasonOf(rf.Reason)}
-		if rf.Export != 0 && len(exports) > 1 {
-			p.Reason = reasonOf(rf.Reason.Prefix(fmt.Sprintf("export #%d: ", rf.Export)))
-		}
+		p := view.Problem{Line: rf.Line, Group: int(rf.Group)}
+		why := rf.Reason
 		if rf.Path == "" {
-			p.Reason = reasonOf(rf.Reason.Prefix(fmt.Sprintf("file %d: ", rf.FileID)))
+			why = why.Prefix(fmt.Sprintf("file %d: ", rf.FileID))
 		} else {
 			p.Root, p.Rel = view.SplitRoot(roots, rf.Path)
 		}
+		if rf.Export != 0 && len(exports) > 1 {
+			why = why.Prefix(fmt.Sprintf("export #%d: ", rf.Export)) // kept when there is no path too
+		}
+		p.Reason = reasonOf(why)
 		out = append(out, p)
 	}
 	slices.SortStableFunc(out, func(a, b view.Problem) int { return a.Line - b.Line })

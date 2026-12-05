@@ -6,12 +6,15 @@ import (
 	"encoding/csv"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/sheet"
 	"github.com/alansav/filo/internal/store"
+	"github.com/alansav/filo/internal/view"
 )
 
 // setNow fixes the keep_until clock for a test.
@@ -308,5 +311,22 @@ func TestCSVTooLarge(t *testing.T) {
 				t.Errorf("code %d\n%s", r.code, r.stderr)
 			}
 		})
+	}
+}
+
+// TestRefusalProblemsExportPrefix: in a CSV that mixes exports, a refusal says its export whether or not its file has
+// a path (one with none said only "file N").
+func TestRefusalProblemsExportPrefix(t *testing.T) {
+	refusals := []store.Refusal{
+		{Line: 2, FileID: 9, Reason: next.Text("gone"), Group: 1, Export: 1},
+		{Line: 3, FileID: 7, Path: "/r/a", Reason: next.Text("changed"), Group: 2, Export: 2},
+	}
+	got := refusalProblems([]string{"/r"}, nil, refusals)
+	want := []view.Problem{
+		{Line: 2, Group: 1, Reason: view.Says("export #1: file 9: gone")},
+		{Line: 3, Group: 2, Root: "/r", Rel: "a", Reason: view.Says("export #2: changed")},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v\nwant %+v", got, want)
 	}
 }

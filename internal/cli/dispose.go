@@ -194,9 +194,9 @@ files:
 			case o.Deleted:
 				r.Result(view.Done, "deleted")
 			case o.Failed:
-				r.Result(view.Refused, "not deleted: "+says(o.Reason))
+				r.ResultWhy(view.Refused, "not deleted", reasonOf(o.Reason))
 			default:
-				r.Result(view.Attention, "not deleted: "+says(o.Reason))
+				r.ResultWhy(view.Attention, "not deleted", reasonOf(o.Reason))
 			}
 		}
 		if err != nil {

@@ -394,7 +394,7 @@ func (l *dupList) draw(r *view.Renderer, max int) (cut bool) {
 func showResult(res duplicates.Result, r *view.Renderer) {
 	switch {
 	case res.Whole != (next.Reason{}):
-		r.Result(view.Attention, "skipped: "+says(res.Whole))
+		r.ResultWhy(view.Attention, "skipped", reasonOf(res.Whole))
 		return
 	case res.Deleted > 0:
 		r.Result(view.Done, "deleted "+view.Plural(int64(res.Deleted), "copy", "copies"))
