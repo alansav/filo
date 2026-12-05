@@ -273,12 +273,12 @@ func refusalProblems(roots []string, problems []sheet.Problem, refusals []store.
 		out = append(out, view.Problem{Line: p.Line, Reason: view.Says(p.Msg)})
 	}
 	for _, rf := range refusals {
-		p := view.Problem{Line: rf.Line, Group: int(rf.Group), Reason: view.Says(says(rf.Reason))}
+		p := view.Problem{Line: rf.Line, Group: int(rf.Group), Reason: reasonOf(rf.Reason)}
 		if rf.Export != 0 && len(exports) > 1 {
-			p.Reason = view.Says(fmt.Sprintf("export #%d: %s", rf.Export, says(rf.Reason)))
+			p.Reason = reasonOf(rf.Reason.Prefix(fmt.Sprintf("export #%d: ", rf.Export)))
 		}
 		if rf.Path == "" {
-			p.Reason = view.Says(fmt.Sprintf("file %d: %s", rf.FileID, says(rf.Reason)))
+			p.Reason = reasonOf(rf.Reason.Prefix(fmt.Sprintf("file %d: ", rf.FileID)))
 		} else {
 			p.Root, p.Rel = view.SplitRoot(roots, rf.Path)
 		}

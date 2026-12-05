@@ -133,8 +133,9 @@ func (e *env) dispose(ctx context.Context, dbBefore string, args []string) error
 	run := s.BeginDeleteRun(now())
 	d := dispose.New(run, now)
 	type skipped struct {
-		root, rel, reason string
-		failed            bool // could not be read or deleted: a failure, not a skip
+		root, rel string
+		reason    view.Reason
+		failed    bool // could not be read or deleted: a failure, not a skip
 	}
 	var (
 		deleted, renewed, left int
@@ -185,7 +186,7 @@ files:
 			deleted++
 			freed += fileBytes(c)
 		} else if err == nil {
-			skips = append(skips, skipped{c.RootPath, c.Path, says(o.Reason), o.Failed})
+			skips = append(skips, skipped{c.RootPath, c.Path, reasonOf(o.Reason), o.Failed})
 			failed = failed || o.Failed
 		}
 		if selecting && err == nil {
@@ -221,7 +222,7 @@ files:
 	if len(skips) > 0 {
 		ps := make([]view.Problem, len(skips))
 		for i, sk := range skips {
-			ps[i] = view.Problem{Root: sk.root, Rel: sk.rel, Reason: view.Says(sk.reason), Failed: sk.failed}
+			ps[i] = view.Problem{Root: sk.root, Rel: sk.rel, Reason: sk.reason, Failed: sk.failed}
 		}
 		r.Blank()
 		r.Problems(fmt.Sprintf("Skipped %s: nothing was changed", view.Count(int64(len(skips)))), view.Attention,

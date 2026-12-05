@@ -206,7 +206,7 @@ groups:
 			recorded++
 		}
 		for _, sk := range res.Skips {
-			skips = append(skips, view.Problem{Group: int(j.Key.Group), Root: sk.Root, Rel: sk.Rel, Reason: view.Says(says(sk.Reason)),
+			skips = append(skips, view.Problem{Group: int(j.Key.Group), Root: sk.Root, Rel: sk.Rel, Reason: reasonOf(sk.Reason),
 				Failed: sk.Failed})
 			failed = failed || sk.Failed
 		}
@@ -345,12 +345,12 @@ func (l *dupList) draw(r *view.Renderer, max int) (cut bool) {
 		if j.State != duplicates.JobRefused && j.State != duplicates.JobSkipped {
 			continue
 		}
-		p := view.Problem{Group: int(j.Key.Group), Line: j.Line, Reason: view.Says(prefix(j) + says(j.Reason)),
+		p := view.Problem{Group: int(j.Key.Group), Line: j.Line, Reason: reasonOf(j.Reason.Prefix(prefix(j))),
 			Failed: j.State == duplicates.JobRefused}
 		if j.Rel != "" {
 			p.Root, p.Rel = j.Root, j.Rel
 		} else if j.Name != "" {
-			p.Reason = view.Says(prefix(j) + j.Name + ": " + says(j.Reason))
+			p.Reason = reasonOf(j.Reason.Prefix(prefix(j) + j.Name + ": "))
 		}
 		ps = append(ps, p)
 	}
@@ -407,6 +407,6 @@ func showResult(res duplicates.Result, r *view.Renderer) {
 		if sk.Failed {
 			m = view.Refused
 		}
-		r.ResultFile(m, "not deleted", sk.Root, sk.Rel, view.Says(says(sk.Reason)))
+		r.ResultFile(m, "not deleted", sk.Root, sk.Rel, reasonOf(sk.Reason))
 	}
 }

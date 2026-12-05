@@ -58,7 +58,7 @@ func (r *Renderer) reason(x Reason) []span {
 		case p.path:
 			spans = append(spans, name(r.Path(p.root, p.rel)))
 		default:
-			spans = append(spans, plain(r.shorten(p.text)))
+			spans = append(spans, plain(p.text))
 		}
 	}
 	return spans

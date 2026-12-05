@@ -179,6 +179,36 @@ func TestDisposeChangedAndUnreadable(t *testing.T) {
 	}
 }
 
+// TestDisposeReasonPathsNotRewritten: a path in a skip's reason is shown relative to the heading's root as a whole,
+// however its name reads. A directory "a " holding the root's own path (ROOT/a ROOT/sub) was shortened twice when
+// the reason's text was searched for the root, and read "a sub", a directory that is not there.
+func TestDisposeReasonPathsNotRewritten(t *testing.T) {
+	ct := newCLITest(t)
+	setNow(t, time.Date(2026, 11, 13, 12, 0, 0, 0, time.Local))
+	write, filo, contains, in := ct.write, ct.filo, ct.contains, ct.in
+	dir := "a " + ct.root + "/sub" // relative to the root, so it holds " ROOT/"
+	write(dir+"/f.txt", "aaaa")
+	write("elsewhere/f.txt", "aaaa")
+	filo(ExitOK, "", false, "roots", "add", ct.root)
+	csvPath := filepath.Join(ct.work, "r.csv")
+	filo(ExitOK, "", false, "export", "-o", csvPath, in(dir))
+	editCSV(t, csvPath, setRetention(map[string]string{"f.txt": "2026-11-01"}))
+	filo(ExitOK, "", false, "update", csvPath)
+
+	if err := os.Rename(in(dir), in("moved")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(in("elsewhere"), in(dir)); err != nil {
+		t.Fatal(err)
+	}
+	r := filo(ExitOK, "", false, "dispose", "-y")
+	contains("the directory, whole", r.stdout, "[!] "+dir+"/f.txt: a directory on its path is now a symlink ("+dir+
+		" to "+in("elsewhere")+"); run filo scan")
+	if !ct.exists("elsewhere/f.txt") {
+		t.Fatal("deleted through a symlinked directory")
+	}
+}
+
 // pipeTerminal is a terminal on which nobody ever types.
 type pipeTerminal struct{ *io.PipeReader }
 

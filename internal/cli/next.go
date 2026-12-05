@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/alansav/filo/internal/next"
+	"github.com/alansav/filo/internal/view"
 )
 
 // hints words each next step a package returns as what to type, the one table of them (docs/design/terminal-output.md,
@@ -74,6 +75,20 @@ func hint(s next.Step, arg string) string {
 
 // says words a reason with its next step.
 func says(r next.Reason) string { return r.Text + hint(r.Step, r.Arg) }
+
+// reasonOf words a reason with its next step for the view, its paths kept apart so each is shown as lists show
+// paths, never found by searching the text (docs/design/terminal-output.md, Long lists).
+func reasonOf(r next.Reason) view.Reason {
+	var x view.Reason
+	for _, p := range r.Parts() {
+		if p.IsPath {
+			x = x.Path(p.Path.Root, p.Path.Rel)
+		} else {
+			x = x.Text(p.Text)
+		}
+	}
+	return x.Text(hint(r.Step, r.Arg))
+}
 
 // errText words an error with the next step it carries, if any: every error a command shows goes through it.
 func errText(err error) string {

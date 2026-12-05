@@ -566,35 +566,17 @@ func TestCrossRootMove(t *testing.T) {
 	}
 }
 
-// TestShortenRootSlash: with a root of /, filo's message text keeps its paths whole.
-func TestShortenRootSlash(t *testing.T) {
-	r, b := plainView()
-	r.Heading("H", Where{Roots: []string{"/"}})
-	b.Reset()
-	r.Problems("Skipped", Attention, []Problem{{Root: "/", Rel: "data/b.pdf", Reason: Says("the copy kept, /data/a.pdf, " +
-		"has a shorter retention")}})
-	if !strings.Contains(b.String(), "the copy kept, /data/a.pdf, has a shorter retention") {
-		t.Errorf("got %q", b.String())
-	}
-}
-
-// TestShortenOnlyWherePathsStart: the heading's root is left out of a path that starts with it, never out of the
-// middle of a longer path that holds it.
-func TestShortenOnlyWherePathsStart(t *testing.T) {
-	tests := []struct{ reason, want string }{
-		{"/data/a.pdf changed", "a.pdf changed"},
-		{"the copy kept, /data/a.pdf, has a shorter retention", "the copy kept, a.pdf, has a shorter retention"},
-		{"the copy kept, /mnt/data/x.pdf, has a shorter retention", "the copy kept, /mnt/data/x.pdf, has a shorter retention"},
-		{"kept (/data/a.pdf) and /data/b.pdf", "kept (a.pdf) and b.pdf"},
-		{"/database/a.pdf", "/database/a.pdf"},
-	}
-	for _, tc := range tests {
+// TestReasonTextNotShortened: the text of a reason is shown as it is, never searched for the heading's root: only
+// the paths passed as parts are shown relative to it.
+func TestReasonTextNotShortened(t *testing.T) {
+	for _, reason := range []string{"/data/a.pdf changed", "the copy kept, /data/a /data/b.txt, changed",
+		"kept (/data/a.pdf) and /mnt/data/b.pdf"} {
 		r, b := plainView()
 		r.Heading("H", Where{Roots: []string{"/data"}})
 		b.Reset()
-		r.Problems("Skipped", Attention, []Problem{{Reason: Says(tc.reason)}})
-		if !strings.Contains(b.String(), tc.want+"\n") {
-			t.Errorf("reason %q: got %q, want it to end in %q", tc.reason, b.String(), tc.want)
+		r.Problems("Skipped", Attention, []Problem{{Reason: Says(reason)}})
+		if want := "Skipped\n  [!] " + reason + "\n"; b.String() != want {
+			t.Errorf("got %q, want %q", b.String(), want)
 		}
 	}
 }
