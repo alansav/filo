@@ -17,35 +17,43 @@ type designExample struct {
 
 // designExamples returns the fenced blocks of a Markdown document that have no language tag: the design's output
 // examples (docs/design/terminal-output.md, "The design's examples are the app's output"). A block's indentation
-// (that of its opening fence) is removed from its lines, and trailing spaces are dropped.
-func designExamples(file, text string) []designExample {
+// (that of its opening fence) is removed from its lines, and trailing spaces are dropped. A block closes only at a
+// fence of at least as many backticks as opened it, with nothing after them, so a ```` block can show a ``` one. A
+// fence left open, or indented with a tab, is an error, so no example goes unchecked.
+func designExamples(file, text string) ([]designExample, error) {
 	var out []designExample
 	var cur *designExample
-	indent, skip := "", false
+	indent, open, openLine := "", 0, 0
 	for i, l := range strings.Split(text, "\n") {
-		trimmed := strings.TrimLeft(l, " ")
-		inBlock := cur != nil || skip
-		if strings.HasPrefix(trimmed, "```") {
-			if inBlock {
+		lead := l[:len(l)-len(strings.TrimLeft(l, " \t"))]
+		trimmed := l[len(lead):]
+		ticks := len(trimmed) - len(strings.TrimLeft(trimmed, "`"))
+		if open > 0 {
+			if ticks >= open && strings.TrimSpace(trimmed[ticks:]) == "" {
 				if cur != nil {
 					out = append(out, *cur)
 				}
-				cur, skip = nil, false
-				continue
-			}
-			indent = l[:len(l)-len(trimmed)]
-			if strings.TrimSpace(trimmed[3:]) != "" {
-				skip = true // a tagged block (```sql) is not output
-			} else {
-				cur = &designExample{file: file, line: i + 2}
+				cur, open = nil, 0
+			} else if cur != nil {
+				cur.lines = append(cur.lines, strings.TrimRight(strings.TrimPrefix(l, indent), " "))
 			}
 			continue
 		}
-		if cur != nil {
-			cur.lines = append(cur.lines, strings.TrimRight(strings.TrimPrefix(l, indent), " "))
+		if ticks < 3 {
+			continue
+		}
+		if strings.Contains(lead, "\t") {
+			return nil, fmt.Errorf("%s:%d: a fence indented with a tab", file, i+1)
+		}
+		indent, open, openLine = lead, ticks, i+1
+		if strings.TrimSpace(trimmed[ticks:]) == "" { // a tagged block (```sql) is not output: open, with no cur
+			cur = &designExample{file: file, line: i + 2}
 		}
 	}
-	return out
+	if open > 0 {
+		return nil, fmt.Errorf("%s:%d: a fence that is never closed", file, openLine)
+	}
+	return out, nil
 }
 
 // exampleGap is the line that stands for any number of golden lines.
@@ -146,7 +154,10 @@ func TestMatchExample(t *testing.T) {
 
 func TestDesignExamplesParse(t *testing.T) {
 	doc := "# T\ntext\n```\nScan   \n```\n\n```sql\nCREATE TABLE x;\n```\n- item\n  ```\n  Next: x\n    indented\n  ```\n"
-	got := designExamples("d.md", doc)
+	got, err := designExamples("d.md", doc)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(got) != 2 {
 		t.Fatalf("got %d blocks, want 2: %+v", len(got), got)
 	}
@@ -162,6 +173,42 @@ func TestDesignExamplesParse(t *testing.T) {
 	}
 	if msg := checkExample(designExample{file: "d.md", line: 1, lines: []string{"Next: x"}}, goldens); msg != "" {
 		t.Errorf("match reported as %q", msg)
+	}
+}
+
+func TestDesignExamplesFences(t *testing.T) {
+	tests := []struct {
+		name, doc string
+		want      string // the blocks' lines, | between lines, / between blocks
+		err       string
+	}{
+		{"longer fence shows a fence", "````\na\n```\nb\n```\n````\n```\nc\n```\n", "a|```|b|```/c", ""},
+		{"tagged longer fence", "````md\n```\nx\n```\n````\n```\nc\n```\n", "c", ""},
+		{"text after ticks does not close", "```\na\n``` x\n```\n", "a|``` x", ""},
+		{"never closed", "text\n```\na\n", "", "d.md:2: a fence that is never closed"},
+		{"tagged never closed", "```sql\nx\n", "", "d.md:1: a fence that is never closed"},
+		{"tab indentation", "-\n\t```\n\ta\n\t```\n", "", "d.md:2: a fence indented with a tab"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := designExamples("d.md", tt.doc)
+			if tt.err != "" {
+				if err == nil || err.Error() != tt.err {
+					t.Fatalf("err = %v, want %q", err, tt.err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var blocks []string
+			for _, ex := range got {
+				blocks = append(blocks, strings.Join(ex.lines, "|"))
+			}
+			if s := strings.Join(blocks, "/"); s != tt.want {
+				t.Errorf("blocks = %q, want %q", s, tt.want)
+			}
+		})
 	}
 }
 
@@ -190,7 +237,12 @@ func TestDesignExamplesAreGoldenOutput(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, ex := range designExamples(filepath.ToSlash(strings.TrimPrefix(d, filepath.Join("..", "..")+string(filepath.Separator))), string(b)) {
+		exs, err := designExamples(filepath.ToSlash(strings.TrimPrefix(d, filepath.Join("..", "..")+string(filepath.Separator))), string(b))
+		if err != nil {
+			t.Error(err)
+			continue
+		}
+		for _, ex := range exs {
 			examples++
 			if msg := checkExample(ex, goldens); msg != "" {
 				t.Error(msg)
