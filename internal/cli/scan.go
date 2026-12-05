@@ -137,10 +137,10 @@ func (e *env) scanAll(ctx context.Context, s *store.Store, opt reconcile.Options
 	}
 	if len(roots) > 1 {
 		v.Blank()
-		facts := []string{report.Plural(int64(len(roots)), "root", "roots"),
-			report.Count(int64(len(roots)-len(failed))) + " scanned"}
+		facts := []string{view.Plural(int64(len(roots)), "root", "roots"),
+			view.Count(int64(len(roots)-len(failed))) + " scanned"}
 		if len(failed) > 0 {
-			facts = append(facts, report.Count(int64(len(failed)))+" failed")
+			facts = append(facts, view.Count(int64(len(failed)))+" failed")
 		}
 		v.Outcome("Done", facts...)
 	} else if attention || len(failed) > 0 {
@@ -152,7 +152,7 @@ func (e *env) scanAll(ctx context.Context, s *store.Store, opt reconcile.Options
 	if len(failed) > 0 {
 		// The reason is on stdout, in its place; one line on stderr too, so a timer that keeps only stderr (filo
 		// scan >/dev/null) still logs which roots failed.
-		e.errorLine(report.Plural(int64(len(failed)), "root", "roots") + " could not be scanned: " +
+		e.errorLine(view.Plural(int64(len(failed)), "root", "roots") + " could not be scanned: " +
 			strings.Join(failedRoots, ", "))
 		return errReported
 	}
@@ -226,7 +226,7 @@ var scanKinds = []scanKind{
 // another filesystem is found by every scan and is not a change.
 func renderScan(v *view.Renderer, sum reconcile.Summary, took time.Duration) bool {
 	v.Heading(fmt.Sprintf("Scan #%d", sum.ScanID), view.Where{Roots: []string{sum.Root}, Under: sum.Scope},
-		report.Plural(int64(sum.Seen), "file seen", "files seen"), duration(took))
+		view.Plural(int64(sum.Seen), "file seen", "files seen"), duration(took))
 	changes, found := 0, 0
 	var rows []view.FileRow
 	for _, k := range scanKinds {
@@ -238,7 +238,7 @@ func renderScan(v *view.Renderer, sum reconcile.Summary, took time.Duration) boo
 			found += n
 		}
 		for _, ev := range sum.Samples[k.event] {
-			rows = append(rows, report.EventRow(sum.Root, ev))
+			rows = append(rows, eventRow(sum.Root, ev))
 		}
 	}
 	set, ties := len(sum.Rules.Dated), len(sum.Rules.Ties)
@@ -252,14 +252,14 @@ func renderScan(v *view.Renderer, sum reconcile.Summary, took time.Duration) boo
 	}
 	for _, k := range scanKinds {
 		if n := k.total(sum); n > 0 && k.text != nil {
-			v.Count(k.mark, report.Count(int64(n))+" "+k.text(n))
+			v.Count(k.mark, view.Count(int64(n))+" "+k.text(n))
 		}
 	}
 	if set > 0 {
-		v.Count(view.Neutral, report.Count(int64(set))+" given a policy by rules")
+		v.Count(view.Neutral, view.Count(int64(set))+" given a policy by rules")
 	}
 	if ties > 0 {
-		v.Count(view.Attention, report.Count(int64(ties))+" not given a policy: "+report.TieWhy(sum.Rules.Ties))
+		v.Count(view.Attention, view.Count(int64(ties))+" not given a policy: "+tieWhy(sum.Rules.Ties))
 	}
 	renderRules(v, sum.Root, sum.Rules)
 	changes += ties // not a change, but a warning: it gets the next step too
@@ -304,10 +304,10 @@ func renderRules(v *view.Renderer, root string, run store.RuleRun) {
 		for i, t := range order {
 			note := ""
 			if t.needs > 0 {
-				note = report.Plural(t.needs, "needs a file_date", "need a file_date")
+				note = view.Plural(t.needs, "needs a file_date", "need a file_date")
 			}
 			rows[i] = view.TableRow{Name: ruleWhere(v, root, t.rule.Dir), Cells: []string{t.rule.Pattern,
-				t.rule.Policy, report.Plural(t.files, "file", "files"), note}}
+				t.rule.Policy, view.Plural(t.files, "file", "files"), note}}
 		}
 		v.Blank()
 		v.Section("Policies set by rules")
@@ -435,10 +435,10 @@ func progressLine(p *reconcile.Progress, of, where string) string {
 	var parts []string
 	switch p.Phase.Load() {
 	case reconcile.PhaseWalking:
-		parts = []string{"walking", report.Plural(p.Walked.Load(), "entry", "entries")}
+		parts = []string{"walking", view.Plural(p.Walked.Load(), "entry", "entries")}
 	case reconcile.PhaseHashing:
 		parts = []string{"hashing",
-			report.Count(p.Hash.Files.Load()) + " / " + report.Count(p.HashFiles.Load()) + " files",
+			view.Count(p.Hash.Files.Load()) + " / " + view.Count(p.HashFiles.Load()) + " files",
 			sizePair(p.Hash.Bytes.Load(), p.HashBytes.Load())}
 	case reconcile.PhaseWriting:
 		parts = []string{"writing the register"}

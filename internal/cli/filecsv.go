@@ -11,7 +11,6 @@ import (
 	"github.com/alansav/filo/internal/dispose"
 	"github.com/alansav/filo/internal/export"
 	"github.com/alansav/filo/internal/filecsv"
-	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/view"
 )
@@ -33,11 +32,11 @@ func (e *env) exportFiles(ctx context.Context, s *store.Store, f store.Filter, w
 	}
 	id, undated, tagged, suggested := res.ID, res.Undated, res.Tagged, res.Suggested
 	n := res.Files
-	v.Heading(fmt.Sprintf("Export #%d", id), where, report.Plural(int64(n), "file", "files"))
+	v.Heading(fmt.Sprintf("Export #%d", id), where, view.Plural(int64(n), "file", "files"))
 	v.Blank()
-	v.Count(view.Neutral, report.Count(int64(undated))+" without a retention, "+
-		report.Count(int64(n-undated))+" with one")
-	v.Count(view.Neutral, report.Count(int64(tagged))+" tagged, "+report.Count(int64(n-tagged))+
+	v.Count(view.Neutral, view.Count(int64(undated))+" without a retention, "+
+		view.Count(int64(n-undated))+" with one")
+	v.Count(view.Neutral, view.Count(int64(tagged))+" tagged, "+view.Count(int64(n-tagged))+
 		" without a tag")
 	markedLine(v, suggested)
 	notScannedLine(v, notScanned)
@@ -67,7 +66,7 @@ func (e *env) updateFiles(ctx context.Context, s *store.Store, path string, pars
 		title += " (dry run)"
 	}
 	total := len(parsed.Rows) + len(parsed.Problems)
-	r.Heading(title, view.Where{Roots: roots}, csvFacts(path, exports, report.Plural(int64(total), "row", "rows"))...)
+	r.Heading(title, view.Where{Roots: roots}, csvFacts(path, exports, view.Plural(int64(total), "row", "rows"))...)
 	r.Blank()
 
 	asking := e.canPrompt() && !yes
@@ -124,7 +123,7 @@ func (e *env) updateFiles(ctx context.Context, s *store.Store, path string, pars
 		e.filesCounts(res, dry, len(refused), renames)
 	}
 	if len(refused) > 0 {
-		r.Count(view.Refused, report.Plural(int64(len(refused)), "row", "rows")+" refused")
+		r.Count(view.Refused, view.Plural(int64(len(refused)), "row", "rows")+" refused")
 	}
 	if !res.Declined && len(res.TagsChanged) > 0 {
 		r.Blank()
@@ -178,30 +177,30 @@ func (e *env) filesCounts(res store.FilesUpdateResult, dry bool, refused int, re
 		return done
 	}
 	if n := len(res.Pending.NewPolicies); dry && n > 0 {
-		r.Count(view.Neutral, report.Plural(int64(n), "policy", "policies")+" would be created")
+		r.Count(view.Neutral, view.Plural(int64(n), "policy", "policies")+" would be created")
 	}
 	if res.PoliciesCreated > 0 {
 		names := make([]string, len(res.Pending.NewPolicies))
 		for i, p := range res.Pending.NewPolicies {
 			names[i] = p.Name
 		}
-		r.Count(view.Done, report.Plural(int64(res.PoliciesCreated), "policy", "policies")+" created: "+
+		r.Count(view.Done, view.Plural(int64(res.PoliciesCreated), "policy", "policies")+" created: "+
 			strings.Join(names, ", "))
 	}
 	if n := res.Set - res.NoValue; n > 0 {
-		r.Count(view.Done, report.Plural(int64(n), "file", "files")+would(" given a retention",
+		r.Count(view.Done, view.Plural(int64(n), "file", "files")+would(" given a retention",
 			" would be given a retention"))
 	}
 	if res.NoValue > 0 {
-		r.Count(view.Attention, report.Plural(int64(res.NoValue), "file", "files")+would(" put on", " would be put on")+
+		r.Count(view.Attention, view.Plural(int64(res.NoValue), "file", "files")+would(" put on", " would be put on")+
 			" a policy with no value yet: they need a retention until it has one (filo retention set NAME VALUE)")
 	}
 	if res.Cleared > 0 {
-		r.Count(view.Done, report.Plural(int64(res.Cleared), "retention", "retentions")+would(" cleared",
+		r.Count(view.Done, view.Plural(int64(res.Cleared), "retention", "retentions")+would(" cleared",
 			" would be cleared"))
 	}
 	if n := len(res.TagsChanged); n > 0 {
-		r.Count(view.Done, report.Plural(int64(n), "file", "files")+would(pluralWord(n, " had its tags changed",
+		r.Count(view.Done, view.Plural(int64(n), "file", "files")+would(pluralWord(n, " had its tags changed",
 			" had their tags changed"), pluralWord(n, " would have its tags changed", " would have their tags changed")))
 	}
 	if dry {
@@ -212,26 +211,26 @@ func (e *env) filesCounts(res store.FilesUpdateResult, dry bool, refused int, re
 			}
 		}
 		if n := len(res.Pending.Renames) - moving; n > 0 {
-			r.Count(view.Neutral, report.Plural(int64(n), "file", "files")+" would be renamed")
+			r.Count(view.Neutral, view.Plural(int64(n), "file", "files")+" would be renamed")
 		}
 		if moving > 0 {
-			r.Count(view.Neutral, report.Plural(int64(moving), "file", "files")+" would be moved")
+			r.Count(view.Neutral, view.Plural(int64(moving), "file", "files")+" would be moved")
 		}
 	}
 	if renames.Renamed > 0 {
-		r.Count(view.Done, report.Plural(int64(renames.Renamed), "file", "files")+" renamed")
+		r.Count(view.Done, view.Plural(int64(renames.Renamed), "file", "files")+" renamed")
 	}
 	if renames.Moved > 0 {
-		r.Count(view.Done, report.Plural(int64(renames.Moved), "file", "files")+" moved")
+		r.Count(view.Done, view.Plural(int64(renames.Moved), "file", "files")+" moved")
 	}
 	if renames.Made > 0 {
-		r.Count(view.Done, report.Plural(int64(renames.Made), "directory", "directories")+" made")
+		r.Count(view.Done, view.Plural(int64(renames.Made), "directory", "directories")+" made")
 	}
 	if n := len(renames.Skipped) + len(renames.Failed); n > 0 {
-		r.Count(view.Attention, report.Plural(int64(n), "rename or move", "renames and moves")+" not made")
+		r.Count(view.Attention, view.Plural(int64(n), "rename or move", "renames and moves")+" not made")
 	}
 	if res.Unchanged > 0 {
-		r.Count(view.Neutral, report.Plural(int64(res.Unchanged), "row", "rows")+" unchanged")
+		r.Count(view.Neutral, view.Plural(int64(res.Unchanged), "row", "rows")+" unchanged")
 	}
 	if res.Set+res.Cleared+len(res.TagsChanged)+len(res.Pending.Renames)+res.Unchanged+refused == 0 {
 		r.Count(view.Neutral, "nothing to change")
@@ -243,12 +242,12 @@ func (e *env) filesCounts(res store.FilesUpdateResult, dry bool, refused int, re
 func (e *env) showPending(roots []string, p store.FilesPending, max int) {
 	r := e.view
 	if n := len(p.Clears); n > 0 {
-		r.Note(view.Attention, report.Plural(int64(n), "retention is", "retentions are")+" cleared by a blank cell:")
+		r.Note(view.Attention, view.Plural(int64(n), "retention is", "retentions are")+" cleared by a blank cell:")
 		clearList(r, roots, p.Clears, max)
 		r.Blank()
 	}
 	if n := len(p.Removals); n > 0 {
-		r.Note(view.Attention, report.Plural(int64(n), "file loses", "files lose")+" tags:")
+		r.Note(view.Attention, view.Plural(int64(n), "file loses", "files lose")+" tags:")
 		r.Files(view.FileList{Rows: tagChangeRows(roots, p.Removals), Max: max, More: "files", MoreOne: "file"})
 		r.Blank()
 	}
@@ -263,13 +262,13 @@ func (e *env) showPending(roots []string, p store.FilesPending, max int) {
 		}
 	}
 	if n := len(renames); n > 0 {
-		r.Note(view.Attention, report.Plural(int64(n), "file is", "files are")+" renamed:")
+		r.Note(view.Attention, view.Plural(int64(n), "file is", "files are")+" renamed:")
 		r.Renames(view.RenameList{Rows: renameRows(renames), Max: max})
 		r.Blank()
 	}
 	if moves := moveRows(p.Renames); len(moves) > 0 {
 		n := len(moves)
-		r.Note(view.Attention, report.Plural(int64(n), "file is", "files are")+" moved:")
+		r.Note(view.Attention, view.Plural(int64(n), "file is", "files are")+" moved:")
 		r.Moves(view.MoveList{Rows: moves, Max: max})
 		for _, sd := range e.syncedDirs {
 			out := 0
@@ -279,7 +278,7 @@ func (e *env) showPending(roots []string, p store.FilesPending, max int) {
 				}
 			}
 			if out > 0 {
-				r.Count(view.Attention, report.Plural(int64(out), "file moves", "files move")+" out of synced "+
+				r.Count(view.Attention, view.Plural(int64(out), "file moves", "files move")+" out of synced "+
 					"directory "+r.Tilde(sd.Abs())+": on the other devices that is a delete")
 			}
 		}

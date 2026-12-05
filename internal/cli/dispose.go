@@ -90,7 +90,7 @@ func (e *env) dispose(ctx context.Context, dbBefore string, args []string) error
 		total := len(cands)
 		choices := []view.Choice{{Key: "a", Word: "all"}, {Key: "s", Word: "select"}, {Key: "l", Word: "list"},
 			{Key: "n", Word: "none"}}
-		question := fmt.Sprintf("Delete all %s, select one by one, list them all, or none?", report.Count(int64(total)))
+		question := fmt.Sprintf("Delete all %s, select one by one, list them all, or none?", view.Count(int64(total)))
 		yesNo := []view.Choice{{Key: "y", Word: "yes"}, {Key: "n", Word: "no"}}
 	ask:
 		for {
@@ -106,7 +106,7 @@ func (e *env) dispose(ctx context.Context, dbBefore string, args []string) error
 				// Everything deleted is on screen right before the last question (docs/design/terminal-output.md).
 				r.Blank()
 				list.draw(r, 0)
-				sure, err := e.askChoice(ctx, pr, fmt.Sprintf("Delete these %s?", report.Plural(int64(total), "file",
+				sure, err := e.askChoice(ctx, pr, fmt.Sprintf("Delete these %s?", view.Plural(int64(total), "file",
 					"files")), yesNo, "n")
 				if err != nil {
 					return interrupted(err)
@@ -213,9 +213,9 @@ files:
 	if selecting {
 		r.Blank()
 	}
-	facts := []string{"deleted " + report.Plural(int64(deleted), "file", "files"), "freed " + report.Size(freed)}
+	facts := []string{"deleted " + view.Plural(int64(deleted), "file", "files"), "freed " + report.Size(freed)}
 	if len(removed) > 0 {
-		facts = append(facts, "removed "+report.Plural(int64(len(removed)), "empty directory", "empty directories"))
+		facts = append(facts, "removed "+view.Plural(int64(len(removed)), "empty directory", "empty directories"))
 	}
 	r.Outcome("Done", facts...)
 	if len(skips) > 0 {
@@ -224,7 +224,7 @@ files:
 			ps[i] = view.Problem{Root: sk.root, Rel: sk.rel, Reason: sk.reason, Failed: sk.failed}
 		}
 		r.Blank()
-		r.Problems(fmt.Sprintf("Skipped %s: nothing was changed", report.Count(int64(len(skips)))), view.Attention,
+		r.Problems(fmt.Sprintf("Skipped %s: nothing was changed", view.Count(int64(len(skips)))), view.Attention,
 			ps)
 	}
 	if len(problems) > 0 {
@@ -233,16 +233,16 @@ files:
 			ps[i] = view.Problem{Reason: p.Error(), Failed: true}
 		}
 		r.Blank()
-		r.Problems(fmt.Sprintf("Directories not removed: %s", report.Count(int64(len(problems)))), view.Attention, ps)
+		r.Problems(fmt.Sprintf("Directories not removed: %s", view.Count(int64(len(problems)))), view.Attention, ps)
 	}
 	if renewed > 0 || left > 0 {
 		r.Blank()
 	}
 	if renewed > 0 {
-		r.Count(view.Neutral, report.Plural(int64(renewed), "file", "files")+" given a new retention")
+		r.Count(view.Neutral, view.Plural(int64(renewed), "file", "files")+" given a new retention")
 	}
 	if left > 0 {
-		r.Count(view.Neutral, report.Plural(int64(left), "file", "files")+" left for later")
+		r.Count(view.Neutral, view.Plural(int64(left), "file", "files")+" left for later")
 	}
 
 	switch {
@@ -398,9 +398,9 @@ func buildDeleteList(f store.Filter, cands []store.Candidate) *deleteList {
 // draw writes the list. max > 0 shows that many entries and "… N more"; it reports whether anything was left out.
 func (l *deleteList) draw(r *view.Renderer, max int) (cut bool) {
 	r.Heading("Ready to delete", view.Where{Roots: l.roots, Under: l.f.Scope},
-		report.Plural(int64(len(l.expired)), "file", "files"), report.Size(l.exBytes))
+		view.Plural(int64(len(l.expired)), "file", "files"), report.Size(l.exBytes))
 	r.Blank()
-	r.Section("Past their retention", report.Plural(int64(len(l.expired)), "file", "files"), report.Size(l.exBytes))
+	r.Section("Past their retention", view.Plural(int64(len(l.expired)), "file", "files"), report.Size(l.exBytes))
 	r.Files(view.FileList{Columns: []view.Column{{Header: "until"}, {Header: "size", Right: true}},
 		Rows: l.expired, ByRoot: true, Max: max, More: "files", MoreOne: "file"})
 	for _, d := range l.devices {
@@ -513,7 +513,7 @@ func ago(d time.Duration) string {
 // howLong is a duration, roughly: "3 hours", "12 days".
 func howLong(d time.Duration) string {
 	if d < 48*time.Hour {
-		return report.Plural(int64(d/time.Hour), "hour", "hours")
+		return view.Plural(int64(d/time.Hour), "hour", "hours")
 	}
-	return report.Plural(int64(d/(24*time.Hour)), "day", "days")
+	return view.Plural(int64(d/(24*time.Hour)), "day", "days")
 }

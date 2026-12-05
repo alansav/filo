@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/alansav/filo/internal/journal"
-	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/view"
@@ -148,12 +147,12 @@ func (e *env) journalList(ctx context.Context, s *store.Store, dir string) error
 			"started on another device")
 		return nil
 	}
-	facts := []string{report.Count(int64(len(rep.Dirs))) + " joined"}
+	facts := []string{view.Count(int64(len(rep.Dirs))) + " joined"}
 	if len(found) > 0 {
-		facts = append(facts, report.Count(int64(len(found)))+" found")
+		facts = append(facts, view.Count(int64(len(found)))+" found")
 	}
 	if ignored > 0 {
-		facts = append(facts, report.Count(int64(ignored))+" ignored")
+		facts = append(facts, view.Count(int64(ignored))+" ignored")
 	}
 	r.Heading("Synced directories", view.Where{}, facts...)
 	devs, err := s.KnownDevices(ctx)
@@ -237,20 +236,20 @@ func (e *env) renderSyncedDir(dr share.DirReport, devs []store.KnownDevice) {
 			n++
 		}
 	}
-	facts = append(facts, report.Plural(int64(n), "device", "devices"))
+	facts = append(facts, view.Plural(int64(n), "device", "devices"))
 	if len(dr.Strange) > 0 {
-		facts = append(facts, report.Count(int64(len(dr.Strange)))+" not trusted")
+		facts = append(facts, view.Count(int64(len(dr.Strange)))+" not trusted")
 	}
 	r.Section(r.Tilde(dr.Dir.Abs()), facts...)
 	if len(dr.Problems) == 0 && len(dr.Strange) == 0 && len(dr.Others) == 0 && dr.Conflicts == 0 {
 		r.Count(view.Done, "no problems")
 	}
 	if dr.Conflicts > 0 {
-		r.Count(view.Attention, report.Plural(int64(dr.Conflicts), "decision", "decisions")+" in conflict: the safe "+
+		r.Count(view.Attention, view.Plural(int64(dr.Conflicts), "decision", "decisions")+" in conflict: the safe "+
 			"side applies until a new decision; the export's conflict column shows them")
 	}
 	if dr.Waiting > 0 {
-		r.Count(view.Neutral, report.Plural(int64(dr.Waiting), "decision waits", "decisions wait")+
+		r.Count(view.Neutral, view.Plural(int64(dr.Waiting), "decision waits", "decisions wait")+
 			" for its file or content to arrive")
 	}
 	for _, p := range dr.Problems {
@@ -279,7 +278,7 @@ func (e *env) renderFound(found []share.Found) {
 	}
 	r := e.view
 	r.Blank()
-	r.Section("Found", report.Count(int64(len(found))))
+	r.Section("Found", view.Count(int64(len(found))))
 	for _, f := range found {
 		p := r.Tilde(f.Abs())
 		switch f.Kind {
@@ -384,14 +383,14 @@ func (e *env) journalJoin(ctx context.Context, s *store.Store, t share.Target, y
 	r.Count(view.Neutral, fmt.Sprintf("a synced directory (ID %s), marked by %s on %s", p.SyncID[:8],
 		p.MarkedByName(), shortTime(p.Marked)))
 	r.Blank()
-	r.Section("Devices sharing decisions there", report.Count(int64(len(p.Devices))))
+	r.Section("Devices sharing decisions there", view.Count(int64(len(p.Devices))))
 	fields := make([]view.Field, 0, len(p.Devices))
 	for _, d := range p.Devices {
 		facts := []string{"first seen " + shortTime(d.Created)}
 		if d.Seen != "" {
 			facts = append(facts, "last seen "+shortTime(d.Seen))
 		}
-		facts = append(facts, report.Plural(int64(d.Lines), "line", "lines"))
+		facts = append(facts, view.Plural(int64(d.Lines), "line", "lines"))
 		switch {
 		case d.Self:
 			facts = append(facts, "this device, before")
@@ -426,7 +425,7 @@ func (e *env) journalJoin(ctx context.Context, s *store.Store, t share.Target, y
 	if !yes {
 		r.Blank()
 	}
-	r.Outcome("Joined", r.Tilde(sd.Abs()), report.Plural(int64(len(p.Devices)), "device", "devices")+" trusted")
+	r.Outcome("Joined", r.Tilde(sd.Abs()), view.Plural(int64(len(p.Devices)), "device", "devices")+" trusted")
 	for _, n := range notes {
 		r.Count(view.Attention, n)
 	}
@@ -612,7 +611,7 @@ func (e *env) renderDevices(dr share.DirReport, me string, devs []store.KnownDev
 		if seen {
 			facts = append(facts, "last seen "+shortTime(st.Seen))
 		}
-		facts = append(facts, report.Plural(j.Seq, "line", "lines"))
+		facts = append(facts, view.Plural(j.Seq, "line", "lines"))
 		if j.Dev != me && j.RetiredSeq == 0 && seen {
 			switch got := st.Applied[me]; {
 			case got >= mine:
@@ -768,16 +767,16 @@ func (e *env) syncedAfterScan(ctx context.Context, s *store.Store, scans []share
 	rep, found := y.Report, y.Found
 	var facts []string
 	if n := rep.Problems(); n > 0 {
-		facts = append(facts, report.Plural(int64(n), "problem", "problems"))
+		facts = append(facts, view.Plural(int64(n), "problem", "problems"))
 	}
 	if n := rep.Strange(); n > 0 {
-		facts = append(facts, report.Plural(int64(n), "device not trusted", "devices not trusted"))
+		facts = append(facts, view.Plural(int64(n), "device not trusted", "devices not trusted"))
 	}
 	if n := rep.Conflicts(); n > 0 {
-		facts = append(facts, report.Plural(int64(n), "decision in conflict", "decisions in conflict"))
+		facts = append(facts, view.Plural(int64(n), "decision in conflict", "decisions in conflict"))
 	}
 	if len(found) > 0 {
-		facts = append(facts, report.Plural(int64(len(found)), "mark found", "marks found"))
+		facts = append(facts, view.Plural(int64(len(found)), "mark found", "marks found"))
 	}
 	if len(facts) == 0 {
 		return
@@ -807,7 +806,7 @@ func (e *env) syncedReport(ctx context.Context, s *store.Store) error {
 	}
 	r := e.view
 	r.Blank()
-	r.Section("Synced", report.Count(int64(len(rep.Dirs)))+" joined")
+	r.Section("Synced", view.Count(int64(len(rep.Dirs)))+" joined")
 	for _, dr := range rep.Dirs {
 		e.renderSyncedDir(dr, devs)
 	}
@@ -874,7 +873,7 @@ func (e *env) takeOwnRestored(ctx context.Context, s *store.Store, rep share.Rep
 			e.errorLine("warning: " + e.view.Tilde(t.Dir.Abs()) + ": " + t.Err.Error())
 			continue
 		}
-		e.errorLine(report.Plural(int64(t.Lines), "line", "lines") + " of this device's taken in, in " +
+		e.errorLine(view.Plural(int64(t.Lines), "line", "lines") + " of this device's taken in, in " +
 			e.view.Tilde(t.Dir.Abs()) + ": the register was restored from a snapshot")
 		for _, p := range t.Problems {
 			e.errorLine("warning: " + p)
@@ -925,7 +924,7 @@ func (e *env) askAhead(ctx context.Context, s *store.Store, rep share.Report) (s
 			if err != nil {
 				return rep, err
 			}
-			r.Count(view.Done, report.Plural(int64(n), "line", "lines")+" of this device's taken in, in "+
+			r.Count(view.Done, view.Plural(int64(n), "line", "lines")+" of this device's taken in, in "+
 				r.Tilde(sd.Abs()))
 			for _, p := range problems {
 				r.Count(view.Attention, p)
@@ -976,7 +975,7 @@ func (e *env) journalRestore(ctx context.Context, s *store.Store, arg string, ye
 		r.Heading("Nothing to restore", view.Where{}, kd.Name, "its journal is whole in every synced directory")
 		return nil
 	}
-	r.Heading("Restore", view.Where{}, kd.Name, report.Plural(int64(len(need)), "journal", "journals"))
+	r.Heading("Restore", view.Where{}, kd.Name, view.Plural(int64(len(need)), "journal", "journals"))
 	for _, sd := range need {
 		r.Count(view.Neutral, "write back its journal in "+r.Tilde(sd.Abs())+", from this register's copy")
 	}
@@ -994,6 +993,6 @@ func (e *env) journalRestore(ctx context.Context, s *store.Store, arg string, ye
 	if !yes {
 		r.Blank()
 	}
-	r.Outcome("Restored", kd.Name, report.Plural(int64(len(done)), "journal", "journals"))
+	r.Outcome("Restored", kd.Name, view.Plural(int64(len(done)), "journal", "journals"))
 	return nil
 }

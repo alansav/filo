@@ -113,7 +113,7 @@ func (e *env) policyList(ctx context.Context, s *store.Store) error {
 			detail = "from each file's file_date"
 		}
 		rows[i] = view.TableRow{Name: p.Name, Cells: []string{valueWord(p.Value), detail,
-			report.Plural(p.Files, "file", "files")}, Attention: report.PolicyAttention(p, day)}
+			view.Plural(p.Files, "file", "files")}, Attention: policyAttention(p, day)}
 		if rows[i].Attention != "" {
 			attention++
 			if first == "" {
@@ -121,9 +121,9 @@ func (e *env) policyList(ctx context.Context, s *store.Store) error {
 			}
 		}
 	}
-	facts := []string{report.Count(int64(len(ps)))}
+	facts := []string{view.Count(int64(len(ps)))}
 	if attention > 0 {
-		facts = append(facts, report.Plural(attention, "needs attention", "need attention"))
+		facts = append(facts, view.Plural(attention, "needs attention", "need attention"))
 	}
 	r.Heading("Policies", view.Where{}, facts...)
 	r.Blank()
@@ -165,7 +165,6 @@ func policyRows(fs []store.PolicyFile) []view.FileRow {
 	return rows
 }
 
-
 // showPreview writes what a change of policy would do that needs a question, each list cut to max entries (0: all).
 // It reports whether a list was cut, so the question offers l.
 func (e *env) showPreview(p store.PolicyPreview, max int) (cut bool) {
@@ -177,19 +176,19 @@ func (e *env) showPreview(p store.PolicyPreview, max int) (cut bool) {
 	}
 	if n := len(p.Past); n > 0 {
 		r.Blank()
-		r.Note(view.Attention, report.Plural(int64(n), "file would be past its", "files would be past their")+
+		r.Note(view.Attention, view.Plural(int64(n), "file would be past its", "files would be past their")+
 			" retention:")
 		list(p.Past)
 	}
 	if n := len(p.NoFileDate); n > 0 {
 		r.Blank()
-		r.Note(view.Attention, report.Plural(int64(n), "file has", "files have")+" no file_date to count "+
+		r.Note(view.Attention, view.Plural(int64(n), "file has", "files have")+" no file_date to count "+
 			p.To.Value+" from: "+pluralWord(n, "it would need one", "they would need one"))
 		list(p.NoFileDate)
 	}
 	if n := len(p.LoseDate); n > 0 {
 		r.Blank()
-		r.Note(view.Attention, report.Plural(int64(n), "file would lose its", "files would lose their")+
+		r.Note(view.Attention, view.Plural(int64(n), "file would lose its", "files would lose their")+
 			" keep_until: "+p.To.Name+" has no value yet, so "+pluralWord(n, "it", "they")+" would need a retention")
 		list(p.LoseDate)
 	}
@@ -220,15 +219,15 @@ func (e *env) policySet(ctx context.Context, s *store.Store, name, value string,
 		return nil
 	}
 	if p.NeedsAsking() {
-		verb, files := "Change", report.Plural(int64(p.Files), "file", "files")
+		verb, files := "Change", view.Plural(int64(p.Files), "file", "files")
 		question := fmt.Sprintf("Change %s for %s, leaving %s without a file_date?", p.From.Name, files,
-			report.Count(int64(len(p.NoFileDate))))
+			view.Count(int64(len(p.NoFileDate))))
 		if len(p.Past) > 0 {
 			verb = "Shorten"
 			question = fmt.Sprintf("Shorten %s for %s, putting %s past %s retention", p.From.Name, files,
-				report.Count(int64(len(p.Past))), pluralWord(len(p.Past), "its", "their"))
+				view.Count(int64(len(p.Past))), pluralWord(len(p.Past), "its", "their"))
 			if n := len(p.NoFileDate); n > 0 {
-				question += fmt.Sprintf(" and leaving %s without a file_date", report.Count(int64(n)))
+				question += fmt.Sprintf(" and leaving %s without a file_date", view.Count(int64(n)))
 			}
 			question += "?"
 		}
@@ -240,7 +239,7 @@ func (e *env) policySet(ctx context.Context, s *store.Store, name, value string,
 		}
 	} else if e.dryRun {
 		r.Heading("Change "+p.From.Name, view.Where{}, valueWord(p.From.Value)+" -> "+value,
-			report.Plural(int64(p.Files), "file", "files"))
+			view.Plural(int64(p.Files), "file", "files"))
 		r.Blank()
 		r.Next("Dry run: nothing changed.")
 		return nil
@@ -249,13 +248,13 @@ func (e *env) policySet(ctx context.Context, s *store.Store, name, value string,
 	if err != nil {
 		return err
 	}
-	facts := []string{p.From.Name + " is " + value, report.Plural(n, "file", "files") + " updated"}
+	facts := []string{p.From.Name + " is " + value, view.Plural(n, "file", "files") + " updated"}
 	if len(p.Past) > 0 {
-		facts = append(facts, report.Count(int64(len(p.Past)))+" past "+pluralWord(len(p.Past), "its", "their")+
+		facts = append(facts, view.Count(int64(len(p.Past)))+" past "+pluralWord(len(p.Past), "its", "their")+
 			" retention")
 	}
 	if len(p.NoFileDate) > 0 {
-		facts = append(facts, report.Plural(int64(len(p.NoFileDate)), "needs a file_date", "need a file_date"))
+		facts = append(facts, view.Plural(int64(len(p.NoFileDate)), "needs a file_date", "need a file_date"))
 	}
 	r.Outcome("Done", facts...)
 	if len(p.Past) > 0 {
@@ -286,7 +285,7 @@ func (e *env) policyRename(ctx context.Context, s *store.Store, from, to string,
 	}
 	r := e.view
 	rename := p.To.ID == 0
-	files := report.Plural(int64(p.Files), "file", "files")
+	files := view.Plural(int64(p.Files), "file", "files")
 	var ok bool
 	if rename {
 		r.Heading("Rename "+p.From.Name, view.Where{}, "to "+p.To.Name, files)
@@ -308,7 +307,7 @@ func (e *env) policyRename(ctx context.Context, s *store.Store, from, to string,
 		r.Outcome("Done", "renamed "+p.From.Name+" to "+p.To.Name)
 		return nil
 	}
-	r.Outcome("Done", "moved "+report.Plural(n, "file", "files")+" to "+p.To.Name)
+	r.Outcome("Done", "moved "+view.Plural(n, "file", "files")+" to "+p.To.Name)
 	r.Blank()
 	r.Next("Next: filo retention remove " + p.From.Name + ", now it has no files")
 	return nil
@@ -322,7 +321,7 @@ func (e *env) policyRemove(ctx context.Context, s *store.Store, name string) err
 			return perr
 		}
 		return fmt.Errorf("%s is used by %s: rename it into another policy first (filo retention rename %s NAME)",
-			p.Name, report.Plural(p.Files, "file", "files"), p.Name)
+			p.Name, view.Plural(p.Files, "file", "files"), p.Name)
 	}
 	if err != nil {
 		return err
@@ -356,7 +355,7 @@ func (e *env) policyInfo(ctx context.Context, s *store.Store, name string) error
 	}
 	rows = append(needs, rows...)
 	r := e.view
-	r.Heading("Policy "+p.Name, view.Where{Roots: roots}, policyWhat(p.Value), report.Plural(p.Files, "file", "files"))
+	r.Heading("Policy "+p.Name, view.Where{Roots: roots}, policyWhat(p.Value), view.Plural(p.Files, "file", "files"))
 	if len(rows) > 0 {
 		r.Blank()
 		r.Files(view.FileList{Columns: []view.Column{{Header: "file_date"}, {Header: "until"}}, Rows: rows,
@@ -372,4 +371,19 @@ func (e *env) policyInfo(ctx context.Context, s *store.Store, name string) error
 		r.Next("Next: filo retention set " + p.Name + " VALUE to change it for all of them")
 	}
 	return nil
+}
+
+// policyAttention words what needs attention about a policy, "" if nothing.
+func policyAttention(p store.Policy, today string) string {
+	switch report.PolicyAttention(p, today) {
+	case report.PolicyNoValue:
+		return "needs a retention"
+	case report.PolicyPassedNone:
+		return "passed: set a new date, or remove it"
+	case report.PolicyPassed:
+		return "passed: its files are past their retention (filo dispose)"
+	case report.PolicyNoFileDate:
+		return view.Count(p.NoFileDate) + " without a file_date"
+	}
+	return ""
 }

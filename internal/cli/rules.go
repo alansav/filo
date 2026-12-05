@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/alansav/filo/internal/locate"
-	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/rules"
 	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
@@ -174,9 +173,9 @@ func (e *env) ruleAdd(ctx context.Context, s *store.Store, arg, pattern, policy 
 		title, set = "Dry run", "policy would be set on "
 	}
 	facts := []string{where, ruleTo(rule.Pattern, rule.Policy, rule.PolicyValue),
-		set + report.Plural(int64(len(run.Dated)), "file", "files")}
+		set + view.Plural(int64(len(run.Dated)), "file", "files")}
 	if needs > 0 {
-		facts = append(facts, report.Plural(int64(needs), "needs a file_date", "need a file_date"))
+		facts = append(facts, view.Plural(int64(needs), "needs a file_date", "need a file_date"))
 	}
 	r.Heading(title, view.Where{Roots: []string{root.Path}}, facts...)
 	if created {
@@ -206,7 +205,6 @@ func (e *env) ruleAdd(ctx context.Context, s *store.Store, arg, pattern, policy 
 	}
 	return nil
 }
-
 
 // ruleRunEnd ends the output of add, move and copy: a dry run's files, the ties, and the next step (next, if given;
 // else filling in the file_dates under dir, the directory's absolute path, when needs files need one).
@@ -279,7 +277,7 @@ func (e *env) ruleMove(ctx context.Context, s *store.Store, oldArg, newArg strin
 		r.Groups(groups)
 		n := int64(len(there.Rules))
 		return fmt.Errorf("%s: %s at or below it already: remove %s first, or add the rules by hand", newWhere,
-			report.Plural(n, "rule", "rules"), verb(n, "it", "them"))
+			view.Plural(n, "rule", "rules"), verb(n, "it", "them"))
 	case errors.Is(err, store.ErrNoRulesToMove):
 		return fmt.Errorf("%s: no rules at or below it (filo rules lists them)", oldWhere)
 	case errors.Is(err, store.ErrRuleInside):
@@ -298,11 +296,11 @@ func (e *env) ruleMove(ctx context.Context, s *store.Store, oldArg, newArg strin
 		}
 	}
 	n := int64(len(moved))
-	facts := []string{verbDone + " " + report.Plural(n, "rule", "rules") + " from " + oldWhere + " to " + newWhere,
-		set + report.Plural(int64(len(run.Dated)), "file", "files")}
+	facts := []string{verbDone + " " + view.Plural(n, "rule", "rules") + " from " + oldWhere + " to " + newWhere,
+		set + view.Plural(int64(len(run.Dated)), "file", "files")}
 	needs := run.NeedFileDate()
 	if needs > 0 {
-		facts = append(facts, report.Plural(int64(needs), "needs a file_date", "need a file_date"))
+		facts = append(facts, view.Plural(int64(needs), "needs a file_date", "need a file_date"))
 	}
 	r.Heading(title, view.Where{Roots: []string{from.Path, to.Path}}, facts...)
 	// A policy with no value set on files: they need a retention until it has one, as add says of a policy it
@@ -377,8 +375,8 @@ func showRuleTies(r *view.Renderer, ties []store.RuleTie) {
 		}
 		first := g.rules[0]
 		r.Blank()
-		r.Note(view.Attention, "Not applied   "+report.Plural(int64(len(g.files)), "file matches", "files match")+" "+
-			report.Count(int64(len(patterns)))+" rules of "+ruleWhere(r, first.RootPath, first.Dir)+" equally ("+
+		r.Note(view.Attention, "Not applied   "+view.Plural(int64(len(g.files)), "file matches", "files match")+" "+
+			view.Count(int64(len(patterns)))+" rules of "+ruleWhere(r, first.RootPath, first.Dir)+" equally ("+
 			strings.Join(patterns, ", ")+")")
 		r.Files(view.FileList{Rows: g.files, Max: r.Overview(), More: "files", MoreOne: "file"})
 	}
@@ -403,7 +401,7 @@ func (e *env) ruleSet(ctx context.Context, s *store.Store, arg, pattern, policy 
 	r.Outcome("Done", where, ruleTo(old.Pattern, name, "")+" (was "+old.Policy+")")
 	if old.Dated > 0 {
 		// Not the rule's policy by name: a rule set before may have dated them with another.
-		r.Count(view.Neutral, report.Plural(old.Dated, "file", "files")+" "+verb(old.Dated, "keeps", "keep")+
+		r.Count(view.Neutral, view.Plural(old.Dated, "file", "files")+" "+verb(old.Dated, "keeps", "keep")+
 			" the policy it set: the change is for new files")
 	}
 	if created {
@@ -427,7 +425,7 @@ func (e *env) ruleRemove(ctx context.Context, s *store.Store, arg, pattern strin
 	r := e.view
 	r.Outcome("Removed", where, ruleTo(old.Pattern, old.Policy, ""))
 	if old.Dated > 0 {
-		r.Count(view.Neutral, report.Plural(old.Dated, "file", "files")+" "+verb(old.Dated, "keeps", "keep")+
+		r.Count(view.Neutral, view.Plural(old.Dated, "file", "files")+" "+verb(old.Dated, "keeps", "keep")+
 			" the policy it set")
 	}
 	return nil
@@ -494,7 +492,7 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 			dirs++
 		}
 		row := view.TableRow{Name: x.Pattern, Cells: []string{x.Policy, valueWord(x.PolicyValue),
-			report.Plural(x.Dated, "file", "files")}}
+			view.Plural(x.Dated, "file", "files")}}
 		if x.PolicyValue == "" {
 			row.Attention = "needs a retention"
 			attention++
@@ -515,9 +513,9 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 			where.Roots = append(where.Roots, sec.root.Path)
 		}
 	}
-	facts := []string{report.Count(int64(len(rs))), report.Plural(int64(dirs), "directory", "directories")}
+	facts := []string{view.Count(int64(len(rs))), view.Plural(int64(dirs), "directory", "directories")}
 	if attention > 0 {
-		facts = append(facts, report.Plural(int64(attention), "needs attention", "need attention"))
+		facts = append(facts, view.Plural(int64(attention), "needs attention", "need attention"))
 	}
 	r.Heading("Rules", where, facts...)
 	day := today()

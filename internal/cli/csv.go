@@ -131,7 +131,7 @@ func (e *env) export(ctx context.Context, dbBefore, kind string, args []string) 
 // markedLine is the line an export shows when it read file_dates from the file names.
 func markedLine(v *view.Renderer, suggested int) {
 	if suggested > 0 {
-		v.Count(view.Attention, report.Plural(int64(suggested), "file_date", "file_dates")+
+		v.Count(view.Attention, view.Plural(int64(suggested), "file_date", "file_dates")+
 			" read from the file name, marked !: remove the ! "+pluralWord(suggested, "to accept it",
 			"from each one you accept"))
 	}
@@ -249,9 +249,9 @@ func nowPast(r *view.Renderer, roots []string, past []store.Past, dry bool, limi
 		rows[i] = view.FileRow{Root: root, Rel: rel, Cells: []string{p.Retention, p.KeepUntil}}
 	}
 	r.Blank()
-	what := report.Plural(int64(n), "file is now past its", "files are now past their")
+	what := view.Plural(int64(n), "file is now past its", "files are now past their")
 	if dry {
-		what = report.Plural(int64(n), "file would be past its", "files would be past their")
+		what = view.Plural(int64(n), "file would be past its", "files would be past their")
 	}
 	r.Note(view.Attention, what+" retention. Check for a typo, such as 7d for 7y:")
 	r.Files(view.FileList{Columns: []view.Column{{Header: "retention"}, {Header: "until"}}, Rows: rows,
@@ -313,9 +313,9 @@ func showNewPolicies(r *view.Renderer, ps []store.NewPolicy) {
 		names[i] = p.Name
 		width = max(width, len(p.Name))
 	}
-	r.Section("New policies", report.Count(int64(len(ps))), strings.Join(names, ", "))
+	r.Section("New policies", view.Count(int64(len(ps))), strings.Join(names, ", "))
 	for _, p := range ps {
-		r.Count(view.Neutral, p.Name+strings.Repeat(" ", width-len(p.Name)+3)+report.Plural(int64(p.Rows), "row",
+		r.Count(view.Neutral, p.Name+strings.Repeat(" ", width-len(p.Name)+3)+view.Plural(int64(p.Rows), "row",
 			"rows"))
 	}
 	r.Count(view.Neutral, "they have no value yet: their files need a retention until filo retention set NAME VALUE")

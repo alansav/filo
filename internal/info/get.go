@@ -68,7 +68,7 @@ func (f File) Value(flag string) string {
 	case "root":
 		return f.RootPath
 	case "first-seen":
-		return date(f.FirstSeenUTC)
+		return Date(f.FirstSeenUTC)
 	}
 	return ""
 }

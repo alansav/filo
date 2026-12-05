@@ -81,10 +81,10 @@ func (e *env) applyDuplicates(ctx context.Context, s *store.Store, csvPath strin
 		defer pr.close()
 		var parts []string
 		if nDel > 0 {
-			parts = append(parts, "Delete "+report.Plural(int64(nDel), "copy", "copies"))
+			parts = append(parts, "Delete "+view.Plural(int64(nDel), "copy", "copies"))
 		}
 		if nRec > 0 {
-			rec := report.Plural(int64(nRec), "decision", "decisions")
+			rec := view.Plural(int64(nRec), "decision", "decisions")
 			if nDel > 0 {
 				parts = append(parts, "record "+rec)
 			} else {
@@ -161,7 +161,7 @@ groups:
 				r.ItemPath("delete", c.RootPath, c.Path, duplicates.KeepNote(c.Candidate))
 			}
 			if j.Always {
-				r.ItemPath("always", j.Keep[0].RootPath, j.Keep[0].Path, report.Plural(int64(len(j.Keep)), "copy",
+				r.ItemPath("always", j.Keep[0].RootPath, j.Keep[0].Path, view.Plural(int64(len(j.Keep)), "copy",
 					"copies"))
 			}
 			key := ""
@@ -224,17 +224,17 @@ groups:
 	if selecting {
 		r.Blank()
 	}
-	facts := []string{"deleted " + report.Plural(int64(deleted), "copy", "copies"), "freed " + report.Size(freed)}
+	facts := []string{"deleted " + view.Plural(int64(deleted), "copy", "copies"), "freed " + report.Size(freed)}
 	if recorded > 0 {
-		facts = append(facts, "recorded "+report.Plural(int64(recorded), "decision", "decisions"))
+		facts = append(facts, "recorded "+view.Plural(int64(recorded), "decision", "decisions"))
 	}
 	if len(removed) > 0 {
-		facts = append(facts, "removed "+report.Plural(int64(len(removed)), "empty directory", "empty directories"))
+		facts = append(facts, "removed "+view.Plural(int64(len(removed)), "empty directory", "empty directories"))
 	}
 	r.Outcome("Done", facts...)
 	if len(skips) > 0 {
 		r.Blank()
-		r.Problems(fmt.Sprintf("Skipped %s: nothing was changed", report.Count(int64(len(skips)))), view.Attention,
+		r.Problems(fmt.Sprintf("Skipped %s: nothing was changed", view.Count(int64(len(skips)))), view.Attention,
 			skips)
 	}
 	if len(prob) > 0 {
@@ -243,11 +243,11 @@ groups:
 			ps[i] = view.Problem{Reason: p.Error(), Failed: true}
 		}
 		r.Blank()
-		r.Problems(fmt.Sprintf("Directories not removed: %s", report.Count(int64(len(prob)))), view.Attention, ps)
+		r.Problems(fmt.Sprintf("Directories not removed: %s", view.Count(int64(len(prob)))), view.Attention, ps)
 	}
 	if left > 0 {
 		r.Blank()
-		r.Count(view.Neutral, report.Plural(int64(left), "group", "groups")+" left for later")
+		r.Count(view.Neutral, view.Plural(int64(left), "group", "groups")+" left for later")
 	}
 	switch {
 	case runErr != nil:
@@ -282,7 +282,7 @@ func (l *dupList) draw(r *view.Renderer, max int) (cut bool) {
 		exs = append(exs, "#"+strconv.FormatInt(id, 10))
 	}
 	r.Heading("Duplicates", view.Where{Roots: roots}, l.csv, ex+strings.Join(exs, ", "),
-		report.Plural(int64(len(l.Jobs)), "group", "groups"))
+		view.Plural(int64(len(l.Jobs)), "group", "groups"))
 
 	var groups []view.DupGroup
 	var delGroups, delCopies int
@@ -306,8 +306,8 @@ func (l *dupList) draw(r *view.Renderer, max int) (cut bool) {
 	}
 	if len(groups) > 0 {
 		r.Blank()
-		r.Section("Will delete", report.Plural(int64(delCopies), "copy", "copies")+" in "+
-			report.Plural(int64(delGroups), "group", "groups"), report.Size(bytes))
+		r.Section("Will delete", view.Plural(int64(delCopies), "copy", "copies")+" in "+
+			view.Plural(int64(delGroups), "group", "groups"), report.Size(bytes))
 		r.Dups(groups, max)
 	}
 
@@ -316,10 +316,10 @@ func (l *dupList) draw(r *view.Renderer, max int) (cut bool) {
 		switch {
 		case j.State == duplicates.JobRecord && j.Always:
 			records = append(records, "content marked always (never a duplicate): "+j.Name+" ("+
-				report.Plural(int64(len(j.Keep)), "copy", "copies")+")")
+				view.Plural(int64(len(j.Keep)), "copy", "copies")+")")
 		case (j.State == duplicates.JobRecord || j.State == duplicates.JobDelete) && j.Records:
 			records = append(records, "kept as separate files: "+j.Name+" ("+
-				report.Plural(int64(len(j.Keep)), "copy", "copies")+")")
+				view.Plural(int64(len(j.Keep)), "copy", "copies")+")")
 		}
 	}
 	if len(records) > 0 {
@@ -371,7 +371,7 @@ func (l *dupList) draw(r *view.Renderer, max int) (cut bool) {
 	}
 	if blank := l.Count(duplicates.JobBlank); blank > 0 {
 		notes = append(notes, func() {
-			r.Count(view.Neutral, report.Plural(int64(blank), "group", "groups")+" not decided (blank)")
+			r.Count(view.Neutral, view.Plural(int64(blank), "group", "groups")+" not decided (blank)")
 		})
 	}
 	if len(ps) > 0 || len(notes) > 0 {
@@ -396,7 +396,7 @@ func showResult(res duplicates.Result, r *view.Renderer) {
 		r.Result(view.Attention, "skipped: "+res.Whole)
 		return
 	case res.Deleted > 0:
-		r.Result(view.Done, "deleted "+report.Plural(int64(res.Deleted), "copy", "copies"))
+		r.Result(view.Done, "deleted "+view.Plural(int64(res.Deleted), "copy", "copies"))
 	}
 	if res.Recorded {
 		r.Result(view.Kept, "recorded")

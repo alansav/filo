@@ -122,15 +122,15 @@ func (e *env) indexAdd(ctx context.Context, s *store.Store, arg, name string) er
 	}
 	r := e.view
 	r.Heading("Index added", view.Where{Roots: []string{root.Path}}, ix.Rel(ix.Page()),
-		report.Plural(int64(len(o.Data.Files)), "file", "files"), report.Plural(int64(o.Data.Tags()), "tag", "tags"),
-		report.Plural(int64(o.Pages), "page", "pages"))
+		view.Plural(int64(len(o.Data.Files)), "file", "files"), view.Plural(int64(o.Data.Tags()), "tag", "tags"),
+		view.Plural(int64(o.Pages), "page", "pages"))
 	r.Count(view.Neutral, "its pages are in "+ix.Rel(ix.PagesDir())+"/; scans skip both")
 	if n := len(o.Data.Untagged); n > 0 {
 		listed := ` no tags: they are listed on the page "no tags"`
 		if n == 1 {
 			listed = ` no tags: it is listed on the page "no tags"`
 		}
-		r.Count(view.Neutral, report.Plural(int64(n), "file has", "files have")+listed)
+		r.Count(view.Neutral, view.Plural(int64(n), "file has", "files have")+listed)
 	}
 	if o.Failed() {
 		e.indexProblems(o.Result.Problems, ix)
@@ -198,12 +198,12 @@ func (e *env) indexList(ctx context.Context, s *store.Store) error {
 			with := append([]string{st.Sharing.Me + " (this device)"}, st.Sharing.Devices...)
 			notes = append(notes, "in the synced directory "+r.Tilde(st.Sharing.Dir.Abs())+", with "+joinAnd(with))
 		}
-		files := report.Plural(int64(st.Files), "file", "files")
+		files := view.Plural(int64(st.Files), "file", "files")
 		if st.RemovedBy != "" {
 			left := st.PagesLeft
 			row := view.TableRow{Cells: []string{files, "", written},
 				Attention: "removed on " + st.RemovedBy, Notes: notes,
-				Below: []string{report.Plural(int64(left), "page", "pages") + " this device wrote " +
+				Below: []string{view.Plural(int64(left), "page", "pages") + " this device wrote " +
 					map[bool]string{true: "is", false: "are"}[left == 1] + " left: filo indexes remove removes " +
 					map[bool]string{true: "it", false: "them"}[left == 1]}}
 			rows = append(rows, row)
@@ -213,7 +213,7 @@ func (e *env) indexList(ctx context.Context, s *store.Store) error {
 		}
 		tagCount := ""
 		if st.Tags >= 0 {
-			tagCount = report.Plural(int64(st.Tags), "tag", "tags")
+			tagCount = view.Plural(int64(st.Tags), "tag", "tags")
 		}
 		row := view.TableRow{Cells: []string{files, tagCount, written}, Notes: notes}
 		if st.Problem != "" {
@@ -223,9 +223,9 @@ func (e *env) indexList(ctx context.Context, s *store.Store) error {
 		}
 		rows = append(rows, row)
 	}
-	facts := []string{report.Count(int64(len(all)))}
+	facts := []string{view.Count(int64(len(all)))}
 	if len(flagged) > 0 {
-		facts = append(facts, report.Plural(int64(len(flagged)), "needs attention", "need attention"))
+		facts = append(facts, view.Plural(int64(len(flagged)), "needs attention", "need attention"))
 	}
 	r.Heading("Indexes", view.Where{Roots: roots}, facts...)
 	for i, ix := range all { // after the heading: with one root, the names are relative to it
@@ -281,7 +281,7 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 	shown := tagindex.AdoptedByPath(ix, others)
 	r := e.view
 	r.Heading("Remove index", view.Where{Roots: []string{ix.RootPath}}, ix.Rel(ix.Page()),
-		report.Plural(int64(files), "file", "files"))
+		view.Plural(int64(files), "file", "files"))
 	r.Blank()
 	inPages := 0
 	mainPage := false
@@ -300,7 +300,7 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 	}
 	if _, ok := shown.Files[ix.PagesDir()]; ok {
 		rows = append(rows, view.TableRow{Name: r.Path(ix.RootPath, ix.Rel(ix.PagesDir())) + "/",
-			Cells: []string{report.Plural(int64(inPages), "file", "files") + ": its pages and " + tagindex.Style}})
+			Cells: []string{view.Plural(int64(inPages), "file", "files") + ": its pages and " + tagindex.Style}})
 	}
 	r.HeadedTable(nil, rows)
 	pagesDir := ix.Rel(ix.PagesDir())
@@ -311,7 +311,7 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 		}
 		r.Count(view.Attention, text)
 	}
-	ok, err := e.confirmChange(ctx, "Remove the index and its "+report.Plural(int64(files), "file", "files")+"?",
+	ok, err := e.confirmChange(ctx, "Remove the index and its "+view.Plural(int64(files), "file", "files")+"?",
 		yes, nil)
 	if err != nil || !ok {
 		return err
@@ -327,7 +327,7 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 	// "Done   removed 12 files · records/.tags/ kept, with the 1 file that is not Filo's"
 	// (docs/design/tag-index-pages.md): a directory kept is named with what kept it, listed above the question; anything
 	// else left is listed.
-	facts := []string{"removed " + report.Plural(int64(res.Removed), "file", "files")}
+	facts := []string{"removed " + view.Plural(int64(res.Removed), "file", "files")}
 	var rest []tagindex.Problem
 	for _, p := range res.Problems {
 		if p.Path == "" || shown.Files[p.Path] != "" || !strings.HasPrefix(p.Why, "holds files") {
@@ -342,7 +342,7 @@ func (e *env) indexRemove(ctx context.Context, s *store.Store, arg, name string,
 		}
 		kept := r.Path(ix.RootPath, ix.Rel(p.Path)) + "/ kept"
 		if n > 0 {
-			kept += ", with the " + report.Plural(int64(n), "file that is", "files that are") + " not Filo's"
+			kept += ", with the " + view.Plural(int64(n), "file that is", "files that are") + " not Filo's"
 		}
 		facts = append(facts, kept)
 	}
@@ -429,7 +429,7 @@ func (e *env) indexRefresh(ctx context.Context, s *store.Store, pos []string, na
 	for _, o := range outs {
 		roots = append(roots, o.Index.RootPath)
 	}
-	r.Heading("Refreshed", view.Where{Roots: roots}, report.Plural(int64(len(outs)), "index", "indexes"))
+	r.Heading("Refreshed", view.Where{Roots: roots}, view.Plural(int64(len(outs)), "index", "indexes"))
 	names := make([]string, len(outs))
 	w := 0
 	for i, o := range outs {
@@ -447,9 +447,9 @@ func (e *env) indexRefresh(ctx context.Context, s *store.Store, pos []string, na
 		case res.Written == 0 && res.Removed == 0:
 			r.Count(view.Neutral, pad+"up to date")
 		default:
-			facts := []string{report.Plural(int64(res.Written), "page written", "pages written")}
+			facts := []string{view.Plural(int64(res.Written), "page written", "pages written")}
 			if res.Removed > 0 {
-				facts = append(facts, report.Plural(int64(res.Removed), "removed", "removed"))
+				facts = append(facts, view.Plural(int64(res.Removed), "removed", "removed"))
 			}
 			r.Count(view.Done, pad+r.Join(facts...))
 		}

@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tags"
@@ -147,7 +146,7 @@ func (e *env) keyInfo(ctx context.Context, db, key string) error {
 	default:
 		facts = append(facts, "deduced from its values")
 	}
-	r.Heading("Key "+key+":", view.Where{}, append(facts, report.Plural(int64(len(values)), "value", "values"),
+	r.Heading("Key "+key+":", view.Where{}, append(facts, view.Plural(int64(len(values)), "value", "values"),
 		filesCount(int64(len(files))))...)
 	if d.Type == tags.TypeUnknown {
 		sides, err := share.KeyDisagreement(ctx, s, key)
@@ -193,7 +192,7 @@ func (e *env) keyInfo(ctx context.Context, db, key string) error {
 	}
 	if len(bad) > 0 {
 		r.Blank()
-		r.Section("Do not fit", report.Plural(int64(len(bad)), "value", "values"))
+		r.Section("Do not fit", view.Plural(int64(len(bad)), "value", "values"))
 		for _, b := range bad {
 			switch {
 			case b.f.Path == "":
@@ -238,15 +237,15 @@ func (e *env) listTags(ctx context.Context, db string) error {
 		return err
 	}
 	r := e.view
-	untagged := report.Count(sum.Untagged) + " untagged"
+	untagged := view.Count(sum.Untagged) + " untagged"
 	if len(sum.Tags) == 0 && len(defs) == 0 {
 		r.Heading("Tags", view.Where{}, "none", untagged)
 		r.Blank()
 		r.Next("Next: filo tag FILE... TAG... tags files")
 		return nil
 	}
-	r.Heading("Tags", view.Where{}, report.Count(int64(len(sum.Tags))),
-		report.Plural(sum.Tagged, "file tagged", "files tagged"), untagged)
+	r.Heading("Tags", view.Where{}, view.Count(int64(len(sum.Tags))),
+		view.Plural(sum.Tagged, "file tagged", "files tagged"), untagged)
 	r.Blank()
 	byKey := map[string][]store.TagCount{}
 	for _, c := range sum.Tags {
@@ -291,7 +290,7 @@ func (e *env) listTags(ctx context.Context, db string) error {
 	return nil
 }
 
-func filesCount(n int64) string { return report.Plural(n, "file", "files") }
+func filesCount(n int64) string { return view.Plural(n, "file", "files") }
 
 // keyFacts is a key's line in filo tags: its type, several if so, and, but for a list, a date key's first and last
 // value, how many values, and why an unknown key is unknown (its values of both kinds; one whose values have been
@@ -321,7 +320,7 @@ func keyFacts(r *view.Renderer, d store.TagKey, values []store.TagCount) []strin
 	case d.Type == tags.TypeUnknown && len(dates) > 0 && others:
 		facts = append(facts, "dates and other values")
 	}
-	return append(facts, report.Plural(int64(len(values)), "value", "values"))
+	return append(facts, view.Plural(int64(len(values)), "value", "values"))
 }
 
 // renameTag is filo tags rename OLD NEW, across every file that has OLD: it asks first when NEW is a tag (or key)
@@ -352,7 +351,7 @@ func (e *env) renameTag(ctx context.Context, db, oldArg, newArg string, yes bool
 		if res.Existing == 0 {
 			if e.dryRun {
 				r.Heading("Rename "+old.String(), view.Where{}, "to "+to.String(),
-					report.Plural(int64(res.Files+res.Respelled), "file", "files"))
+					view.Plural(int64(res.Files+res.Respelled), "file", "files"))
 				r.Blank()
 				r.Next("Dry run: nothing changed.")
 				return false, nil
@@ -360,8 +359,8 @@ func (e *env) renameTag(ctx context.Context, db, oldArg, newArg string, yes bool
 			return true, nil
 		}
 		r.Heading("Merge "+old.String()+" into "+to.String(), view.Where{},
-			report.Plural(int64(res.Files), "file has", "files have")+" "+old.String(),
-			report.Plural(int64(res.Existing), "file has", "files have")+" "+to.String()+" already")
+			view.Plural(int64(res.Files), "file has", "files have")+" "+old.String(),
+			view.Plural(int64(res.Existing), "file has", "files have")+" "+to.String()+" already")
 		return e.confirmChange(ctx, fmt.Sprintf("Merge %s into %s? They cannot be told apart again.", old, to),
 			yes, nil)
 	}
@@ -392,17 +391,17 @@ func (e *env) renameTag(ctx context.Context, db, oldArg, newArg string, yes bool
 
 // renamedFacts are what a rename did, or would do: the files renamed, merged and respelled.
 func renamedFacts(old, to tags.Search, res store.Renamed) []string {
-	facts := []string{"renamed " + old.String() + " to " + to.String(), report.Plural(int64(res.Files), "file",
+	facts := []string{"renamed " + old.String() + " to " + to.String(), view.Plural(int64(res.Files), "file",
 		"files")}
 	if res.Merged > 0 {
 		had := " had " + to.String() + " already"
 		if to.AnyValue {
 			had = " had the same value under " + to.String() + " already"
 		}
-		facts = append(facts, report.Plural(int64(res.Merged), "file", "files")+had)
+		facts = append(facts, view.Plural(int64(res.Merged), "file", "files")+had)
 	}
 	if res.Respelled > 0 {
-		facts = append(facts, report.Plural(int64(res.Respelled), "other file", "other files")+" respelled")
+		facts = append(facts, view.Plural(int64(res.Respelled), "other file", "other files")+" respelled")
 	}
 	return facts
 }
@@ -443,9 +442,9 @@ func (e *env) setKey(ctx context.Context, db, key, word string) error {
 		what = key + ": is a " + word
 	}
 	if len(c.Unfit) > 0 {
-		why := report.Plural(int64(len(c.Unfit)), "file has", "files have") + " values of " + key + ": that are not dates"
+		why := view.Plural(int64(len(c.Unfit)), "file has", "files have") + " values of " + key + ": that are not dates"
 		if typ == "" {
-			why = report.Plural(int64(len(c.Unfit)), "file has", "files have") + " more than one value of " + key + ":"
+			why = view.Plural(int64(len(c.Unfit)), "file has", "files have") + " more than one value of " + key + ":"
 		}
 		return keyRefused(r, why, key, c.Unfit, "Next: fix them with filo tag and filo untag, then run filo tags set again")
 	}
@@ -461,7 +460,7 @@ func (e *env) setKey(ctx context.Context, db, key, word string) error {
 		r.Outcome("Done", facts...)
 		return nil
 	}
-	r.Outcome("Done", append(facts, report.Plural(int64(len(c.After.Allowed)), "allowed value", "allowed values"))...)
+	r.Outcome("Done", append(facts, view.Plural(int64(len(c.After.Allowed)), "allowed value", "allowed values"))...)
 	r.Blank()
 	if len(c.After.Allowed) == 0 {
 		r.Next("Next: filo tags add " + key + ":VALUE gives it an allowed value")
@@ -497,7 +496,7 @@ func (e *env) addKeyValue(ctx context.Context, db string, t tags.Tag) error {
 		return nil
 	}
 	facts := []string{"added " + added.String() + " to " + t.Key + ":'s values",
-		report.Plural(int64(len(c.After.Allowed)), "allowed value", "allowed values")}
+		view.Plural(int64(len(c.After.Allowed)), "allowed value", "allowed values")}
 	if added.Value != t.Value {
 		facts = append(facts, "spelled as a file has it")
 	}
@@ -526,7 +525,7 @@ func (e *env) removeKey(ctx context.Context, db string, q tags.Search) error {
 		case err != nil:
 			return err
 		case len(c.Unfit) > 0:
-			return keyRefused(r, report.Plural(int64(len(c.Unfit)), "file has", "files have")+" "+q.Key+":", q.Key,
+			return keyRefused(r, view.Plural(int64(len(c.Unfit)), "file has", "files have")+" "+q.Key+":", q.Key,
 				c.Unfit, "Next: a definition you set is removed once no file has the key (filo untag FILE... "+
 					q.Key+":)")
 		}
@@ -543,12 +542,12 @@ func (e *env) removeKey(ctx context.Context, db string, q tags.Search) error {
 	case err != nil:
 		return err
 	case len(c.Unfit) > 0:
-		return keyRefused(r, report.Plural(int64(len(c.Unfit)), "file has", "files have")+" "+t.String(), q.Key,
+		return keyRefused(r, view.Plural(int64(len(c.Unfit)), "file has", "files have")+" "+t.String(), q.Key,
 			c.Unfit, "Next: untag them, or rename the tag with filo tags rename, then run filo tags remove again")
 	}
 	i := slices.IndexFunc(c.Before.Allowed, func(v string) bool { return tags.Fold(v) == t.Folded() })
 	r.Outcome("Done", "removed "+tags.Tag{Key: q.Key, Value: c.Before.Allowed[i]}.String()+" from "+q.Key+":'s values",
-		report.Plural(int64(len(c.After.Allowed)), "allowed value", "allowed values"))
+		view.Plural(int64(len(c.After.Allowed)), "allowed value", "allowed values"))
 	return nil
 }
 

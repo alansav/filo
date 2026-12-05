@@ -111,7 +111,7 @@ func (e *env) lookUp(ctx context.Context, s *store.Store, arg string, o showOpti
 			return nil, 0, err
 		}
 		shown := info.LookDir(d, root)
-		return func(n, total int) { shown.Render(e.view, n, total, o.recursive) }, shownDir, nil
+		return func(n, total int) { renderDir(e.view, shown, n, total, o.recursive) }, shownDir, nil
 	}
 	// unknown is a directory, or a path not a file filo knows: one whose files the register holds is shown (gone
 	// from the disk, too), anything else says why it is not in the register.
@@ -150,6 +150,5 @@ func (e *env) lookUp(ctx context.Context, s *store.Store, arg string, o showOpti
 	if sh.Present {
 		kind = shownFile
 	}
-	return func(n, total int) { f.Render(e.view, n, total, o.day, o.history) }, kind, nil
+	return func(n, total int) { renderFile(e.view, f, n, total, o.day, o.history) }, kind, nil
 }
-

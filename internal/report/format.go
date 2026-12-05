@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strconv"
 	"time"
-
-	"github.com/alansav/filo/internal/view"
 )
 
 // Size formats a byte count with binary units: 512 B, 1.5 KiB, 118 GiB.
@@ -26,12 +24,6 @@ func Size(n int64) string {
 	}
 	return fmt.Sprintf("%.1f %s", v, suffix)
 }
-
-// Count formats an integer with thousands separators: 52,310. (One implementation, in view.)
-func Count(n int64) string { return view.Count(n) }
-
-// Plural formats a count with a singular or plural noun: "1 group", "3 groups".
-func Plural(n int64, one, many string) string { return view.Plural(n, one, many) }
 
 // Time shows a stored UTC timestamp as local time to the minute; anything unparsable is shown as stored.
 func Time(utc string) string {

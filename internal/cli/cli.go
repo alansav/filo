@@ -462,7 +462,7 @@ func (e *env) report(ctx context.Context, dbBefore string, args []string) error 
 	if err != nil {
 		return err
 	}
-	r.Render(e.view)
+	renderReport(e.view, r)
 	return e.syncedReport(ctx, s)
 }
 

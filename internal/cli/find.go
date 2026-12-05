@@ -11,7 +11,6 @@ import (
 	"github.com/alansav/filo/internal/find"
 	"github.com/alansav/filo/internal/locate"
 	"github.com/alansav/filo/internal/reconcile"
-	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tags"
 	"github.com/alansav/filo/internal/view"
@@ -102,7 +101,7 @@ func (e *env) find(ctx context.Context, dbBefore string, args []string) error {
 	}
 	files := find.Select(rows, q, tagsOf)
 	if v.Terminal() {
-		find.Render(v, files, q, place.where, notScanned)
+		renderFind(v, files, q, place.where, notScanned)
 		return nil
 	}
 	paths := make([]string, len(files))
@@ -115,7 +114,7 @@ func (e *env) find(ctx context.Context, dbBefore string, args []string) error {
 	}
 	if n := v.PathLines(paths); n > 0 {
 		e.errorLine(fmt.Sprintf("%s escaped and will not match on disk; use -0",
-			pluralWord(n, "1 name was", report.Count(int64(n))+" names were")))
+			pluralWord(n, "1 name was", view.Count(int64(n))+" names were")))
 		return errReported
 	}
 	return nil

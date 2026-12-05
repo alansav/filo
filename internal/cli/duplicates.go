@@ -6,7 +6,6 @@ import (
 	"io/fs"
 
 	"github.com/alansav/filo/internal/export"
-	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/view"
 )
@@ -32,17 +31,17 @@ func (e *env) exportDuplicates(ctx context.Context, s *store.Store, f store.Filt
 	}
 	id, copies, keepFilled := res.ID, res.Copies, res.KeepFilled
 	v.Heading(fmt.Sprintf("Export #%d (duplicates)", id), where,
-		report.Plural(int64(res.Groups), "group", "groups"), report.Plural(copies, "copy", "copies"))
+		view.Plural(int64(res.Groups), "group", "groups"), view.Plural(copies, "copy", "copies"))
 	v.Blank()
 	// docs/design/duplicates.md, Output.
 	v.Count(view.Neutral, "in each group: keep for the copy to keep, delete for the rest; always on every row if the "+
 		"content belongs everywhere")
 	v.Count(view.Neutral, "keep on two or more copies: they are kept as separate files, each with its own retention")
 	if keepFilled > 0 {
-		v.Count(view.Neutral, report.Plural(keepFilled, "group has", "groups have")+" keep filled in: a new copy of files "+
+		v.Count(view.Neutral, view.Plural(keepFilled, "group has", "groups have")+" keep filled in: a new copy of files "+
 			"you kept as separate files; delete it, or keep it as another separate file")
 	}
-	if line := report.NotCountedLine(nc); line != "" {
+	if line := notCountedLine(nc); line != "" {
 		v.Count(view.Neutral, line)
 	}
 	if nc.Dirs == 0 { // once a directory is excluded, the feature is known

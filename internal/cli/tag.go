@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tagging"
 	"github.com/alansav/filo/internal/tags"
@@ -81,7 +80,7 @@ func (e *env) tagFiles(ctx context.Context, dbBefore string, args []string, add 
 	r := e.view
 	if len(refused) > 0 {
 		r.Note(view.Refused, "Nothing was changed: "+strconv.Itoa(len(refused))+" of "+
-			report.Plural(int64(len(refused)+len(targets)), "file was refused", "files were refused"))
+			view.Plural(int64(len(refused)+len(targets)), "file was refused", "files were refused"))
 		for _, rf := range refused {
 			r.CountName(view.Refused, "", rf.Path, "   "+rf.Reason)
 		}
@@ -120,12 +119,12 @@ func (e *env) tagFiles(ctx context.Context, dbBefore string, args []string, add 
 	left := len(targets) - len(res.Changed)
 	if len(res.Changed) == 0 {
 		these := pluralWord(len(facts), "this tag", "these tags")
-		what := report.Plural(int64(len(targets)), "file has", "files have") + " " + these + " already"
+		what := view.Plural(int64(len(targets)), "file has", "files have") + " " + these + " already"
 		switch {
 		case !add && len(facts) == 1:
-			what = report.Plural(int64(len(targets)), "file does not have", "files do not have") + " this tag"
+			what = view.Plural(int64(len(targets)), "file does not have", "files do not have") + " this tag"
 		case !add:
-			what = report.Plural(int64(len(targets)), "file has", "files have") + " none of these tags"
+			what = view.Plural(int64(len(targets)), "file has", "files have") + " none of these tags"
 		}
 		r.Heading("Unchanged", where, append(facts, what)...)
 	} else {
@@ -133,7 +132,7 @@ func (e *env) tagFiles(ctx context.Context, dbBefore string, args []string, add 
 		if !add {
 			title = "Untagged"
 		}
-		head := append([]string{report.Plural(int64(len(res.Changed)), "file", "files")}, facts...)
+		head := append([]string{view.Plural(int64(len(res.Changed)), "file", "files")}, facts...)
 		if left > 0 {
 			what := strconv.Itoa(left) + pluralWord(len(facts), " had it already", " had them already")
 			if !add {
@@ -150,10 +149,10 @@ func (e *env) tagFiles(ctx context.Context, dbBefore string, args []string, add 
 			", as first typed (filo tags rename changes it)")
 	}
 	if registered > 0 {
-		r.Count(view.Neutral, "registered "+report.Plural(int64(registered), "new file", "new files"))
+		r.Count(view.Neutral, "registered "+view.Plural(int64(registered), "new file", "new files"))
 	}
 	if copyTags > 0 {
-		who := report.Count(int64(copyTags)) + " of them"
+		who := view.Count(int64(copyTags)) + " of them"
 		if registered == 1 {
 			who = "it"
 		}
@@ -217,7 +216,7 @@ func tagNote(ts []tags.Tag) string {
 // tagMisfits says why the tags given were refused for not fitting their keys' definitions, nothing changed
 // (docs/design/tags.md, "Tag key definitions": refused where typed): each value's problem, then each file's.
 func tagMisfits(r *view.Renderer, ms []store.Misfit, cmd string) error {
-	r.Note(view.Refused, "Nothing was changed: "+report.Plural(int64(len(ms)), "problem", "problems")+
+	r.Note(view.Refused, "Nothing was changed: "+view.Plural(int64(len(ms)), "problem", "problems")+
 		" with the tags' keys")
 	ms = slices.Clone(ms)
 	slices.SortStableFunc(ms, func(a, b store.Misfit) int { return cmp.Compare(min(a.FileID, 1), min(b.FileID, 1)) })

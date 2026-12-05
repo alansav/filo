@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"github.com/alansav/filo/internal/locate"
-	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/retention"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/view"
@@ -100,7 +99,7 @@ func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error
 	if len(refused) > 0 {
 		total := len(refused) - len(res.Refusals) + len(ids) // the files given: those found, and paths refused
 		r.Note(view.Refused, "Nothing was changed: "+strconv.Itoa(len(refused))+" of "+
-			report.Plural(int64(total), "file was refused", "files were refused"))
+			view.Plural(int64(total), "file was refused", "files were refused"))
 		for _, rf := range refused {
 			r.CountName(view.Refused, "", rf.path, "   "+rf.reason)
 		}
@@ -118,10 +117,10 @@ func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error
 	case *dry:
 		var counts []string
 		if retFlags {
-			counts = append(counts, report.Plural(int64(changed), "file", "files")+" would change")
+			counts = append(counts, view.Plural(int64(changed), "file", "files")+" would change")
 		}
 		if v.Duplicates != "" {
-			counts = append(counts, report.Plural(int64(dupChanged), "content", "contents")+" would change")
+			counts = append(counts, view.Plural(int64(dupChanged), "content", "contents")+" would change")
 		}
 		r.Heading("Dry run", view.Where{Roots: roots}, append(facts, counts...)...)
 		if changed > 0 {
@@ -132,10 +131,10 @@ func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error
 	case changed+dupChanged == 0:
 		var what []string
 		if retFlags {
-			what = append(what, report.Plural(int64(len(res.Rows)), "file has", "files have")+" these values already")
+			what = append(what, view.Plural(int64(len(res.Rows)), "file has", "files have")+" these values already")
 		}
 		if v.Duplicates != "" {
-			what = append(what, report.Plural(int64(len(res.Dups)), "content has", "contents have")+
+			what = append(what, view.Plural(int64(len(res.Dups)), "content has", "contents have")+
 				" this decision already")
 		}
 		r.Heading("Unchanged", view.Where{Roots: roots}, append(facts, what...)...)
@@ -145,14 +144,14 @@ func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error
 	default:
 		done := facts
 		if retFlags {
-			done = append(done, report.Plural(int64(changed), "file", "files")+" changed")
+			done = append(done, view.Plural(int64(changed), "file", "files")+" changed")
 			if unchanged > 0 {
 				done = append(done, strconv.Itoa(unchanged)+" unchanged")
 			}
 		}
 		if dupChanged > 0 {
-			done = append(done, report.Plural(int64(dupChanged), "content", "contents"),
-				"applies to "+report.Plural(int64(dupCopies(res.Dups)), "copy", "copies"))
+			done = append(done, view.Plural(int64(dupChanged), "content", "contents"),
+				"applies to "+view.Plural(int64(dupCopies(res.Dups)), "copy", "copies"))
 		}
 		if asked {
 			r.Blank()
@@ -473,16 +472,16 @@ func (e *env) confirmSet(ctx context.Context, v store.SetValues, res store.SetRe
 	}
 	changed := len(replaced) + len(first)
 	r.Heading("Set", view.Where{Roots: rowRoots(rows)}, append(setFacts(v),
-		report.Plural(int64(len(rows)), "file", "files"))...)
+		view.Plural(int64(len(rows)), "file", "files"))...)
 	if len(replaced) > 0 {
 		r.Blank()
-		r.Note(view.Attention, report.Plural(int64(len(replaced)), "file has values", "files have values")+
+		r.Note(view.Attention, view.Plural(int64(len(replaced)), "file has values", "files have values")+
 			" that would be replaced:")
 		e.setTable(v, replaced)
 	}
 	if len(dupReplaced) > 0 {
 		r.Blank()
-		r.Note(view.Attention, report.Plural(int64(len(dupReplaced)), "content has a duplicates decision",
+		r.Note(view.Attention, view.Plural(int64(len(dupReplaced)), "content has a duplicates decision",
 			"contents have a duplicates decision")+" that would be replaced:")
 		var list []view.FileRow
 		for _, d := range dupReplaced {
@@ -494,7 +493,7 @@ func (e *env) confirmSet(ctx context.Context, v store.SetValues, res store.SetRe
 		r.Files(view.FileList{Columns: []view.Column{{Header: "was"}, {Header: "now"}},
 			Over: []view.Over{{Header: "duplicates", Columns: 2}}, Rows: list, ByRoot: true})
 		if n := dupCopies(dupReplaced); n > 0 {
-			r.Count(view.Neutral, "about the content: it applies to "+report.Plural(int64(n), "copy", "copies"))
+			r.Count(view.Neutral, "about the content: it applies to "+view.Plural(int64(n), "copy", "copies"))
 		}
 	}
 	if res.DupsChanged() > len(dupReplaced) {
@@ -515,30 +514,30 @@ func (e *env) confirmSet(ctx context.Context, v store.SetValues, res store.SetRe
 	if retFlags && (len(first) > 0 || len(already) > 0 || clears > 0) {
 		r.Blank()
 		if len(first) > 0 {
-			r.Count(view.Neutral, report.Plural(int64(len(first)), "file gets them", "files get them")+
+			r.Count(view.Neutral, view.Plural(int64(len(first)), "file gets them", "files get them")+
 				" for the first time: "+names(first))
 		}
 		if len(already) > 0 {
-			r.Count(view.Neutral, report.Plural(int64(len(already)), "file has them", "files have them")+
+			r.Count(view.Neutral, view.Plural(int64(len(already)), "file has them", "files have them")+
 				" already: "+names(already))
 		}
 		if clears > 0 {
-			r.Count(view.Neutral, report.Plural(int64(clears), "file", "files")+" will need a retention again")
+			r.Count(view.Neutral, view.Plural(int64(clears), "file", "files")+" will need a retention again")
 		}
 	}
 	var parts []string
 	switch {
 	case len(replaced) == 0:
 	case clears > 0 && clears == changed:
-		parts = append(parts, "clear the retention of "+report.Plural(int64(clears), "file", "files"))
+		parts = append(parts, "clear the retention of "+view.Plural(int64(clears), "file", "files"))
 	case changed > len(replaced):
-		parts = append(parts, "replace the values of "+report.Plural(int64(len(replaced)), "file", "files")+
+		parts = append(parts, "replace the values of "+view.Plural(int64(len(replaced)), "file", "files")+
 			" and set "+strconv.Itoa(changed))
 	default:
-		parts = append(parts, "replace the values of "+report.Plural(int64(len(replaced)), "file", "files"))
+		parts = append(parts, "replace the values of "+view.Plural(int64(len(replaced)), "file", "files"))
 	}
 	if len(dupReplaced) > 0 {
-		parts = append(parts, "replace the duplicates decision of "+report.Plural(int64(len(dupReplaced)), "content",
+		parts = append(parts, "replace the duplicates decision of "+view.Plural(int64(len(dupReplaced)), "content",
 			"contents"))
 	}
 	question := strings.Join(parts, ", and ")

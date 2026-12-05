@@ -121,13 +121,13 @@ func (e *env) duplicatesList(ctx context.Context, dbBefore string, args []string
 	r := e.view
 	var facts []string
 	if len(dirs) > 0 {
-		facts = append(facts, report.Plural(int64(len(dirs)), "excluded directory", "excluded directories"))
+		facts = append(facts, view.Plural(int64(len(dirs)), "excluded directory", "excluded directories"))
 	}
 	if len(always) > 0 {
-		facts = append(facts, report.Plural(int64(len(always)), "content marked always", "contents marked always"))
+		facts = append(facts, view.Plural(int64(len(always)), "content marked always", "contents marked always"))
 	}
 	if len(records) > 0 {
-		facts = append(facts, report.Plural(int64(len(records)), "set of identical files kept as separate files",
+		facts = append(facts, view.Plural(int64(len(records)), "set of identical files kept as separate files",
 			"sets of identical files kept as separate files"))
 	}
 	if len(facts) == 0 {
@@ -141,7 +141,7 @@ func (e *env) duplicatesList(ctx context.Context, dbBefore string, args []string
 		r.Blank()
 		r.Section("Excluded directories")
 		for _, d := range dirs {
-			r.Entry(2, store.AbsPath(d.RootPath, d.Path), report.Plural(d.Files, "file", "files"), report.Size(d.Bytes))
+			r.Entry(2, store.AbsPath(d.RootPath, d.Path), view.Plural(d.Files, "file", "files"), report.Size(d.Bytes))
 		}
 	}
 	if len(always) > 0 {
@@ -149,7 +149,7 @@ func (e *env) duplicatesList(ctx context.Context, dbBefore string, args []string
 		r.Section("Contents marked always")
 		for _, c := range always {
 			g := view.DupGroup{Name: path.Base(c.Copies[0].Path), Each: report.Size(c.Size),
-				Facts: []string{report.Plural(int64(len(c.Copies)), "copy", "copies")}}
+				Facts: []string{view.Plural(int64(len(c.Copies)), "copy", "copies")}}
 			for _, cp := range c.Copies[:min(3, len(c.Copies))] { // they are often everywhere
 				g.Copies = append(g.Copies, view.Copy{Root: cp.RootPath, Rel: cp.Path})
 			}
@@ -164,7 +164,7 @@ func (e *env) duplicatesList(ctx context.Context, dbBefore string, args []string
 		r.Section("Kept as separate files")
 		for _, set := range records {
 			g := view.DupGroup{Name: path.Base(set.Copies[0].Path), Each: report.Size(set.Size),
-				Facts: []string{report.Plural(int64(len(set.Copies)), "separate file", "separate files")}}
+				Facts: []string{view.Plural(int64(len(set.Copies)), "separate file", "separate files")}}
 			for _, cp := range set.Copies { // a set is about those exact files
 				g.Copies = append(g.Copies, view.Copy{Root: cp.RootPath, Rel: cp.Path, Note: duplicates.KeepNote(cp.Candidate)})
 			}
@@ -189,13 +189,13 @@ func verb(n int64, one, many string) string {
 func groupChange(before, after int) string {
 	switch {
 	case after < before:
-		return report.Plural(int64(before-after), "duplicate group", "duplicate groups") + " fewer: " +
-			report.Count(int64(after)) + " left"
+		return view.Plural(int64(before-after), "duplicate group", "duplicate groups") + " fewer: " +
+			view.Count(int64(after)) + " left"
 	case after > before:
-		return report.Plural(int64(after-before), "duplicate group", "duplicate groups") + " more: " +
-			report.Count(int64(after))
+		return view.Plural(int64(after-before), "duplicate group", "duplicate groups") + " more: " +
+			view.Count(int64(after))
 	}
-	return "duplicate groups unchanged: " + report.Count(int64(after))
+	return "duplicate groups unchanged: " + view.Count(int64(after))
 }
 
 // duplicatesExclude makes the files under DIR never count as duplicates. Nothing is deleted and one command undoes
@@ -219,10 +219,10 @@ func (e *env) duplicatesExclude(ctx context.Context, s *store.Store, arg string)
 		return nil
 	}
 	r.Heading("Excluded", view.Where{Roots: []string{abs}})
-	r.Count(view.Neutral, report.Plural(x.Files, "file", "files")+" under it no longer "+verb(x.Files, "counts",
+	r.Count(view.Neutral, view.Plural(x.Files, "file", "files")+" under it no longer "+verb(x.Files, "counts",
 		"count")+" as duplicates (still scanned, retentions unchanged)")
 	if len(x.Replaced) > 0 {
-		r.Count(view.Neutral, "replaces "+report.Plural(int64(len(x.Replaced)), "exclusion", "exclusions")+
+		r.Count(view.Neutral, "replaces "+view.Plural(int64(len(x.Replaced)), "exclusion", "exclusions")+
 			" under it: "+strings.Join(x.Replaced, ", "))
 	}
 	r.Count(view.Neutral, groupChange(x.Before, x.After))
@@ -256,10 +256,10 @@ func (e *env) duplicatesInclude(ctx context.Context, s *store.Store, arg string)
 	var heading, facts, what string
 	switch f.Undid {
 	case duplicates.IncludedRecords:
-		heading, facts = "Duplicates again", report.Plural(f.File.SetSize, "separate file", "separate files")
+		heading, facts = "Duplicates again", view.Plural(f.File.SetSize, "separate file", "separate files")
 		what = "no longer kept as separate files"
 	case duplicates.IncludedAlways:
-		heading, facts, what = "Duplicate again", report.Plural(f.File.Copies, "copy", "copies"), "no longer marked always"
+		heading, facts, what = "Duplicate again", view.Plural(f.File.Copies, "copy", "copies"), "no longer marked always"
 	default:
 		r.Heading("Nothing to include", view.Where{Roots: []string{abs}})
 		if f.Excluded {
@@ -300,7 +300,7 @@ func (e *env) includedDir(in duplicates.IncludedDir) {
 	case !in.Done:
 		r.Heading("Nothing to include", view.Where{Roots: []string{abs}})
 		if len(in.Under) > 0 {
-			r.Count(view.Neutral, "not excluded itself; "+report.Plural(int64(len(in.Under)), "exclusion",
+			r.Count(view.Neutral, "not excluded itself; "+view.Plural(int64(len(in.Under)), "exclusion",
 				"exclusions")+" under it: "+strings.Join(in.Under, ", ")+" (filo duplicates lists them)")
 		} else {
 			r.Count(view.Neutral, "not excluded: its files already count as duplicates")
@@ -308,7 +308,7 @@ func (e *env) includedDir(in duplicates.IncludedDir) {
 		return
 	}
 	r.Heading("Included again", view.Where{Roots: []string{abs}})
-	r.Count(view.Neutral, report.Plural(in.Files, "file", "files")+" under it "+verb(in.Files, "counts", "count")+
+	r.Count(view.Neutral, view.Plural(in.Files, "file", "files")+" under it "+verb(in.Files, "counts", "count")+
 		" as duplicates again")
 	r.Count(view.Neutral, groupChange(in.Before, in.After))
 	r.Blank()
