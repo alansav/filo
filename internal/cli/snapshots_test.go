@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -236,4 +237,19 @@ func TestCompleteSnapshots(t *testing.T) {
 		got[i] = strings.TrimPrefix(got[i], prefix)
 	}
 	wantCompletion(t, ct, "filo snapshots restore "+prefix, "words", got...)
+}
+
+// TestSnapshotsGolden: filo snapshots, then restoring the snapshot from before filo roots remove at a terminal. The
+// times and the file names they are in are the test's own, so they show as <time>.
+func TestSnapshotsGolden(t *testing.T) {
+	ct, when := snapshotsTree(t)
+	var out string
+	step := func(title, stdin string, args ...string) {
+		t.Helper()
+		out += "$ filo " + title + "\n" + ct.filo(ExitOK, stdin, true, args...).stdout + "\n"
+	}
+	step("snapshots", "", "snapshots")
+	step("snapshots restore "+when, "y\n", "snapshots", "restore", when)
+	out = regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+Z)?|\d{8}T\d{6}\.\d+Z`).ReplaceAllString(out, "<time>")
+	golden(t, "snapshots.txt", ct.root, strings.ReplaceAll(out, ct.work, "<work>"))
 }

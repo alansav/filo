@@ -1,0 +1,21 @@
+$ filo snapshots
+Snapshots   3 snapshots . <work>/filo.db.snapshots
+  <time>   within the hour   snapshot   schema 25
+  <time>   within the hour   snapshot   schema 25
+  <time>   within the hour   snapshot   schema 25
+
+$ filo snapshots restore <time>
+Restore   <time> . within the hour . snapshot
+
+                     snapshot   now
+  roots                     1     0
+  files                     2     0
+  with a retention          0     0
+  tags                      1     0
+  - the current register is kept as <work>/filo.db.snapshots/filo-before-restore-<time>.db
+
+Restore this snapshot as the register? [y/N] 
+
+Restored   <time> . within the hour . snapshot
+  - the register before it is kept as <work>/filo.db.snapshots/filo-before-restore-<time>.db
+
