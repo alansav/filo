@@ -555,3 +555,15 @@ func (s *Store) KnownDevicesIn(ctx context.Context, syncedID int64) ([]KnownDevi
 	}
 	return out, rows.Err()
 }
+
+// DeviceName is a device's name as this register knows it (met in a synced directory's journal), or its ID.
+func (s *Store) DeviceName(ctx context.Context, dev string) string {
+	if devs, err := s.KnownDevices(ctx); err == nil {
+		for _, d := range devs {
+			if d.Dev == dev {
+				return d.Name
+			}
+		}
+	}
+	return dev
+}
