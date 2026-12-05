@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -564,15 +563,14 @@ func (e *env) ruleGroupName(dir string) string {
 	return dir
 }
 
-// ruleDirAttention checks a rule's directory on disk: the register keeps no directories, so an empty one still
-// counts. A root that cannot be reached (reach, from store.CheckRoot) cannot be checked.
+// ruleDirAttention is what is wrong with a rule's directory on the disk (store.CheckDir), or "". A root that cannot
+// be reached (reach, from store.CheckRoot) cannot be checked.
 func ruleDirAttention(root store.Root, dir string, reach error) string {
 	if reach != nil {
 		return "cannot be checked: its root is not reachable"
 	}
-	fi, err := os.Stat(store.AbsPath(root.Path, dir))
-	switch {
-	case errors.Is(err, os.ErrNotExist) || (err == nil && !fi.IsDir()):
+	switch err := store.CheckDir(root, dir); {
+	case errors.Is(err, store.ErrNoDir):
 		return "no such directory"
 	case err != nil:
 		return "cannot be checked: " + err.Error()

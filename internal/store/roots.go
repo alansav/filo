@@ -551,3 +551,20 @@ func (s *Store) CountPaths(ctx context.Context, rootID int64, match func(path st
 	}
 	return n, nil
 }
+
+// ErrNoDir is a directory of a root, kept in the register (a rule's), that is not a directory on the disk.
+var ErrNoDir = errors.New("no such directory")
+
+// CheckDir checks directory dir of root r on the disk: the register keeps no directories, so an empty one still
+// counts. ErrNoDir if it is gone or not a directory; another error if it cannot be looked at. The caller checks the
+// root first (CheckRoot): a root that cannot be reached cannot be checked.
+func CheckDir(r Root, dir string) error {
+	fi, err := os.Stat(AbsPath(r.Path, dir))
+	switch {
+	case errors.Is(err, os.ErrNotExist) || (err == nil && !fi.IsDir()):
+		return ErrNoDir
+	case err != nil:
+		return err
+	}
+	return nil
+}
