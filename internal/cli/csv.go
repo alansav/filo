@@ -10,9 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/alansav/filo/internal/duplicates"
 	"github.com/alansav/filo/internal/export"
-	"github.com/alansav/filo/internal/filecsv"
 	"github.com/alansav/filo/internal/reconcile"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/retention"
@@ -217,41 +215,13 @@ func (e *env) update(ctx context.Context, dbBefore string, args []string) error 
 		return err
 	}
 	defer e.closeStore(s)
-	// A CSV from another device is refused as such first, whatever else is wrong with it.
-	foreign, noDevice, err := export.CheckDevice(ctx, s, path, data)
-	if err != nil {
-		return err
-	}
-	if foreign != nil {
-		return foreign
-	}
-	// No decisions to delete are stored any more (docs/design/duplicates.md): a duplicates CSV is carried out by
-	// filo duplicates apply, which checks it against the disk at the time.
-	if duplicates.IsDuplicatesCSV(data) {
+	parsed, err := export.ReadUpdate(ctx, s, path, data)
+	if errors.Is(err, export.ErrDuplicatesCSV) {
 		return fmt.Errorf("%s is a duplicates CSV: filo update records retentions and tags only; carry it out with "+
 			"filo duplicates apply %s", path, shellQuote(path))
 	}
-	// A combined CSV that lost its retention or tags column is told by the exports its rows name (docs/design/tags.md,
-	// "The combined CSV").
-	parsed, err := filecsv.ParseCSV(data)
-	var missing string
-	var exports []int64
-	if errors.Is(err, filecsv.ErrNotFilesCSV) {
-		missing, exports = filecsv.LostColumn(data)
-	}
-	if err != nil && missing == "" {
-		return fmt.Errorf("%s: %w", path, err)
-	}
-	// A combined CSV whose rows name no device. One that lost a column is told by its columns: by them alone, an
-	// old one cannot be told from a CSV of the retention or tags exports, which are not filo CSVs any more.
-	if noDevice && err == nil {
-		return export.NotThisDevice(path)
-	}
 	if err != nil {
-		if lost := export.LostColumn(ctx, s, path, exports, missing); lost != nil {
-			return lost
-		}
-		return fmt.Errorf("%s: %w", path, err)
+		return err
 	}
 	return e.updateFiles(ctx, s, path, parsed, *dry, *yes)
 }

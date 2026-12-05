@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/alansav/filo/internal/duplicates"
+	"github.com/alansav/filo/internal/filecsv"
 	"github.com/alansav/filo/internal/sheet"
 	"github.com/alansav/filo/internal/store"
 )
@@ -78,4 +79,46 @@ func LostColumn(ctx context.Context, s *store.Store, path string, exports []int6
 	}
 	return fmt.Errorf("%s is from export #%d, a CSV with both retention and tags, but it has no %s column; put "+
 		"it back with that name, or export again with filo export", path, id, missing)
+}
+
+// ErrDuplicatesCSV is a duplicates CSV given to filo update, which records retentions and tags only: it is carried
+// out by filo duplicates apply, which checks it against the disk at the time (docs/design/duplicates.md).
+var ErrDuplicatesCSV = errors.New("a duplicates CSV")
+
+// ReadUpdate reads a combined CSV given back (filo update), data being the file at path: one from another device is
+// refused as such first, whatever else is wrong with it (CheckDevice); a duplicates CSV is ErrDuplicatesCSV; one that
+// lost its retention or tags column is told by the exports its rows name (LostColumn); one whose rows name no device
+// is NotThisDevice.
+func ReadUpdate(ctx context.Context, s *store.Store, path string, data []byte) (filecsv.Parsed, error) {
+	foreign, noDevice, err := CheckDevice(ctx, s, path, data)
+	if err != nil {
+		return filecsv.Parsed{}, err
+	}
+	if foreign != nil {
+		return filecsv.Parsed{}, foreign
+	}
+	if duplicates.IsDuplicatesCSV(data) {
+		return filecsv.Parsed{}, ErrDuplicatesCSV
+	}
+	parsed, err := filecsv.ParseCSV(data)
+	var missing string
+	var exports []int64
+	if errors.Is(err, filecsv.ErrNotFilesCSV) {
+		missing, exports = filecsv.LostColumn(data)
+	}
+	if err != nil && missing == "" {
+		return filecsv.Parsed{}, fmt.Errorf("%s: %w", path, err)
+	}
+	// Rows naming no device. One that lost a column is told by its columns: by them alone, an old one cannot be told
+	// from a CSV of the retention or tags exports, which are not filo CSVs any more.
+	if noDevice && err == nil {
+		return filecsv.Parsed{}, NotThisDevice(path)
+	}
+	if err != nil {
+		if lost := LostColumn(ctx, s, path, exports, missing); lost != nil {
+			return filecsv.Parsed{}, lost
+		}
+		return filecsv.Parsed{}, fmt.Errorf("%s: %w", path, err)
+	}
+	return parsed, nil
 }

@@ -1,12 +1,14 @@
 package export
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/alansav/filo/internal/journal"
+	"github.com/alansav/filo/internal/sheet"
 	"github.com/alansav/filo/internal/store"
 )
 
@@ -93,5 +95,38 @@ func TestMarkNameDates(t *testing.T) {
 	if n != 1 || items[0].FileDate != store.MarkedDate("2024-03-05") || items[1].FileDate != "" ||
 		items[2].FileDate != "2020-02-02" {
 		t.Errorf("marked %d: %q, %q, %q", n, items[0].FileDate, items[1].FileDate, items[2].FileDate)
+	}
+}
+
+// TestReadUpdate: a CSV given to filo update from another device is refused as such, before anything else; a
+// duplicates CSV is ErrDuplicatesCSV; one of this device's rows naming no device, or no CSV of filo's, is refused.
+func TestReadUpdate(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(ctx, store.Options{DBPath: filepath.Join(dir, "filo.db")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	other := sheet.ExportCell("bbbbbbbbbbbbbbbbbbbbbbbbba", 3) // a device ID in canonical form, not this one
+	for _, tc := range []struct {
+		name, csv, want string // want: a part of the error
+	}{
+		{"from another device, a duplicates CSV", "id,export,group,action\n1," + other + ",1,keep\n",
+			"not on this device: filo duplicates apply it there"},
+		{"from another device", "id,export,retention,tags\n1," + other + ",7y,\n",
+			"not on this device: filo update it there"},
+		{"a duplicates CSV", "id,export,group,action\n1,3,1,keep\n", ErrDuplicatesCSV.Error()},
+		{"rows naming no device", "id,export,root,path,name,directory,file_date,retention,tags\n1,3,/r,a,a,,,7y,\n",
+			"not an export of this device"},
+		{"not a CSV of filo's", "a,b\n1,2\n", "x.csv"},
+	} {
+		_, err := ReadUpdate(ctx, s, "x.csv", []byte(tc.csv))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want an error with %q", tc.name, err, tc.want)
+		}
 	}
 }
