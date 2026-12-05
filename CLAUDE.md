@@ -18,7 +18,7 @@ nothing of it is left in `roadmap.md`, and its build notes (dates, slices, revie
 
 ## Current state
 
-Everything the design describes is built (schema 24): scan, register and report (with each root's ignore list); retention through the CSV (`filo export`, `filo update`); `filo dispose [DIR] [-y]`,
+Everything the design describes is built (schema 25): scan, register and report (with each root's ignore list); retention through the CSV (`filo export`, `filo update`); `filo dispose [DIR] [-y]`,
 which deletes a file only after it is re-read and found unchanged; register snapshots; duplicates (`filo duplicates
 export`, `filo duplicates apply FILE.csv`, `filo duplicates`); the terminal output (every command prints through
 `internal/view`); named retention policies (`filo retention`); directory rules (`filo rules`); showing and setting a

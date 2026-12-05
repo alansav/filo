@@ -29,3 +29,10 @@ Export #2 (duplicates)   1 group . 2 copies . <root>
 
 Next: edit the action column, then filo duplicates apply '<work>/my d.csv'
 
+$ filo duplicates export tax
+Scan #5   4 files seen . under 0.1 s . <root>
+  [ok] no changes
+
+Export (duplicates)   no groups . <root>, under tax/
+Nothing exported.
+

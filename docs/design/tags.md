@@ -48,11 +48,17 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   and left alone.
 
   ```
-  Tagged   2 files · sender:British Gas · type:bill · ~/Documents
+  $ filo tag SEP OCT 'sender:British Gas' type:bill
+  Tagged   2 files . sender:British Gas . type:bill . <root>
 
       received/2026/09/2026-09-02 British Gas Bill.pdf   sender:British Gas; type:bill
       received/2026/10/2026-10-03 British Gas Bill.pdf   sender:British Gas; type:bill
-    · sender:british gas is written sender:British Gas, as first typed (filo tags rename changes it)
+
+  $ filo tag NOTE 'sender:british gas' urgent
+  Tagged   1 file . sender:British Gas . urgent . <root>
+
+      notes/ideas.txt   urgent; sender:British Gas
+    - sender:british gas is written sender:British Gas, as first typed (filo tags rename changes it)
   ```
 
   Each file is listed with all its tags afterwards, and the heading counts the files left alone (`1 had them
@@ -99,7 +105,8 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   file has goes ahead and says what it did.
 
   ```
-  Done   renamed sender:british gas to sender:British Gas · 3 files
+  $ filo tags rename 'sender:british gas' 'sender:British Gas'
+  Done   renamed sender:british gas to sender:British Gas . 2 files
   ```
 
   A rename that changes nothing (`urgent` to `urgent`) says `Unchanged   urgent is spelled so already`.
@@ -140,17 +147,29 @@ so files can be found by tag; a project is a tag (`project:house sale`).
     values no file has (`0 files`), and a count of the values that do not fit their key:
 
     ```
-    Tags   9 · 214 files tagged · 12 untagged
+    $ filo tags
+    Tags   9 . 6 files tagged . 0 untagged
 
-      urgent                                     1 file
-      invoice   string · 180 values            180 files
-      paid      date · 2024-01-04 … 2026-11-30 · 150 values   150 files
-      project   string · several · 3 values      5 files
-      type      list
-        type:bill                              120 files
-        type:receipt                            60 files
-        type:statement                           0 files
-      · 2 values do not fit their key: filo tags info KEY: lists them
+      urgent                                                   1 file
+      invoice   string . 2 values                             2 files
+      paid      date . 2026-01-31 ... 2026-10-21 . 4 values   5 files   [!] 1 does not fit
+      project   string . several . 2 values                    1 file
+      [!] 1 value does not fit its key: filo tags info KEY: lists them
+    ```
+
+    and with a list key (from `testdata/tags-define.txt`):
+
+    ```
+    $ filo tags
+    Tags   6 . 2 files tagged . 1 untagged
+
+      project            string . several . 2 values    1 file
+      ref                string . 2 values             2 files
+      status             list
+      type               list
+        type:bill                                       1 file
+        type:Receipt                                    1 file
+        type:statement                                 0 files
     ```
 
   - **Changing a definition**, with the group's verbs. None asks, since none changes a tag: a change that some value

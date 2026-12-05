@@ -23,10 +23,11 @@ signed with Filo's release key.
 - `filo version` shows the build, then the register it would open, and changes nothing:
 
   ```
+  $ filo version
   filo   v0.1.0
       commit    821e34402b38   2026-12-01 22:21
-      database  ~/.local/share/filo/filo.db
-      schema    24   created 2026-11-02
+      database  ~/filo.db
+      schema    25   created <today>
   ```
 
   The commit line is left out when the build has no commit (`go install`), and says `built with uncommitted changes`

@@ -204,7 +204,8 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   share). `filo device` (this device's ID, name and fingerprint), `filo device name NAME`, `filo device new`: this
   device, not a journal's, since its ID also names every export. `filo journal [DIR]`: the synced directories with a
   journal, the marks found, and each journal's devices (name, short ID, fingerprint, trusted, vouched for, untrusted,
-  retired, last seen, lines, whether it has applied this device's latest), ending with **the next step to take**
+  retired, last seen, lines, whether it has applied this device's latest; this device first, then the others by
+  name, by ID only where names are the same), ending with **the next step to take**
   (a mark found and not joined, a device waiting for a decision, a journal not seen from another device), so the
   person sets up sharing by running `filo journal` and doing what it says. `filo journal add DIR` starts a journal
   (marks DIR), or joins one marked on another device with the trust prompt, or confirms a moved one; starting one

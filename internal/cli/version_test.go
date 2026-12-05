@@ -158,3 +158,20 @@ func TestVersionArguments(t *testing.T) {
 	ct.contains("stdout", r.stdout, "filo   dev\n")
 	ct.contains("stderr", r.stderr, "~")
 }
+
+// TestVersionGolden: filo version of a tagged build (docs/design/releases.md).
+func TestVersionGolden(t *testing.T) {
+	ct := newCLITest(t)
+	ct.env["HOME"] = ct.work // the register shows as ~/filo.db
+	old := buildVersion
+	buildVersion = func() version.Info {
+		return version.Info{Version: "v0.1.0", Revision: "821e34402b387ca1deb6681bcd97998cb16981b4",
+			Time: time.Date(2026, 12, 1, 22, 21, 0, 0, time.Local)}
+	}
+	t.Cleanup(func() { buildVersion = old })
+	before := time.Now().Format(time.DateOnly) // the register is created today, or tomorrow if the test runs over midnight
+	ct.filo(ExitOK, "", false, "roots")
+	out := "$ filo version\n" + ct.filo(ExitOK, "", true, "version").stdout
+	out = strings.NewReplacer(before, "<today>", time.Now().Format(time.DateOnly), "<today>").Replace(out)
+	golden(t, "version.txt", ct.root, out)
+}

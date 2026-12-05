@@ -106,7 +106,7 @@ retention: the file becomes a candidate at its date and is deleted only through 
   flags on the right.
 
 ```
-$ filo rules add --directory <root>/bank --name '*Statement*' --retention statements --dry-run
+$ filo rules add --directory <root>/bank --name *Statement* --retention statements --dry-run
 Dry run   bank . *Statement* -> statements (7y) . policy would be set on 3 files . 3 need a file_date . <root>
 
     file_date   until
@@ -116,17 +116,17 @@ Dry run   bank . *Statement* -> statements (7y) . policy would be set on 3 files
 
 Dry run: nothing was changed.
 
-$ filo rules add --directory <root>/bank --name '*Statement*' --retention statements
+$ filo rules add --directory <root>/bank --name *Statement* --retention statements
 Done   bank . *Statement* -> statements (7y) . policy set on 3 files . 3 need a file_date . <root>
 
 Next: filo export <root>/bank -o FILE, fill in file_date, then filo update FILE
 
-$ filo rules add --directory <root>/bank --name '*bank*' --retention banking
+$ filo rules add --directory <root>/bank --name *bank* --retention banking
 Done   bank . *bank* -> banking . policy set on 1 file . <root>
   - policy banking was created with no value: its files need a retention until it has one
 
 Next: filo retention set banking VALUE
-
+…
 $ filo rules
 Rules   5 . 3 directories . 4 need attention . <root>
 
@@ -144,14 +144,14 @@ Rules   5 . 3 directories . 4 need attention . <root>
 
 Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove --directory DIR [--name PATTERN]
 
-$ filo rules set --directory <root>/bank --name '*statement*' --retention financial
+$ filo rules set --directory <root>/bank --name *statement* --retention financial
 Done   bank . *Statement* -> financial (was statements)
   - 3 files keep the policy it set: the change is for new files
   - policy financial was created with no value: its files need a retention until it has one
 
 Next: filo retention set financial VALUE
 
-$ filo rules remove --directory <root>/bank --name '*bank*'
+$ filo rules remove --directory <root>/bank --name *bank*
 Removed   bank . *bank* -> banking
   - 1 file keeps the policy it set
 ```
@@ -192,16 +192,16 @@ Next: filo report
 ```
 
   **`filo report`**, in its Retention section: how many present files have a policy set by rules, the files no rule
-  could give one (each with the rules that tie on it, after "Where most need one"), and `filo rules add --directory DIR --retention POLICY`
-  in the next step (the lines `TestReportRules` checks):
+  could give one (each with the rules that tie on it, after "Where most need one" and its next step), and `filo rules
+  add --directory DIR --retention POLICY` in the next step (from `testdata/report-rules.txt`):
 
 ```
-Retention   …
+Retention   8 files and symlinks
   - 4 with a policy set by directory rules (filo rules)
-  …
+…
+    Next: filo export [DIR] -o FILE, then filo update FILE, or filo rules add --directory DIR --retention POLICY
   [!] 1 not given a policy: two rules match it equally
     bank/new-2024-bank.pdf   rules of bank: *2024*, *bank*
-    Next: filo export [DIR] -o FILE, then filo update FILE, or filo rules add --directory DIR --retention POLICY
 ```
 - **Register (schema version 10)**: `rules` (id, root, directory relative to the root, empty for the root itself,
   pattern as typed, its length (column `letters`: every character but `*`; a `?` counted from 2026-11-17), policy, when

@@ -1,0 +1,129 @@
+# on the laptop
+$ filo journal add ~/Sync
+Synced directory marked   ~/Sync
+  - its decisions are shared through ~/Sync/.filo/, which scans skip
+
+Next: once the sync service has copied it, with its hidden .filo directory, filo journal add DIR on each other device joins it; filo indexes add DIR browses its files by tag on every device
+
+$ filo journal
+Synced directories   1 joined
+
+~/Sync                                                                 1 device
+  [ok] no problems
+    laptop  <laptop fingerprint>   <laptop id> . this device . last seen <time> . 1 line
+
+Next: once the sync service has copied ~/Sync (with its hidden .filo directory), filo journal add ~/Sync on each other device joins it
+
+# on the desktop
+$ filo journal add ~/Sync
+Join   ~/Sync
+  - a synced directory (ID <directory id>), marked by laptop on <time>
+
+Devices sharing decisions there                                               1
+    laptop  <laptop fingerprint>   first seen <time> . last seen <time> . 1 line
+
+Compare each fingerprint with filo device on that device. Joining trusts these
+devices: the decisions they share there are taken in here.
+
+Trust these devices and share decisions in ~/Sync? [y/N] 
+
+Joined   ~/Sync . 1 device trusted
+
+# on the laptop
+$ filo journal
+Synced directories   1 joined
+
+~/Sync                                                 1 device . 1 not trusted
+  [!] desktop (<desktop id>) shares decisions there but is not trusted: filo journal trust desktop ~/Sync
+    laptop   <laptop fingerprint>   <laptop id> . this device . last seen <time> . 1 line
+    desktop  <desktop fingerprint>   <desktop id> . not trusted
+
+Next: filo journal trust desktop ~/Sync, once its fingerprint matches filo device on that device
+
+$ filo journal trust desktop
+Trust   desktop . in ~/Sync
+    ID           <desktop id>
+    fingerprint  <desktop fingerprint>   compare it with filo device on desktop
+Trusting it here takes in the decisions it shares in this synced directory, and
+vouches for it here: your other devices that trust this one here trust it too.
+It gives it nothing in any other synced directory.
+
+Trust desktop in ~/Sync? [y/N] 
+
+Trusted   desktop . in ~/Sync
+
+$ filo journal untrust desktop
+Untrust   desktop . <desktop id> . in ~/Sync
+Its decisions taken in so far stay. Anything it writes in this synced directory
+from now on is refused, here and on your other devices that read this one's
+journal there, and it is no longer reported as waiting for a decision. Devices
+trusted there only because it vouched for them are not trusted either. filo
+journal trust undoes it.
+
+Untrust desktop in ~/Sync? [y/N] 
+
+Untrusted   desktop . in ~/Sync
+
+$ filo journal trust desktop
+Trust   desktop . in ~/Sync
+    ID           <desktop id>
+    fingerprint  <desktop fingerprint>   compare it with filo device on desktop
+Trusting it here takes in the decisions it shares in this synced directory, and
+vouches for it here: your other devices that trust this one here trust it too.
+It gives it nothing in any other synced directory.
+
+Trust desktop in ~/Sync? [y/N] 
+
+Trusted   desktop . in ~/Sync
+
+# on the desktop
+$ filo indexes
+Indexes   1 . ~
+
+  Sync/index.html   1 file   0 tags   written <time> by laptop
+    - in the synced directory ~/Sync, with desktop (this device) and laptop
+
+Next: open an index's page in a browser
+
+$ filo journal restore laptop
+Restore   laptop . 1 journal
+  - write back its journal in ~/Sync, from this register's copy
+
+Write back laptop's journal? [y/N] 
+
+Restored   laptop . 1 journal
+
+# on the laptop
+$ filo journal retire desktop
+Retire   desktop . <desktop id> . in ~/Sync
+For a device that is gone. Its decisions so far stay. Anything it writes in
+this synced directory from now on is refused, here and on your other devices;
+its journal is never deleted. If it is still in use, it must join again as a
+new device (filo device new there); for one still in use that should no longer
+decide here, filo journal untrust.
+
+Retire desktop in ~/Sync? [y/N] 
+
+Retired   desktop . in ~/Sync
+
+# on the desktop
+$ filo journal
+Synced directories   1 joined
+
+~/Sync                                                                2 devices
+  [!] laptop retired this device here: it writes nothing more; to share decisions again, filo device new, then join again
+    desktop  <desktop fingerprint>   <desktop id> . this device . last seen <time> . 1 line
+    laptop   <laptop fingerprint>   <laptop id> . trusted . last seen <time> . 6 lines . has this device's latest
+
+$ filo journal remove ~/Sync
+Leave   ~/Sync
+  - this device stops sharing decisions there; its files and every journal stay as they are
+
+Stop sharing decisions in ~/Sync? [y/N] 
+
+Left   ~/Sync
+
+$ filo journal ignore ~/Sync
+Ignored   ~/Sync
+  - its mark is no longer reported, here or in a copy; filo journal remove ~/Sync undoes this
+

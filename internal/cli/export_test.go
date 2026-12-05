@@ -16,7 +16,8 @@ import (
 )
 
 // TestExportGolden: filo export's whole plain output (docs/design/terminal-output.md, Export): a combined export
-// of a directory with a file_date read from a file name, one with nothing to export, and a duplicates export. The CSVs
+// of a directory with a file_date read from a file name, one with nothing to export, a duplicates export, and one
+// with no groups. The CSVs
 // themselves are tested in the round trips.
 func TestExportGolden(t *testing.T) {
 	ct := newCLITest(t)
@@ -40,6 +41,7 @@ func TestExportGolden(t *testing.T) {
 	step("export tax", "export", in("tax"), "-o", csv("l.csv"))
 	step("export empty", "export", in("empty"), "-o", csv("e.csv"))
 	step("duplicates export", "duplicates", "export", "-o", csv("my d.csv"))
+	step("duplicates export tax", "duplicates", "export", in("tax"), "-o", csv("none.csv"))
 
 	got := strings.ReplaceAll(out.String(), ct.root, "<root>") // the root first: it is inside the work directory
 	got = strings.ReplaceAll(got, ct.work, "<work>")

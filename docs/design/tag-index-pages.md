@@ -13,27 +13,30 @@ on the person's phone opens the file).
   `.NAME` there already (anything at those paths, Filo's or not).
 
   ```
-  Index added   bills/index.html · 214 files · 9 tags · 38 pages · ~/Documents
-    · its pages are in bills/.index/; scans skip both
-    · 11 files have no tags: they are listed on the page "no tags"
+  $ filo indexes add . --page tags (the root)
+  Index added   tags.html . 3 files . 2 tags . 9 pages . <root>
+    - its pages are in .tags/; scans skip both
+    - 1 file has no tags: it is listed on the page "no tags"
 
-  Next: open ~/Documents/bills/index.html in a browser
+  Next: open <root>/tags.html in a browser
   ```
 
   ```
-  filo: bills/index.html exists already: give another name with --page
+  $ filo indexes add received
+  filo: <root>/received/index.html exists already: give another name with --page
   ```
 - **`filo indexes`** lists them, by root and then path, with their files, tags and when their pages were last
   written; one whose last writing failed is flagged with why.
 
   ```
-  Indexes   2 · 1 needs attention · ~/Documents
+  $ filo indexes (one flagged)
+  Indexes   2 . 1 needs attention . <root>
 
-    bills/index.html    214 files   9 tags   written 2026-11-22 14:03
-    records/tags.html    88 files   4 tags   written 2026-11-21 09:12   ! not up to date
-      ! .tags/sender.html was changed since Filo wrote it: not replaced
+    tags.html             3 files   3 tags   written 2026-11-22 12:00
+    received/index.html   2 files   3 tags   written 2026-11-22 12:00   [!] not up to date
+      [!] received/index.html was changed since Filo wrote it: not replaced
 
-  Next: move records/.tags/sender.html aside, then filo indexes refresh ~/Documents/records
+  Next: move aside what is flagged, then filo indexes refresh <root>/received
   ```
 - **`filo indexes remove DIR [--page NAME] [-y] [--dry-run]`** stops keeping an index and removes its files, after
   listing them and asking (`-y` answers; `--dry-run` lists and stops; no terminal and no `-y`: refused, as `filo
@@ -46,23 +49,25 @@ on the person's phone opens the file).
   that is there is removed with nothing more to say: its pages went with it.
 
   ```
-  Remove index   records/tags.html · 12 files · ~/Documents
+  $ filo indexes remove . --page tags
+  Remove index   tags.html . 11 files . <root>
 
-      records/tags.html
-      records/.tags/       11 files: its pages and style.css
-    ! records/.tags/notes.txt is not Filo's: it stays, and so does records/.tags/
+      tags.html
+      .tags/      10 files: its pages and style.css
+    [!] .tags/notes.txt is not Filo's: it stays, and so does .tags/
 
-  Remove the index and its 12 files? [y/N] y
-  Done   removed 12 files · records/.tags/ kept, with the 1 file that is not Filo's
+  Remove the index and its 11 files? [y/N]
+  Done   removed 11 files . .tags/ kept, with the 1 file that is not Filo's
   ```
 - **`filo indexes refresh [DIR] [--page NAME]`** (no DIR: every index) renders the pages again even when the data
   is unchanged, and writes those that differ, for example after a page Filo refused to replace was moved aside.
   `remove` and `refresh` given a DIR with more than one index and no `--page` are refused, listing the names.
 
   ```
-  Refreshed   2 indexes · ~/Documents
-    · bills/index.html    up to date
-    ✓ records/tags.html   3 pages written · 1 removed
+  $ filo indexes refresh
+  Refreshed   2 indexes . <root>
+    - tags.html             up to date
+    [ok] received/index.html   1 page written
   ```
 - **Scans skip them.** The two paths of each index (`NAME.html` and `.NAME/`) are among the register's own paths,
   which no scan records, whatever the root's hidden setting; not through the root's ignore list, whose names match
@@ -228,11 +233,11 @@ on the person's phone opens the file).
     in a synced directory a `·` line with the devices it is shared with (trusted, not retired; this one marked):
 
     ```
-    Indexes   2 · ~/Documents, ~/Sync
+    $ filo indexes
+    Indexes   1 . ~
 
-      Documents/bills/index.html   214 files    9 tags   written 2026-11-22 14:03
-      Sync/index.html              512 files   41 tags   written 2026-11-28 14:03 by laptop
-        · in the synced directory ~/Sync, with desktop (this device) and laptop
+      Sync/index.html   1 file   0 tags   written <time> by laptop
+        - in the synced directory ~/Sync, with desktop (this device) and laptop
     ```
   - **The shared setting** `index:DIR//NAME` holds `1` for an index kept and `""` for one removed; a value item 9
     wrote (the writer's ID, or `-`) reads as kept. An index removed on one device and kept on another in a conflict

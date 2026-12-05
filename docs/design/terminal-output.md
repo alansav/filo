@@ -77,6 +77,22 @@ command's output with them. The examples here are excerpts of them.
   data and hand it to components; they never format output themselves or decide plain or rich, relative or full
   paths. Each component writes whole lines, one write per line.
 - **Scope: every command**, help and errors included.
+- **The design's examples are the app's output** (2026-12-05), so they cannot drift from it:
+  - **Every fenced block under `docs/design/` without a language tag is output**, in every subject file, not only
+    this one: its lines appear, in order and contiguous, in one golden file in `internal/cli/testdata` (whichever
+    holds them). A `…` line stands for any number of lines; trailing spaces are ignored. A block that is not output
+    gets a language tag (the schema is ```` ```sql ````) and is not checked. There is no opt-out for an output
+    example: one written while designing, before the output exists, is replaced by an excerpt of its golden file
+    once the command is built, so the examples show test data (`<root>`, `a.txt`), not made-up files.
+  - **A `$ filo …` line in an example is in the golden file too**, as the test wrote it; where the golden has none
+    (the help pages), the prose says which command the example is.
+  - **`TestDesignExamplesAreGoldenOutput`** (`internal/cli`) reads `docs/design/*.md` and every golden file, and fails
+    with the document, the line and the first line of the example that no golden holds after the lines before it.
+  - **Every command has golden output**: each group and verb listed in `internal/cli/help.go` (the one list of
+    commands) appears as a `$ filo GROUP VERB` line in some golden file, and a test fails when one does not. So every
+    golden file except the help pages shows each command it runs as a `$ filo …` line, written by its test, and a new
+    command cannot skip its golden file (see [Commands](commands.md), rule 7 of a new command). A full run of the
+    tests also fails on a golden file that no test compared, so one left behind by a removed test does not count.
 
 Examples, from the golden files (plain form, as when piped; `<root>` is the test's root directory; what the person
 typed at a prompt is not echoed):
@@ -235,7 +251,7 @@ Next: filo report
 $ filo scan docs
 Scan #3   0 files seen . <took> . <root>, under docs/
   [ok] no changes
-
+…
 $ filo scan (one root unmounted)
 Scan   <work>/disk
   [refused] not scanned: the root looks unmounted (<work>/disk is not mounted)
@@ -256,18 +272,18 @@ Roots   5 files . 17 B . 2 roots
     on the filesystem mounted at <work>/disk
     never scanned
   <root>   5 files . 17 B
-    hidden files skipped . ignoring build
+    hidden files skipped . ignoring Documents/old/
     last scan #4, <time>, whole root: 4 seen, new 2, changed 0, moved 0, missing 0, errors 0
 ```
 
 ```
 $ filo roots add home
 Root added   <root>
-  - hidden files skipped
+  - hidden files skipped . ignoring Documents/old/
 
 Took in 4 roots, with their history and retentions
   [!] .config   skipped by these settings: its files are neither checked nor marked missing
-  - Documents   had other settings (hidden files skipped): these apply now
+  - Documents
   - Pictures   had other settings (hidden files skipped . ignoring raw): these apply now
   - my docs   had other settings (hidden files included): these apply now
 Next: filo roots set <root> --include-hidden, to scan .config again
@@ -281,9 +297,9 @@ Next: filo report
 ```
 $ filo roots set home --skip-hidden (skips more)
 Settings changed   <root>
-  - was   hidden files included
-  [ok] now   hidden files skipped
-  [!] 3 registered files and symlinks are now skipped: neither checked nor marked missing
+  - was   hidden files included . ignoring Documents/old/
+  [ok] now   hidden files skipped . ignoring Documents/old/
+  [!] 2 registered files and symlinks are now skipped: neither checked nor marked missing
 Next: filo scan <root>
 ```
 
@@ -337,8 +353,11 @@ Nothing exported.
 
 
 ```
-$ filo duplicates export photos
-Export (duplicates)   no groups . <root>, under photos/
+$ filo duplicates export tax
+Scan #5   4 files seen . under 0.1 s . <root>
+  [ok] no changes
+
+Export (duplicates)   no groups . <root>, under tax/
 Nothing exported.
 ```
 
@@ -371,19 +390,16 @@ Nothing exported.
   to `os.Stdout`/`os.Stderr`, or with `Write` or `WriteString` on the streams; the writers allowed are named by receiver
   and name (`env.errorLine`, `progress.draw`), so another function with the same name is not.
 
-```
-$ filo help
+`filo help` and `filo help scan` (from `internal/cli/testdata/help.txt` and `help-scan.txt`):
 
+```
 filo   keeps a register of your files, where they live, and how long to keep them
 
-Commands
+Register
   roots                    list roots and their settings
   roots add DIR [flags]    register a directory as a root, then scan it
-  roots set DIR [flags]    replace a root's settings
-  scan [DIR]               scan every root, or DIR inside a root
-  report [--top N]         totals, files needing a retention, largest files,
-                           duplicates, events
-  …
+  roots set DIR [flags]    include or skip a root's hidden files
+…
 
 Every command accepts --db PATH (default: $FILO_DB, then the user data
 directory).
@@ -391,8 +407,6 @@ Next: filo help COMMAND for a command's flags and rules
 ```
 
 ```
-$ filo help scan
-
 filo scan [DIR] [--workers N] [--allow-empty]
 
   Scans DIR, which must be inside a root (a partial scan), or every root if DIR
@@ -403,9 +417,4 @@ Flags
                            spinning disk)
   --allow-empty            record an empty scan of a root on a mounted
                            filesystem
-```
-
-```
-$ filo roots add
-filo: roots add takes exactly one DIR (see filo help roots)
 ```

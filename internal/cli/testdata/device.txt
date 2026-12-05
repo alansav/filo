@@ -1,0 +1,29 @@
+$ filo device
+This device   <name>
+    ID           <id>
+    fingerprint  <fingerprint>   what another device asks you to compare
+
+$ filo device name desktop
+Device renamed   <name> → desktop
+
+$ filo device new
+This device   desktop
+    ID           <id>
+    fingerprint  <fingerprint>   what another device asks you to compare
+
+A new device ID and key are for a register copied from another machine, which
+would otherwise share decisions as the device it was copied from. The name
+stays. The other devices see this register as a new device, to be trusted
+again.
+
+Give this register a new device ID and key? [y/N] 
+
+New device identity   desktop
+    ID           <new id>
+    fingerprint  <new fingerprint>   what another device asks you to compare
+
+$ filo device
+This device   desktop
+    ID           <new id>
+    fingerprint  <new fingerprint>   what another device asks you to compare
+

@@ -1,0 +1,14 @@
+$ filo completion bash
+# bash completion for filo: source <(filo completion bash)
+_filo() {
+    local out
+    mapfile -t out < <(command filo __complete "${COMP_LINE:0:COMP_POINT}" "$2" 2>/dev/null)
+    [[ ${#out[@]} -gt 0 ]] || return 0
+    if [[ ${out[0]} == files ]]; then
+        compopt -o filenames
+    else
+        compopt -o nospace
+    fi
+    COMPREPLY=("${out[@]:1}")
+}
+complete -F _filo filo

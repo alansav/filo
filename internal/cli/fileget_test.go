@@ -65,3 +65,30 @@ func TestFileGet(t *testing.T) {
 	filo(ExitUsage, "", false, "file", "get", coffee, "--size", "-0") // no -0: names are always escaped
 	contains("-h", filo(ExitOK, "", false, "file", "get", "-h").stdout, "filo file get FILE... --FIELD...")
 }
+
+// TestFileGetGolden: filo file get's three layouts (docs/design/showing-and-setting.md): one field, one file's
+// fields, and several files at a terminal.
+func TestFileGetGolden(t *testing.T) {
+	ct := newCLITest(t)
+	ct.env["HOME"] = ct.root // paths at a terminal show as ~/…
+	setNow(t, time.Date(2026, 11, 20, 12, 0, 0, 0, time.Local))
+	for _, f := range []string{"coffee", "lunch", "taxi"} {
+		ct.write("receipts/"+f+".pdf", f)
+	}
+	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
+	for f, args := range map[string][]string{"coffee": {"--file-date", "2024-03-31", "--retention", "7y"},
+		"lunch": {"--retention", "2030-02-28"}, "taxi": {"--retention", "forever"}} {
+		ct.filo(ExitOK, "", false, append([]string{"file", "set", ct.in("receipts/" + f + ".pdf")}, args...)...)
+	}
+	var out string
+	step := func(title string, args ...string) {
+		t.Helper()
+		out += "$ filo " + title + "\n" + ct.filo(ExitOK, "", true, args...).stdout + "\n"
+	}
+	coffee, lunch, taxi := ct.in("receipts/coffee.pdf"), ct.in("receipts/lunch.pdf"), ct.in("receipts/taxi.pdf")
+	step("file get ~/receipts/coffee.pdf --retention", "file", "get", coffee, "--retention")
+	step("file get ~/receipts/coffee.pdf --retention --keep-until", "file", "get", coffee, "--retention", "--keep-until")
+	step("file get ~/receipts/*.pdf --retention --keep-until", "file", "get", coffee, lunch, taxi, "--retention",
+		"--keep-until")
+	golden(t, "file-get.txt", ct.root, out)
+}

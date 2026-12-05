@@ -1,3 +1,4 @@
+$ filo indexes remove <root>/disk/bills
 Remove index   bills/index.html . <root>/disk
 
   [!] its files cannot be removed: <root>/disk is not mounted

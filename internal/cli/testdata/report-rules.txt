@@ -1,0 +1,44 @@
+$ filo report
+Register   8 files . 169 B . <root>
+
+Roots
+  <root>   8 files . 169 B
+    hidden files skipped
+    last scan #2, <time>, whole root: 8 seen, new 1, changed 0, moved 0, missing 0, errors 0
+
+Retention   8 files and symlinks
+  - 4 with a policy set by directory rules (filo rules)
+  [!] 8 need a retention (no file_date for their policy 3, no retention 5)
+    Where most need one (to depth 2)
+    files   size
+        5   95 B   bank
+        1    9 B   .
+        1   31 B   bank/2024
+        1   34 B   personal/home
+    Next: filo export [DIR] -o FILE, then filo update FILE, or filo rules add --directory DIR --retention POLICY
+  [!] 1 not given a policy: two rules match it equally
+    bank/new-2024-bank.pdf   rules of bank: *2024*, *bank*
+  [!] 3 files need a file_date: their policy counts from it (statements, 7y)
+  [!] 3 policies, 3 need attention (filo retention)
+
+Largest files   top 8
+    size
+    34 B   personal/home/electric/2023-01.pdf
+    31 B   bank/2024/DailyStatement-01.pdf
+    31 B   bank/DailyStatement-2019-03.pdf
+    30 B   bank/QuarterlyStatement-Q1.pdf
+    18 B   bank/bank-2024.pdf
+    15 B   bank/letter.pdf
+     9 B   notes.txt
+     1 B   bank/new-2024-bank.pdf
+
+Duplicates   none
+
+Broken symlinks   none
+
+Unreadable files   none
+
+Recent events   none
+
+Register snapshots   6, latest <time>
+    <work>/filo.db.snapshots

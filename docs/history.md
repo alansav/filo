@@ -1473,6 +1473,39 @@ Built on branch `tag-definitions` from 2026-12-03 to 2026-12-04, one slice per s
   first publishing on its own (publishing compares state, so deductions go out at the first run), and the find page in
   a real browser.
 
+## The design's examples as golden output: how item 30 was built
+
+The design's output examples had drifted from the app (`filo roots`, the help overview, quotes in `filo rules`), so
+"the design matches the app" was a hope, not a check. Designed with the person on 2026-12-05: every fenced block under
+`docs/design/` without a language tag is output, and its lines appear in order, contiguous, in one golden file (a `…`
+line stands for any number of lines, trailing spaces are ignored); every other block gets a language tag. No opt-out.
+The person also chose to enforce, not only write down, that every command has golden output ("otherwise we are just
+creating tech debt"): rule 7 of a new command in `design/commands.md`.
+
+Built on branch `test-design-outputs` on 2026-12-05, one slice per session, reviewed once at the end (medium):
+
+- **Slice 1, the design and the examples**: the rule in `design/terminal-output.md`; goldens for a duplicates export
+  with no groups and the report's rules lines; the examples of terminal output and directory rules corrected; 23
+  mock-ups elsewhere in the design (tags, indexes, info, file set, find, roots ignore) rewritten as excerpts of their
+  golden output.
+- **Slice 2, every command**: the older goldens (dispose, report, update, duplicates apply, info, indexes remove)
+  show their commands as `$ filo …` lines; new goldens for retention add, file get, version, completion bash,
+  snapshots and snapshots restore, device, device name and device new, the journal commands, and an index refused
+  where a file that is not Filo's has its page's name; the last four design blocks rewritten from them;
+  `TestDesignExamplesAreGoldenOutput`, then `TestEveryCommandHasGoldenOutput` (commands read from `help.go`; a
+  non-help golden with no `$` line fails too).
+- **The journal's device order**, decided by the person while writing `journal.txt`: `filo journal` listed devices by
+  their random ID, so the test made new IDs until the desktop sorted after the laptop. It now lists this device first,
+  then the others by name (the ID only for a tie), as the other device lists do; the loop was dropped.
+- **Review findings**, all fixed: a group command (`filo snapshots`) counted as shown by a subcommand's line; the
+  example parser dropped a fence never closed, read a ```` block out of step and ignored tab indentation; and
+  `TestVersionGolden` failed if it ran over midnight (`TestInfoGolden`, on `main` before, has the same race and was
+  left alone). Asked by the person after the review: a full run fails on a golden file that no test compared, so one
+  left behind by a removed test does not count as coverage.
+- **Tests**: the example matcher (excerpts, gaps, order, trailing spaces) and parser (tags, indentation, fences
+  longer than three, an unclosed fence, tabs); every design example against the goldens; every command in `help.go`
+  as a `$` line; no orphan golden (checked only on a whole, passing run off Windows); `journalOrder`.
+
 ## Notes on decisions
 
 Short notes taken out of `design.md` on 2026-11-17, by the section they were in.

@@ -42,14 +42,17 @@
     something, the tags as the 3 with the most files and then how many more, and the question names the files:
 
     ```
-    Ignore Projects/old-vm in <root>
-      783 files will be removed from Filo, with your work on them:
-        345 with a retention
-        123 with tags: bills/gas 412 · car 12 · household 9 · and 5 more tags
-        40 with a file date you set
-        2 directory rules
-      This cannot be undone from Filo; the register as it is now is kept as a snapshot.
-    Remove 783 files and your work on them from Filo? [y/N]
+    $ filo roots ignore ROOT Projects/old-vm (yes)
+    Ignore   Projects/old-vm . <root>
+
+    [!] WARNING: 3 files will be removed from Filo, with your work on them:
+        1 with a retention
+        2 with tags: vm 2 . big 1
+        1 with a file date you set
+        This cannot be undone from Filo; the register as it is now is kept as a snapshot.
+
+    Remove 3 files and your work on them from Filo? [y/N]
+    Ignored   Projects/old-vm . 3 files removed from Filo . <root>
     ```
 
     The warning is printed with `-y` too, so a log shows what was lost; `--dry-run` shows it all and stops. With no
@@ -88,10 +91,10 @@
   exit 0, nothing written. Otherwise `Next: filo scan ROOT/PATH` for a path entry (`filo scan ROOT` for a name).
 
   ```
-  Included   Projects/old-vm · <root>
-    · its files are scanned again from the next scan, as new files
-    · work removed by the ignore is only in the snapshot from before it
-
+  $ filo roots include ROOT Projects/old-vm
+  Included   Projects/old-vm . <root>
+    - its files are scanned again from the next scan, as new files
+    - work removed by the ignore is only in the snapshot from before it (filo snapshots restore)
   Next: filo scan <root>/Projects/old-vm
   ```
 
