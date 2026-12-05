@@ -169,7 +169,9 @@ func TestVersionGolden(t *testing.T) {
 			Time: time.Date(2026, 12, 1, 22, 21, 0, 0, time.Local)}
 	}
 	t.Cleanup(func() { buildVersion = old })
+	before := time.Now().Format(time.DateOnly) // the register is created today, or tomorrow if the test runs over midnight
 	ct.filo(ExitOK, "", false, "roots")
 	out := "$ filo version\n" + ct.filo(ExitOK, "", true, "version").stdout
-	golden(t, "version.txt", ct.root, strings.ReplaceAll(out, time.Now().Format(time.DateOnly), "<today>"))
+	out = strings.NewReplacer(before, "<today>", time.Now().Format(time.DateOnly), "<today>").Replace(out)
+	golden(t, "version.txt", ct.root, out)
 }
