@@ -369,3 +369,66 @@ func nameOnDisk(dir *os.Root, name string, fi fs.FileInfo) (string, bool) {
 	}
 	return name, true
 }
+
+// Renames is what making an update's renames did: how many were made, those not made with why (Skipped: the disk
+// changed, so a scan and a new export put it right; Failed: something a scan does not change), and, if the run
+// stopped (Ctrl-C, or Err: the register could not be written), how many were not tried.
+type Renames struct {
+	Renamed, Moved  int // made (a move that is also a rename counts as a move)
+	Made            int // directories made for the moves
+	Skipped, Failed []NotMoved
+	Untried         int
+	Err             error
+	FinishErr       error // the run's record could not be finished
+}
+
+// NotMoved is a rename or move not made, and why.
+type NotMoved struct {
+	store.Rename
+	Reason string
+}
+
+// Done is how many renames and moves were made.
+func (r Renames) Done() int { return r.Renamed + r.Moved }
+
+// MakeRenames makes each rename or move of rs (filo update, after the register's changes), checked again on disk just
+// before, and records each straight after, in one rename run of s; one not made is listed with why. Ctrl-C stops
+// after the current one, as does a register that cannot be written. The directories the moves empty stay.
+func MakeRenames(ctx context.Context, s *store.Store, rs []store.Rename, now func() time.Time) (out Renames) {
+	if len(rs) == 0 {
+		return out
+	}
+	run := s.BeginRenameRun(now())
+	defer func() { out.FinishErr = run.Finish(context.WithoutCancel(ctx), now()) }()
+	m := NewMover(run, now)
+	for i, rn := range rs {
+		o, err := m.Move(ctx, rn)
+		switch {
+		case o.Done && rn.Moves():
+			out.Moved++ // made, even when its record failed (the error says so)
+		case o.Done:
+			out.Renamed++
+		}
+		out.Made += len(o.Made)
+		if err != nil {
+			if ctx.Err() == nil {
+				out.Err = err
+			}
+			out.Untried = len(rs) - i - 1
+			if !o.Done {
+				out.Untried++
+			}
+			return out
+		}
+		if o.Done {
+			continue
+		}
+		nm := NotMoved{Rename: rn, Reason: o.Reason}
+		if o.Failed {
+			out.Failed = append(out.Failed, nm)
+		} else {
+			out.Skipped = append(out.Skipped, nm)
+		}
+	}
+	return out
+}

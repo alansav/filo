@@ -4,10 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
-	"os"
 	pathpkg "path"
-	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -112,7 +109,7 @@ func (e *env) updateFiles(ctx context.Context, s *store.Store, path string, pars
 
 	// The renames and moves, after the register's changes (docs/design/tags.md, "Renaming a file by its name cell"
 	// and "Moving a file by its directory cell").
-	var renames renameResult
+	var renames dispose.Renames
 	if !dry && !res.Declined {
 		renames = e.makeRenames(ctx, s, res.Pending.Renames) // what it did is shown below, an error last
 	}
@@ -138,24 +135,24 @@ func (e *env) updateFiles(ctx context.Context, s *store.Store, path string, pars
 		r.Blank()
 		r.Problems("Refused: fix these rows in the CSV and run filo update again", view.Refused, refused)
 	}
-	if len(renames.skipped) > 0 {
+	if len(renames.Skipped) > 0 {
 		r.Blank()
-		r.Problems("Skipped: run filo scan, then export again", view.Attention, renames.skipped)
+		r.Problems("Skipped: run filo scan, then export again", view.Attention, notMovedProblems(roots, renames.Skipped))
 	}
-	if len(renames.failed) > 0 {
+	if len(renames.Failed) > 0 {
 		r.Blank()
-		r.Problems("Not renamed or moved", view.Refused, renames.failed)
+		r.Problems("Not renamed or moved", view.Refused, notMovedProblems(roots, renames.Failed))
 	}
 	if !res.Declined {
 		nowPast(r, roots, res.NowPast, dry, r.Overview())
 	}
 	switch {
-	case renames.err != nil && ctx.Err() == nil: // the register could not be written: stop, after showing what was done
-		return fmt.Errorf("%w; %d renames or moves not tried", renames.err, renames.untried)
-	case ctx.Err() != nil && renames.untried > 0:
+	case renames.Err != nil && ctx.Err() == nil: // the register could not be written: stop, after showing what was done
+		return fmt.Errorf("%w; %d renames or moves not tried", renames.Err, renames.Untried)
+	case ctx.Err() != nil && renames.Untried > 0:
 		// Ctrl-C between them: those made are recorded, the rest were not made.
 		return fmt.Errorf("interrupted: %d of %d renames and moves made and recorded; the others were not made",
-			renames.done(), len(res.Pending.Renames))
+			renames.Done(), len(res.Pending.Renames))
 	}
 	switch {
 	case dry:
@@ -165,14 +162,14 @@ func (e *env) updateFiles(ctx context.Context, s *store.Store, path string, pars
 		r.Blank()
 		r.Next("Nothing has been deleted. Next: filo dispose")
 	}
-	if len(refused)+len(renames.skipped)+len(renames.failed) > 0 || (res.Declined && !asked) { // or no one was asked
+	if len(refused)+len(renames.Skipped)+len(renames.Failed) > 0 || (res.Declined && !asked) { // or no one was asked
 		return errReported
 	}
 	return nil
 }
 
 // filesCounts are a combined update's count lines: what it recorded (or, in a dry run, would record).
-func (e *env) filesCounts(res store.FilesUpdateResult, dry bool, refused int, renames renameResult) {
+func (e *env) filesCounts(res store.FilesUpdateResult, dry bool, refused int, renames dispose.Renames) {
 	r := e.view
 	would := func(done, dryRun string) string {
 		if dry {
@@ -221,16 +218,16 @@ func (e *env) filesCounts(res store.FilesUpdateResult, dry bool, refused int, re
 			r.Count(view.Neutral, report.Plural(int64(moving), "file", "files")+" would be moved")
 		}
 	}
-	if renames.renamed > 0 {
-		r.Count(view.Done, report.Plural(int64(renames.renamed), "file", "files")+" renamed")
+	if renames.Renamed > 0 {
+		r.Count(view.Done, report.Plural(int64(renames.Renamed), "file", "files")+" renamed")
 	}
-	if renames.moved > 0 {
-		r.Count(view.Done, report.Plural(int64(renames.moved), "file", "files")+" moved")
+	if renames.Moved > 0 {
+		r.Count(view.Done, report.Plural(int64(renames.Moved), "file", "files")+" moved")
 	}
-	if renames.made > 0 {
-		r.Count(view.Done, report.Plural(int64(renames.made), "directory", "directories")+" made")
+	if renames.Made > 0 {
+		r.Count(view.Done, report.Plural(int64(renames.Made), "directory", "directories")+" made")
 	}
-	if n := len(renames.skipped) + len(renames.failed); n > 0 {
+	if n := len(renames.Skipped) + len(renames.Failed); n > 0 {
 		r.Count(view.Attention, report.Plural(int64(n), "rename or move", "renames and moves")+" not made")
 	}
 	if res.Unchanged > 0 {
@@ -291,7 +288,7 @@ func (e *env) showPending(roots []string, p store.FilesPending, max int) {
 }
 
 // moveRows are the moves among rs as the summary lists them: by root and destination, the destination marked new if
-// it does not exist yet, the new name if it changes (with renameNote's note), and the registered symlinks that point
+// it does not exist yet, the new name if it changes, a note on a move that may be an accident (filecsv.MoveNote), and the registered symlinks that point
 // at the file, which the move would break.
 func moveRows(rs []store.Rename) []view.MoveRow {
 	var rows []view.MoveRow
@@ -299,15 +296,11 @@ func moveRows(rs []store.Rename) []view.MoveRow {
 		if !rn.Moves() {
 			continue
 		}
-		row := view.MoveRow{Root: rn.RootPath, Dir: rn.Dir, From: rn.Path, Symlinks: rn.Symlinks}
-		if old := pathpkg.Base(rn.Path); rn.Name != old {
-			row.Name, row.Note = rn.Name, renameNote(old, rn.Name)
+		row := view.MoveRow{Root: rn.RootPath, Dir: rn.Dir, From: rn.Path, Symlinks: rn.Symlinks,
+			Note: filecsv.MoveNote(rn), New: filecsv.NewDir(rn)}
+		if rn.Name != pathpkg.Base(rn.Path) {
+			row.Name = rn.Name
 		}
-		if row.Note == "" && sameButSpaces(dirOf(rn.Path), rn.Dir) {
-			row.Note = "only spaces in the directory changed" // a stray space would make a new directory beside it
-		}
-		fi, err := os.Lstat(filepath.Join(rn.RootPath, filepath.FromSlash(rn.Dir)))
-		row.New = err != nil || !fi.IsDir()
 		rows = append(rows, row)
 	}
 	slices.SortStableFunc(rows, func(a, b view.MoveRow) int {
@@ -323,7 +316,7 @@ func renameRows(rs []store.Rename) []view.RenameRow {
 	for i, rn := range rs {
 		dir, old := pathpkg.Split(rn.Path)
 		rows[i] = view.RenameRow{Root: rn.RootPath, Dir: strings.TrimSuffix(dir, "/"), Old: old, New: rn.Name,
-			Note: renameNote(old, rn.Name), Symlinks: rn.Symlinks}
+			Note: filecsv.RenameNote(old, rn.Name), Symlinks: rn.Symlinks}
 	}
 	slices.SortStableFunc(rows, func(a, b view.RenameRow) int {
 		return strings.Compare(a.Root+"\x00"+a.Dir, b.Root+"\x00"+b.Dir)
@@ -331,113 +324,25 @@ func renameRows(rs []store.Rename) []view.RenameRow {
 	return rows
 }
 
-// renameNote is the note on a new name that may be an accident: a name a spreadsheet may have reformatted, only
-// spaces at the start or end changed, or the extension; "" for none.
-func renameNote(old, name string) string {
-	switch {
-	case reformattable.MatchString(old):
-		return "looks reformatted by a spreadsheet"
-	case strings.TrimSpace(old) == strings.TrimSpace(name):
-		return "only spaces changed"
-	case extension(old) != extension(name):
-		return "extension changed"
-	}
-	return ""
-}
-
-// sameButSpaces reports whether two directories ('/'-separated) differ only by spaces at the start or end of their
-// parts.
-func sameButSpaces(a, b string) bool {
-	pa, pb := strings.Split(a, "/"), strings.Split(b, "/")
-	if a == b || len(pa) != len(pb) {
-		return false
-	}
-	for i := range pa {
-		if strings.TrimSpace(pa[i]) != strings.TrimSpace(pb[i]) {
-			return false
-		}
-	}
-	return true
-}
-
-// dirOf is the directory of rel ('/'-separated), "" for the root.
-func dirOf(rel string) string {
-	if d := pathpkg.Dir(rel); d != "." {
-		return d
-	}
-	return ""
-}
-
-// reformattable matches a name a spreadsheet may rewrite when it saves the CSV (docs/design/tags.md, "Renaming a
-// file by its name cell"): all digits (0012 becomes 12), a number (1E5, 1.50), or a short date (1-2, 3.4.25).
-var reformattable = regexp.MustCompile(`^(\d+|\d*\.\d+|\d+(\.\d+)?[eE][+-]?\d+|\d{1,4}[-.]\d{1,2}([-.]\d{1,4})?)$`)
-
-// extension is a name's extension (a renamed name is never hidden, so a leading dot never counts as one).
-func extension(name string) string { return pathpkg.Ext(name) }
-
-// renameResult is what making an update's renames did: how many were made, those not made with why (skipped: the
-// disk changed, so a scan and a new export put it right; failed: something a scan does not change), and, if the run
-// stopped (Ctrl-C, or err: the register could not be written), how many were not tried.
-type renameResult struct {
-	renamed, moved  int // made (a move that is also a rename counts as a move)
-	made            int // directories made for the moves
-	skipped, failed []view.Problem
-	untried         int
-	err             error
-}
-
-func (r renameResult) done() int { return r.renamed + r.moved }
-
-// makeRenames makes each rename or move, checked again on disk just before, and records each straight after; one
-// not made is listed with why. Ctrl-C stops after the current one, as does a register that cannot be written (err).
-// The directories the moves empty stay.
-func (e *env) makeRenames(ctx context.Context, s *store.Store, rs []store.Rename) (out renameResult) {
-	if len(rs) == 0 {
-		return out
-	}
-	roots, err := registeredRoots(context.WithoutCancel(ctx), s)
-	if err != nil {
-		out.err, out.untried = err, len(rs)
-		return out
-	}
-	run := s.BeginRenameRun(now())
-	defer func() {
-		if err := run.Finish(context.WithoutCancel(ctx), now()); err != nil {
-			e.errorLine(err.Error())
-		}
-	}()
-	m := dispose.NewMover(run, now)
-	for i, rn := range rs {
-		o, err := m.Move(ctx, rn)
-		switch {
-		case o.Done && rn.Moves():
-			out.moved++ // made, even when its record failed (the error says so)
-		case o.Done:
-			out.renamed++
-		}
-		out.made += len(o.Made)
-		if err != nil {
-			if ctx.Err() == nil {
-				out.err = err
-			}
-			out.untried = len(rs) - i - 1
-			if !o.Done {
-				out.untried++
-			}
-			return out
-		}
-		if o.Done {
-			continue
-		}
-		p := view.Problem{Reason: o.Reason}
-		p.Root, p.Rel = view.SplitRoot(roots, rn.AbsPath())
-		if o.Failed {
-			out.failed = append(out.failed, p)
-		} else {
-			out.skipped = append(out.skipped, p)
-		}
+// makeRenames makes the update's renames and moves (dispose.MakeRenames); a run's record that cannot be finished is
+// said on stderr.
+func (e *env) makeRenames(ctx context.Context, s *store.Store, rs []store.Rename) dispose.Renames {
+	out := dispose.MakeRenames(ctx, s, rs, now)
+	if out.FinishErr != nil {
+		e.errorLine(out.FinishErr.Error())
 	}
 	return out
+}
+
+// notMovedProblems are the renames and moves not made, as the summary lists them.
+func notMovedProblems(roots []string, ns []dispose.NotMoved) []view.Problem {
+	var ps []view.Problem
+	for _, n := range ns {
+		p := view.Problem{Reason: n.Reason}
+		p.Root, p.Rel = view.SplitRoot(roots, n.AbsPath())
+		ps = append(ps, p)
+	}
+	return ps
 }
 
 // confirmPending shows what the update asks about (the first ones, or all with l) and asks once. Only a yes
