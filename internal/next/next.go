@@ -87,11 +87,14 @@ func Valid(s Step) bool { return s > None && s < endSteps }
 // Reason is a refusal or a skip reason: its text, then the step that deals with it. A reason made by WithPaths also
 // holds its parts, so a front end can show each path as it shows paths (relative to a root, say) without searching
 // the text; Text is the whole text, paths in full (docs/design/terminal-output.md, Long lists).
+//
+// == tells only whether a reason is empty (r == Reason{}): two reasons that hold paths are never ==, however alike,
+// since their parts are compared by pointer. Compare reasons by Text (and Step), never with == or as map keys.
 type Reason struct {
 	Text  string
 	Step  Step
 	Arg   string  // the step's argument, if it takes one
-	parts *[]Part // its parts, if it holds paths; a pointer, so a Reason stays comparable
+	parts *[]Part // its parts, if it holds paths; a pointer, so Reason{} can still be compared with ==
 }
 
 // Path is a path in a reason: a root and a path relative to it ('/' separators). A path in no root has no Root and

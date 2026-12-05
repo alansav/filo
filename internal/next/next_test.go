@@ -152,6 +152,10 @@ func TestPartsCarried(t *testing.T) {
 	if WithPaths("kept %p", None, "", p) == (Reason{}) {
 		t.Error("a reason with paths equals no reason")
 	}
+	if a, b := WithPaths("kept %p", None, "", p), WithPaths("kept %p", None, "", p); a.Text != b.Text ||
+		!slices.Equal(a.Parts(), b.Parts()) {
+		t.Error("the same reason twice differs in its text or parts")
+	}
 }
 
 func TestCat(t *testing.T) {
