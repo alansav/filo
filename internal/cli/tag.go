@@ -3,17 +3,15 @@ package cli
 import (
 	"cmp"
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/alansav/filo/internal/locate"
-	"github.com/alansav/filo/internal/reconcile"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/store"
+	"github.com/alansav/filo/internal/tagging"
 	"github.com/alansav/filo/internal/tags"
 	"github.com/alansav/filo/internal/view"
 )
@@ -27,15 +25,6 @@ func (e *env) tag(ctx context.Context, dbBefore string, args []string) error {
 // untag is filo untag FILE... TAG...: removes the tags (key: for every value of the key), all or nothing.
 func (e *env) untag(ctx context.Context, dbBefore string, args []string) error {
 	return e.tagFiles(ctx, dbBefore, args, false)
-}
-
-// tagTarget is one file filo tag or untag was given: where it is, and its id in the register, or the registration
-// it waits for.
-type tagTarget struct {
-	root    store.Root
-	rel     string
-	id      int64
-	pending *reconcile.Pending
 }
 
 func (e *env) tagFiles(ctx context.Context, dbBefore string, args []string, add bool) error {
@@ -79,125 +68,47 @@ func (e *env) tagFiles(ctx context.Context, dbBefore string, args []string, add 
 	}
 	defer e.closeStore(s)
 
-	var targets []tagTarget
-	var refused []setRefusal
-	seen := map[string]bool{}
-	type place struct {
-		root int64
-		rel  string
+	paths := make([]string, len(files))
+	for i, arg := range files {
+		if paths[i], err = filepath.Abs(arg); err != nil {
+			return err
+		}
 	}
-	at := map[place]bool{} // a file given twice, even by two paths (a symlinked directory), is one file
-	for _, arg := range files {
-		p, err := filepath.Abs(arg)
-		if err != nil {
-			return err
-		}
-		if seen[p] {
-			continue
-		}
-		seen[p] = true
-		t, why, err := tagTargetOf(ctx, s, p, add)
-		if why == "" && err == nil {
-			if at[place{t.root.ID, t.rel}] {
-				continue
-			}
-			at[place{t.root.ID, t.rel}] = true
-		}
-		if err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			return err
-		}
-		if why != "" {
-			refused = append(refused, setRefusal{path: p, reason: why})
-			continue
-		}
-		targets = append(targets, t)
+	targets, refused, err := tagging.Targets(ctx, s, paths, add, today())
+	if err != nil {
+		return err
 	}
 	r := e.view
 	if len(refused) > 0 {
 		r.Note(view.Refused, "Nothing was changed: "+strconv.Itoa(len(refused))+" of "+
 			report.Plural(int64(len(refused)+len(targets)), "file was refused", "files were refused"))
 		for _, rf := range refused {
-			r.CountName(view.Refused, "", rf.path, "   "+rf.reason)
+			r.CountName(view.Refused, "", rf.Path, "   "+rf.Reason)
 		}
 		r.Blank()
 		r.Next("Next: fix the files above, or leave them out, and run filo " + cmd + " again")
 		return errReported
 	}
-
-	// Every file can be tagged: check the tags before registering those not seen yet (id 0: no tags), then tag.
-	if add {
-		ids := make([]int64, len(targets))
-		for i, t := range targets {
-			ids[i] = t.id
-		}
-		ms, err := s.CheckTags(ctx, ids, adds)
-		if err != nil {
-			return err
-		}
-		if len(ms) > 0 {
-			return tagMisfits(r, ms, cmd)
-		}
-	}
-	registered, copyTags := 0, 0
-	fresh := map[int64]bool{}
-	for i := range targets {
-		t := &targets[i]
-		if t.pending == nil {
-			continue
-		}
-		sum, err := t.pending.Register(ctx, s)
-		if err != nil {
-			return err
-		}
-		sh, err := s.ShowFile(ctx, t.root.ID, t.rel, today())
-		if err != nil {
-			return err
-		}
-		t.id = sh.FileID
-		fresh[t.id] = true
-		registered++
-		copyTags += sum.CopyTags
-	}
-	ids := make([]int64, len(targets))
-	for i, t := range targets {
-		ids[i] = t.id
-	}
-	var res store.TagResult
-	if add {
-		res, err = s.TagNewFiles(ctx, ids, fresh, adds, now())
-	} else {
-		res, err = s.UntagFiles(ctx, ids, removes, now())
-	}
+	res, err := tagging.Apply(ctx, s, targets, add, adds, removes, now(), today())
 	if err != nil {
 		return err
 	}
 	if len(res.Misfits) > 0 {
 		return tagMisfits(r, res.Misfits, cmd)
 	}
-	for _, t := range targets {
-		if t.pending != nil {
-			res.Changed[t.id] = true // new to the register, with its tags (some perhaps its copies')
-		}
-	}
-	current, err := s.FileTags(ctx, ids)
-	if err != nil {
-		return err
-	}
+	registered, copyTags, current := res.Registered, res.CopyTags, res.Current
 
 	var roots []string
 	var rows []view.FileRow
 	for _, t := range targets {
-		roots = append(roots, t.root.Path)
-		if res.Changed[t.id] {
-			rows = append(rows, view.FileRow{Root: t.root.Path, Rel: t.rel, Note: tagNote(current[t.id])})
+		roots = append(roots, t.Root.Path)
+		if res.Changed[t.ID] {
+			rows = append(rows, view.FileRow{Root: t.Root.Path, Rel: t.Rel, Note: tagNote(current[t.ID])})
 		}
 	}
 	var facts []string
 	if add {
-		for _, tg := range respell(adds, res.Respelled) {
+		for _, tg := range tagging.Respell(adds, res.Respelled) {
 			facts = append(facts, tg.String())
 		}
 	} else {
@@ -248,46 +159,14 @@ func (e *env) tagFiles(ctx context.Context, dbBefore string, args []string, add 
 		}
 		r.Count(view.Attention, who+" took the tags of copies that differed as well: check with filo info")
 	}
-	return freshMisfits(ctx, s, r, targets, fresh, current)
-}
-
-// freshMisfits flags each file filo tag registered whose tags, its copies' and the ones typed, break their keys'
-// definitions: kept, for the person to fix (docs/design/tags.md, "Tag key definitions").
-func freshMisfits(ctx context.Context, s *store.Store, r *view.Renderer, targets []tagTarget, fresh map[int64]bool,
-	current map[int64][]tags.Tag) error {
-	if len(fresh) == 0 {
-		return nil
-	}
-	defs, err := s.TagKeys(ctx)
+	unfits, err := tagging.FreshUnfits(ctx, s, targets, res)
 	if err != nil {
 		return err
 	}
-	n := 0
-	for _, t := range targets {
-		if !fresh[t.id] {
-			continue
-		}
-		byKey := map[string][]string{}
-		var keys []string
-		for _, tg := range current[t.id] {
-			if _, ok := byKey[tg.Key]; !ok {
-				keys = append(keys, tg.Key)
-			}
-			byKey[tg.Key] = append(byKey[tg.Key], tg.Value)
-		}
-		for _, key := range keys {
-			i := slices.IndexFunc(defs, func(d store.TagKey) bool { return d.Key == key })
-			if key == "" || i < 0 {
-				continue
-			}
-			k := tags.Key{Definition: defs[i].Definition, Allowed: defs[i].Allowed}
-			for _, why := range k.Unfit(key, byKey[key]) {
-				r.CountName(view.Attention, "", filepath.Join(t.root.Path, filepath.FromSlash(t.rel)), "   "+why)
-				n++
-			}
-		}
+	for _, u := range unfits {
+		r.CountName(view.Attention, "", u.Path, "   "+u.Why)
 	}
-	if n > 0 {
+	if n := len(unfits); n > 0 {
 		r.Count(view.Attention, pluralWord(n, "kept, as its copies gave it", "kept, as their copies gave them")+
 			": filo tags info KEY: lists what does not fit")
 	}
@@ -323,48 +202,6 @@ func splitFilesTags(pos []string) (files, typed []string, err error) {
 	return files, typed, nil
 }
 
-// tagTargetOf finds the file at p (absolute, on the disk) in the register: its id where the register has it at this
-// path now, or, for filo tag, the registration it needs (refused when that cannot be done by itself). Why is the
-// reason it is refused, "" if it is not.
-func tagTargetOf(ctx context.Context, s *store.Store, p string, add bool) (tagTarget, string, error) {
-	fi, err := os.Lstat(p)
-	switch {
-	case err != nil:
-		return tagTarget{}, "not on the disk", nil
-	case fi.Mode()&os.ModeSymlink != 0:
-		return tagTarget{}, "a symlink: give the file it points to", nil
-	case fi.IsDir():
-		return tagTarget{}, "a directory: filo tag takes files", nil
-	case !fi.Mode().IsRegular():
-		return tagTarget{}, "not a regular file", nil
-	}
-	root, rel, _, err := locate.Path(ctx, s, p)
-	if errors.As(err, new(locate.OutsideError)) {
-		return tagTarget{}, "outside every root", nil
-	}
-	if err != nil {
-		return tagTarget{}, "", err
-	}
-	t := tagTarget{root: root, rel: rel}
-	sh, err := s.ShowFile(ctx, root.ID, rel, today())
-	switch {
-	case err == nil && sh.Present && sh.RootID == root.ID && sh.Path == rel:
-		t.id = sh.FileID
-		return t, "", nil
-	case err != nil && !errors.Is(err, store.ErrNotInRegister):
-		return tagTarget{}, "", err
-	case !add:
-		return tagTarget{}, "not in the register at this path: it has no tags", nil
-	}
-	// Not at this path in the register now: a file filo has not seen yet, registered by itself.
-	pending, why, err := reconcile.PrepareFile(ctx, s, root, rel)
-	if err != nil || why != "" {
-		return tagTarget{}, why, err
-	}
-	t.pending = pending
-	return t, "", nil
-}
-
 // tagNote is a file's tags after a path: "sender:British Gas; type:bill", or "no tags".
 func tagNote(ts []tags.Tag) string {
 	if len(ts) == 0 {
@@ -375,26 +212,6 @@ func tagNote(ts []tags.Tag) string {
 		names[i] = t.String()
 	}
 	return strings.Join(names, "; ")
-}
-
-// respell is the tags typed, each once, with the spelling it was given.
-func respell(typed []tags.Tag, rs []store.Respelled) []tags.Tag {
-	var out []tags.Tag
-	for _, t := range typed {
-		for _, r := range rs {
-			if r.Typed == t {
-				t = r.Spelled
-			}
-		}
-		dup := false
-		for _, o := range out {
-			dup = dup || o.Same(t)
-		}
-		if !dup {
-			out = append(out, t)
-		}
-	}
-	return out
 }
 
 // tagMisfits says why the tags given were refused for not fitting their keys' definitions, nothing changed
