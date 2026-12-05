@@ -93,7 +93,8 @@ func TestJournalMarkJoinTrustRetire(t *testing.T) {
 	a.lacks("devices after trusting", out, "not trusted", "Next:")
 	a.filo(1, "", false, "journal", "trust", "desktop") // trusted already
 	a.filo(1, "", false, "journal", "trust", "nobody")  // no such device
-	a.filo(1, "", false, "journal", "retire", "laptop") // itself
+	a.contains("retire itself", a.filo(1, "", false, "journal", "retire", "laptop").stderr,
+		"this device cannot retire itself: retire it from another device\n")
 
 	out = a.filo(0, "", false, "journal", "retire", "desktop", "-y").stdout
 	a.contains("retire", out, "Retired   desktop")

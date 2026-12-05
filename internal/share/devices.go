@@ -208,7 +208,7 @@ func Retire(ctx context.Context, s *store.Store, kd store.KnownDevice, sd store.
 	}
 	switch {
 	case kd.Dev == me.ID:
-		return errors.New("this device cannot retire itself: retire it from another device")
+		return next.New("this device cannot retire itself", next.RetireFromAnother, "")
 	case kd.Retired():
 		return fmt.Errorf("%s is retired in %s already", kd.Name, sd.Abs())
 	}

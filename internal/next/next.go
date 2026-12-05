@@ -43,6 +43,7 @@ const (
 	ForgetIgnored             // forget that a synced directory was ignored, so it can be joined (Arg: its path)
 	MarkMoved                 // say the synced directory moved to where its mark was found (Arg: that path)
 	RejoinAsNewDevice         // a retired device: make a new device, then join again
+	RetireFromAnother         // this device cannot retire itself: retire it from another device
 	TrustAgain                // trust a device again (Arg: its ID's start)
 	NewDeviceID               // another machine uses this ID: give this register a new one
 	NewDeviceIDNothingWritten // the same, nothing written there meanwhile

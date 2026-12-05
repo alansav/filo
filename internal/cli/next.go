@@ -31,6 +31,7 @@ var hints = map[next.Step]string{
 	next.ForgetIgnored:             ": filo journal remove %s forgets that, then it can be joined",
 	next.MarkMoved:                 ": if it moved, filo journal add %s says so; nothing is written here meanwhile",
 	next.RejoinAsNewDevice:         "; to share decisions again, filo device new, then join again",
+	next.RetireFromAnother:         ": retire it from another device",
 	next.TrustAgain:                " (filo journal trust %s trusts it again)",
 	next.NewDeviceID:               " (filo device new gives this register a new one)",
 	next.NewDeviceIDNothingWritten: " (filo device new gives this register a new one); nothing is written there",
