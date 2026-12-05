@@ -576,7 +576,7 @@ func TestSymlinkTargetUncheckable(t *testing.T) {
 		t.Errorf("entries = %v, want keep and an unbroken symlink l", got)
 	}
 	if len(res.Problems) != 1 || res.Problems[0].Path != "l" ||
-		!strings.Contains(res.Problems[0].Error(), "cannot check symlink target") {
+		!strings.Contains(res.Problems[0].Err.Error(), "cannot check symlink target") {
 		t.Errorf("problems = %v, want one for l", res.Problems)
 	}
 	if !res.Covers("l") {

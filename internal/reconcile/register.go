@@ -26,9 +26,6 @@ type Pending struct {
 	copies  int // CopyTags events
 }
 
-// Rel is the file's path relative to its root.
-func (p *Pending) Rel() string { return p.rel }
-
 // PrepareFile checks that the file at rel in root, which the register has no current path for, can be registered by
 // itself, and hashes it. A file that cannot be is refused with why, in a phrase (no error): one a scan of the root
 // skips (its settings, filo's own files, another filesystem), one that is not a regular file, one that cannot be

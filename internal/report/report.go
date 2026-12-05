@@ -476,9 +476,6 @@ type DirGroup struct {
 	Files, Bytes int64
 }
 
-// AbsDir is the directory's absolute path.
-func (g DirGroup) AbsDir() string { return filepath.Join(g.Root, filepath.FromSlash(g.Rel)) }
-
 // DirGroups counts files by their directory, cut at depth levels below the root, largest count first, at most top.
 // A symlink counts as a file but adds no bytes (its size is only the length of its target).
 func DirGroups(items []store.FileItem, depth, top int) []DirGroup {
