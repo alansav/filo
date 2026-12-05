@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/alansav/filo/internal/duplicates"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/view"
@@ -165,7 +166,7 @@ func (e *env) duplicatesList(ctx context.Context, dbBefore string, args []string
 			g := view.DupGroup{Name: path.Base(set.Copies[0].Path), Each: report.Size(set.Size),
 				Facts: []string{report.Plural(int64(len(set.Copies)), "separate file", "separate files")}}
 			for _, cp := range set.Copies { // a set is about those exact files
-				g.Copies = append(g.Copies, view.Copy{Root: cp.RootPath, Rel: cp.Path, Note: keepNote(cp.Candidate)})
+				g.Copies = append(g.Copies, view.Copy{Root: cp.RootPath, Rel: cp.Path, Note: duplicates.KeepNote(cp.Candidate)})
 			}
 			r.Dup(g)
 		}
