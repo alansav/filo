@@ -94,7 +94,7 @@ func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error
 		return err
 	}
 	for _, rf := range res.Refusals {
-		refused = append(refused, setRefusal{path: store.AbsPath(rf.RootPath, rf.Path), reason: rf.Reason})
+		refused = append(refused, setRefusal{path: store.AbsPath(rf.RootPath, rf.Path), reason: says(rf.Reason)})
 	}
 	if len(refused) > 0 {
 		total := len(refused) - len(res.Refusals) + len(ids) // the files given: those found, and paths refused

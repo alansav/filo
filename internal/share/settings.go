@@ -769,7 +769,7 @@ func applyRecords(ctx context.Context, s *store.Store, sd store.SyncedDir, hash,
 		return false, next.Reason{}, err
 	}
 	if len(res.Refusals) > 0 {
-		return true, next.Text(fmt.Sprintf("records of %s not kept here: %s", res.Refusals[0].Path, res.Refusals[0].Reason)), nil
+		return true, res.Refusals[0].Reason.Prefix("records of " + res.Refusals[0].Path + " not kept here: "), nil
 	}
 	return true, next.Reason{}, nil
 }

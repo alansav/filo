@@ -284,8 +284,8 @@ func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur
 		return false, next.Reason{}, err
 	}
 	if len(res.Refusals) > 0 {
-		return false, next.Text(fmt.Sprintf("%s: %s %s not applied yet: %s", res.Refusals[0].Path, key, value,
-			res.Refusals[0].Reason)), nil
+		return false, res.Refusals[0].Reason.Prefix(fmt.Sprintf("%s: %s %s not applied yet: ", res.Refusals[0].Path,
+			key, value)), nil
 	}
 	return true, next.Reason{}, nil
 }

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/alansav/filo/internal/next"
 )
 
 // SetValues is what filo file set gives (docs/design/showing-and-setting.md): each field whose flag is
@@ -51,7 +53,7 @@ func (r SetRow) AbsPath() string { return absPath(r.RootPath, r.Path) }
 // SetRefusal is a file filo file set will not change, and why.
 type SetRefusal struct {
 	RootPath, Path string
-	Reason         string
+	Reason         next.Reason
 }
 
 // SetResult is what filo file set did, or would do.
@@ -141,7 +143,7 @@ func (s *Store) SetFiles(ctx context.Context, ids []int64, v SetValues, now time
 		if err != nil {
 			return res, err
 		}
-		if refusal != "" {
+		if refusal != (next.Reason{}) {
 			res.Refusals = append(res.Refusals, SetRefusal{RootPath: row.RootPath, Path: row.Path, Reason: refusal})
 			continue
 		}
@@ -233,7 +235,8 @@ func (s *Store) SetFiles(ctx context.Context, ids []int64, v SetValues, now time
 }
 
 // checkSet works out one file's new values, or why they cannot be set.
-func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies policyCache) (SetRow, string, error) {
+func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies policyCache) (SetRow, next.Reason,
+	error) {
 	r := SetRow{FileID: id}
 	var deleted sql.NullString
 	var ruleID int64
@@ -245,7 +248,7 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 		Scan(&r.hash, &r.OldFileDate, &r.OldRetention, new(string), &r.OldPolicyValue, &r.OldKeepUntil, &deleted,
 			&ruleID, &r.RuleDir, &r.RulePattern, &r.oldPolicy, &r.kind, &r.size, &r.unreadable)
 	if err != nil {
-		return r, "", fmt.Errorf("read file %d: %w", id, err)
+		return r, next.Reason{}, fmt.Errorf("read file %d: %w", id, err)
 	}
 	if !r.oldPolicy {
 		r.OldPolicyValue = ""
@@ -257,25 +260,25 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 		ORDER BY p.valid_to_scan IS NOT NULL, coalesce(p.valid_to_scan, 0) DESC, p.id DESC LIMIT 1`, id).
 		Scan(&r.RootID, &r.RootPath, &r.Path, &current)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return r, "", fmt.Errorf("read the path of file %d: %w", id, err)
+		return r, next.Reason{}, fmt.Errorf("read the path of file %d: %w", id, err)
 	}
 	switch {
 	case deleted.Valid:
-		return r, "deleted by filo: only present files are set", nil
+		return r, next.Text("deleted by filo: only present files are set"), nil
 	case !current:
-		return r, "missing: only present files are set (run filo scan if it was moved)", nil
+		return r, next.With("missing: only present files are set", next.ScanIfMoved, ""), nil
 	}
 
 	if v.Duplicates != "" {
 		switch {
 		case r.kind != "file":
-			return r, "a symlink: only regular files have copies", nil
+			return r, next.Text("a symlink: only regular files have copies"), nil
 		case r.size == 0:
-			return r, "empty: empty files are never duplicates", nil
+			return r, next.Text("empty: empty files are never duplicates"), nil
 		case !r.hash.Valid || r.hash.String == "":
-			return r, "never read: its content is not known (run filo scan)", nil
+			return r, next.With("never read: its content is not known", next.ScanToRead, ""), nil
 		case r.unreadable:
-			return r, "unreadable: its content cannot be checked", nil
+			return r, next.Text("unreadable: its content cannot be checked"), nil
 		}
 	}
 	r.FileDate, r.Retention = r.OldFileDate, r.OldRetention
@@ -289,7 +292,7 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 	if r.policy = IsPolicyRef(r.Retention); r.policy {
 		p, err := policies.get(ctx, tx, r.Retention)
 		if err != nil {
-			return r, "", err
+			return r, next.Reason{}, err
 		}
 		// A policy that does not exist yet is created with no value (SetResult.NewPolicies), as the CSV's is.
 		r.policyID, r.PolicyValue, value, r.newPolicy = p.id, p.value, p.value, p.id == 0
@@ -300,12 +303,12 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 			what += " (" + value + ")"
 		}
 		if v.SetFileDate {
-			return r, what + " needs a file_date to count from: --no-file-date cannot clear it", nil
+			return r, next.With(what+" needs a file_date to count from", next.KeepFileDate, ""), nil
 		}
-		return r, what + " needs a file_date to count from: add --file-date DATE", nil
+		return r, next.With(what+" needs a file_date to count from", next.GiveFileDate, ""), nil
 	}
 	if r.KeepUntil, err = KeepUntil(r.FileDate, value); err != nil {
-		return r, err.Error(), nil
+		return r, next.Because("", err), nil
 	}
 	r.Unchanged = r.FileDate == r.OldFileDate && r.Retention == r.OldRetention
 	r.Clears = r.Retention == "" && r.OldRetention != ""
@@ -314,7 +317,7 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 	if ruleID == 0 || !r.oldPolicy || r.Retention == r.OldRetention {
 		r.RuleDir, r.RulePattern = "", "" // no rule's policy is replaced
 	}
-	return r, "", nil
+	return r, next.Reason{}, nil
 }
 
 // RulePath is the rule a row's old policy was set by, as "dir/pattern" ("" for none).
@@ -339,7 +342,7 @@ func checkDups(ctx context.Context, tx *sql.Tx, want string, res *SetResult) err
 	var order []string
 	rowOf := map[string]SetRow{} // by absolute path, for refusals
 	refused := map[string]bool{}
-	refuse := func(row SetRow, why string) {
+	refuse := func(row SetRow, why next.Reason) {
 		if !refused[row.AbsPath()] {
 			refused[row.AbsPath()] = true
 			res.Refusals = append(res.Refusals, SetRefusal{RootPath: row.RootPath, Path: row.Path, Reason: why})
@@ -357,7 +360,7 @@ func checkDups(ctx context.Context, tx *sql.Tx, want string, res *SetResult) err
 		d.fileIDs = append(d.fileIDs, row.FileID)
 		rowOf[row.AbsPath()] = row
 		if want == DupRecords && excluded.covers(row.RootID, row.Path) {
-			refuse(row, "under an excluded directory: it is not counted as a copy, so it cannot be a record")
+			refuse(row, next.Text("under an excluded directory: it is not counted as a copy, so it cannot be a record"))
 		}
 	}
 	for _, h := range order {
@@ -410,8 +413,8 @@ func checkDups(ctx context.Context, tx *sql.Tx, want string, res *SetResult) err
 		if want == DupRecords {
 			if namedCopies < 2 {
 				for _, p := range d.Named {
-					refuse(rowOf[p], "records needs two or more copies of one content named: name its other copies "+
-						"too")
+					refuse(rowOf[p], next.Text("records needs two or more copies of one content named: name its other copies "+
+						"too"))
 				}
 				continue
 			}

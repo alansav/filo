@@ -107,6 +107,11 @@ func TestFileSet(t *testing.T) {
 	}
 	filo(ExitOK, "", false, "scan")
 	lacks("missing, next", filo(ExitOK, "", false, "info", in("receipts/coffee-2024.pdf")).stdout, "Next:")
+	// The store's refusals keep their hints.
+	contains("missing", filo(ExitError, "", false, "file", "set", in("receipts/coffee-2024.pdf"), "--retention",
+		"forever").stdout, "missing: only present files are set (run filo scan if it was moved)")
+	contains("file_date kept", filo(ExitError, "", false, "file", "set", taxi, "--retention", "7y",
+		"--no-file-date").stdout, "retention 7y needs a file_date to count from: --no-file-date cannot clear it")
 
 	// Usage.
 	for _, args := range [][]string{{"file", "set", taxi}, {"file", "set", taxi, "--file-date", "2024-01-01", "--no-file-date"},
