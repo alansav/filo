@@ -344,7 +344,7 @@ func (e *env) journalAdd(ctx context.Context, s *store.Store, abs string, yes bo
 			"/, which scans skip")
 		// The rules above it, as the real run lists them (askRulesAbove asks nothing in a dry run).
 		sd := store.SyncedDir{RootID: t.Root.ID, RootPath: t.Root.Path, Dir: t.Rel}
-		above, err := rulesAbove(ctx, s, sd)
+		above, err := share.RulesAbove(ctx, s, sd)
 		if err != nil {
 			return err
 		}
@@ -365,7 +365,7 @@ func (e *env) journalAdd(ctx context.Context, s *store.Store, abs string, yes bo
 	r.Heading("Synced directory marked", view.Where{}, r.Tilde(sd.Abs()))
 	r.Count(view.Neutral, "its decisions are shared through "+r.Tilde(filepath.Join(sd.Abs(), journal.FiloDir))+
 		"/, which scans skip")
-	above, err := rulesAbove(ctx, s, sd)
+	above, err := share.RulesAbove(ctx, s, sd)
 	if err != nil {
 		return err
 	}
@@ -431,7 +431,7 @@ func (e *env) journalJoin(ctx context.Context, s *store.Store, t share.Target, y
 	for _, n := range notes {
 		r.Count(view.Attention, n)
 	}
-	above, err := rulesAbove(ctx, s, sd)
+	above, err := share.RulesAbove(ctx, s, sd)
 	if err != nil {
 		return err
 	}

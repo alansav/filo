@@ -12,6 +12,7 @@ import (
 
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/rules"
+	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/view"
 )
@@ -201,7 +202,7 @@ func (e *env) ruleAdd(ctx context.Context, s *store.Store, arg, pattern, policy 
 	if dry {
 		return nil
 	}
-	under, err := syncedUnder(ctx, s, root.ID, dir)
+	under, err := share.SyncedUnder(ctx, s, root.ID, dir)
 	if err != nil {
 		return err
 	}
@@ -515,7 +516,7 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 			row.Attention = "needs a retention"
 			attention++
 		}
-		if under, err := syncedUnder(ctx, s, x.RootID, x.Dir); err != nil {
+		if under, err := share.SyncedUnder(ctx, s, x.RootID, x.Dir); err != nil {
 			return err
 		} else {
 			for _, sd := range under {
