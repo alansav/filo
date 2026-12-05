@@ -206,40 +206,26 @@ func (e *env) duplicatesExclude(ctx context.Context, s *store.Store, arg string)
 		return err
 	}
 	abs := store.AbsPath(root.Path, dir)
-	r := e.view
-	if covering, ok, err := s.Exclusion(ctx, root.ID, dir); err != nil {
+	x, err := duplicates.Exclude(ctx, s, root, dir, now())
+	if err != nil {
 		return err
-	} else if ok {
+	}
+	r := e.view
+	if x.Already {
 		r.Heading("Already excluded", view.Where{Roots: []string{abs}})
-		if covering != dir {
-			r.CountName(view.Neutral, "through ", store.AbsPath(root.Path, covering), "")
+		if x.Covering != dir {
+			r.CountName(view.Neutral, "through ", store.AbsPath(root.Path, x.Covering), "")
 		}
 		return nil
 	}
-	before, err := s.GroupCount(ctx)
-	if err != nil {
-		return err
-	}
-	replaced, err := s.Exclude(ctx, root.ID, dir, now())
-	if err != nil {
-		return err
-	}
-	after, err := s.GroupCount(ctx)
-	if err != nil {
-		return err
-	}
-	files, _, err := s.FilesUnder(ctx, root.ID, dir)
-	if err != nil {
-		return err
-	}
 	r.Heading("Excluded", view.Where{Roots: []string{abs}})
-	r.Count(view.Neutral, report.Plural(files, "file", "files")+" under it no longer "+verb(files, "counts", "count")+
-		" as duplicates (still scanned, retentions unchanged)")
-	if len(replaced) > 0 {
-		r.Count(view.Neutral, "replaces "+report.Plural(int64(len(replaced)), "exclusion", "exclusions")+
-			" under it: "+strings.Join(replaced, ", "))
+	r.Count(view.Neutral, report.Plural(x.Files, "file", "files")+" under it no longer "+verb(x.Files, "counts",
+		"count")+" as duplicates (still scanned, retentions unchanged)")
+	if len(x.Replaced) > 0 {
+		r.Count(view.Neutral, "replaces "+report.Plural(int64(len(x.Replaced)), "exclusion", "exclusions")+
+			" under it: "+strings.Join(x.Replaced, ", "))
 	}
-	r.Count(view.Neutral, groupChange(before, after))
+	r.Count(view.Neutral, groupChange(x.Before, x.After))
 	r.Blank()
 	r.Next("Next: filo duplicates include " + shellQuote(abs) + " to undo it")
 	return nil
@@ -253,143 +239,78 @@ func (e *env) duplicatesInclude(ctx context.Context, s *store.Store, arg string)
 	if err != nil {
 		return err
 	}
-	fi, statErr := os.Stat(p)
-	if statErr == nil && fi.IsDir() {
-		root, dir, err := s.Resolve(ctx, p)
-		if err != nil {
-			return err
-		}
-		return e.includeDir(ctx, s, root, dir)
-	}
-	var root store.Root
-	var rel string
-	if statErr == nil {
-		// A file on disk: found through its directory, which resolves symlinks above it as a scan saw them.
-		var dir string
-		if root, dir, err = s.Resolve(ctx, filepath.Dir(p)); err != nil {
-			return err
-		}
-		rel = path.Join(dir, filepath.Base(p))
-	} else {
-		if root, rel, err = s.Locate(ctx, p); err != nil {
-			return err
-		}
-		// Gone from the disk: its own exclusion is still to be undone.
-		if covering, ok, err := s.Exclusion(ctx, root.ID, rel); err != nil {
-			return err
-		} else if ok && covering == rel {
-			return e.includeDir(ctx, s, root, rel)
-		}
-	}
-	abs := store.AbsPath(root.Path, rel)
-	f, err := s.FileAt(ctx, root.ID, rel)
+	in, isDir, f, err := duplicates.Include(ctx, s, p)
 	if errors.Is(err, store.ErrNoFile) {
-		return fmt.Errorf("%s: %w", abs, err)
-	} else if err != nil {
-		return err
+		return fmt.Errorf("%s: %w", store.AbsPath(f.Root.Path, f.Rel), err)
 	}
-	r := e.view
-	before, err := s.GroupCount(ctx)
 	if err != nil {
 		return err
 	}
-	name, each := path.Base(rel), report.Size(f.Size)+" each"
+	if isDir {
+		e.includedDir(in)
+		return nil
+	}
+	r := e.view
+	abs := store.AbsPath(f.Root.Path, f.Rel)
+	name, each := path.Base(f.Rel), report.Size(f.File.Size)+" each"
 	var heading, facts, what string
-	switch {
-	case f.RecordSet != 0:
-		if err := s.RemoveRecordSet(ctx, f.RecordSet); err != nil {
-			return err
-		}
-		heading, facts = "Duplicates again", report.Plural(f.SetSize, "separate file", "separate files")
+	switch f.Undid {
+	case duplicates.IncludedRecords:
+		heading, facts = "Duplicates again", report.Plural(f.File.SetSize, "separate file", "separate files")
 		what = "no longer kept as separate files"
-	case f.Always:
-		if err := s.RemoveAlways(ctx, f.Hash); err != nil {
-			return err
-		}
-		heading, facts, what = "Duplicate again", report.Plural(f.Copies, "copy", "copies"), "no longer marked always"
+	case duplicates.IncludedAlways:
+		heading, facts, what = "Duplicate again", report.Plural(f.File.Copies, "copy", "copies"), "no longer marked always"
 	default:
-		excluded, ok, err := s.Exclusion(ctx, root.ID, rel)
-		if err != nil {
-			return err
-		}
 		r.Heading("Nothing to include", view.Where{Roots: []string{abs}})
-		if ok {
-			r.CountName(view.Neutral, "not marked always or kept as a separate file; ", store.AbsPath(root.Path, excluded),
-				" is excluded: filo duplicates include "+shellQuote(store.AbsPath(root.Path, excluded))+" counts it again")
+		if f.Excluded {
+			excluded := store.AbsPath(f.Root.Path, f.ExcludedBy)
+			r.CountName(view.Neutral, "not marked always or kept as a separate file; ", excluded,
+				" is excluded: filo duplicates include "+shellQuote(excluded)+" counts it again")
 			return nil
 		}
 		r.Count(view.Neutral, "not excluded, marked always or kept as a separate file: it already counts as a duplicate")
 		return nil
 	}
-	after, err := s.GroupCount(ctx)
-	if err != nil {
-		return err
-	}
 	r.Heading(heading, view.Where{}, name, each, facts)
-	r.Count(view.Neutral, what+": "+groupChange(before, after))
-	if f.RecordSet != 0 && f.Always {
+	r.Count(view.Neutral, what+": "+groupChange(f.Before, f.After))
+	if f.Undid == duplicates.IncludedRecords && f.File.Always {
 		r.Count(view.Neutral, "its content is still always: filo duplicates include "+shellQuote(abs)+
 			" again counts it as a duplicate")
 	}
-	if excluded, ok, err := s.Exclusion(ctx, root.ID, rel); err != nil {
-		return err
-	} else if ok {
-		dirAbs := store.AbsPath(root.Path, excluded)
+	if f.Excluded {
+		dirAbs := store.AbsPath(f.Root.Path, f.ExcludedBy)
 		r.CountName(view.Neutral, "", dirAbs, " is still excluded: filo duplicates include "+shellQuote(dirAbs)+
 			" counts it again")
 	}
 	return nil
 }
 
-// includeDir removes a directory's own exclusion, or says which exclusion covers it.
-func (e *env) includeDir(ctx context.Context, s *store.Store, root store.Root, dir string) error {
-	abs := store.AbsPath(root.Path, dir)
+// includedDir shows what duplicates.IncludeDir did with a directory: its own exclusion removed, or which exclusion
+// covers it, or which are under it.
+func (e *env) includedDir(in duplicates.IncludedDir) {
+	abs := store.AbsPath(in.Root.Path, in.Dir)
 	r := e.view
-	covering, ok, err := s.Exclusion(ctx, root.ID, dir)
-	if err != nil {
-		return err
-	}
 	switch {
-	case ok && covering != dir:
-		parent := store.AbsPath(root.Path, covering)
+	case in.Covered:
+		parent := store.AbsPath(in.Root.Path, in.Covering)
 		r.Heading("Not excluded itself", view.Where{Roots: []string{abs}})
 		r.CountName(view.Neutral, "", parent, " is: filo duplicates include "+shellQuote(parent)+
 			" counts all of it again")
-		return nil
-	case !ok:
-		under, err := s.ExclusionsUnder(ctx, root.ID, dir)
-		if err != nil {
-			return err
-		}
+		return
+	case !in.Done:
 		r.Heading("Nothing to include", view.Where{Roots: []string{abs}})
-		if len(under) > 0 {
-			r.Count(view.Neutral, "not excluded itself; "+report.Plural(int64(len(under)), "exclusion",
-				"exclusions")+" under it: "+strings.Join(under, ", ")+" (filo duplicates lists them)")
+		if len(in.Under) > 0 {
+			r.Count(view.Neutral, "not excluded itself; "+report.Plural(int64(len(in.Under)), "exclusion",
+				"exclusions")+" under it: "+strings.Join(in.Under, ", ")+" (filo duplicates lists them)")
 		} else {
 			r.Count(view.Neutral, "not excluded: its files already count as duplicates")
 		}
-		return nil
-	}
-	before, err := s.GroupCount(ctx)
-	if err != nil {
-		return err
-	}
-	if _, err := s.Include(ctx, root.ID, dir); err != nil {
-		return err
-	}
-	after, err := s.GroupCount(ctx)
-	if err != nil {
-		return err
-	}
-	files, _, err := s.FilesUnder(ctx, root.ID, dir)
-	if err != nil {
-		return err
+		return
 	}
 	r.Heading("Included again", view.Where{Roots: []string{abs}})
-	r.Count(view.Neutral, report.Plural(files, "file", "files")+" under it "+verb(files, "counts", "count")+
+	r.Count(view.Neutral, report.Plural(in.Files, "file", "files")+" under it "+verb(in.Files, "counts", "count")+
 		" as duplicates again")
-	r.Count(view.Neutral, groupChange(before, after))
+	r.Count(view.Neutral, groupChange(in.Before, in.After))
 	r.Blank()
 	r.Next("Next: filo duplicates export -o FILE to decide them")
-	return nil
 }
