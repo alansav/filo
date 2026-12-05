@@ -374,7 +374,7 @@ func TestMigrateFromV8(t *testing.T) {
 		t.Errorf("row counts after upgrade: %v, %v", counts, err)
 	}
 	if notes := s.UpgradeNotes(); len(notes) != 0 {
-		t.Errorf("UpgradeNotes = %q, want none", notes)
+		t.Errorf("UpgradeNotes = %+v, want none", notes)
 	}
 }
 

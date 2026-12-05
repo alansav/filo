@@ -1,10 +1,11 @@
 package store
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+
+	"github.com/alansav/filo/internal/next"
 )
 
 // DefaultDBPath is where the register lives when no --db is given: the user's data directory, outside every root.
@@ -19,13 +20,13 @@ func defaultDBPath(goos string, getenv func(string) string, home func() (string,
 	case "windows":
 		dir := getenv("LocalAppData")
 		if dir == "" {
-			return "", errors.New("cannot find the data directory: %LocalAppData% is not set; use --db")
+			return "", next.New("cannot find the data directory: %LocalAppData% is not set", next.UseDB, "")
 		}
 		return filepath.Join(dir, "filo", DBFileName), nil
 	case "darwin", "ios":
 		h, err := home()
 		if err != nil || h == "" {
-			return "", errors.New("cannot find the home directory; use --db")
+			return "", next.New("cannot find the home directory", next.UseDB, "")
 		}
 		return filepath.Join(h, "Library", "Application Support", "filo", DBFileName), nil
 	default:
@@ -35,7 +36,7 @@ func defaultDBPath(goos string, getenv func(string) string, home func() (string,
 		}
 		h, err := home()
 		if err != nil || h == "" {
-			return "", errors.New("cannot find the home directory; use --db")
+			return "", next.New("cannot find the home directory", next.UseDB, "")
 		}
 		return filepath.Join(h, ".local", "share", "filo", DBFileName), nil
 	}

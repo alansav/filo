@@ -353,7 +353,7 @@ func (e *env) open(ctx context.Context, db string) (*store.Store, error) {
 	}
 	// What the schema upgrade this run made dropped or changed, said once (docs/design/duplicates.md, Register).
 	for _, note := range s.UpgradeNotes() {
-		e.errorLine("warning: " + note)
+		e.errorLine("warning: " + says(note))
 	}
 	// Every run reads the synced directories' journals before it changes anything, so what it decides is decided on
 	// what the other devices decided (docs/design/sharing.md, Timing). What it finds is

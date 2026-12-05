@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/alansav/filo/internal/next"
 )
 
 // Restoring a snapshot as the register (docs/design/register-snapshots.md, "Restoring"). PrepareRestore does all the
@@ -46,9 +48,9 @@ type RestoreCounts struct {
 // RestorePlan is what a prepared restore will do, for the question asked before it.
 type RestorePlan struct {
 	Snapshot     SnapshotFile
-	UpgradedFrom int      // the snapshot's schema version when the copy was upgraded; 0 when it was current
-	UpgradeNotes []string // what that upgrade dropped or changed
-	NewDevice    bool     // the snapshot predates device identities (schema 14): restored, this is a new device
+	UpgradedFrom int           // the snapshot's schema version when the copy was upgraded; 0 when it was current
+	UpgradeNotes []next.Reason // what that upgrade dropped or changed
+	NewDevice    bool          // the snapshot predates device identities (schema 14): restored, this is a new device
 	Then         RestoreCounts
 
 	// The current register, read without opening it the way Open does. Current is what Peek found; CurrentProblem

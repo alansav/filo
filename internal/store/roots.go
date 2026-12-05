@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/alansav/filo/internal/fsid"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/walk"
 )
 
@@ -247,8 +248,7 @@ func overlap(p string, id fsid.ID, e Root) (string, error) {
 		return "", nil // nested across filesystems: both stay roots
 	}
 	if inside {
-		return "", fmt.Errorf("%w: %s is already inside root %s; scan just that directory with: filo scan %s",
-			ErrRootOverlap, p, e.Path, p)
+		return "", next.Wrap(fmt.Errorf("%w: %s is already inside root %s", ErrRootOverlap, p, e.Path), next.ScanInside, p)
 	}
 	// e is inside p: by path, or below an alias of p (a bind mount).
 	base := p
@@ -312,7 +312,7 @@ func (s *Store) RootAt(ctx context.Context, path string) (Root, error) {
 			return r, nil
 		}
 	}
-	return Root{}, fmt.Errorf("%w: %s is not a root (filo roots lists them)", ErrNoRoot, p)
+	return Root{}, next.Wrap(fmt.Errorf("%w: %s is not a root", ErrNoRoot, p), next.ListRoots, "")
 }
 
 // SetSettings replaces the settings of the root at path (see RootAt) and returns the root as it was and as it is
@@ -373,7 +373,7 @@ func (s *Store) Resolve(ctx context.Context, target string) (Root, string, error
 		}
 	}
 	if base == "" {
-		return Root{}, "", fmt.Errorf("%w: %s; add it with `filo roots add`", ErrNoRoot, p)
+		return Root{}, "", next.Wrap(fmt.Errorf("%w: %s", ErrNoRoot, p), next.AddRoot, "")
 	}
 
 	if err := CheckRoot(best); err != nil {

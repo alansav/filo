@@ -320,6 +320,9 @@ func (e *env) policyRemove(ctx context.Context, s *store.Store, name string) err
 		if perr != nil {
 			return perr
 		}
+		if p.Files == 0 { // its rules use it: the store's refusal says so
+			return err
+		}
 		return fmt.Errorf("%s is used by %s: rename it into another policy first (filo retention rename %s NAME)",
 			p.Name, view.Plural(p.Files, "file", "files"), p.Name)
 	}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/tags"
 )
 
@@ -18,11 +19,11 @@ import (
 
 var (
 	// ErrIndexExists means the directory has an index of that name already.
-	ErrIndexExists = errors.New("the directory has an index of that name already (filo indexes lists them)")
+	ErrIndexExists = next.New("the directory has an index of that name already", next.ListIndexes, "")
 	// ErrIndexName means an index name Filo does not take.
 	ErrIndexName = errors.New("an index name holds letters, digits, - and _, and starts with a letter or digit")
 	// ErrNoIndex means no index with that ID.
-	ErrNoIndex = errors.New("no such index (filo indexes lists them)")
+	ErrNoIndex = next.New("no such index", next.ListIndexes, "")
 )
 
 // TagIndex is a tag index: its directory in a root, its name, and what was last written for it.

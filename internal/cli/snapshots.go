@@ -258,7 +258,6 @@ func restorePlan(p store.RestorePlan) view.RestorePlan {
 	v := view.RestorePlan{
 		Snapshot:     snapshotRow(p.Snapshot),
 		UpgradedFrom: p.UpgradedFrom,
-		UpgradeNotes: p.UpgradeNotes,
 		NewDevice:    p.NewDevice,
 		Then:         view.RestoreCounts(p.Then),
 		CurrentRead:  p.CurrentRead,
@@ -270,6 +269,9 @@ func restorePlan(p store.RestorePlan) view.RestorePlan {
 	}
 	if !p.CurrentRead {
 		v.CurrentProblem = p.CurrentText()
+	}
+	for _, n := range p.UpgradeNotes {
+		v.UpgradeNotes = append(v.UpgradeNotes, says(n))
 	}
 	return v
 }

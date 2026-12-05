@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/rules"
 )
 
@@ -43,7 +44,7 @@ func TestMigrateFromV9(t *testing.T) {
 		t.Errorf("row counts after upgrade: %v, %v", counts, err)
 	}
 	if notes := s.UpgradeNotes(); len(notes) != 0 {
-		t.Errorf("UpgradeNotes = %q, want none", notes)
+		t.Errorf("UpgradeNotes = %+v, want none", notes)
 	}
 }
 
@@ -203,8 +204,10 @@ func TestPoliciesAndRules(t *testing.T) {
 	e := newReviewEnv(t)
 	e.addRule("bank", "", "bils")
 	if err := e.s.RemovePolicy(e.ctx, "bils", policyNow); !errors.Is(err, ErrPolicyInUse) ||
-		!strings.Contains(err.Error(), "1 rule ") {
+		!strings.Contains(err.Error(), "1 rule:") {
 		t.Errorf("remove a policy a rule names: %v, want ErrPolicyInUse naming 1 rule", err)
+	} else if step, _ := next.Of(err); step != next.ListRules {
+		t.Errorf("remove a policy a rule names: next step %v, want ListRules", step)
 	}
 	if _, err := e.s.MovePolicy(e.ctx, "bils", "bills", policyNow); err != nil { // a rename
 		t.Fatal(err)

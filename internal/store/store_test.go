@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/alansav/filo/internal/next"
 )
 
 func mustOpen(t *testing.T, opt Options) *Store {
@@ -118,6 +120,9 @@ func TestDefaultDBPath(t *testing.T) {
 			got, err := defaultDBPath(tc.goos, env(tc.env), tc.home)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
+			}
+			if step, _ := next.Of(err); err != nil && step != next.UseDB {
+				t.Errorf("next step %v, want UseDB", step)
 			}
 			if got != tc.want {
 				t.Errorf("got %q, want %q", got, tc.want)

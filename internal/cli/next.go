@@ -9,7 +9,21 @@ import (
 // hints words each next step a package returns as what to type, the one table of them (docs/design/terminal-output.md,
 // "Hints are the CLI's"). Each is added after the reason or error it follows, separator included, so it reads as one
 // sentence; %s is the step's argument.
-var hints = map[next.Step]string{}
+var hints = map[next.Step]string{
+	next.UseDB:                 "; use --db",
+	next.DecideDuplicatesAgain: "; run filo duplicates export again to decide %s",
+	next.ListPolicies:          " (filo retention lists them)",
+	next.ListRules:             " (filo rules lists them)",
+	next.ListRoots:             " (filo roots lists them)",
+	next.ListIndexes:           " (filo indexes lists them)",
+	next.AddRoot:               "; add it with `filo roots add`",
+	next.ScanInside:            "; scan just that directory with: filo scan %s",
+	next.ScanToRead:            " (run filo scan)",
+	next.ScanIfMoved:           " (run filo scan if it was moved)",
+	next.CheckPathOrScan:       ": check the path, or run filo scan",
+	next.GiveFileDate:          ": add --file-date DATE",
+	next.KeepFileDate:          ": --no-file-date cannot clear it",
+}
 
 // hint words a next step, "" for none.
 func hint(s next.Step, arg string) string {
@@ -19,6 +33,9 @@ func hint(s next.Step, arg string) string {
 	}
 	return strings.ReplaceAll(h, "%s", arg)
 }
+
+// says words a reason with its next step.
+func says(r next.Reason) string { return r.Text + hint(r.Step, r.Arg) }
 
 // errText words an error with the next step it carries, if any: every error a command shows goes through it.
 func errText(err error) string {

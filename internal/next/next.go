@@ -8,8 +8,34 @@ import "errors"
 // Step is a kind of next step. Some take an argument (a path, a name), carried next to it as Arg.
 type Step int
 
-// None is no next step: the text says all there is.
-const None Step = 0
+// The steps. Each names what to do, not how: the front end words it (in the CLI, a command to type).
+const (
+	None Step = iota // no next step: the text says all there is
+
+	// The register and its database.
+	UseDB                 // say which database to use
+	DecideDuplicatesAgain // export the duplicates again to decide them (Arg: "it" or "them")
+
+	// Lists to look a name up in.
+	ListPolicies // the retention policies
+	ListRules    // the directory rules
+	ListRoots    // the roots
+	ListIndexes  // the tag indexes
+
+	// Roots and scans.
+	AddRoot         // add the path as a root
+	ScanInside      // scan the directory inside a root (Arg: its path)
+	ScanToRead      // scan, so the file is read
+	ScanIfMoved     // scan, if the file was moved
+	CheckPathOrScan // check the path given, or scan
+	GiveFileDate    // give a file_date along with the retention
+	KeepFileDate    // a file_date cannot be cleared while the retention counts from it
+
+	endSteps // after the last step: Valid stops here
+)
+
+// Valid says whether s is one of the steps, None left out (for a front end's test that it words them all).
+func Valid(s Step) bool { return s > None && s < endSteps }
 
 // Reason is a refusal or a skip reason: its text, then the step that deals with it.
 type Reason struct {

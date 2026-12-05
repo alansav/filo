@@ -1,0 +1,66 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/alansav/filo/internal/next"
+)
+
+// TestHintsWordEveryStep: every step a package can return has its wording here (docs/design/terminal-output.md,
+// "Hints are the CLI's").
+func TestHintsWordEveryStep(t *testing.T) {
+	for s := next.None + 1; next.Valid(s); s++ {
+		if hints[s] == "" {
+			t.Errorf("next.Step %d has no hint", s)
+		}
+	}
+	if len(hints) != int(countSteps()) {
+		t.Errorf("%d hints for %d steps: one words a step that is not", len(hints), countSteps())
+	}
+	tests := []struct {
+		name string
+		got  string
+		want string
+	}{
+		{"error with a step", errText(fmt.Errorf("x: %w", next.New("gone", next.ScanInside, "/a b"))),
+			"x: gone; scan just that directory with: filo scan /a b"},
+		{"error without one", errText(errors.New("gone")), "gone"},
+		{"reason with a step", says(next.With("gone", next.ListRoots, "")), "gone (filo roots lists them)"},
+		{"reason without one", says(next.Text("gone")), "gone"},
+	}
+	for _, tt := range tests {
+		if tt.got != tt.want {
+			t.Errorf("%s: %q, want %q", tt.name, tt.got, tt.want)
+		}
+	}
+}
+
+func countSteps() next.Step {
+	n := next.Step(0)
+	for next.Valid(n + 1) {
+		n++
+	}
+	return n
+}
+
+// TestStoreHints: the store's refusals, worded with their next step as before they carried one.
+func TestStoreHints(t *testing.T) {
+	ct := newCLITest(t)
+	ct.write("a/f", "x")
+	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
+	other := filepath.Join(ct.work, "other")
+	if err := os.Mkdir(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ct.contains("not a root", ct.filo(ExitError, "", false, "roots", "set", other, "--include-hidden").stderr,
+		"is not a root (filo roots lists them)\n")
+	ct.contains("under no root", ct.filo(ExitError, "", false, "export", other, "-o",
+		filepath.Join(ct.work, "l.csv")).stderr, other+"; add it with `filo roots add`\n")
+	ct.contains("no such file", ct.filo(ExitError, "", false, "duplicates", "include",
+		filepath.Join(ct.root, "zz")).stderr,
+		"not a file in the register, nor an excluded directory: check the path, or run filo scan\n")
+}

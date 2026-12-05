@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/alansav/filo/internal/next"
 )
 
 // Named retention policies (docs/design/lifespan.md, docs/design/named-retention-policies.md): a retention written once
@@ -45,7 +47,7 @@ var (
 	// ErrPolicyName means a name that cannot be a policy's.
 	ErrPolicyName = errors.New("a policy name is letters, digits, - and _, starting with a letter, and not forever")
 	// ErrNoPolicy means there is no policy of that name.
-	ErrNoPolicy = errors.New("no such policy (filo retention lists them)")
+	ErrNoPolicy = next.New("no such policy", next.ListPolicies, "")
 	// ErrPolicyExists means a policy of that name exists already.
 	ErrPolicyExists = errors.New("a policy of that name exists already")
 	// ErrPolicyInUse means a policy that present files use, which is not removed.
@@ -459,8 +461,8 @@ func (s *Store) RemovePolicy(ctx context.Context, name string, now time.Time) er
 		if err != nil {
 			return err
 		}
-		return fmt.Errorf("%s is used by %d %s (filo rules lists them): %w", p.Name, n, plural(n, "rule", "rules"),
-			ErrPolicyInUse)
+		return next.Wrap(fmt.Errorf("%s is used by %d %s: %w", p.Name, n, plural(n, "rule", "rules"), ErrPolicyInUse),
+			next.ListRules, "")
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE files SET policy_id = NULL, rule_id = NULL,
 		retention = CASE WHEN ? AND file_date IS NULL THEN NULL ELSE ? END WHERE policy_id = ?`,

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+
+	"github.com/alansav/filo/internal/next"
 )
 
 // What is not counted as duplicates on purpose (docs/design/duplicates.md, "filo duplicates"): excluded
@@ -217,7 +219,7 @@ type PresentFile struct {
 }
 
 // ErrNoFile means no present file is registered at a path.
-var ErrNoFile = errors.New("not a file in the register, nor an excluded directory: check the path, or run filo scan")
+var ErrNoFile = next.New("not a file in the register, nor an excluded directory", next.CheckPathOrScan, "")
 
 // FileAt returns the present regular file at path in a root, with its copy as the list sees it: the content's
 // copies merged as loadContents merges them (hard links one copy), so a hard link of a record is a record too. A file

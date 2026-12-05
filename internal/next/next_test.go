@@ -51,3 +51,9 @@ func TestReason(t *testing.T) {
 		t.Errorf("With = %+v", r)
 	}
 }
+
+func TestValid(t *testing.T) {
+	if Valid(None) || !Valid(None+1) || Valid(endSteps) {
+		t.Errorf("Valid: None %v, the first step %v, past the last %v", Valid(None), Valid(None+1), Valid(endSteps))
+	}
+}
