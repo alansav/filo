@@ -112,8 +112,8 @@ Synced directories   1 joined
 
 ~/Sync                                                                2 devices
   [!] laptop retired this device here: it writes nothing more; to share decisions again, filo device new, then join again
-    laptop   <laptop fingerprint>   <laptop id> . trusted . last seen <time> . 6 lines . has this device's latest
     desktop  <desktop fingerprint>   <desktop id> . this device . last seen <time> . 1 line
+    laptop   <laptop fingerprint>   <laptop id> . trusted . last seen <time> . 6 lines . has this device's latest
 
 $ filo journal remove ~/Sync
 Leave   ~/Sync

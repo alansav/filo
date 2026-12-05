@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -590,6 +591,27 @@ func deviceDir(ctx context.Context, s *store.Store, kd store.KnownDevice, dirArg
 		"(trust is per synced directory; filo journal lists them)", kd.Name, len(in))}
 }
 
+// journalOrder is the order filo journal lists a synced directory's devices in (docs/design/sharing.md,
+// "Commands"): this device first, then the others by name, by ID where names are the same. It sorts a copy.
+func journalOrder(js []store.JournalState, me string, byDev map[string]store.KnownDevice) []store.JournalState {
+	out := slices.Clone(js)
+	slices.SortFunc(out, func(a, b store.JournalState) int {
+		switch {
+		case a.Dev == b.Dev:
+			return 0
+		case a.Dev == me:
+			return -1
+		case b.Dev == me:
+			return 1
+		}
+		if c := strings.Compare(byDev[a.Dev].Name, byDev[b.Dev].Name); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Dev, b.Dev)
+	})
+	return out
+}
+
 // renderDevices writes the devices of one synced directory: each one's name and key fingerprint, whether it is
 // trusted (and who vouched for it), when it last ran there, and whether it has this device's latest decisions.
 func (e *env) renderDevices(dr share.DirReport, me string, devs []store.KnownDevice) {
@@ -605,7 +627,7 @@ func (e *env) renderDevices(dr share.DirReport, me string, devs []store.KnownDev
 		}
 	}
 	var fields []view.Field
-	for _, j := range dr.Journals {
+	for _, j := range journalOrder(dr.Journals, me, byDev) {
 		if j.Seq == 0 && j.Dev != me {
 			continue // only its standing here (vouched for): no journal of its read yet
 		}
