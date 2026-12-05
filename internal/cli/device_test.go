@@ -94,3 +94,26 @@ func TestDeviceNew(t *testing.T) {
 		t.Fatal("device new -y kept the ID")
 	}
 }
+
+// TestDeviceGolden: filo device, device name and device new at a terminal. The ID, the key's fingerprint
+// and its first name are random, so they show as <name>, <id>, <fingerprint>, and <new id>, <new fingerprint>
+// after device new.
+func TestDeviceGolden(t *testing.T) {
+	ct := newCLITest(t)
+	var out string
+	step := func(stdin string, args ...string) {
+		t.Helper()
+		out += "$ filo " + strings.Join(args, " ") + "\n" + ct.filo(ExitOK, stdin, true, args...).stdout + "\n"
+	}
+	first := ct.filo(ExitOK, "", false, "device").stdout
+	step("", "device")
+	step("", "device", "name", "desktop")
+	step("y\n", "device", "new")
+	step("", "device")
+	again := ct.filo(ExitOK, "", false, "device").stdout
+	name := regexp.MustCompile(`This device +(\S+)`).FindStringSubmatch(first)[1]
+	out = strings.NewReplacer(name, "<name>", deviceLine(t, first, "ID"), "<id>",
+		deviceLine(t, first, "fingerprint"), "<fingerprint>", deviceLine(t, again, "ID"), "<new id>",
+		deviceLine(t, again, "fingerprint"), "<new fingerprint>").Replace(out)
+	golden(t, "device.txt", ct.root, out)
+}
