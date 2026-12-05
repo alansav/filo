@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -742,4 +743,81 @@ func TestTagKeyDefinitionsThroughTheCommands(t *testing.T) {
 	b.contains("b's held key", b.filo(0, "", false, "tags", "info", "paid:").stdout, "date", "deduced on another device")
 	b.contains("b's refusal", b.filo(ExitError, "", false, "tag", b.in("Sync/y.pdf"), "paid:soon").stdout,
 		"paid:soon is not a date")
+}
+
+// TestJournalGolden: two devices sharing decisions through a synced directory, at a terminal (docs/design/sharing.md):
+// marking it, joining, trusting and untrusting, a tag index one wrote listed on the other, restoring a lost journal, retiring a device,
+// leaving and ignoring. Each device's root is its home (~), a # line says which device runs the steps after it, and
+// the random IDs, fingerprints and times show as placeholders.
+func TestJournalGolden(t *testing.T) {
+	lap, desk := newCLITest(t), newCLITest(t)
+	setNow(t, time.Date(2026, 11, 28, 14, 3, 0, 0, time.Local))
+	for _, c := range []*cliTest{lap, desk} {
+		c.write("Sync/bills/gas.pdf", "gas")
+	}
+	lap.filo(ExitOK, "", false, "device", "name", "laptop")
+	desk.filo(ExitOK, "", false, "device", "name", "desktop")
+	// The devices are listed by ID, which is random: the desktop gets new ones until its ID sorts after the laptop's.
+	lapID := deviceLine(t, lap.filo(ExitOK, "", false, "device").stdout, "ID")
+	for deviceLine(t, desk.filo(ExitOK, "", false, "device").stdout, "ID") < lapID {
+		desk.filo(ExitOK, "", false, "device", "new", "-y")
+	}
+	lap.filo(ExitOK, "", false, "roots", "add", lap.root)
+	desk.filo(ExitOK, "", false, "roots", "add", desk.root)
+	lap.env["HOME"], desk.env["HOME"] = lap.root, desk.root // paths show as ~/Sync
+	var out strings.Builder
+	var on *cliTest
+	step := func(c *cliTest, stdin string, args ...string) {
+		t.Helper()
+		if c != on {
+			out.WriteString(map[*cliTest]string{lap: "# on the laptop\n", desk: "# on the desktop\n"}[c])
+			on = c
+		}
+		r := c.filo(ExitOK, stdin, true, args...)
+		out.WriteString("$ filo " + strings.Join(args, " ") + "\n" + r.stdout + r.stderr + "\n")
+	}
+	step(lap, "", "journal", "add", lap.in("Sync"))
+	step(lap, "", "journal")
+	copyFilo(t, lap, desk, "Sync")
+	step(desk, "y\n", "journal", "add", desk.in("Sync"))
+	copyFilo(t, desk, lap, "Sync")
+	step(lap, "", "journal")
+	step(lap, "y\n", "journal", "trust", "desktop")
+	step(lap, "y\n", "journal", "untrust", "desktop")
+	step(lap, "y\n", "journal", "trust", "desktop")
+	copyFilo(t, lap, desk, "Sync")
+	desk.filo(ExitOK, "", false, "scan")
+
+	// A tag index in the synced directory, written by the laptop: the desktop lists it.
+	lap.filo(ExitOK, "", false, "indexes", "add", lap.in("Sync"))
+	copyFilo(t, lap, desk, "Sync")
+	copyIndex(t, lap, desk, "Sync", "index")
+	step(desk, "", "indexes")
+
+	// The laptop's journal lost on the desktop: restored from its register.
+	if err := os.Remove(desk.in("Sync/.filo/journal." + lapID)); err != nil {
+		t.Fatal(err)
+	}
+	step(desk, "y\n", "journal", "restore", "laptop")
+
+	step(lap, "y\n", "journal", "retire", "desktop")
+	copyFilo(t, lap, desk, "Sync")
+	desk.filo(ExitOK, "", false, "scan")
+	step(desk, "", "journal")
+	step(desk, "y\n", "journal", "remove", desk.in("Sync"))
+	step(desk, "", "journal", "ignore", desk.in("Sync"))
+
+	got := out.String()
+	for _, c := range []struct {
+		ct   *cliTest
+		name string
+	}{{lap, "laptop"}, {desk, "desktop"}} {
+		dev := c.ct.filo(ExitOK, "", false, "device").stdout
+		id := deviceLine(t, dev, "ID")
+		got = strings.NewReplacer(c.ct.root, "~", id, "<"+c.name+" id>", id[:8], "<"+c.name+" id>",
+			deviceLine(t, dev, "fingerprint"), "<"+c.name+" fingerprint>").Replace(got)
+	}
+	got = regexp.MustCompile(`\d{4}-\d\d-\d\d \d\d:\d\d`).ReplaceAllString(got, "<time>")
+	got = regexp.MustCompile(`\(ID [a-z2-7]{8}\)`).ReplaceAllString(got, "(ID <directory id>)")
+	golden(t, "journal.txt", "<no root>", got)
 }
