@@ -117,7 +117,7 @@ func (s *Store) Close() error {
 	var errs []error
 	ctx := context.Background() // an interrupted run still gets its snapshot
 	if s.changed {
-		now := time.Now()
+		now := clock()
 		if err := s.recordWrite(ctx, now); err != nil {
 			errs = append(errs, fmt.Errorf("record the time of this change: %w", err))
 		}
@@ -362,7 +362,7 @@ func check(ctx context.Context, db *sql.DB, dbPath string) ([]string, error) {
 	}
 	// A copy of the database as it was, kept outside the rotation, before anything is changed. No copy, no upgrade.
 	if v < SchemaVersion {
-		if err := snapshotBeforeUpgrade(ctx, db, dbPath, v, time.Now()); err != nil {
+		if err := snapshotBeforeUpgrade(ctx, db, dbPath, v, clock()); err != nil {
 			return nil, err
 		}
 	}

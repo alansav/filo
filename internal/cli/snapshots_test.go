@@ -21,11 +21,12 @@ func snapshotsTree(t *testing.T) (*cliTest, string) {
 	ct := newCLITest(t)
 	ct.write("notes/a.txt", "a")
 	ct.write("notes/b.txt", "b")
+	step := snapshotClock(t)
 	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
-	waitNextSecond(t, latestSnapshot(t, ct))
+	step()
 	ct.filo(ExitOK, "", false, "tag", ct.in("notes/a.txt"), "urgent")
 	before := latestSnapshot(t, ct)
-	waitNextSecond(t, before)
+	step()
 	ct.filo(ExitOK, "", false, "roots", "remove", ct.root, "-y")
 	return ct, before.Time.Local().Format(snapshotTime)
 }
@@ -40,11 +41,13 @@ func latestSnapshot(t *testing.T, ct *cliTest) store.SnapshotFile {
 	return files[0]
 }
 
-// waitNextSecond waits until a snapshot taken now has another time as listed (to the second) than f: in these tests a
-// time names one snapshot.
-func waitNextSecond(t *testing.T, f store.SnapshotFile) {
+// snapshotClock names the test's register snapshots by a clock that stands still, ten minutes ago (so they list as
+// within the hour), until step moves it on a second: in these tests a time names one snapshot.
+func snapshotClock(t *testing.T) (step func()) {
 	t.Helper()
-	time.Sleep(time.Until(f.Time.Truncate(time.Second).Add(time.Second + 10*time.Millisecond)))
+	at := time.Now().Add(-10 * time.Minute).Truncate(time.Second)
+	t.Cleanup(store.SetClockForTest(func() time.Time { return at }))
+	return func() { at = at.Add(time.Second) }
 }
 
 // taggedLine is the first line of filo tags, which counts the tagged files.

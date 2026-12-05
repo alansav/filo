@@ -161,6 +161,17 @@ func syncDir(dir string) {
 	}
 }
 
+// clock is the time a run's snapshot is named by (Close, and the copy before an upgrade). Tests set it with
+// SetClockForTest, so they step the clock instead of waiting for the next second (docs/design/releases.md).
+var clock = time.Now
+
+// SetClockForTest makes the snapshots taken from now on read their time from fake, until restore is called. Not safe
+// for parallel tests.
+func SetClockForTest(fake func() time.Time) (restore func()) {
+	clock = fake
+	return func() { clock = time.Now }
+}
+
 // Snapshot writes a snapshot of the register taken at now, then prunes the older ones by the rotation. Nothing is
 // pruned unless the new snapshot was written.
 func (s *Store) Snapshot(ctx context.Context, now time.Time) error {
