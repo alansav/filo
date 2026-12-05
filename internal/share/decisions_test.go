@@ -73,7 +73,7 @@ func (n *node) publish(at time.Time) {
 	n.t.Helper()
 	problems, err := Publish(context.Background(), n.s, at)
 	if err != nil || len(problems) > 0 {
-		n.t.Fatalf("%s: publish: %v %q", n.name, err, problems)
+		n.t.Fatalf("%s: publish: %v %+v", n.name, err, problems)
 	}
 }
 
@@ -373,7 +373,7 @@ func TestPublishTriesAgainWhenADirectoryCannotBeReached(t *testing.T) {
 	problems, err := Publish(ctx, a.s, t0)
 	os.Chmod(a.sync, 0o755)
 	if err != nil || len(problems) == 0 {
-		t.Skipf("the directory could be read anyway (running as root?): %v %q", err, problems)
+		t.Skipf("the directory could be read anyway (running as root?): %v %+v", err, problems)
 	}
 	if a.lines(a.dev().ID) != before {
 		t.Fatal("lines were kept for a directory that could not be reached")

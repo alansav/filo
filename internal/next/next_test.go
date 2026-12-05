@@ -57,3 +57,20 @@ func TestValid(t *testing.T) {
 		t.Errorf("Valid: None %v, the first step %v, past the last %v", Valid(None), Valid(None+1), Valid(endSteps))
 	}
 }
+
+func TestReasonFromError(t *testing.T) {
+	r := Because("not done: ", fmt.Errorf("x: %w", New("gone", testStep, "a")))
+	if r != (Reason{"not done: x: gone", testStep, "a"}) {
+		t.Errorf("Because = %+v", r)
+	}
+	if r := Because("not done: ", errors.New("gone")); r != (Reason{Text: "not done: gone"}) {
+		t.Errorf("Because without a step = %+v", r)
+	}
+	if r := With("gone", testStep, "a").Prefix("p: "); r != (Reason{"p: gone", testStep, "a"}) {
+		t.Errorf("Prefix = %+v", r)
+	}
+	err := With("gone", testStep, "a").Err()
+	if s, arg := Of(err); err.Error() != "gone" || s != testStep || arg != "a" {
+		t.Errorf("Err = %v, step %v %q", err, s, arg)
+	}
+}

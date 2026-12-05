@@ -23,6 +23,17 @@ var hints = map[next.Step]string{
 	next.CheckPathOrScan:       ": check the path, or run filo scan",
 	next.GiveFileDate:          ": add --file-date DATE",
 	next.KeepFileDate:          ": --no-file-date cannot clear it",
+
+	next.ListJournals:              " (filo journal lists them)",
+	next.ForgetIgnored:             ": filo journal remove %s forgets that, then it can be joined",
+	next.MarkMoved:                 ": if it moved, filo journal add %s says so; nothing is written here meanwhile",
+	next.RejoinAsNewDevice:         "; to share decisions again, filo device new, then join again",
+	next.TrustAgain:                " (filo journal trust %s trusts it again)",
+	next.NewDeviceID:               " (filo device new gives this register a new one)",
+	next.NewDeviceIDNothingWritten: " (filo device new gives this register a new one); nothing is written there",
+	next.NewDeviceIDHere:           " (filo device new gives this one a new ID)",
+	next.IncludeToShare:            " (filo duplicates include it to share that)",
+	next.RemoveIndexPages:          ": filo indexes remove %s removes them",
 }
 
 // hint words a next step, "" for none.

@@ -494,7 +494,7 @@ func (e *env) othersFor(ctx context.Context, s *store.Store) func(store.TagIndex
 			e.errorLine("warning: reading the tag index files other devices wrote: " + errText(err))
 		}
 		for _, p := range w.Problems {
-			e.errorLine("warning: " + p)
+			e.errorLine("warning: " + says(p))
 		}
 		e.written = &w
 	}

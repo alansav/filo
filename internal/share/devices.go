@@ -9,6 +9,7 @@ import (
 
 	"github.com/alansav/filo/internal/device"
 	"github.com/alansav/filo/internal/journal"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 )
 
@@ -48,11 +49,11 @@ func FindDevice(ctx context.Context, s *store.Store, arg string) (store.KnownDev
 	}
 	switch len(hits) {
 	case 0:
-		return store.KnownDevice{}, fmt.Errorf("%s: %w (filo journal lists them)", arg, ErrNoDevice)
+		return store.KnownDevice{}, next.Wrap(fmt.Errorf("%s: %w", arg, ErrNoDevice), next.ListJournals, "")
 	case 1:
 		return hits[0], nil
 	}
-	return store.KnownDevice{}, fmt.Errorf("%s: %w: give more of its ID (filo journal lists them)", arg, ErrAmbiguous)
+	return store.KnownDevice{}, next.Wrap(fmt.Errorf("%s: %w: give more of its ID", arg, ErrAmbiguous), next.ListJournals, "")
 }
 
 // Where returns the joined synced directories where device dev has a journal (as the register knows it, or on the

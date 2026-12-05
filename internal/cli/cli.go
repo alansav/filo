@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
@@ -386,10 +387,10 @@ func (e *env) closeStore(s *store.Store) {
 		// directories holding their files (a run that decided nothing finds nothing to write, and writes nothing).
 		problems, err := share.Publish(context.Background(), s, now())
 		if err != nil {
-			problems = append(problems, errText(err))
+			problems = append(problems, next.Because("", err))
 		}
 		for _, p := range problems {
-			e.errorLine("warning: sharing this run's decisions: " + p)
+			e.errorLine("warning: sharing this run's decisions: " + says(p))
 		}
 	}
 	e.refreshIndexes(context.Background(), s) // the run's change is committed: its pages follow, even after Ctrl-C
@@ -398,10 +399,10 @@ func (e *env) closeStore(s *store.Store) {
 		// when it changed: also on the first run after an upgrade).
 		problems, err := share.PublishWritten(context.Background(), s, now())
 		if err != nil {
-			problems = append(problems, errText(err))
+			problems = append(problems, next.Because("", err))
 		}
 		for _, p := range problems {
-			e.errorLine("warning: " + p)
+			e.errorLine("warning: " + says(p))
 		}
 	}
 	if err := s.Close(); err != nil {

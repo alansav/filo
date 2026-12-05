@@ -31,6 +31,12 @@ func TestHintsWordEveryStep(t *testing.T) {
 		{"error without one", errText(errors.New("gone")), "gone"},
 		{"reason with a step", says(next.With("gone", next.ListRoots, "")), "gone (filo roots lists them)"},
 		{"reason without one", says(next.Text("gone")), "gone"},
+		{"a step with words after its command", says(next.With("its mark is gone from here and was found at /b",
+			next.MarkMoved, "/b")), "its mark is gone from here and was found at /b: if it moved, filo journal add " +
+			"/b says so; nothing is written here meanwhile"},
+		{"an error's step kept in a reason", says(next.Because("rule x not added here: ",
+			fmt.Errorf("x: %w", next.New("no such root", next.ListRoots, "")))),
+			"rule x not added here: x: no such root (filo roots lists them)"},
 	}
 	for _, tt := range tests {
 		if tt.got != tt.want {

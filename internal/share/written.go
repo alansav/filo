@@ -9,6 +9,7 @@ import (
 
 	"github.com/alansav/filo/internal/device"
 	"github.com/alansav/filo/internal/journal"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tagindex"
 )
@@ -30,7 +31,7 @@ func indexKey(sd store.SyncedDir, ix store.TagIndex) (string, bool) {
 // or holds such a file already, when what it would hold differs from what is there: the files and directories of
 // each index as this device last wrote them (tag_index_files), and when. It returns the problems met, one a
 // directory; the run goes on.
-func PublishWritten(ctx context.Context, s *store.Store, now time.Time) ([]string, error) {
+func PublishWritten(ctx context.Context, s *store.Store, now time.Time) ([]next.Reason, error) {
 	dirs, err := joinedDirs(ctx, s)
 	if err != nil || len(dirs) == 0 {
 		return nil, err
@@ -43,7 +44,7 @@ func PublishWritten(ctx context.Context, s *store.Store, now time.Time) ([]strin
 	if err != nil {
 		return nil, err
 	}
-	var problems []string
+	var problems []next.Reason
 	for _, sd := range dirs {
 		retired, err := retiredIn(ctx, s, sd, me.ID)
 		if err != nil {
@@ -59,7 +60,7 @@ func PublishWritten(ctx context.Context, s *store.Store, now time.Time) ([]strin
 			}
 		}
 		if p := writeWritten(sd, me, want, now); p != "" {
-			problems = append(problems, p)
+			problems = append(problems, next.Text(p))
 		}
 	}
 	return problems, nil
@@ -130,7 +131,7 @@ type Written struct {
 	dirs []store.SyncedDir
 	by   map[int64]map[string][]deviceWrote // synced directory -> index key -> what each device wrote of it
 	// Problems are the written files that could not be read or did not check: none of each is trusted.
-	Problems []string
+	Problems []next.Reason
 }
 
 // deviceWrote is one device's part of a written file about one index.
@@ -225,8 +226,8 @@ func ReadWritten(ctx context.Context, s *store.Store) (Written, error) {
 				ws, err = journal.ReadWritten(data, e.Dev, key)
 			}
 			if err != nil {
-				w.Problems = append(w.Problems, kd.Name+"'s list of the tag index files it wrote, in "+d.Path()+
-					", is not read: "+err.Error())
+				w.Problems = append(w.Problems, next.Text(kd.Name+"'s list of the tag index files it wrote, in "+d.Path()+
+					", is not read: "+err.Error()))
 				continue
 			}
 			for k, wi := range ws {

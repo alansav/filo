@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/alansav/filo/internal/journal"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 )
 
@@ -15,7 +16,7 @@ import (
 // restored from a snapshot or a backup, and those are decisions this device made after it (docs/design/sharing.md,
 // Identity cases). They are kept, and applied here like another device's, so the register catches up. It returns how
 // many lines it took in, and the problems met (a line not applied).
-func TakeOwn(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.Time) (int, []string, error) {
+func TakeOwn(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.Time) (int, []next.Reason, error) {
 	me, err := s.Device(ctx)
 	if err != nil {
 		return 0, nil, err
@@ -42,8 +43,8 @@ func TakeOwn(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.T
 	}
 	for i, k := range kept {
 		if !bytes.Equal(res.Lines[i].Raw, k.Raw) {
-			return 0, nil, fmt.Errorf("line %d of this device's journal is not the register's: two machines write as "+
-				"this device (filo device new gives this one a new ID)", k.Seq)
+			return 0, nil, next.Wrap(fmt.Errorf("line %d of this device's journal is not the register's: two "+
+				"machines write as this device", k.Seq), next.NewDeviceIDHere, "")
 		}
 	}
 	known, err := knownDevicesIn(ctx, s, sd.ID)

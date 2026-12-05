@@ -31,6 +31,18 @@ const (
 	GiveFileDate    // give a file_date along with the retention
 	KeepFileDate    // a file_date cannot be cleared while the retention counts from it
 
+	// Synced directories and devices.
+	ListJournals              // the devices and synced directories, which the journal command lists
+	ForgetIgnored             // forget that a synced directory was ignored, so it can be joined (Arg: its path)
+	MarkMoved                 // say the synced directory moved to where its mark was found (Arg: that path)
+	RejoinAsNewDevice         // a retired device: make a new device, then join again
+	TrustAgain                // trust a device again (Arg: its ID's start)
+	NewDeviceID               // another machine uses this ID: give this register a new one
+	NewDeviceIDNothingWritten // the same, nothing written there meanwhile
+	NewDeviceIDHere           // two machines write as this device: give this one a new ID
+	IncludeToShare            // include the excluded directory, to share its inclusion
+	RemoveIndexPages          // remove the pages a removed tag index left (Arg: its directory)
+
 	endSteps // after the last step: Valid stops here
 )
 
@@ -49,6 +61,18 @@ func Text(text string) Reason { return Reason{Text: text} }
 
 // With is a reason with a next step.
 func With(text string, s Step, arg string) Reason { return Reason{Text: text, Step: s, Arg: arg} }
+
+// Prefix is the reason with text before it.
+func (r Reason) Prefix(text string) Reason { r.Text = text + r.Text; return r }
+
+// Err is the reason as an error, its step kept.
+func (r Reason) Err() error { return New(r.Text, r.Step, r.Arg) }
+
+// Because is a reason ending in err's message, err's step its own: text is what comes before it.
+func Because(text string, err error) Reason {
+	s, arg := Of(err)
+	return Reason{Text: text + err.Error(), Step: s, Arg: arg}
+}
 
 // Error is an error with a next step. Its message is the error's alone: the step is the front end's to word, after
 // the whole message (so an error wrapping it with a prefix, "PATH: %w", still ends where the step goes).

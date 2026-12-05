@@ -44,7 +44,7 @@ func TestSeeding(t *testing.T) {
 	syncFilo(t, a, b)
 	_, notes := b.join()
 	if len(notes) > 0 {
-		t.Fatalf("join notes: %q", notes)
+		t.Fatalf("join notes: %+v", notes)
 	}
 	syncFilo(t, b, a)
 	a.imp(t0.Add(time.Minute))

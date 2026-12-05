@@ -11,6 +11,7 @@ import (
 
 	"github.com/alansav/filo/internal/device"
 	"github.com/alansav/filo/internal/journal"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 )
 
@@ -75,7 +76,7 @@ func (n *node) mark() store.SyncedDir {
 	return sd
 }
 
-func (n *node) join() (Target, []string) {
+func (n *node) join() (Target, []next.Reason) {
 	n.t.Helper()
 	tg, err := Inspect(context.Background(), n.s, n.sync)
 	if err != nil {
@@ -261,8 +262,8 @@ func TestForgedAndDamagedJournals(t *testing.T) {
 	f.Write(append(forged, '\n'))
 	f.Close()
 	dr := b.imp(t0)
-	if len(dr.Problems) != 1 || !strings.Contains(dr.Problems[0], "signature") || b.lines(a.dev().ID) != 1 {
-		t.Fatalf("a forged line: problems %q, lines %d", dr.Problems, b.lines(a.dev().ID))
+	if len(dr.Problems) != 1 || !strings.Contains(dr.Problems[0].Text, "signature") || b.lines(a.dev().ID) != 1 {
+		t.Fatalf("a forged line: problems %+v, lines %d", dr.Problems, b.lines(a.dev().ID))
 	}
 	// a's own copy is rewritten from its register when it next runs.
 	syncFilo(t, b, a)
@@ -304,7 +305,7 @@ func TestOwnJournalAhead(t *testing.T) {
 	f.Close()
 	dr := a.imp(t0)
 	if dr.Writing || !dr.Ahead || !dr.Read || len(dr.Problems) != 1 ||
-		!strings.Contains(dr.Problems[0], "holds lines this register does not") {
+		!strings.Contains(dr.Problems[0].Text, "holds lines this register does not") {
 		t.Fatalf("a journal ahead: %+v", dr)
 	}
 	before, _ := os.ReadFile(p)
@@ -607,7 +608,7 @@ func TestImportRead(t *testing.T) {
 	if err := os.Rename(a.sync, a.sync+".away"); err != nil {
 		t.Fatal(err)
 	}
-	if dr := a.imp(t0); dr.Read || len(dr.Problems) != 1 || !strings.Contains(dr.Problems[0], "not found at") {
+	if dr := a.imp(t0); dr.Read || len(dr.Problems) != 1 || !strings.Contains(dr.Problems[0].Text, "not found at") {
 		t.Errorf("a directory not found: %+v", dr)
 	}
 }
@@ -624,7 +625,7 @@ func TestMovedDirectoryIsNotWrittenBack(t *testing.T) {
 	root, _ := a.s.RootAt(ctx, a.root)
 	NoteMarks(ctx, a.s, root, "", []string{"Files"}, t0)
 	dr := a.imp(t0)
-	if dr.Read || len(dr.Problems) != 1 || !strings.Contains(dr.Problems[0], "was found at") {
+	if dr.Read || len(dr.Problems) != 1 || !strings.Contains(dr.Problems[0].Text, "was found at") {
 		t.Fatalf("import of a moved directory: %+v", dr)
 	}
 	if _, err := os.Stat(filepath.Join(a.sync, journal.FiloDir)); err == nil {

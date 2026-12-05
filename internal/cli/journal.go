@@ -253,10 +253,10 @@ func (e *env) renderSyncedDir(dr share.DirReport, devs []store.KnownDevice) {
 			" for its file or content to arrive")
 	}
 	for _, p := range dr.Problems {
-		r.Count(view.Attention, p)
+		r.Count(view.Attention, says(p))
 	}
 	for _, n := range dr.Notes {
-		r.Count(view.Done, n)
+		r.Count(view.Done, says(n))
 	}
 	for _, d := range dr.Strange {
 		r.Count(view.Attention, fmt.Sprintf("%s (%s) shares decisions there but is not trusted: filo journal "+
@@ -358,7 +358,7 @@ func (e *env) journalAdd(ctx context.Context, s *store.Store, abs string, yes bo
 		return err
 	}
 	for _, p := range problems {
-		e.errorLine("warning: " + p)
+		e.errorLine("warning: " + says(p))
 	}
 	r.Heading("Synced directory marked", view.Where{}, r.Tilde(sd.Abs()))
 	r.Count(view.Neutral, "its decisions are shared through "+r.Tilde(filepath.Join(sd.Abs(), journal.FiloDir))+
@@ -427,7 +427,7 @@ func (e *env) journalJoin(ctx context.Context, s *store.Store, t share.Target, y
 	}
 	r.Outcome("Joined", r.Tilde(sd.Abs()), view.Plural(int64(len(p.Devices)), "device", "devices")+" trusted")
 	for _, n := range notes {
-		r.Count(view.Attention, n)
+		r.Count(view.Attention, says(n))
 	}
 	above, err := share.RulesAbove(ctx, s, sd)
 	if err != nil {
@@ -569,7 +569,8 @@ func deviceDir(ctx context.Context, s *store.Store, kd store.KnownDevice, dirArg
 	sd, err := share.DeviceDir(ctx, s, kd, abs)
 	var several share.SeveralDirsError
 	if errors.As(err, &several) {
-		return sd, usageError{errText(err)}
+		return sd, usageError{fmt.Sprintf("%s has a journal in %d synced directories: give the DIR (trust is per "+
+			"synced directory; filo journal lists them)", several.Device, several.N)}
 	}
 	return sd, err
 }
@@ -876,7 +877,7 @@ func (e *env) takeOwnRestored(ctx context.Context, s *store.Store, rep share.Rep
 		e.errorLine(view.Plural(int64(t.Lines), "line", "lines") + " of this device's taken in, in " +
 			e.view.Tilde(t.Dir.Abs()) + ": the register was restored from a snapshot")
 		for _, p := range t.Problems {
-			e.errorLine("warning: " + p)
+			e.errorLine("warning: " + says(p))
 		}
 		took = true
 	}
@@ -927,7 +928,7 @@ func (e *env) askAhead(ctx context.Context, s *store.Store, rep share.Report) (s
 			r.Count(view.Done, view.Plural(int64(n), "line", "lines")+" of this device's taken in, in "+
 				r.Tilde(sd.Abs()))
 			for _, p := range problems {
-				r.Count(view.Attention, p)
+				r.Count(view.Attention, says(p))
 			}
 		}
 	case "c":

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/alansav/filo/internal/journal"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/retention"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tagindex"
@@ -348,15 +349,15 @@ func (pb *pub) publishMoves(moves []store.PolicyEvent, now time.Time) error {
 // settingDecisions reads the setting lines among lines (of trusted devices) into ch, and applies the policy-move
 // lines at once (a move is a fact, in the order it was made). It returns the problems met.
 func settingDecisions(ctx context.Context, s *store.Store, lines []journal.Line, name func(string) string,
-	ch *store.SyncedChange, now time.Time, applyMoves bool) ([]string, error) {
-	var problems []string
+	ch *store.SyncedChange, now time.Time, applyMoves bool) ([]next.Reason, error) {
+	var problems []next.Reason
 	for _, l := range lines {
 		switch l.Kind {
 		case KindSetting:
 			var b SettingBody
 			if err := l.Body(&b); err != nil || !validSettingKey(b.Key) {
-				problems = append(problems, fmt.Sprintf("line %d of %s's journal is not applied: not a setting",
-					l.Seq, name(l.Dev)))
+				problems = append(problems, next.Text(fmt.Sprintf("line %d of %s's journal is not applied: not a setting",
+					l.Seq, name(l.Dev))))
 				continue
 			}
 			var refs []store.LineRef
@@ -386,8 +387,8 @@ func settingDecisions(ctx context.Context, s *store.Store, lines []journal.Line,
 				return problems, err
 			}
 			if _, err := s.MovePolicy(ctx, from, to, now); err != nil {
-				problems = append(problems, fmt.Sprintf("%s moved policy %s to %s: not done here: %v", name(l.Dev),
-					from, to, err))
+				problems = append(problems, next.Because(fmt.Sprintf("%s moved policy %s to %s: not done here: ", name(l.Dev),
+					from, to), err))
 				continue
 			}
 			if err := s.MarkPolicyChangesJournal(ctx, before.PolicyChanges); err != nil {
@@ -506,7 +507,7 @@ func settingEffective(key string, ds []store.Decision) (string, bool) {
 // applySetting gives this device the value in effect for a setting of synced directory sd. It reports whether it is
 // applied (false: it waits, as records whose files are not all here yet), and a problem for the person.
 func applySetting(ctx context.Context, s *store.Store, me store.Device, sd store.SyncedDir, key string,
-	ds []store.Decision, now time.Time, today string) (bool, string, error) {
+	ds []store.Decision, now time.Time, today string) (bool, next.Reason, error) {
 	done, problem, err := applySettingValue(ctx, s, me, sd, key, ds, now, today)
 	if err != nil || !done {
 		return done, problem, err
@@ -523,7 +524,7 @@ func applySetting(ctx context.Context, s *store.Store, me store.Device, sd store
 }
 
 func applySettingValue(ctx context.Context, s *store.Store, me store.Device, sd store.SyncedDir, key string,
-	ds []store.Decision, now time.Time, today string) (bool, string, error) {
+	ds []store.Decision, now time.Time, today string) (bool, next.Reason, error) {
 	value, _ := settingEffective(key, ds)
 	switch {
 	case strings.HasPrefix(key, keyPolicy):
@@ -538,48 +539,48 @@ func applySettingValue(ctx context.Context, s *store.Store, me store.Device, sd 
 		if value == "" {
 			_, err := s.RemoveRule(ctx, sd.RootID, dir, spelled)
 			if err != nil && !errors.Is(err, store.ErrNoRule) {
-				return true, fmt.Sprintf("rule %s in %s not removed here: %v", spelled, dir, err), nil
+				return true, next.Because(fmt.Sprintf("rule %s in %s not removed here: ", spelled, dir), err), nil
 			}
-			return true, "", nil
+			return true, next.Reason{}, nil
 		}
 		if _, _, err := s.SetRule(ctx, sd.RootID, dir, spelled, policy, now); errors.Is(err, store.ErrNoRule) {
 			if _, _, _, err := s.AddRule(ctx, sd.RootID, dir, spelled, policy, today, now); err != nil {
-				return true, fmt.Sprintf("rule %s in %s not added here: %v", spelled, dir, err), nil
+				return true, next.Because(fmt.Sprintf("rule %s in %s not added here: ", spelled, dir), err), nil
 			}
 		} else if err != nil {
-			return true, fmt.Sprintf("rule %s in %s not set here: %v", spelled, dir, err), nil
+			return true, next.Because(fmt.Sprintf("rule %s in %s not set here: ", spelled, dir), err), nil
 		}
-		return true, "", nil
+		return true, next.Reason{}, nil
 	case strings.HasPrefix(key, keyExcluded):
 		dir := joinDir(sd.Dir, strings.TrimPrefix(key, keyExcluded))
 		if value == "" {
 			if at, ok, err := s.Exclusion(ctx, sd.RootID, dir); err != nil {
-				return false, "", err
+				return false, next.Reason{}, err
 			} else if ok && at != dir {
-				return true, fmt.Sprintf("%s was included on another device, and stays excluded here: %s is "+
-					"excluded (filo duplicates include it to share that)", dir, at), nil
+				return true, next.With(fmt.Sprintf("%s was included on another device, and stays excluded here: %s "+
+					"is excluded", dir, at), next.IncludeToShare, ""), nil
 			}
 			_, err := s.Include(ctx, sd.RootID, dir)
-			return err == nil, "", err
+			return err == nil, next.Reason{}, err
 		}
 		if _, ok, err := s.Exclusion(ctx, sd.RootID, dir); err != nil || ok {
-			return true, "", err // excluded already, here or above
+			return true, next.Reason{}, err // excluded already, here or above
 		}
 		_, err := s.Exclude(ctx, sd.RootID, dir, now)
-		return err == nil, "", err
+		return err == nil, next.Reason{}, err
 	case strings.HasPrefix(key, keyAlways):
 		h := strings.TrimPrefix(key, keyAlways)
 		if value == "" {
 			if outside, err := copyOutside(ctx, s, sd, h); err != nil || outside {
 				if err != nil {
-					return false, "", err
+					return false, next.Reason{}, err
 				}
-				return true, fmt.Sprintf("a content always kept was taken off on another device, and stays "+
-					"always here: this device has copies of it outside %s", sd.Abs()), nil
+				return true, next.Text(fmt.Sprintf("a content always kept was taken off on another device, and stays "+
+					"always here: this device has copies of it outside %s", sd.Abs())), nil
 			}
-			return true, "", s.RemoveAlways(ctx, h)
+			return true, next.Reason{}, s.RemoveAlways(ctx, h)
 		}
-		return true, "", s.AddAlways(ctx, h, now)
+		return true, next.Reason{}, s.AddAlways(ctx, h, now)
 	case strings.HasPrefix(key, keyRecords):
 		return applyRecords(ctx, s, sd, strings.TrimPrefix(key, keyRecords), value, now, today)
 	case strings.HasPrefix(key, keyTagKey):
@@ -587,19 +588,19 @@ func applySettingValue(ctx context.Context, s *store.Store, me store.Device, sd 
 	case strings.HasPrefix(key, keyTagSeveral):
 		if value == once || value == several {
 			_, err := s.JournalKeySeveral(ctx, strings.TrimPrefix(key, keyTagSeveral), value == several, now)
-			return err == nil, "", err
+			return err == nil, next.Reason{}, err
 		}
-		return true, "", nil // "": gone with the definition
+		return true, next.Reason{}, nil // "": gone with the definition
 	case strings.HasPrefix(key, keyTagValue):
 		k, folded, _ := strings.Cut(strings.TrimPrefix(key, keyTagValue), "//")
 		v := value
 		if v == "" {
 			v = folded
 		} else if t, err := tags.Parse(k + ":" + v); err != nil || t.Folded() != folded {
-			return true, "", nil // not this value: left alone
+			return true, next.Reason{}, nil // not this value: left alone
 		}
 		_, err := s.JournalKeyValue(ctx, k, v, value != "", now)
-		return err == nil, "", err
+		return err == nil, next.Reason{}, err
 	case strings.HasPrefix(key, keyIndex):
 		rel, name, _ := strings.Cut(strings.TrimPrefix(key, keyIndex), "//")
 		remover := ""
@@ -610,7 +611,7 @@ func applySettingValue(ctx context.Context, s *store.Store, me store.Device, sd 
 		}
 		return applyIndex(ctx, s, sd, joinDir(sd.Dir, rel), name, value != "", remover, now)
 	}
-	return true, "", nil
+	return true, next.Reason{}, nil
 }
 
 func joinDir(top, rel string) string {
@@ -625,15 +626,15 @@ func joinDir(top, rel string) string {
 
 // applyPolicy gives policy name the value value ("" gone, noValue none yet): made if missing, set if different,
 // removed if gone and no file or rule here uses it (else said, and kept).
-func applyPolicy(ctx context.Context, s *store.Store, name, value string, now time.Time) (bool, string, error) {
+func applyPolicy(ctx context.Context, s *store.Store, name, value string, now time.Time) (bool, next.Reason, error) {
 	n, err := store.PolicyName(name)
 	if err != nil {
-		return true, "", nil
+		return true, next.Reason{}, nil
 	}
 	p, err := s.Policy(ctx, n)
 	exists := err == nil
 	if err != nil && !errors.Is(err, store.ErrNoPolicy) {
-		return false, "", err
+		return false, next.Reason{}, err
 	}
 	v := value
 	if v == noValue {
@@ -641,25 +642,25 @@ func applyPolicy(ctx context.Context, s *store.Store, name, value string, now ti
 	}
 	before, err := s.Latest(ctx)
 	if err != nil {
-		return false, "", err
+		return false, next.Reason{}, err
 	}
-	problem := ""
+	var problem next.Reason
 	switch {
 	case value == "" && exists:
 		if err := s.RemovePolicy(ctx, n, now); errors.Is(err, store.ErrPolicyInUse) {
-			problem = fmt.Sprintf("policy %s was removed on another device, and is kept here: files or rules here "+
-				"use it", n)
+			problem = next.Text(fmt.Sprintf("policy %s was removed on another device, and is kept here: files or "+
+				"rules here use it", n))
 		} else if err != nil {
-			return false, "", err
+			return false, next.Reason{}, err
 		}
 	case value == "":
 	case !exists:
 		if err := s.AddPolicy(ctx, n, v, now); err != nil && !errors.Is(err, store.ErrPolicyExists) {
-			return true, fmt.Sprintf("policy %s not added here with %s: %v", n, v, err), nil
+			return true, next.Because(fmt.Sprintf("policy %s not added here with %s: ", n, v), err), nil
 		}
 	case p.Value != v:
 		if _, err := s.SetPolicy(ctx, n, v, now); err != nil {
-			return true, fmt.Sprintf("policy %s not set to %s here: %v", n, v, err), nil
+			return true, next.Because(fmt.Sprintf("policy %s not set to %s here: ", n, v), err), nil
 		}
 	}
 	return true, problem, s.MarkPolicyChangesJournal(ctx, before.PolicyChanges)
@@ -669,42 +670,42 @@ func applyPolicy(ctx context.Context, s *store.Store, name, value string, now ti
 // definition never touches a tag (docs/design/sharing.md, tag key definitions): a removal deduces the key again from
 // its values here, and values here that no longer fit are kept, reported by filo tags.
 func applyTagKey(ctx context.Context, s *store.Store, sd store.SyncedDir, key, value string, now time.Time) (bool,
-	string, error) {
+	next.Reason, error) {
 	if value == "" {
 		_, err := s.JournalRemoveKey(ctx, key, now)
-		return err == nil, "", err
+		return err == nil, next.Reason{}, err
 	}
 	t := strings.TrimPrefix(value, setPrefix)
 	switch tags.Type(t) {
 	case tags.TypeDate, tags.TypeString, tags.TypeList, tags.TypeUnknown:
 	default:
-		return true, "", nil // a type this build does not know: left alone
+		return true, next.Reason{}, nil // a type this build does not know: left alone
 	}
 	had, err := hasKeyDefinition(ctx, s, key)
 	if err != nil {
-		return false, "", err
+		return false, next.Reason{}, err
 	}
 	if _, err := s.JournalKeyType(ctx, key, tags.Type(t), t != value, now); err != nil {
-		return false, "", err
+		return false, next.Reason{}, err
 	}
 	if had {
-		return true, "", nil
+		return true, next.Reason{}, nil
 	}
 	// A definition new here (none, or a stale one replaced) starts once with no allowed value: its several and allowed
 	// values in effect are given again, since those settings may have been applied and seen before (to the stale one).
 	cur, err := s.CurrentByKey(ctx, sd.ID, store.SettingsFID)
 	if err != nil {
-		return false, "", err
+		return false, next.Reason{}, err
 	}
 	for k, ds := range cur {
 		switch {
 		case k == keyTagSeveral+key, strings.HasPrefix(k, keyTagValue+key+"//"):
 			if _, _, err := applySettingValue(ctx, s, store.Device{}, sd, k, ds, now, ""); err != nil {
-				return false, "", err
+				return false, next.Reason{}, err
 			}
 		}
 	}
-	return true, "", nil
+	return true, next.Reason{}, nil
 }
 
 // hasKeyDefinition reports whether key has a definition in effect here.
@@ -719,11 +720,11 @@ func hasKeyDefinition(ctx context.Context, s *store.Store, key string) (bool, er
 // applyRecords keeps the files at paths (relative to sd's top, one a line) with content hash as one set of records,
 // or, for "", ends any set of hash inside sd. It waits until every file is here.
 func applyRecords(ctx context.Context, s *store.Store, sd store.SyncedDir, hash, value string, now time.Time,
-	today string) (bool, string, error) {
+	today string) (bool, next.Reason, error) {
 	if value == "" {
 		members, err := s.RecordMembers(ctx)
 		if err != nil {
-			return false, "", err
+			return false, next.Reason{}, err
 		}
 		// Only a set all inside sd ends: one with records elsewhere is this device's own, not the synced directory's.
 		var ids []int64
@@ -732,7 +733,7 @@ func applyRecords(ctx context.Context, s *store.Store, sd store.SyncedDir, hash,
 		}
 		places, err := s.FilePlaces(ctx, ids)
 		if err != nil {
-			return false, "", err
+			return false, next.Reason{}, err
 		}
 		outside := map[int64]bool{}
 		for _, m := range members {
@@ -745,32 +746,32 @@ func applyRecords(ctx context.Context, s *store.Store, sd store.SyncedDir, hash,
 			if m.Hash == hash && !done[m.Set] && !outside[m.Set] {
 				done[m.Set] = true
 				if err := s.RemoveRecordSet(ctx, m.Set); err != nil {
-					return false, "", err
+					return false, next.Reason{}, err
 				}
 			}
 		}
-		return true, "", nil
+		return true, next.Reason{}, nil
 	}
 	var ids []int64
 	for _, p := range strings.Split(value, "\n") {
 		id, err := s.MatchFile(ctx, sd, hash, p)
 		if err != nil {
-			return false, "", err
+			return false, next.Reason{}, err
 		}
 		if id == 0 {
-			return false, "", nil
+			return false, next.Reason{}, nil
 		}
 		ids = append(ids, id)
 	}
 	res, err := s.SetFiles(ctx, ids, store.SetValues{Duplicates: store.DupRecords}, now, today,
 		store.SetOptions{Command: store.CommandJournal, Confirm: func(store.SetResult) bool { return true }})
 	if err != nil {
-		return false, "", err
+		return false, next.Reason{}, err
 	}
 	if len(res.Refusals) > 0 {
-		return true, fmt.Sprintf("records of %s not kept here: %s", res.Refusals[0].Path, res.Refusals[0].Reason), nil
+		return true, next.Text(fmt.Sprintf("records of %s not kept here: %s", res.Refusals[0].Path, res.Refusals[0].Reason)), nil
 	}
-	return true, "", nil
+	return true, next.Reason{}, nil
 }
 
 // applyIndex gives this device a tag index of synced directory sd as decided (docs/design/tag-index-pages.md, "A
@@ -779,10 +780,10 @@ func applyRecords(ctx context.Context, s *store.Store, sd store.SyncedDir, hash,
 // of contact, so not removed with the rest): a journal line never deletes a file, so the index is kept as removed
 // by that device, not written any more, its paths still skipped by scans, and filo indexes remove removes them.
 func applyIndex(ctx context.Context, s *store.Store, sd store.SyncedDir, dir, name string, kept bool,
-	remover string, now time.Time) (bool, string, error) {
+	remover string, now time.Time) (bool, next.Reason, error) {
 	ixs, err := s.TagIndexes(ctx)
 	if err != nil {
-		return false, "", err
+		return false, next.Reason{}, err
 	}
 	var ix *store.TagIndex
 	for i := range ixs {
@@ -792,31 +793,31 @@ func applyIndex(ctx context.Context, s *store.Store, sd store.SyncedDir, dir, na
 	}
 	switch {
 	case !kept && ix != nil && ix.RemovedBy != "":
-		return true, "", nil
+		return true, next.Reason{}, nil
 	case !kept && ix != nil:
 		left, _ := tagindex.Plan(*ix, nil)
 		if left == 0 {
-			return true, "", s.RemoveTagIndex(ctx, ix.ID)
+			return true, next.Reason{}, s.RemoveTagIndex(ctx, ix.ID)
 		}
 		if err := s.SetIndexRemovedBy(ctx, ix.ID, remover); err != nil {
-			return false, "", err
+			return false, next.Reason{}, err
 		}
-		return true, fmt.Sprintf("the index %s was removed on %s; %s this device wrote %s left: filo indexes "+
-			"remove %s removes them", ix.Abs(ix.Page()), deviceLabel(ctx, s, remover), plural(left, "page"),
-			isAre(left), ix.DirAbs()), nil
+		return true, next.With(fmt.Sprintf("the index %s was removed on %s; %s this device wrote %s left",
+			ix.Abs(ix.Page()), deviceLabel(ctx, s, remover), plural(left, "page"), isAre(left)),
+			next.RemoveIndexPages, ix.DirAbs()), nil
 	case !kept:
-		return true, "", nil
+		return true, next.Reason{}, nil
 	case ix == nil:
 		if !store.ValidIndexName(name) {
-			return true, "", nil
+			return true, next.Reason{}, nil
 		}
 		if _, err := s.AddTagIndex(ctx, sd.RootID, dir, name, now); err != nil {
-			return true, fmt.Sprintf("index %s in %s not declared here: %v", name, dir, err), nil
+			return true, next.Because(fmt.Sprintf("index %s in %s not declared here: ", name, dir), err), nil
 		}
 	case ix.RemovedBy != "":
-		return true, "", s.SetIndexRemovedBy(ctx, ix.ID, "") // added again
+		return true, next.Reason{}, s.SetIndexRemovedBy(ctx, ix.ID, "") // added again
 	}
-	return true, "", nil
+	return true, next.Reason{}, nil
 }
 
 // forgetRemovedIndexes forgets each index of sd removed on another device once none of the pages this device wrote

@@ -127,7 +127,7 @@ func TestOwnIDWithAnotherKeyIsNotOverwritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	dr := a.imp(t0)
-	if dr.Writing || len(dr.Problems) == 0 || !strings.Contains(dr.Problems[0], "another key") {
+	if dr.Writing || len(dr.Problems) == 0 || !strings.Contains(dr.Problems[0].Text, "another key") {
 		t.Fatalf("a journal under this ID with another key: %+v", dr)
 	}
 	if got, _ := os.ReadFile(p); !bytes.Equal(got, append(first, '\n')) {

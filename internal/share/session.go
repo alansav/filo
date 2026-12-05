@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 )
 
@@ -69,7 +70,7 @@ func (r Report) Ahead() []store.SyncedDir {
 type TakenIn struct {
 	Dir      store.SyncedDir
 	Lines    int
-	Problems []string
+	Problems []next.Reason
 	Err      error
 }
 
@@ -78,7 +79,7 @@ var takeOwn = TakeOwn
 
 // SetTakeOwnForTest makes TakeOwnRestored take lines in through f until the returned function is called. Only for
 // tests of other packages.
-func SetTakeOwnForTest(f func(context.Context, *store.Store, store.SyncedDir, time.Time) (int, []string, error)) func() {
+func SetTakeOwnForTest(f func(context.Context, *store.Store, store.SyncedDir, time.Time) (int, []next.Reason, error)) func() {
 	old := takeOwn
 	takeOwn = f
 	return func() { takeOwn = old }
@@ -129,8 +130,8 @@ type SeveralDirsError struct {
 }
 
 func (e SeveralDirsError) Error() string {
-	return fmt.Sprintf("%s has a journal in %d synced directories: give the DIR (trust is per synced directory; "+
-		"filo journal lists them)", e.Device, e.N)
+	return fmt.Sprintf("%s has a journal in %d synced directories: say which (trust is per synced directory)",
+		e.Device, e.N)
 }
 
 // DeviceDir is the synced directory a trust, untrust or retire of kd acts in: the one at abs when given (a synced
@@ -147,7 +148,8 @@ func DeviceDir(ctx context.Context, s *store.Store, kd store.KnownDevice, abs st
 				return d, nil
 			}
 		}
-		return store.SyncedDir{}, fmt.Errorf("%s is not a synced directory this device joined (filo journal lists them)", abs)
+		return store.SyncedDir{}, next.Wrap(fmt.Errorf("%s is not a synced directory this device joined", abs),
+			next.ListJournals, "")
 	}
 	in, err := Where(ctx, s, kd.Dev)
 	if err != nil {

@@ -17,6 +17,7 @@ import (
 
 	"github.com/alansav/filo/internal/device"
 	"github.com/alansav/filo/internal/journal"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 )
 
@@ -125,8 +126,7 @@ func Inspect(ctx context.Context, s *store.Store, abs string) (Target, error) {
 			if sd.State == store.SyncedJoined {
 				return Target{}, fmt.Errorf("%s is joined already", t.Abs)
 			}
-			return Target{}, fmt.Errorf("%s was ignored: filo journal remove %s forgets that, then it can be "+
-				"joined", t.Abs, t.Abs)
+			return Target{}, next.New(t.Abs+" was ignored", next.ForgetIgnored, t.Abs)
 		}
 		if sd.State == store.SyncedJoined {
 			there, err := markAt(ctx, s, sd)
@@ -308,8 +308,8 @@ func planJoin(ctx context.Context, s *store.Store, d *journal.Dir, t Target, ml 
 			pd := PlanDevice{Dev: e.Dev, Name: res.Device.Name, Fingerprint: device.Fingerprint(res.Key),
 				Created: res.Device.Created, Lines: len(res.Lines), Problem: stopText(res), Self: e.Dev == me.ID}
 			if pd.Self && !res.Key.Equal(me.Public()) {
-				return nil, fmt.Errorf("%s holds a journal under this device's ID that is not signed with its key: "+
-					"another machine uses this ID (filo device new gives this register a new one)", t.Abs)
+				return nil, next.Wrap(fmt.Errorf("%s holds a journal under this device's ID that is not signed with "+
+					"its key: another machine uses this ID", t.Abs), next.NewDeviceID, "")
 			}
 			if k, ok := known[e.Dev]; ok && k.Trusted() && k.Key == device.EncodePublic(res.Key) {
 				pd.Trusted = true
@@ -387,7 +387,7 @@ func byDev(list []store.KnownDevice) map[string]store.KnownDevice {
 // Mark makes directory t (from Inspect, with neither Plan nor Moved) a new synced directory: its mark, this
 // device's journal and status file, in the register first, then on the disk; then it seeds the decisions this device
 // holds about what is there. It returns the problems met seeding.
-func Mark(ctx context.Context, s *store.Store, t Target, now time.Time) (store.SyncedDir, []string, error) {
+func Mark(ctx context.Context, s *store.Store, t Target, now time.Time) (store.SyncedDir, []next.Reason, error) {
 	if t.Plan != nil || t.Moved != nil {
 		return store.SyncedDir{}, nil, errors.New("not a directory to mark")
 	}
@@ -441,7 +441,7 @@ func Mark(ctx context.Context, s *store.Store, t Target, now time.Time) (store.S
 // (the person confirmed them), their lines are taken in, and this device starts its own journal there (or goes on
 // with the one it left there before). It returns what the person should hear besides (this device was retired
 // there, a vouch with another key).
-func Join(ctx context.Context, s *store.Store, t Target, now time.Time) (store.SyncedDir, []string, error) {
+func Join(ctx context.Context, s *store.Store, t Target, now time.Time) (store.SyncedDir, []next.Reason, error) {
 	p := t.Plan
 	if p == nil {
 		return store.SyncedDir{}, nil, errors.New("not a directory to join")
@@ -611,7 +611,7 @@ func (r *read) cut(seq int64) bool {
 // and retire lines left to devs. It returns each retired device's last line that counts (the kept ones and the new),
 // and what the person should hear.
 func settle(reads []*read, state map[string]store.JournalState, me string, devs map[string]store.KnownDevice,
-	now time.Time) (map[string]int64, []string) {
+	now time.Time) (map[string]int64, []next.Reason) {
 	kept := map[string]int64{} // the retirements kept from before: they stand
 	for dev, st := range state {
 		if st.RetiredSeq > 0 {
@@ -668,7 +668,7 @@ func settle(reads []*read, state map[string]store.JournalState, me string, devs 
 		}
 	}
 	cutAll(retired, untrusted)
-	var notes []string
+	var notes []next.Reason
 	for _, r := range reads {
 		notes = append(notes, applyLines(r.lines, me, devs, now)...)
 	}
@@ -682,8 +682,8 @@ func settle(reads []*read, state map[string]store.JournalState, me string, devs 
 			devs[dev] = kd
 		}
 		if dev == me {
-			notes = append(notes, fmt.Sprintf("%s retired this device: it writes nothing more there; to share "+
-				"decisions again, filo device new, then join again", nameOf(devs, who)))
+			notes = append(notes, next.With(nameOf(devs, who)+" retired this device: it writes nothing more there",
+				next.RejoinAsNewDevice, ""))
 		}
 	}
 	return retired, notes
@@ -691,8 +691,8 @@ func settle(reads []*read, state map[string]store.JournalState, me string, devs 
 
 // applyLines applies the name and trust lines among lines (of trusted devices, cut at any retirement) to devs; it
 // returns what the person should hear (a vouch with another key).
-func applyLines(lines []journal.Line, me string, devs map[string]store.KnownDevice, now time.Time) []string {
-	var notes []string
+func applyLines(lines []journal.Line, me string, devs map[string]store.KnownDevice, now time.Time) []next.Reason {
+	var notes []next.Reason
 	for _, l := range lines {
 		by := l.Dev
 		switch l.Kind {
@@ -713,8 +713,8 @@ func applyLines(lines []journal.Line, me string, devs map[string]store.KnownDevi
 				kd.UntrustedUTC, kd.UntrustedBy, kd.UntrustedSeq = timeText(now), by, b.Last
 				devs[b.Device] = kd
 				for _, d := range unvouch(devs, b.Device) {
-					notes = append(notes, fmt.Sprintf("%s is no longer trusted here: %s, who vouched for it, was "+
-						"untrusted (filo journal trust %s trusts it again)", d.Name, kd.Name, d.Dev[:8]))
+					notes = append(notes, next.With(fmt.Sprintf("%s is no longer trusted here: %s, who vouched for it, "+
+						"was untrusted", d.Name, kd.Name), next.TrustAgain, d.Dev[:8]))
 				}
 			}
 		case KindTrust:
@@ -728,8 +728,8 @@ func applyLines(lines []journal.Line, me string, devs map[string]store.KnownDevi
 			kd, ok := devs[b.Device]
 			switch {
 			case ok && kd.Key != "" && kd.Key != b.Key:
-				notes = append(notes, fmt.Sprintf("%s vouched for %s with another key than its journal's: not "+
-					"trusted by that", nameOf(devs, by), b.Name))
+				notes = append(notes, next.Text(fmt.Sprintf("%s vouched for %s with another key than its journal's: not "+
+					"trusted by that", nameOf(devs, by), b.Name)))
 			case ok && kd.Untrusted() && kd.UntrustedBy == by:
 				// The device that untrusted it trusts it again (filo journal trust there): it is trusted again.
 				kd.TrustedUTC, kd.VouchedBy = timeText(now), by

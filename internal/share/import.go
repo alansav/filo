@@ -11,14 +11,15 @@ import (
 
 	"github.com/alansav/filo/internal/device"
 	"github.com/alansav/filo/internal/journal"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 )
 
 // DirReport is what importing found in one joined synced directory.
 type DirReport struct {
 	Dir      store.SyncedDir
-	Problems []string             // each a line for the person: a journal stopped, the directory not found, ...
-	Notes    []string             // done without asking: this device's journal or the mark written back
+	Problems []next.Reason        // each a line for the person: a journal stopped, the directory not found, ...
+	Notes    []next.Reason        // done without asking: this device's journal or the mark written back
 	Others   []journal.Entry      // names in .filo/ that are not Filo's
 	Strange  []store.KnownDevice  // devices whose journal is there that this device does not trust
 	Journals []store.JournalState // after the import, each device's
@@ -89,48 +90,48 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 	if root, err := s.RootAt(ctx, sd.RootPath); err != nil {
 		return dr, err
 	} else if err := store.CheckRoot(root); err != nil {
-		dr.Problems = append(dr.Problems, "not read: "+err.Error())
+		dr.Problems = append(dr.Problems, next.Because("not read: ", err))
 		return dr, nil
 	}
 	if !dirExists(abs) {
-		dr.Problems = append(dr.Problems, "not found at "+abs+": moved, or not synced here yet (a scan that finds it "+
-			"elsewhere says so)")
+		dr.Problems = append(dr.Problems, next.Text("not found at "+abs+": moved, or not synced here yet (a scan that finds it "+
+			"elsewhere says so)"))
 		return dr, nil
 	}
 	// Its mark (or all of .filo) gone from its place, while a scan found it elsewhere: it may have moved, so nothing
 	// is written here until the person says.
 	if there, err := markAt(ctx, s, sd); err != nil {
-		dr.Problems = append(dr.Problems, "not read: "+err.Error())
+		dr.Problems = append(dr.Problems, next.Because("not read: ", err))
 		return dr, nil
 	} else if !there {
 		if elsewhere, err := foundElsewhere(ctx, s, sd); err != nil {
 			return dr, err
 		} else if elsewhere != "" {
-			dr.Problems = append(dr.Problems, "its mark is gone from here and was found at "+elsewhere+": if it "+
-				"moved, filo journal add "+elsewhere+" says so; nothing is written here meanwhile")
+			dr.Problems = append(dr.Problems, next.With("its mark is gone from here and was found at "+elsewhere,
+				next.MarkMoved, elsewhere))
 			return dr, nil
 		}
 	}
 	d, err := journal.Make(abs) // a .filo lost as a whole is made again: the mark and this device's journal follow
 	if err != nil {
-		dr.Problems = append(dr.Problems, err.Error())
+		dr.Problems = append(dr.Problems, next.Because("", err))
 		return dr, nil
 	}
 	defer d.Close()
 
 	// The mark: written back if lost; another synced directory's mark here stops everything.
 	if ok, err := d.Exists(journal.MarkName); err != nil {
-		dr.Problems = append(dr.Problems, err.Error())
+		dr.Problems = append(dr.Problems, next.Because("", err))
 		return dr, nil
 	} else if !ok {
 		if err := d.Create(journal.MarkName, [][]byte{sd.Mark}); err != nil {
-			dr.Problems = append(dr.Problems, err.Error())
+			dr.Problems = append(dr.Problems, next.Because("", err))
 			return dr, nil
 		}
-		dr.Notes = append(dr.Notes, "its mark was lost: written back")
+		dr.Notes = append(dr.Notes, next.Text("its mark was lost: written back"))
 	} else if !holdsMark(abs, sd.SyncID) {
-		dr.Problems = append(dr.Problems, abs+" holds another synced directory's mark, or one Filo cannot read: "+
-			"nothing read or written there")
+		dr.Problems = append(dr.Problems, next.Text(abs+" holds another synced directory's mark, or one Filo cannot read: "+
+			"nothing read or written there"))
 		return dr, nil
 	}
 
@@ -148,7 +149,7 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 	}
 	entries, err := d.List()
 	if err != nil {
-		dr.Problems = append(dr.Problems, err.Error())
+		dr.Problems = append(dr.Problems, next.Because("", err))
 		return dr, nil
 	}
 	dr.Read = true
@@ -164,8 +165,8 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 	mine := state[me.ID]
 	dr.Writing = mine.RetiredSeq == 0
 	if !dr.Writing {
-		dr.Problems = append(dr.Problems, fmt.Sprintf("%s retired this device here: it writes nothing more; to "+
-			"share decisions again, filo device new, then join again", nameOf(devs, devs[me.ID].RetiredBy)))
+		dr.Problems = append(dr.Problems, next.With(nameOf(devs, devs[me.ID].RetiredBy)+" retired this device "+
+			"here: it writes nothing more", next.RejoinAsNewDevice, ""))
 	}
 	if dr.Writing && mine.Seq == 0 {
 		// No journal of this device's ID here yet (a register given a new ID, after it was copied): start one.
@@ -183,9 +184,9 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 				return dr, err
 			}
 			if err := d.Create(journal.JournalName(me.ID), [][]byte{first}); err != nil {
-				dr.Problems = append(dr.Problems, err.Error())
+				dr.Problems = append(dr.Problems, next.Because("", err))
 			}
-			dr.Notes = append(dr.Notes, "this device's journal started here")
+			dr.Notes = append(dr.Notes, next.Text("this device's journal started here"))
 		}
 	}
 	if dr.Writing {
@@ -194,12 +195,12 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 			return dr, err
 		}
 		if note != "" {
-			dr.Notes = append(dr.Notes, note)
+			dr.Notes = append(dr.Notes, next.Text(note))
 		}
-		if problem != "" {
+		if problem != (next.Reason{}) {
 			dr.Problems = append(dr.Problems, problem)
 			dr.Writing = false
-			dr.Ahead = strings.HasPrefix(problem, ErrAhead.Error())
+			dr.Ahead = strings.HasPrefix(problem.Text, ErrAhead.Error())
 		}
 	}
 
@@ -233,7 +234,7 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 		if r, problem := readJournal(ctx, s, d, sd.ID, e, kd, state[e.Dev]); r != nil {
 			reads = append(reads, r)
 		} else if problem != "" {
-			dr.Problems = append(dr.Problems, nameOf(devs, e.Dev)+"'s journal: "+problem)
+			dr.Problems = append(dr.Problems, next.Text(nameOf(devs, e.Dev)+"'s journal: "+problem))
 		}
 	}
 	// The retirements among what was read, whichever journal holds them; each journal cut at its own; then the
@@ -252,7 +253,7 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 	updated := map[string]bool{}
 	for _, r := range reads {
 		if r.problem != "" {
-			dr.Problems = append(dr.Problems, nameOf(devs, r.dev)+"'s journal: "+r.problem)
+			dr.Problems = append(dr.Problems, next.Text(nameOf(devs, r.dev)+"'s journal: "+r.problem))
 		}
 		st := state[r.dev]
 		if len(r.lines) > 0 || r.problem != st.Problem || retired[r.dev] != st.RetiredSeq {
@@ -269,7 +270,7 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 	// A trusted device's journal kept but gone from the directory.
 	for dev, j := range state {
 		if dev != me.ID && j.Seq > 0 && !present[dev] && devs[dev].Trusted() {
-			dr.Problems = append(dr.Problems, nameOf(devs, dev)+"'s journal is missing from "+d.Path())
+			dr.Problems = append(dr.Problems, next.Text(nameOf(devs, dev)+"'s journal is missing from "+d.Path()))
 		}
 	}
 	// The status files of trusted devices, this one's too: when each last ran there.
@@ -312,7 +313,7 @@ func importDir(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 	}
 	if dr.Writing && (len(ch.Journals) > 0 || statusDue(dr.Status[me.ID].Seen, now)) {
 		if err := writeStatus(ctx, s, d, sd.ID, me, now); err != nil {
-			dr.Problems = append(dr.Problems, err.Error())
+			dr.Problems = append(dr.Problems, next.Because("", err))
 		} else if st, ok := readStatus(d, journal.StatusName(me.ID), me.Public()); ok {
 			dr.Status[me.ID] = st
 		}
@@ -431,23 +432,23 @@ var ErrAhead = errors.New("this device's journal holds lines this register does 
 // checkOwn compares this device's journal with what the register holds and writes it back when it falls short
 // (lost, cut, a line added or changed by something else). A journal holding more of this device's own signed lines
 // than the register, or another line under one of its numbers, is a problem: nothing is written there.
-func checkOwn(ctx context.Context, s *store.Store, d *journal.Dir, syncedID int64, me store.Device) (note,
-	problem string, err error) {
+func checkOwn(ctx context.Context, s *store.Store, d *journal.Dir, syncedID int64, me store.Device) (note string,
+	problem next.Reason, err error) {
 	kept, err := s.JournalLines(ctx, syncedID, me.ID)
 	if err != nil {
-		return "", "", err
+		return "", next.Reason{}, err
 	}
 	want := ownBytes(kept)
 	name := journal.JournalName(me.ID)
 	data, rerr := d.Read(name, 0)
 	if rerr == nil && bytes.Equal(data, want) {
-		return "", "", nil
+		return "", next.Reason{}, nil
 	}
 	if rerr == nil {
 		res := journal.Check(data, me.ID)
 		if len(res.Lines) > 0 && !res.Key.Equal(me.Public()) {
-			return "", "a journal under this device's ID, signed with another key, is there: another machine uses " +
-				"this ID (filo device new gives this register a new one); nothing is written there", nil
+			return "", next.With("a journal under this device's ID, signed with another key, is there: another "+
+				"machine uses this ID", next.NewDeviceIDNothingWritten, ""), nil
 		}
 		if len(res.Lines) > 0 && res.Key.Equal(me.Public()) {
 			n := 0
@@ -456,21 +457,21 @@ func checkOwn(ctx context.Context, s *store.Store, d *journal.Dir, syncedID int6
 			}
 			switch {
 			case n < len(res.Lines) && n < len(kept):
-				return "", fmt.Sprintf("this device's journal holds another line %d than this register: two "+
-					"machines write as this device (filo device new gives this one a new ID)", n+1), nil
+				return "", next.With(fmt.Sprintf("this device's journal holds another line %d than this register: "+
+					"two machines write as this device", n+1), next.NewDeviceIDHere, ""), nil
 			case len(res.Lines) > len(kept):
-				return "", ErrAhead.Error() + ": the register was restored, or copied from another machine; " +
-					"nothing is written there until that is settled", nil
+				return "", next.Text(ErrAhead.Error() + ": the register was restored, or copied from another machine; " +
+					"nothing is written there until that is settled"), nil
 			}
 		}
 	}
 	if len(kept) == 0 {
-		return "", "", nil
+		return "", next.Reason{}, nil
 	}
 	if err := d.Replace(name, toLines(kept)); err != nil {
-		return "", err.Error(), nil
+		return "", next.Because("", err), nil
 	}
-	return "this device's journal was not what the register holds: written back", "", nil
+	return "this device's journal was not what the register holds: written back", next.Reason{}, nil
 }
 
 func toLines(kept []store.JournalLine) [][]byte {
@@ -506,8 +507,8 @@ func AppendOwn(ctx context.Context, s *store.Store, me store.Device, sd store.Sy
 	defer d.Close()
 	if _, problem, err := checkOwn(ctx, s, d, sd.ID, me); err != nil {
 		return err
-	} else if problem != "" {
-		return fmt.Errorf("%s: %s", sd.Abs(), problem)
+	} else if problem != (next.Reason{}) {
+		return problem.Prefix(sd.Abs() + ": ").Err()
 	}
 	kept, err := s.JournalLines(ctx, sd.ID, me.ID)
 	if err != nil {

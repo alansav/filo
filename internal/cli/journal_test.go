@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
 )
@@ -503,7 +504,7 @@ func TestRestoredRegisterCannotTakeItsLinesIn(t *testing.T) {
 	if err := r.Close(); err != nil {
 		t.Fatal(err)
 	}
-	defer share.SetTakeOwnForTest(func(context.Context, *store.Store, store.SyncedDir, time.Time) (int, []string,
+	defer share.SetTakeOwnForTest(func(context.Context, *store.Store, store.SyncedDir, time.Time) (int, []next.Reason,
 		error) {
 		return 0, nil, errors.New("line 1 of this device's journal is not the register's")
 	})()

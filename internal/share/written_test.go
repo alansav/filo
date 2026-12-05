@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/alansav/filo/internal/journal"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 )
 
@@ -154,7 +155,7 @@ func TestWrittenFileOfAnotherKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	problems, err := PublishWritten(context.Background(), a.s, t0)
-	if err != nil || len(problems) != 1 || !strings.Contains(problems[0], "another machine uses this ID") {
+	if err != nil || len(problems) != 1 || !strings.Contains(problems[0].Text, "another machine uses this ID") {
 		t.Fatalf("PublishWritten: %v, %v", problems, err)
 	}
 	if got, _ := os.ReadFile(name); string(got) != string(data) {
@@ -195,10 +196,10 @@ func TestIndexRemovedWithPagesLeft(t *testing.T) {
 	if len(ixs) != 1 || ixs[0].RemovedBy != a.dev().ID {
 		t.Fatalf("b's indexes: %+v", ixs)
 	}
-	want := "the index " + page + " was removed on laptop (" + a.dev().ID + "); 1 page this device wrote is left: " +
-		"filo indexes remove " + b.sync + " removes them"
+	want := next.With("the index "+page+" was removed on laptop ("+a.dev().ID+"); 1 page this device wrote is left",
+		next.RemoveIndexPages, b.sync)
 	if !slices.Contains(dr.Problems, want) {
-		t.Errorf("problems %q, want %q", dr.Problems, want)
+		t.Errorf("problems %+v, want %+v", dr.Problems, want)
 	}
 	if _, err := os.Stat(page); err != nil {
 		t.Errorf("the page was touched: %v", err)
