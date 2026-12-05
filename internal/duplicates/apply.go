@@ -175,14 +175,14 @@ func checkCopy(c store.ExportedCopy, rootWhy func(int64) string) (copyState, nex
 	fi, err := os.Lstat(c.AbsPath())
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		if c.OtherPath != "" {
-			return copyNot, next.With("moved since the export (now "+c.OtherPath+")", next.ExportAgain, "")
+		if c.Other.Root != "" {
+			return copyNot, next.WithPaths("moved since the export (now %p)", next.ExportAgain, "", c.Other)
 		}
 		return copyGone, next.Text("removed outside filo")
 	case err != nil:
 		return copyNot, next.Text("can't check it: " + store.ErrDetail(err))
-	case c.OtherPath != "" && !c.PathOpen:
-		return copyNot, next.With("moved since the export (now "+c.OtherPath+")", next.ExportAgain, "")
+	case c.Other.Root != "" && !c.PathOpen:
+		return copyNot, next.WithPaths("moved since the export (now %p)", next.ExportAgain, "", c.Other)
 	case !c.PathOpen:
 		return copyNot, next.With("back at its path since the last scan", next.ScanThenExport, "")
 	case !fi.Mode().IsRegular():
@@ -504,7 +504,8 @@ func CarryOut(ctx context.Context, s *store.Store, d *dispose.Disposer, j *Job, 
 	// The retention rule, against the copy actually kept.
 	for _, c := range j.Delete {
 		if !store.LastsAtLeast(kept.Candidate().KeepUntil, c.KeepUntil) {
-			res.Whole = next.Text("the copy kept, " + kept.Path() + ", does not last as long (" + KeepNote(c.Candidate) + ")")
+			res.Whole = next.WithPaths("the copy kept, %p, does not last as long (%s)", next.None, "",
+				at(kept.Candidate()), KeepNote(c.Candidate))
 			res.Skips = append(res.Skips, Skip{Root: c.RootPath, Rel: c.Path, Reason: res.Whole})
 			return res, nil
 		}
@@ -560,26 +561,28 @@ copies:
 			return nil, next.Reason{}, err
 		}
 		if kept == nil {
-			whys = append(whys, why.Prefix(k.AbsPath()+": "))
+			whys = append(whys, next.Cat(next.WithPaths("%p: ", next.None, "", at(k.Candidate)), why))
 			continue
 		}
 		for _, c := range j.Delete {
 			if same, err := dispose.SameFile(kept.Path(), c.AbsPath()); err == nil && same {
-				whys = append(whys, next.Text(k.AbsPath()+": the same file as "+c.AbsPath()+" (a hard link or a bind mount)"))
+				whys = append(whys, next.WithPaths("%p: the same file as %p (a hard link or a bind mount)", next.None, "",
+					at(k.Candidate), at(c.Candidate)))
 				continue copies
 			}
 		}
 		return kept, next.Reason{}, nil
 	}
 	// Each copy's reason in the parentheses; the first next step, if any, after them (they are alike: scan again).
-	texts := make([]string, len(whys))
-	why := next.Text("")
+	parts := []next.Reason{next.Text("no copy to keep could be checked, so none is deleted (")}
 	for i, w := range whys {
-		texts[i] = w.Text
-		if why.Step == next.None {
-			why.Step, why.Arg = w.Step, w.Arg
+		if i > 0 {
+			parts = append(parts, next.Text("; "))
 		}
+		parts = append(parts, w)
 	}
-	why.Text = "no copy to keep could be checked, so none is deleted (" + strings.Join(texts, "; ") + ")"
-	return nil, why, nil
+	return nil, next.Cat(append(parts, next.Text(")"))...), nil
 }
+
+// at is a copy's path, in its root, for a reason.
+func at(c store.Candidate) next.Path { return next.Path{Root: c.RootPath, Rel: c.Path} }

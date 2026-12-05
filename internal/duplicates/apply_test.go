@@ -1,8 +1,10 @@
 package duplicates
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -223,5 +225,39 @@ func TestCheckCopySteps(t *testing.T) {
 		if st != copyNot || why != next.With(tt.want, next.ScanThenExport, "") {
 			t.Errorf("%s: %v %+v, want skipped: %q, then scan and export", tt.name, st, why, tt.want)
 		}
+	}
+}
+
+// TestReasonPaths: the copies a reason names are paths in their roots, beside its text, never in it, so a front end
+// can show them relative to their root.
+func TestReasonPaths(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "f"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	moved := func(name string, pathOpen bool) store.ExportedCopy {
+		var c store.ExportedCopy
+		c.RootPath, c.Path, c.PathOpen = dir, name, pathOpen
+		c.Other = next.Path{Root: dir, Rel: "a /new"}
+		return c
+	}
+	noRootProblem := func(int64) string { return "" }
+	for _, c := range []store.ExportedCopy{moved("gone", true), moved("f", false)} {
+		_, why := checkCopy(c, noRootProblem)
+		want := []next.Part{{Text: "moved since the export (now "}, {Path: c.Other, IsPath: true}, {Text: ")"}}
+		if !slices.Equal(why.Parts(), want) || why.Step != next.ExportAgain {
+			t.Errorf("%s: parts %+v, step %v; want %+v", c.Path, why.Parts(), why.Step, want)
+		}
+	}
+
+	var x, y store.ExportedCopy
+	x.RootPath, x.Path = dir, "x"
+	y.RootPath, y.Path = dir, "y"
+	kept, why, err := findKept(context.Background(), &Job{Keep: []store.ExportedCopy{x, y}})
+	want := []next.Part{{Text: "no copy to keep could be checked, so none is deleted ("},
+		{Path: next.Path{Root: dir, Rel: "x"}, IsPath: true}, {Text: ": no longer at this path; "},
+		{Path: next.Path{Root: dir, Rel: "y"}, IsPath: true}, {Text: ": no longer at this path)"}}
+	if kept != nil || err != nil || !slices.Equal(why.Parts(), want) {
+		t.Errorf("findKept = %v, %v, parts %+v; want %+v", kept, err, why.Parts(), want)
 	}
 }
