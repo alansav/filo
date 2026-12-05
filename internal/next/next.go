@@ -3,7 +3,11 @@
 // one table, internal/cli/next.go). See docs/design/terminal-output.md, "Hints are the CLI's".
 package next
 
-import "errors"
+import (
+	"errors"
+	"slices"
+	"strings"
+)
 
 // Step is a kind of next step. Some take an argument (a path, a name), carried next to it as Arg.
 type Step int
@@ -44,6 +48,8 @@ const (
 	RemoveIndexPages          // remove the pages a removed tag index left (Arg: its directory)
 
 	// Deleting and renaming.
+	ExportAgain       // export again: the CSV, or the file, changed since the export
+	NewRetention      // the file changed since its retention was set: give it a new retention
 	Scan              // scan again: the file or a directory on its path changed since the last scan
 	ScanThenRetention // scan, then give the file a new retention
 	ScanAndExport     // scan, then export again
@@ -52,6 +58,8 @@ const (
 	ScanThenExport   // scan, then export the duplicates again
 	SetPolicyValue   // give the policy a value (Arg: its name)
 	FilesCSVToUpdate // a combined CSV, given where a duplicates CSV goes: record it with the update
+	PutRowBack       // a duplicates row deleted from the CSV, its file still there: put the row back, or export again
+	PutActionBack    // a duplicates CSV lost its action column: put it back, or export again
 
 	// Scanning, registering and exporting.
 	ChangeRootSettings // the root's settings skip it: include it, or the hidden files (Arg: "them" or "that")
@@ -86,6 +94,24 @@ func With(text string, s Step, arg string) Reason { return Reason{Text: text, St
 
 // Prefix is the reason with text before it.
 func (r Reason) Prefix(text string) Reason { r.Text = text + r.Text; return r }
+
+// Join is one reason made of several, for something refused for more than one: each text once, in order, joined by
+// "; ", then the first step among them, said once at the end (a front end shows one step per reason). Empty texts
+// are left out.
+func Join(reasons ...Reason) Reason {
+	var out Reason
+	var texts []string
+	for _, r := range reasons {
+		if r.Text != "" && !slices.Contains(texts, r.Text) {
+			texts = append(texts, r.Text)
+		}
+		if out.Step == None && r.Step != None {
+			out.Step, out.Arg = r.Step, r.Arg
+		}
+	}
+	out.Text = strings.Join(texts, "; ")
+	return out
+}
 
 // Err is the reason as an error, its step kept.
 func (r Reason) Err() error { return New(r.Text, r.Step, r.Arg) }

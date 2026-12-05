@@ -35,6 +35,8 @@ var hints = map[next.Step]string{
 	next.IncludeToShare:            " (filo duplicates include it to share that)",
 	next.RemoveIndexPages:          ": filo indexes remove %s removes them",
 
+	next.ExportAgain:       "; export again",
+	next.NewRetention:      "; it needs a new retention",
 	next.Scan:              "; run filo scan",
 	next.ScanThenRetention: "; run filo scan, then give it a new retention",
 	next.ScanAndExport:     "; run filo scan and export again",
@@ -42,6 +44,8 @@ var hints = map[next.Step]string{
 	next.ScanThenExport:   ": run filo scan, then export again",
 	next.SetPolicyValue:   " (filo retention set %s VALUE)",
 	next.FilesCSVToUpdate: " from filo export: record it with filo update",
+	next.PutRowBack:       "; put the row back, or export again",
+	next.PutActionBack:    "; put it back with that name, or export again",
 
 	next.ChangeRootSettings: "; filo roots include or filo roots set --include-hidden changes %s",
 	next.ScanFinds:          "; run filo scan, which finds it",

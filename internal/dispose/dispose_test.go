@@ -14,6 +14,7 @@ import (
 
 	"github.com/alansav/filo/internal/fsid"
 	"github.com/alansav/filo/internal/hasher"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/walk"
 )
@@ -97,7 +98,8 @@ func TestDelete(t *testing.T) {
 		deleted  bool
 		failed   bool
 		reason   string
-		rec      string // which recorder call is expected: deleted, changed, unreadable, or none
+		step     next.Step // the reason's next step, when the test names one
+		rec      string    // which recorder call is expected: deleted, changed, unreadable, or none
 	}{
 		{name: "unchanged", deleted: true, rec: "deleted"},
 		{name: "symlink unchanged", symlink: true, deleted: true, rec: "deleted"},
@@ -109,7 +111,7 @@ func TestDelete(t *testing.T) {
 			if err := os.Chtimes(p, fi.ModTime(), fi.ModTime()); err != nil {
 				t.Fatal(err)
 			}
-		}, reason: "changed since its retention was set; it needs a new retention", rec: "changed"},
+		}, reason: "changed since its retention was set", step: next.NewRetention, rec: "changed"},
 		{name: "moved", change: func(t *testing.T, p string) {
 			if err := os.Rename(p, p+".moved"); err != nil {
 				t.Fatal(err)
@@ -189,6 +191,9 @@ func TestDelete(t *testing.T) {
 			if o.Deleted != tc.deleted || o.Failed != tc.failed || !strings.Contains(o.Reason.Text, tc.reason) {
 				t.Errorf("outcome = %+v, want deleted %v, failed %v, reason containing %q", o, tc.deleted, tc.failed,
 					tc.reason)
+			}
+			if tc.step != next.None && o.Reason.Step != tc.step {
+				t.Errorf("step = %v, want %v", o.Reason.Step, tc.step)
 			}
 			_, statErr := os.Lstat(p)
 			if exists := statErr == nil; exists == tc.deleted && !strings.Contains(tc.reason, "no longer at") {

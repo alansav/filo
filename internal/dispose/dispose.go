@@ -133,7 +133,7 @@ func (d *Disposer) delete(ctx context.Context, c store.Candidate,
 		// The quick check: a different size or modification time means the content changed, without reading it.
 		if fi.Size() != c.Size || fi.ModTime().UnixNano() != c.MtimeNS {
 			if c.DuplicateOf != "" {
-				return skip(next.Text("changed since the export; export again")), nil
+				return skip(next.With("changed since the export", next.ExportAgain, "")), nil
 			}
 			return skip(next.With("changed since its retention was set", next.ScanThenRetention, "")), nil
 		}
@@ -157,9 +157,9 @@ func (d *Disposer) delete(ctx context.Context, c store.Candidate,
 				return Outcome{}, err
 			}
 			if c.DuplicateOf != "" {
-				return skip(next.Text("changed since the export; export again")), nil
+				return skip(next.With("changed since the export", next.ExportAgain, "")), nil
 			}
-			return skip(next.Text("changed since its retention was set; it needs a new retention")), nil
+			return skip(next.With("changed since its retention was set", next.NewRetention, "")), nil
 		}
 		fi = nil // compare the final lstat with what was read
 		c.Size, c.MtimeNS = res.Size, res.MtimeNS

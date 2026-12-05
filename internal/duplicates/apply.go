@@ -176,27 +176,27 @@ func checkCopy(c store.ExportedCopy, rootWhy func(int64) string) (copyState, nex
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		if c.OtherPath != "" {
-			return copyNot, next.Text("moved since the export (now " + c.OtherPath + "): export again")
+			return copyNot, next.With("moved since the export (now "+c.OtherPath+")", next.ExportAgain, "")
 		}
 		return copyGone, next.Text("removed outside filo")
 	case err != nil:
 		return copyNot, next.Text("can't check it: " + store.ErrDetail(err))
 	case c.OtherPath != "" && !c.PathOpen:
-		return copyNot, next.Text("moved since the export (now " + c.OtherPath + "): export again")
+		return copyNot, next.With("moved since the export (now "+c.OtherPath+")", next.ExportAgain, "")
 	case !c.PathOpen:
 		return copyNot, next.With("back at its path since the last scan", next.ScanThenExport, "")
 	case !fi.Mode().IsRegular():
-		return copyNot, next.Text("no longer a regular file: export again")
+		return copyNot, next.With("no longer a regular file", next.ExportAgain, "")
 	case c.Unreadable:
 		return copyNot, next.With("the last scan could not read it", next.ScanThenExport, "")
 	case c.Hash != c.ReviewedHash:
-		return copyNot, next.Text("changed since the export: export again")
+		return copyNot, next.With("changed since the export", next.ExportAgain, "")
 	}
 	if id, ok := fsid.FromFileInfo(fi); ok && c.Ino != 0 && id.Ino != c.Ino {
 		return copyNot, next.With("replaced by another file since the export", next.ScanThenExport, "")
 	}
 	if fi.Size() != c.Size || fi.ModTime().UnixNano() != c.MtimeNS {
-		return copyNot, next.Text("changed since the export: export again")
+		return copyNot, next.With("changed since the export", next.ExportAgain, "")
 	}
 	return copyThere, next.Reason{}
 }
@@ -230,11 +230,11 @@ func checkGroups(plans []GroupPlan, copies map[int64][]store.ExportedCopy, rootW
 			j.State = JobBlank
 			continue
 		case Refused:
-			j.State, j.Reason = JobRefused, next.Text(p.Reason)
+			j.State, j.Reason = JobRefused, p.Reason
 			continue
 		}
 		if len(group) == 0 {
-			j.State, j.Reason = JobRefused, next.Text("not in its export: export again")
+			j.State, j.Reason = JobRefused, next.With("not in its export", next.ExportAgain, "")
 			continue
 		}
 		checkGroup(j, p, group, rootWhy)
@@ -323,7 +323,7 @@ func checkGroup(j *Job, p GroupPlan, group []store.ExportedCopy, rootWhy func(in
 		case st == copyGone:
 			j.Gone = append(j.Gone, GoneCopy{c, why.Text})
 		case missing[c.FileID]:
-			skip(c, next.Text("its row was deleted from the CSV, but the file is still there: put the row back, or export again"))
+			skip(c, next.With("its row was deleted from the CSV, but the file is still there", next.PutRowBack, ""))
 			return
 		case p.Always, toKeep[c.FileID]:
 			keep = append(keep, c)

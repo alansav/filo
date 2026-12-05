@@ -30,11 +30,11 @@ var (
 	// ErrNotDuplicatesCSV means the header does not have the columns of a duplicates CSV.
 	ErrNotDuplicatesCSV = errors.New("not a filo duplicates CSV: the header needs id, export, group and action columns")
 	// ErrOlderCSV means a duplicates CSV from the first design, with a delete column of Y and N.
-	ErrOlderCSV = errors.New("this CSV is from an older export (a delete column of Y and N): export again")
+	ErrOlderCSV = next.New("this CSV is from an older export (a delete column of Y and N)", next.ExportAgain, "")
 	// ErrFilesCSV means a CSV from filo export (a retention column and no group column), which filo update reads.
 	ErrFilesCSV = next.New("this is a CSV", next.FilesCSVToUpdate, "")
 	// ErrNoAction means a duplicates CSV lost its action column (deleted or renamed in the spreadsheet).
-	ErrNoAction = errors.New("the CSV has no action column; put it back with that name, or export again")
+	ErrNoAction = next.New("the CSV has no action column", next.PutActionBack, "")
 )
 
 // IsDuplicatesCSV reports whether data's header names a duplicates CSV, of this design or the first one: it has a
@@ -188,11 +188,11 @@ type GroupPlan struct {
 	Key     GroupKey
 	Lines   []int // the CSV lines of its rows, in order
 	Status  Status
-	Reason  string  // why it is refused
-	Keep    []int64 // decided: the copies to keep (two or more: a set of records)
-	Delete  []int64 // decided: the copies to delete
-	Always  bool    // decided: the content is always
-	Missing []int64 // the copies exported in the group with no row in the CSV: filo duplicates apply checks whether they are gone
+	Reason  next.Reason // why it is refused
+	Keep    []int64     // decided: the copies to keep (two or more: a set of records)
+	Delete  []int64     // decided: the copies to delete
+	Always  bool        // decided: the content is always
+	Missing []int64     // the copies exported in the group with no row in the CSV: filo duplicates apply checks whether they are gone
 }
 
 // Plan applies the group rules (docs/design/duplicates.md) to each group in the CSV, against exported: for each
@@ -208,11 +208,11 @@ func Plan(p Parsed, exported map[int64]map[int64]int64) ([]GroupPlan, []sheet.Pr
 		}
 		return plans[k]
 	}
-	refuse := func(k GroupKey, why string) {
+	refuse := func(k GroupKey, why next.Reason) {
 		g := get(k)
 		g.Status = Refused
-		if !strings.Contains(g.Reason, why) {
-			g.Reason = strings.TrimPrefix(g.Reason+"; "+why, "; ")
+		if !strings.Contains(g.Reason.Text, why.Text) {
+			g.Reason = next.Join(g.Reason, why)
 		}
 	}
 	type fileKey struct{ export, file int64 }
@@ -229,19 +229,19 @@ func Plan(p Parsed, exported map[int64]map[int64]int64) ([]GroupPlan, []sheet.Pr
 		files, known := exported[r.Key.Export]
 		switch {
 		case r.Bad != "":
-			refuse(r.Key, at+r.Bad)
+			refuse(r.Key, next.Text(at+r.Bad))
 			continue
 		case !known:
-			refuse(r.Key, fmt.Sprintf("%sexport #%d is not a duplicates export of this register: export again",
-				at, r.Key.Export))
+			refuse(r.Key, next.With(fmt.Sprintf("%sexport #%d is not a duplicates export of this register", at,
+				r.Key.Export), next.ExportAgain, ""))
 			continue
 		}
 		fk := fileKey{r.Key.Export, r.FileID}
 		want, in := files[r.FileID]
 		if first, dup := seen[fk]; dup {
 			// Every group the file is listed in, and its own, whichever row comes first: sorting must not matter.
-			why := fmt.Sprintf("%sfile %d is listed more than once (first on line %d): export again", at,
-				r.FileID, first.line)
+			why := next.With(fmt.Sprintf("%sfile %d is listed more than once (first on line %d)", at, r.FileID,
+				first.line), next.ExportAgain, "")
 			refuse(r.Key, why)
 			refuse(GroupKey{r.Key.Export, first.group}, why)
 			if in {
@@ -252,12 +252,12 @@ func Plan(p Parsed, exported map[int64]map[int64]int64) ([]GroupPlan, []sheet.Pr
 		seen[fk] = listing{r.Line, r.Key.Group}
 		switch {
 		case !in:
-			refuse(r.Key, fmt.Sprintf("%sfile %d is not in export #%d (added, or pasted from another export): "+
-				"export again", at, r.FileID, r.Key.Export))
+			refuse(r.Key, next.With(fmt.Sprintf("%sfile %d is not in export #%d (added, or pasted from another "+
+				"export)", at, r.FileID, r.Key.Export), next.ExportAgain, ""))
 			continue
 		case want != r.Key.Group:
-			why := fmt.Sprintf("%sfile %d is in group %d of export #%d, not group %d (its group was edited): "+
-				"export again", at, r.FileID, want, r.Key.Export, r.Key.Group)
+			why := next.With(fmt.Sprintf("%sfile %d is in group %d of export #%d, not group %d (its group was "+
+				"edited)", at, r.FileID, want, r.Key.Export, r.Key.Group), next.ExportAgain, "")
 			refuse(r.Key, why)
 			refuse(GroupKey{r.Key.Export, want}, why)
 			continue
@@ -286,7 +286,7 @@ func Plan(p Parsed, exported map[int64]map[int64]int64) ([]GroupPlan, []sheet.Pr
 				why := fmt.Sprintf("file %d is %s on line %d but %s on line %d (exports %d and %d): give it one "+
 					"action", file, ds[0].action, ds[0].line, d.action, d.line, ds[0].key.Export, d.key.Export)
 				for _, x := range ds {
-					refuse(x.key, why)
+					refuse(x.key, next.Text(why))
 				}
 				break
 			}
@@ -336,7 +336,7 @@ func decide(g *GroupPlan, rows []Row) {
 	slices.Sort(g.Keep)
 	slices.Sort(g.Delete)
 	refuse := func(why string) {
-		g.Status, g.Reason, g.Keep, g.Delete = Refused, why, nil, nil
+		g.Status, g.Reason, g.Keep, g.Delete = Refused, next.Text(why), nil, nil
 	}
 	switch {
 	case blank == len(rows):

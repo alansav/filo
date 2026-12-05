@@ -74,3 +74,25 @@ func TestReasonFromError(t *testing.T) {
 		t.Errorf("Err = %v, step %v %q", err, s, arg)
 	}
 }
+
+func TestJoin(t *testing.T) {
+	tests := []struct {
+		name    string
+		reasons []Reason
+		want    Reason
+	}{
+		{"none", nil, Reason{}},
+		{"empty ones left out", []Reason{{}, Text("a"), {}}, Text("a")},
+		{"each text once, the step at the end", []Reason{With("a", testStep, "x"), Text("b"), With("a", testStep, "x")},
+			Reason{"a; b", testStep, "x"}},
+		{"the first step", []Reason{Text("a"), With("b", testStep, "x"), With("c", testStep+1, "y")},
+			Reason{"a; b; c", testStep, "x"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := Join(tt.reasons...); got != tt.want {
+				t.Errorf("Join = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
