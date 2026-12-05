@@ -1661,3 +1661,30 @@ terminal to ask in, and no dependency was added. The item, and the design's line
 updated. Branch `terminal-check`: the design now says what is built, `TestRealTerminal` pins the check (`/dev/null`, a
 file, a pipe, a buffer) and `TestDisposeFromDevNull` runs it end to end (it fails against the old mode-only check), and
 the item is removed. No code changed, so no review was run.
+
+## Item 25, paths in reasons as parts: how it was built
+
+2026-12-05, branch `note-paths`, one slice and one review. The bug: lists of refusals and skips shortened the paths in
+a reason by searching its text for the heading's root, so a path holding ` ROOT/` was cut twice (a directory `a `
+holding the root's own path, `ROOT/a ROOT/sub`, read `a sub` in a skip from `filo dispose`, and a symlink's target was
+rewritten too). Designed in the session it was built (the person agreed to a `%p` placeholder over building each
+reason from a list of parts); the design went into `design/terminal-output.md` first, with one change while writing
+it: other values are `%s` and the template is split when the reason is made, so a value holding `%p` is never read
+as one.
+
+- **Built:** `next.WithPaths`, `next.Path` and a reason's parts (behind a pointer, so `== next.Reason{}` still works
+  at its 30 sites; `Text` stays whole, paths in full), `next.Cat`, and neighbouring texts merged into one part (with
+  a fix on the way: a `%` before a UTF-8 character was turned into a rune). The reasons holding paths in `dispose` (a
+  directory on the path that changed, is a symlink or is no longer a directory; the kept copy) and `duplicates` (a
+  copy moved since the export, now a root and a path rather than `OtherPath`; the kept copy that does not last as
+  long; the copies to keep that could not be checked). `view.Reason`, shown through `Path` (a root itself in full,
+  not `.`), rows collapsing on the whole reason; the CLI's `reasonOf`; `view.shorten` removed.
+- **Review findings** (medium, one round), all fixed: select-mode results still showed their reason in full
+  (`ResultWhy`); a symlink's target, passed as text, lost a trailing space (now a path in no root, escaped as a name);
+  "Directories not removed" showed full paths once the text was no longer shortened (`PruneDirs` returns reasons with
+  their path); `==` on reasons with paths is never true, which the comment now says; and one found from before the
+  item, a refusal with no path in a CSV mixing exports lost its `export #N: `.
+- **Tests:** `next` (markers, `%p` inside a value, `%%`, a lone `%`, missing values, `Cat`, `Join`, `Prefix`);
+  `dispose` and `duplicates` (each reason's parts, an unremovable directory); `view` (relative, other root, the root
+  itself, no root, escaping, collapsing, text never shortened, `ResultWhy`); the CLI's export prefix; and
+  `TestDisposeReasonPathsNotRewritten` end to end, which fails on the code before the fix. Tested on Linux only.
