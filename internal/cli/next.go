@@ -51,6 +51,8 @@ var hints = map[next.Step]string{
 	next.WriteOutsideGit:    "; write it outside, or pass --in-git",
 	next.WriteOutsideSynced: "; write it outside, or pass --in-synced",
 	next.PutColumnBack:      "; put it back with that name, or export again with filo export",
+	next.UpdateThere:        ": filo update it there",
+	next.ApplyThere:         ": filo duplicates apply it there",
 }
 
 // hint words a next step, "" for none.

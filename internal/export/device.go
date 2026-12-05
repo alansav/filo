@@ -39,11 +39,11 @@ func CheckDevice(ctx context.Context, s *store.Store, path string, data []byte) 
 				where = d.Name + " (" + d.Dev + ")"
 			}
 		}
-		verb := "update"
+		there := next.UpdateThere
 		if duplicates.IsDuplicatesCSV(data) {
-			verb = "duplicates apply"
+			there = next.ApplyThere
 		}
-		return fmt.Errorf("%s was exported on %s, not on this device: filo %s it there", path, where, verb), false, nil
+		return next.New(fmt.Sprintf("%s was exported on %s, not on this device", path, where), there, ""), false, nil
 	case errors.Is(check, sheet.ErrMixedDevices):
 		return fmt.Errorf("%s mixes rows exported on different devices: export again", path), false, nil
 	}

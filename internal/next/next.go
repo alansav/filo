@@ -62,6 +62,8 @@ const (
 	WriteOutsideGit    // a CSV inside a git repository: write it outside, or allow it
 	WriteOutsideSynced // a CSV inside a synced directory: write it outside, or allow it
 	PutColumnBack      // a combined CSV lost a column: put it back, or export again
+	UpdateThere        // a combined CSV exported on another device: record it there
+	ApplyThere         // a duplicates CSV exported on another device: apply it there
 
 	endSteps // after the last step: Valid stops here
 )

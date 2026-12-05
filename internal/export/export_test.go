@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/alansav/filo/internal/journal"
+	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/sheet"
 	"github.com/alansav/filo/internal/store"
 )
@@ -113,20 +114,24 @@ func TestReadUpdate(t *testing.T) {
 	defer s.Close()
 	other := sheet.ExportCell("bbbbbbbbbbbbbbbbbbbbbbbbba", 3) // a device ID in canonical form, not this one
 	for _, tc := range []struct {
-		name, csv, want string // want: a part of the error
+		name, csv, want string    // want: a part of the error
+		step            next.Step // the next step it carries
 	}{
 		{"from another device, a duplicates CSV", "id,export,group,action\n1," + other + ",1,keep\n",
-			"not on this device: filo duplicates apply it there"},
+			"not on this device", next.ApplyThere},
 		{"from another device", "id,export,retention,tags\n1," + other + ",7y,\n",
-			"not on this device: filo update it there"},
-		{"a duplicates CSV", "id,export,group,action\n1,3,1,keep\n", ErrDuplicatesCSV.Error()},
+			"not on this device", next.UpdateThere},
+		{"a duplicates CSV", "id,export,group,action\n1,3,1,keep\n", ErrDuplicatesCSV.Error(), next.None},
 		{"rows naming no device", "id,export,root,path,name,directory,file_date,retention,tags\n1,3,/r,a,a,,,7y,\n",
-			"not an export of this device"},
-		{"not a CSV of filo's", "a,b\n1,2\n", "x.csv"},
+			"not an export of this device", next.None},
+		{"not a CSV of filo's", "a,b\n1,2\n", "x.csv", next.None},
 	} {
 		_, err := ReadUpdate(ctx, s, "x.csv", []byte(tc.csv))
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v, want an error with %q", tc.name, err, tc.want)
+		}
+		if s, _ := next.Of(err); s != tc.step {
+			t.Errorf("%s: step %v, want %v", tc.name, s, tc.step)
 		}
 	}
 }
