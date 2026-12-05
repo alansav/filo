@@ -761,3 +761,14 @@ func TestReasonPathsCollapse(t *testing.T) {
 		t.Errorf("no collapsed line:\n%s", b.String())
 	}
 }
+
+// TestResultWhy: a select-mode result with its reason shows the reason's paths as lists show them.
+func TestResultWhy(t *testing.T) {
+	r, b := plainView()
+	r.Heading("H", Where{Roots: []string{"/data"}})
+	b.Reset()
+	r.ResultWhy(Attention, "not deleted", Says("a directory on its path changed (").Path("/data", "a /data/b").Text(")"))
+	if want := "        [!] not deleted: a directory on its path changed (a /data/b)\n"; b.String() != want {
+		t.Errorf("got %q, want %q", b.String(), want)
+	}
+}
