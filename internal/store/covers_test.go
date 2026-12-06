@@ -88,7 +88,7 @@ var coversNow = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 
 const coversToday = "2026-12-06"
 
-// onCover gives the file at path the cover WHEN, as the CSV and filo file set will (slice 3). Its keep_until is not
+// onCover gives the file at path the cover WHEN, straight in the register. Its keep_until is not
 // worked out again.
 func (e *reviewEnv) onCover(path, when string) {
 	e.t.Helper()
@@ -397,4 +397,112 @@ func TestSetCovers(t *testing.T) {
 	// Given a file_date with it, it can.
 	set("undated", SetValues{SetCovers: true, FileDate: "2026-11-02", SetFileDate: true}, true)
 	check("undated", "2032-11-02", StatusKept, "")
+}
+
+// TestUpdateCovers is the store side of scenario D1: the combined CSV's covers cell. A cell as exported is no
+// decision; a new one sets the cover and works keep_until out again; a blank one where a cover is stored clears it
+// behind the update's one question, and is refused when a period counts from the cover alone. A file in force exports
+// its keep_until as "in force", which reads back as untouched.
+func TestUpdateCovers(t *testing.T) {
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("dated", "h1"), f("undated", "h2"), f("open", "h3")}})
+	k := e.known()
+	when := func(s string) covers.Cover {
+		c, err := covers.Parse(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	for p, v := range map[string]SetValues{
+		"dated":   {FileDate: "2026-12-06", SetFileDate: true, Retention: "1y", SetRetention: true},
+		"undated": {Retention: "6y", SetRetention: true, Covers: when("2025-04-06..2026-04-05"), SetCovers: true},
+		"open":    {Retention: "1y", SetRetention: true, Covers: when("2026-12-06.."), SetCovers: true},
+	} {
+		if _, err := e.s.SetFiles(e.ctx, []int64{k[p].FileID}, v, coversNow, coversToday, SetOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// rows is every file's row as exported, its covers cell changed for the paths in cells.
+	rows := func(ex int64, items []FileItem, cells map[string]string) []RetentionRow {
+		var out []RetentionRow
+		for i, it := range items {
+			r := RetentionRow{Line: i + 2, ExportID: ex, FileID: it.FileID, Retention: it.Retention,
+				Trigger: it.Trigger, TriggerAfter: it.TriggerAfter, KeepUntil: it.KeepUntilCell(), HasKeepUntil: true,
+				Covers: it.Cover(), HasCovers: true}
+			if cell, ok := cells[it.Path]; ok {
+				r.Covers = when(cell)
+			}
+			out = append(out, r)
+		}
+		return out
+	}
+	var asked []FilesPending
+	confirm := func(answer bool) func(FilesPending) bool {
+		return func(p FilesPending) bool { asked = append(asked, p); return answer }
+	}
+
+	ex, items := e.export(coversToday, coversNow)
+	var exported string
+	if err := e.s.db.QueryRow(`SELECT keep_until FROM export_rows WHERE export_id = ? AND file_id = ?`, ex,
+		k["open"].FileID).Scan(&exported); err != nil || exported != KeepUntilInForce {
+		t.Fatalf("open: exported keep_until %q, %v", exported, err)
+	}
+	// Untouched: nothing happens, the "in force" cell included.
+	res, err := e.update(rows(ex, items, nil), coversNow, coversToday, false, confirm(true))
+	if err != nil || res.Unchanged != 3 || len(res.Refusals) != 0 || len(asked) != 0 {
+		t.Fatalf("untouched: %+v, %v", res, err)
+	}
+	// A new cell sets the cover, without asking.
+	res, err = e.update(rows(ex, items, map[string]string{"dated": "2026-12-14..2027-12-13"}), coversNow,
+		coversToday, false, confirm(true))
+	if err != nil || res.CoversSet != 1 || len(asked) != 0 {
+		t.Fatalf("set: %+v, %v", res, err)
+	}
+	fs := e.files(coversToday)
+	if got := fs["dated"]; got.KeepUntil != "2028-12-13" || got.Cover().String() != "2026-12-14..2027-12-13" {
+		t.Errorf("dated: keep_until %q, covers %q", got.KeepUntil, got.Cover())
+	}
+	var reviewed sql.NullString
+	if err := e.s.db.QueryRow(`SELECT covers FROM reviews WHERE file_id = ? ORDER BY id DESC LIMIT 1`,
+		k["dated"].FileID).Scan(&reviewed); err != nil || reviewed.String != "2026-12-14..2027-12-13" {
+		t.Errorf("dated: reviews.covers %q, %v", reviewed.String, err)
+	}
+
+	// A blank cell clears it: asked, and declined writes nothing.
+	ex, items = e.export(coversToday, coversNow.Add(time.Minute))
+	res, err = e.update(rows(ex, items, map[string]string{"dated": ""}), coversNow.Add(time.Minute), coversToday,
+		false, confirm(false))
+	if err != nil || !res.Declined || len(asked) != 1 {
+		t.Fatalf("clear declined: %+v, %v", res, err)
+	}
+	if cc := asked[0].CoverClears; len(cc) != 1 || cc[0].Covers != "2026-12-14..2027-12-13" ||
+		cc[0].KeepUntil != "2028-12-13" {
+		t.Errorf("clear: pending %+v", cc)
+	}
+	res, err = e.update(rows(ex, items, map[string]string{"dated": ""}), coversNow.Add(time.Minute), coversToday,
+		false, confirm(true))
+	if err != nil || res.CoversCleared != 1 {
+		t.Fatalf("clear: %+v, %v", res, err)
+	}
+	if got := e.files(coversToday)["dated"]; got.KeepUntil != "2027-12-06" || !got.Cover().IsZero() {
+		t.Errorf("dated cleared: keep_until %q, covers %q", got.KeepUntil, got.Cover())
+	}
+
+	// A period counting from the cover alone: the blank cell is refused.
+	res, err = e.update(rows(ex, items, map[string]string{"undated": ""}), coversNow.Add(time.Minute), coversToday,
+		false, confirm(true))
+	if err != nil || len(res.Refusals) != 1 ||
+		res.Refusals[0].Reason.Text != "retention 6y counts from its cover: with none it needs a file_date" {
+		t.Errorf("undated cleared: %+v, %v", res.Refusals, err)
+	}
+	// Closing the open cover gives it a date.
+	res, err = e.update(rows(ex, items, map[string]string{"open": "2026-12-06..2027-12-05"}),
+		coversNow.Add(time.Minute), coversToday, false, confirm(true))
+	if err != nil || res.CoversSet != 1 {
+		t.Fatalf("close: %+v, %v", res, err)
+	}
+	if got := e.files(coversToday)["open"]; got.KeepUntil != "2028-12-05" || got.Status != StatusKept {
+		t.Errorf("open closed: %s, keep_until %q", got.Status, got.KeepUntil)
+	}
 }

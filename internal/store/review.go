@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/next"
 )
 
@@ -289,6 +290,8 @@ type RetentionRow struct {
 	// Trigger and TriggerAfter are the trigger cell as checked (ParseTriggerCell): the trigger's name, "" = blank,
 	// and the cell's period, "" = none (docs/design/triggers.md).
 	Trigger, TriggerAfter string
+	Covers                covers.Cover // the covers cell as checked (covers.Parse), the zero Cover = blank
+	HasCovers             bool         // the CSV has a covers column; without one, the file's cover is kept
 }
 
 // Refusal is a row that was not applied, and why.
@@ -307,6 +310,14 @@ type Clear struct {
 	Path      string
 	Retention string // the stored retention
 	KeepUntil string // and the date it gave
+}
+
+// CoverClear is a row whose blank covers cell would clear the file's cover.
+type CoverClear struct {
+	FileID    int64
+	Path      string
+	Covers    string // the stored cover, in its shortest spelling
+	KeepUntil string // the date the file had, as the CSV shows it (KeepUntilCell)
 }
 
 // TriggerRemoval is a row whose blank trigger cell would remove the file's trigger.
@@ -362,9 +373,9 @@ func applyRetentions(ctx context.Context, tx *sql.Tx, apply []retentionChange, c
 	for _, a := range apply {
 		r, c := a.r, a.c
 		if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, export_id, file_date, retention,
-			keep_until, hash, trigger) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, batch, r.FileID, r.ExportID,
+			keep_until, hash, trigger, covers) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, batch, r.FileID, r.ExportID,
 			nullString(c.fileDate), nullString(c.retention), nullString(c.keepUntil), c.exportHash,
-			nullString(TriggerCell(c.trigger, c.triggerAfter))); err != nil {
+			nullString(TriggerCell(c.trigger, c.triggerAfter)), nullString(c.covers.String())); err != nil {
 			return fmt.Errorf("record retention: %w", err)
 		}
 		// A file has a policy or a retention of its own, never both: a policy name goes in policy_id (the policy
@@ -384,9 +395,11 @@ func applyRetentions(ctx context.Context, tx *sql.Tx, apply []retentionChange, c
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE files SET file_date = ?, retention = ?, policy_id = ?,
 			keep_until = ?, reviewed_utc = ?, reviewed_after_scan = ?, reviewed_hash = ?,
-			rule_id = CASE WHEN policy_id IS ? THEN rule_id END, trigger_id = ?, trigger_after = ? WHERE id = ?`,
+			rule_id = CASE WHEN policy_id IS ? THEN rule_id END, trigger_id = ?, trigger_after = ?, covers_from = ?,
+			covers_to = ? WHERE id = ?`,
 			nullString(c.fileDate), own, policy, nullString(c.keepUntil), utc(now), a.afterScan, c.exportHash, policy,
-			trigger, nullString(c.triggerAfter), r.FileID); err != nil {
+			trigger, nullString(c.triggerAfter), nullString(c.covers.From), nullString(c.covers.To),
+			r.FileID); err != nil {
 			return fmt.Errorf("record retention: %w", err)
 		}
 	}
@@ -424,8 +437,9 @@ type checked struct {
 	unchanged  bool        // as exported, or already the stored values: nothing to do
 	clear      bool        // a blank retention where one is stored
 	exportHash sql.NullString
-	// retChanged and trigChanged say which of the two the row changes: its file_date or retention, its trigger.
-	retChanged, trigChanged bool
+	// retChanged, trigChanged and covChanged say which the row changes: its file_date or retention, its trigger,
+	// its cover.
+	retChanged, trigChanged, covChanged bool
 
 	fileDate, retention, keepUntil   string // the values to store
 	storedRetention, storedKeepUntil string // the stored retention: its policy's name if it is on one
@@ -439,11 +453,16 @@ type checked struct {
 	triggerID             int64  // the trigger's ID, 0 for none or a new one
 	newTrigger            bool   // one that does not exist yet: created waiting, with the defaults, once confirmed
 	clearTrigger          bool   // a blank trigger cell where one is stored
+
+	covers, storedCovers covers.Cover // the cover to store, and the stored one (the zero Cover = none)
+	clearCovers          bool         // a blank covers cell where one is stored
+	storedUntil          string       // the stored keep_until as the CSV shows it (KeepUntilCell)
 }
 
 // checkRow applies the update's rules to the retention half of one row of a combined CSV, its trigger cell included
-// (docs/design/retention-csv-columns.md and triggers.md). A cell left as exported is no decision: a row that changes
-// only its trigger keeps the stored file_date and retention, and one that changes only those keeps the stored trigger.
+// and its covers cell (docs/design/retention-csv-columns.md, triggers.md and covers.md). A cell left as exported is no
+// decision: a row that changes only its trigger keeps the stored file_date, retention and cover, one that changes only
+// its cover keeps the others, and so on.
 func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, policies policyCache,
 	triggers triggerCache) (checked, error) {
 	var c checked
@@ -456,10 +475,10 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 			KindName(ExportFiles)))
 		return c, nil
 	}
-	var expDate, expRetention, expKeep, expTrigger sql.NullString
-	err := tx.QueryRowContext(ctx, `SELECT hash, file_date, retention, keep_until, trigger FROM export_rows
+	var expDate, expRetention, expKeep, expTrigger, expCovers sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT hash, file_date, retention, keep_until, trigger, covers FROM export_rows
 		WHERE export_id = ? AND file_id = ?`, r.ExportID, r.FileID).Scan(&c.exportHash, &expDate, &expRetention, &expKeep,
-		&expTrigger)
+		&expTrigger, &expCovers)
 	if errors.Is(err, sql.ErrNoRows) {
 		c.refusal = next.Text(fmt.Sprintf("file %d is not in export #%d (rows cannot be added)", r.FileID, r.ExportID))
 		return c, nil
@@ -497,7 +516,8 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 	// Cells left as exported are not a decision, whatever happened since.
 	retUntouched := c.fileDate == expDate.String && c.retention == expRetention.String
 	trigUntouched := TriggerCell(r.Trigger, r.TriggerAfter) == expTrigger.String
-	if retUntouched && trigUntouched {
+	covUntouched := !r.HasCovers || r.Covers.String() == expCovers.String
+	if retUntouched && trigUntouched && covUntouched {
 		c.unchanged = true
 		return c, nil
 	}
@@ -507,16 +527,22 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 	}
 	var hash sql.NullString
 	var storedDate string
-	var unused string // the policy's name and value, which the stored retention already says
-	var fired, storedName, storedAfter, coversTo string
+	var fired, storedName, storedAfter string
+	var policyName, policyValue string
 	if err := tx.QueryRowContext(ctx, `SELECT f.hash, coalesce(f.file_date, ''), `+retentionColumns+`,
-		coalesce(f.keep_until, ''), `+triggerFields+`, coalesce(f.covers_to, '') FROM files f`+policyJoin+triggerJoin+`
+		coalesce(f.keep_until, ''), `+triggerFields+`, `+coversFields+` FROM files f`+policyJoin+triggerJoin+`
 		WHERE f.id = ?`, r.FileID).
-		Scan(&hash, &storedDate, &c.storedRetention, &unused, &unused, &c.storedKeepUntil, &storedName, &storedAfter,
-			&fired, &coversTo); err != nil {
+		Scan(&hash, &storedDate, &c.storedRetention, &policyName, &policyValue, &c.storedKeepUntil, &storedName,
+			&storedAfter, &fired, &c.storedCovers.From, &c.storedCovers.To); err != nil {
 		return c, fmt.Errorf("read file %d: %w", r.FileID, err)
 	}
 	c.storedTrigger = TriggerCell(storedName, storedAfter)
+	c.storedUntil = FileItem{Retention: c.storedRetention, Policy: policyName, PolicyValue: policyValue,
+		KeepUntil: c.storedKeepUntil, Trigger: storedName, TriggerFired: fired, CoversTo: c.storedCovers.To}.KeepUntilCell()
+	c.covers = c.storedCovers
+	if !covUntouched {
+		c.covers = r.Covers
+	}
 	if retUntouched {
 		c.fileDate, c.retention = storedDate, c.storedRetention
 	}
@@ -587,13 +613,14 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 	if storedDate == "" && expDate.String != "" && c.fileDate == expDate.String && !IsPeriod(value) {
 		c.fileDate = ""
 	}
-	if marked && c.fileDate == "" && coversTo == "" && IsPeriod(value) {
+	if marked && c.fileDate == "" && c.covers.IsZero() && IsPeriod(value) {
 		c.refusal = next.Text(markedDateRefusal(expDate.String))
 		return c, nil
 	}
 	c.retChanged = c.fileDate != storedDate || c.retention != c.storedRetention
 	c.trigChanged = TriggerCell(c.trigger, c.triggerAfter) != c.storedTrigger
-	if !c.retChanged && !c.trigChanged {
+	c.covChanged = c.covers != c.storedCovers
+	if !c.retChanged && !c.trigChanged && !c.covChanged {
 		c.unchanged = true
 		return c, nil
 	}
@@ -601,17 +628,23 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 		c.refusal = next.With(fmt.Sprintf("changed since export #%d", r.ExportID), next.ExportAgain, "")
 		return c, nil
 	}
-	if c.policy && IsPeriod(value) && c.fileDate == "" && coversTo == "" {
+	if IsPeriod(value) && c.fileDate == "" && c.covers.IsZero() && !c.storedCovers.IsZero() {
+		c.refusal = next.Text(fmt.Sprintf("retention %s counts from its cover: with none it needs a file_date",
+			c.retention))
+		return c, nil
+	}
+	if c.policy && IsPeriod(value) && c.fileDate == "" && c.covers.IsZero() {
 		c.refusal = next.Text(NeedsFileDateError{c.retention, value}.Error())
 		return c, nil
 	}
-	if c.keepUntil, err = KeepUntilCovered(c.fileDate, coversTo, value); err != nil {
+	if c.keepUntil, err = KeepUntilCovered(c.fileDate, c.covers.To, value); err != nil {
 		c.refusal = next.Text(err.Error())
 		return c, nil
 	}
 	c.keepUntil = withTrigger(c.keepUntil, fired, c.triggerAfter)
 	c.clear = c.retention == "" && c.storedRetention != ""
 	c.clearTrigger = c.trigger == "" && c.storedTrigger != ""
+	c.clearCovers = c.covers.IsZero() && !c.storedCovers.IsZero()
 	return c, nil
 }
 
