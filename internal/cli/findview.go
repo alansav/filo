@@ -78,9 +78,16 @@ func findModified(ns int64) string {
 }
 
 // findNote says what else a reader should know about a file: its tags, then, in brackets after them so no tag can read
-// as one, filo's notes: that it could not be read, and its other links.
+// as one, filo's notes: the dates it covers, that it could not be read, and its other links.
 func findNote(f find.File) string {
 	var notes []string
+	if len(f.Covers) > 0 {
+		spelled := make([]string, len(f.Covers))
+		for i, c := range f.Covers {
+			spelled[i] = c.String()
+		}
+		notes = append(notes, "covers "+strings.Join(spelled, ", "))
+	}
 	if f.Unreadable {
 		notes = append(notes, "could not be read")
 	}
