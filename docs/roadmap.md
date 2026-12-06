@@ -25,7 +25,6 @@ Kept in step with the headings: an item added, renamed or removed changes its li
     - [17a. Suggested directory rules (V3, C5)](#17a-suggested-directory-rules-v3-c5)
     - [17b. File rules (V6, C5)](#17b-file-rules-v6-c5)
     - [18b. Project notes and packages, notes and tasks (V5, C9)](#18b-project-notes-and-packages-notes-and-tasks-v5-c9)
-    - [29. Links in exports (V5, C3)](#29-links-in-exports-v5-c3)
     - [21. Script mode (V4, C7)](#21-script-mode-v4-c7)
     - [27a. `filo revert`: undo a rearrangement (V5, C7)](#27a-filo-revert-undo-a-rearrangement-v5-c7)
     - [46. Which device made each change (V4, C3)](#46-which-device-made-each-change-v4-c3)
@@ -90,8 +89,8 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
-Picked on 2026-12-06, in this order: 29 (links in exports, put first on 2026-12-06: a quick win for filling in the
-CSV), 57 (package tests for the logic moved out of the CLI) and 55 (reviewing files in force).
+Picked on 2026-12-06, in this order: 57 (package tests for the logic moved out of the CLI) and 55 (reviewing files
+in force); a third is to be picked.
 
 ## Items
 
@@ -166,10 +165,6 @@ the direction above it may be a separate tool reading the register. Proposed 202
 events could live on a CalDAV server (the person's calendar and task lists), each with a link to its files, rather
 than in Filo. (Holds were dropped on 2026-11-12: a file that must be kept gets a later retention or `forever`.)
 A large item: broken down into smaller ones when it is picked.
-
-#### 29. Links in exports (V5, C3)
-A `link` column after `name` in every export that lists files, opening the file in one click. Being built on
-`export-links`: the design is in [Retention CSV columns](design/retention-csv-columns.md).
 
 #### 21. Script mode (V4, C7)
 For the cautious: instead of acting, Filo writes a script that does it, for the person to read and run (`filo dispose
@@ -349,6 +344,8 @@ releases and checks are Linux only until this is done (see `design/releases.md`)
 - **What passed:** every other package's tests (the walk, hashing, reconcile, the journal, the tag index and the
   rest); only `internal/cli`, `internal/dispose` and `internal/store` failed. The code marked "Untested: only Linux
   builds are tested" still needs going through.
+- **The `link` cell of an export** (`sheet.Link`) is checked only in Calc on Linux: to check in Numbers (and Excel
+  for Mac), and whether a file that could run is still told apart there (the execute bit, as on Linux).
 - **When done:** macOS back in `check.yml` and `release.yml`, the darwin builds back in `.goreleaser.yaml`, and the
   README's Install says macOS again. Only a CI run can check each fix; the dev container cannot run macOS.
 
@@ -399,7 +396,7 @@ Smaller improvements to what exists, noted while it was built. Not prioritised.
   a frozen header with filtering on, and the display columns protected. Deferred because `update` would then read a
   second, richer untrusted format written by other programs (a zip of XML), while the CSV stays for scripts and
   text tools. `.ods` only (Calc's own format; the standard library's `archive/zip` and `encoding/xml` are enough);
-  `.xlsx` would want a library such as excelize, which needs asking. To revisit if the `link` column (29) and a
+  `.xlsx` would want a library such as excelize, which needs asking. To revisit if the `link` column and a
   spreadsheet's own filtering do not cover the friction.
 - **Tiers as review intervals:** tier directories (bronze, silver, gold, platinum) were rejected (see Rejected,
   below); kept as an idea: tiers become default review intervals.
