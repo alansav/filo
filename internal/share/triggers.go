@@ -131,6 +131,16 @@ func triggerEffective(field string, values []string) (string, bool) {
 	return "", false
 }
 
+// journalDate is a date from a journal as it is stored: checked and trimmed (retention.ParseDate). Spaces alone are no
+// date, never a blank value (which, for a next review, would remove the trigger).
+func journalDate(value string) (string, error) {
+	d, err := retention.ParseDate(value)
+	if err == nil && d == "" {
+		err = fmt.Errorf("%q is not a date", value)
+	}
+	return d, err
+}
+
 // applyTrigger gives trigger name's field the value in effect (ds its current decisions): the trigger is made with
 // the defaults if this device has none (unless the value is its removal), a blank next removes it where no file here
 // uses it (else said, and kept), and a description or a review period in conflict is left as it is here. Changes
@@ -141,13 +151,17 @@ func applyTrigger(ctx context.Context, s *store.Store, name, field string, ds []
 	keep := conflict && (field == trigReview || field == trigDescription)
 	switch {
 	case field == trigFired && value != "":
-		if _, err := retention.ParseDate(value); err != nil {
+		d, err := journalDate(value)
+		if err != nil {
 			return next.Because(fmt.Sprintf("trigger %s not fired here on %s: ", name, value), err), nil
 		}
+		value = d
 	case field == trigNext && value != "":
-		if _, err := retention.ParseDate(value); err != nil {
+		d, err := journalDate(value)
+		if err != nil {
 			return next.Because(fmt.Sprintf("trigger %s's next review not set here to %s: ", name, value), err), nil
 		}
+		value = d
 	case field == trigReview && !keep:
 		p, err := store.ReviewPeriod(value)
 		if err != nil {

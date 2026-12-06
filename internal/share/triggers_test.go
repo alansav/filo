@@ -450,3 +450,16 @@ func (n *node) fileAt(rel string) int64 {
 
 // exchangeTo syncs both ways with other and imports on both, at at.
 func (n *node) exchangeTo(other *node, at time.Time) { exchange(n.t, other, n, at) }
+
+// TestJournalDate: a trigger's date from a journal is stored checked and trimmed, so it compares as a date; spaces
+// alone are no date (a blank next review would remove the trigger).
+func TestJournalDate(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"2026-03-01", "2026-03-01"}, {" 2026-03-01 ", "2026-03-01"}, {"  ", ""}, {"2026-02-30", ""}, {"03/01/2026", ""},
+	} {
+		got, err := journalDate(tc.in)
+		if got != tc.want || (err == nil) != (tc.want != "") {
+			t.Errorf("journalDate(%q) = %q, %v; want %q", tc.in, got, err, tc.want)
+		}
+	}
+}
