@@ -311,6 +311,16 @@ func (s *Store) Triggers(ctx context.Context) ([]Trigger, error) {
 	return ts, nil
 }
 
+// DueTriggers returns the waiting triggers due for review on today (YYYY-MM-DD), by name: what filo report and the end
+// of filo dispose flag (docs/design/triggers.md, "Reviewing a waiting trigger").
+func (s *Store) DueTriggers(ctx context.Context, today string) ([]Trigger, error) {
+	ts, err := s.Triggers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(ts, func(t Trigger) bool { return !t.Due(today) }), nil
+}
+
 // Trigger returns the trigger of that name (any case), or ErrNoTrigger.
 func (s *Store) Trigger(ctx context.Context, name string) (Trigger, error) {
 	return readTrigger(ctx, s.db, name)

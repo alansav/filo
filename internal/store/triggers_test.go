@@ -667,3 +667,89 @@ func TestTriggerFilter(t *testing.T) {
 		}
 	}
 }
+
+// TestDueTriggers is scenario D1's choice: the waiting triggers whose next review is today or past, by name; a fired
+// trigger is never due.
+func TestDueTriggers(t *testing.T) {
+	e := newReviewEnv(t)
+	for _, nt := range []NewTrigger{{Name: "terms-v2", NextReview: "2026-12-01"}, {Name: "prius-sold",
+		NextReview: triggerToday}, {Name: "lease", NextReview: "2026-12-07"}, {Name: "house-sold",
+		NextReview: "2026-11-01"}} {
+		e.addTrigger(nt)
+	}
+	if _, err := e.s.FireTrigger(e.ctx, "house-sold", "2026-11-02", triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	ts, err := e.s.DueTriggers(e.ctx, triggerToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tr := range ts {
+		names = append(names, tr.Name)
+	}
+	if want := []string{"prius-sold", "terms-v2"}; !slices.Equal(names, want) {
+		t.Errorf("due %v, want %v", names, want)
+	}
+}
+
+// TestDeleteRunRemovesSpentTriggers is scenario E3 through a delete run: the run remembers the files it deleted, so a
+// fired trigger goes with its last file, not before; a file found changed is not deleted and keeps its trigger.
+func TestDeleteRunRemovesSpentTriggers(t *testing.T) {
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("a", "h1"), f("b", "h2"), f("c", "h3")}})
+	k := e.known()
+	for _, x := range []struct{ path, trigger string }{{"a", "prius-sold"}, {"b", "prius-sold"}, {"c", "lease"}} {
+		if res, err := e.s.SetFiles(e.ctx, []int64{k[x.path].FileID}, SetValues{Trigger: x.trigger, SetTrigger: true},
+			triggerNow, triggerToday, SetOptions{Confirm: func(SetResult) bool { return true }}); err != nil ||
+			!res.Applied {
+			t.Fatalf("set %s: %+v, %v", x.path, res, err)
+		}
+	}
+	for _, n := range []string{"prius-sold", "lease"} {
+		if _, err := e.s.FireTrigger(e.ctx, n, "2026-03-01", triggerNow); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cs, err := e.s.Candidates(e.ctx, triggerToday, Filter{})
+	if err != nil || len(cs) != 3 {
+		t.Fatalf("candidates = %d, %v; want 3", len(cs), err)
+	}
+	c := map[string]Candidate{}
+	for _, x := range cs {
+		c[x.Path] = x
+	}
+	spent := func(run *DeleteRun) []string {
+		t.Helper()
+		ts, err := run.RemoveSpentTriggers(e.ctx, triggerNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, tr := range ts {
+			names = append(names, tr.Name)
+		}
+		return names
+	}
+
+	run := e.s.BeginDeleteRun(triggerNow)
+	if err := run.Deleted(e.ctx, c["a"], triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	if err := run.Changed(e.ctx, c["c"], FileUpdate{FileID: c["c"].FileID, Size: 9, Hash: "h9"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := spent(run); got != nil {
+		t.Errorf("first run removed %v; want none: b still uses prius-sold, c lease", got)
+	}
+	run = e.s.BeginDeleteRun(triggerNow)
+	if err := run.Deleted(e.ctx, c["b"], triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	if got := spent(run); !slices.Equal(got, []string{"prius-sold"}) {
+		t.Errorf("second run removed %v; want prius-sold", got)
+	}
+	if _, err := e.s.Trigger(e.ctx, "lease"); err != nil {
+		t.Errorf("lease: %v; want it kept", err)
+	}
+}

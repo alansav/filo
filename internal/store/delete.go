@@ -71,6 +71,7 @@ type DeleteRun struct {
 	s       *Store
 	started time.Time
 	roots   map[int64]*runRoot
+	deleted []int64 // the files the run deleted, for RemoveSpentTriggers
 }
 
 type runRoot struct {
@@ -157,6 +158,7 @@ func (r *DeleteRun) Deleted(ctx context.Context, c Candidate, now time.Time) err
 	if err != nil {
 		return fmt.Errorf("record the deletion of %s: %w", c.AbsPath(), err)
 	}
+	r.deleted = append(r.deleted, c.FileID)
 	return nil
 }
 
@@ -207,6 +209,12 @@ func (r *DeleteRun) Finish(ctx context.Context, finished time.Time) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// RemoveSpentTriggers removes each fired trigger whose last present file the run deleted (Store.RemoveSpentTriggers),
+// and returns them, by name, as they were. Call it once the run is over, however it ended.
+func (r *DeleteRun) RemoveSpentTriggers(ctx context.Context, now time.Time) ([]Trigger, error) {
+	return r.s.RemoveSpentTriggers(ctx, r.deleted, now)
 }
 
 // SetRetention sets one present file's retention, from filo dispose's prompt. It keeps the file's file_date and
