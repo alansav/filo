@@ -1,4 +1,4 @@
-# Data model (schema version 26)
+# Data model (schema version 27)
 
 The register as `internal/store/schema.go` creates it (`schemaSQL`), with the meaning of each column. Keep the
 interval history and the partial unique index.
@@ -44,7 +44,8 @@ CREATE TABLE files (
     -- the current lifespan; the history is in reviews (and policy_changes)
     file_date TEXT,                     -- YYYY-MM-DD a retention period counts from; NULL = none
     retention TEXT,                     -- as given: a period (7y), 'forever' or YYYY-MM-DD; NULL = none or a policy
-    keep_until TEXT,                    -- worked out: YYYY-MM-DD or 'forever'; NULL = undated, needs a decision
+    keep_until TEXT,                    -- worked out from the retention and a fired trigger: YYYY-MM-DD or
+                                        -- 'forever'; NULL = undated (waiting, with a waiting trigger)
     reviewed_utc TEXT,                  -- when the retention was last set; NULL = never
     reviewed_after_scan INTEGER REFERENCES scans(id), -- the latest scan the setting saw (an update: its export's)
     reviewed_hash TEXT,                 -- the content the retention was set on
@@ -53,7 +54,10 @@ CREATE TABLE files (
                                         -- Not a declared foreign key: the store keeps it pointing at a policy
     rule_id INTEGER,                    -- the rule that set its policy (rules.id); NULL = none, the rule removed,
                                         -- or its retention since set by hand
-    rule_dated_utc TEXT);               -- when a rule set its policy; once set, no rule does it again
+    rule_dated_utc TEXT,                -- when a rule set its policy; once set, no rule does it again
+    trigger_id INTEGER,                 -- its trigger (triggers.id; schema 27); NULL = none. Not a declared
+                                        -- foreign key: the store keeps it pointing at a trigger
+    trigger_after TEXT);                -- the trigger cell's period; NULL = it ends when the trigger fires
 
 CREATE TABLE paths (
     id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL REFERENCES files(id),
@@ -91,6 +95,7 @@ CREATE TABLE export_rows (
     path_id INTEGER REFERENCES paths(id),              -- duplicates and combined exports: the path shown
     tags TEXT,                          -- combined exports: the tags cell as exported
     name TEXT,                          -- combined exports: the name cell as exported (schema 13)
+    trigger TEXT,                       -- combined exports: the trigger cell as exported (schema 27)
     PRIMARY KEY (export_id, file_id));
 CREATE INDEX ix_export_rows_file ON export_rows(file_id);   -- schema 24, with the two below: every column
 CREATE INDEX ix_export_rows_path ON export_rows(path_id);   -- that points at files or paths is indexed, since
@@ -106,7 +111,8 @@ CREATE TABLE reviews (                  -- append-only: every retention ever set
     file_id INTEGER NOT NULL REFERENCES files(id), export_id INTEGER REFERENCES exports(id),
     keep_until TEXT,                    -- NULL = cleared
     hash TEXT,
-    file_date TEXT, retention TEXT);
+    file_date TEXT, retention TEXT,
+    trigger TEXT);                      -- the trigger cell as set (schema 27)
 CREATE INDEX ix_reviews_file ON reviews(file_id);
 
 -- duplicates (see Duplicates)
@@ -138,6 +144,26 @@ CREATE TABLE policy_changes (           -- the history of policies
     files INTEGER NOT NULL DEFAULT 0,   -- how many files the change touched
     changed_utc TEXT NOT NULL,
     command TEXT);                      -- 'journal': another device's change applied here (schema 17); NULL = here
+
+-- triggers (schema 27; see Triggers)
+CREATE TABLE triggers (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,          -- lower case: letters, digits, - and _, starting with a letter
+    description TEXT NOT NULL DEFAULT '',
+    review TEXT NOT NULL,               -- how often to review it while it waits: a period (3m)
+    next_review TEXT NOT NULL,          -- YYYY-MM-DD: due for review from this date while it waits
+    fired TEXT,                         -- YYYY-MM-DD it fired; NULL = waiting
+    added_utc TEXT NOT NULL, changed_utc TEXT NOT NULL);
+CREATE INDEX ix_files_trigger ON files(trigger_id);
+CREATE TABLE trigger_changes (          -- the history of triggers
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,                 -- 'add', 'set' (description or review period), 'fired', 'next',
+                                        -- 'rename', 'move' (a merge), 'remove' or 'auto-removed'
+    trigger TEXT NOT NULL,              -- its name at the time
+    old_value TEXT, new_value TEXT,     -- the field's; for 'rename' and 'move', new_value is the trigger moved to
+    files INTEGER NOT NULL DEFAULT 0,   -- how many files' keep_until the change changed
+    command TEXT,                       -- 'journal': another device's change applied here; NULL = here
+    changed_utc TEXT NOT NULL);
 
 -- directory rules (see Lifespan, Directory rules)
 CREATE TABLE rules (

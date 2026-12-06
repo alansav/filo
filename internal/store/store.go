@@ -472,6 +472,11 @@ func migrate(ctx context.Context, db *sql.DB, v int) ([]next.Reason, error) {
 			return fail(err)
 		}
 	}
+	if v == 26 {
+		if err := addTriggers(ctx, tx); err != nil {
+			return fail(err)
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE meta SET value = ? WHERE key = ?`, strconv.Itoa(v+1),
 		metaSchemaVersion); err != nil {
 		return fail(err)
@@ -480,6 +485,26 @@ func migrate(ctx context.Context, db *sql.DB, v int) ([]next.Reason, error) {
 		return fail(err)
 	}
 	return note, nil
+}
+
+// addTriggers is the upgrade to schema version 27: the columns of triggerColumns that are not there yet (a test may
+// replay it on a register made with them), then the triggers tables.
+func addTriggers(ctx context.Context, tx *sql.Tx) error {
+	for _, c := range triggerColumns {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info(?) WHERE name = ?`, c.table,
+			c.column).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE `+c.table+` ADD COLUMN `+c.column+` `+c.decl); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, triggersSQL)
+	return err
 }
 
 // escapeOldIgnores escapes the wildcard characters in each root's ignore names, saved before schema 23 made them
