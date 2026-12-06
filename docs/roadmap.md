@@ -90,8 +90,8 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
-Picked on 2026-12-06, in this order: 57 (package tests for the logic moved out of the CLI) and 55 (reviewing files
-in force); a third is to be picked.
+Picked on 2026-12-06, in this order: 29 (links in exports, put first on 2026-12-06: a quick win for filling in the
+CSV), 57 (package tests for the logic moved out of the CLI) and 55 (reviewing files in force).
 
 ## Items
 
