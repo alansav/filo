@@ -110,7 +110,8 @@ them on 2026-12-05/06, topic by topic.
     cells on one file, the one whose date comes later (waiting is latest); two next reviews, the earlier (a review
     asked early costs a question, one asked late may cost a file). A description or a review period has no safe
     side: each device keeps using its own and `filo triggers info` shows both. A conflict is counted by `filo report` and
-    marked `trigger` in the combined CSV's `conflict` column, and any new decision resolves it.
+    marked `trigger` in the combined CSV's `conflict` column, and any new decision resolves it. A file whose
+    trigger cell is in conflict is never a delete candidate, as one whose date or retention is.
   - A build from before triggers skips these lines, as any unknown kind; that is safe, since a trigger only ever
     brings a file's end forward.
 - **Register (schema version 27)**:
@@ -127,9 +128,12 @@ them on 2026-12-05/06, topic by topic.
     *waiting* is read from the trigger, checked just before *undated*); once it fires, the earlier of the
     retention's date and the fired date plus the period. No new stored word.
   - Journal: no new tables. A trigger's fields are settings (`trigger:NAME:fired`, `:next`, `:review`,
-    `:description`) and a rename is a `trigger-move` fact, as a policy's are; a file's cell is the file decision
-    `trigger`.
-  - The upgrade only creates the tables and the columns.
+    `:description`; a blank `fired` is waiting, a blank `description` none) and a rename is a `trigger-move` fact,
+    as a policy's are; a file's cell is the file decision `trigger`. A trigger always has a next review, so its
+    removal is written as a blank `:next` alone. A setting for a trigger a device does not have creates it, with
+    the defaults for the fields not given yet. A move is written to the journals the trigger is written to.
+  - The upgrade only creates the tables and the columns, and the publish cursor of the trigger changes (as the
+    policy changes have one), set past every change so far.
 - **The scenarios** (the test list):
 
   | scenario | outcome |
