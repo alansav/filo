@@ -521,3 +521,18 @@ func dupDeleteOnPolicy(t *testing.T, value, fileDate, want string) {
 	d.contains("run", d.run(ExitError, p), "b/contract.pdf", want)
 	d.there("run", map[string]bool{"a/contract.pdf": true, "b/contract.pdf": true})
 }
+
+// TestDuplicatesApplyRemovesSpentTriggers is scenario E3 through filo duplicates apply: deleting the last file of a
+// fired trigger removes the trigger, with a line.
+func TestDuplicatesApplyRemovesSpentTriggers(t *testing.T) {
+	d := newDupTest(t, map[string]string{"a/x.txt": "same", "b/x.txt": "same"})
+	d.filo(ExitOK, "", false, "file", "set", d.in("a/x.txt"), "--trigger", "prius-sold")
+	d.filo(ExitOK, "", false, "file", "set", d.in("b/x.txt"), "--retention", "forever")
+	d.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--fired", "2026-03-01", "-y")
+	p := d.export("dups.csv")
+	d.decide(p, map[string]string{"a/x.txt": "delete", "b/x.txt": "keep"})
+	d.contains("spent", d.run(ExitOK, p), "Done   deleted 1 copy",
+		"  [ok] prius-sold fired on 2026-03-01 and its last file is gone: removed")
+	d.there("after", map[string]bool{"a/x.txt": false, "b/x.txt": true})
+	d.contains("gone", d.filo(ExitOK, "", false, "triggers").stdout, "Triggers   none yet")
+}

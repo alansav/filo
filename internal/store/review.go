@@ -24,6 +24,9 @@ const (
 	// StatusNeedsFileDate: its policy is a period, and it has no file_date to count from
 	// (docs/design/named-retention-policies.md). Never a deletion candidate.
 	StatusNeedsFileDate Status = "needs_file_date"
+	// StatusWaiting: kept by a waiting trigger alone (FileItem.Waiting): needs no decision, and is never a deletion
+	// candidate until the trigger fires (docs/design/triggers.md).
+	StatusWaiting Status = "waiting"
 	// StatusUndated: it has no keep_until (a policy with no value included).
 	StatusUndated Status = "undated"
 	// StatusChanged: past its keep_until, but its content is not the content the date was set on (or the date was
@@ -38,7 +41,8 @@ const (
 )
 
 // Statuses lists every status in priority order.
-var Statuses = []Status{StatusUnreadable, StatusPossibleMove, StatusNeedsFileDate, StatusUndated, StatusForever,
+var Statuses = []Status{StatusUnreadable, StatusPossibleMove, StatusNeedsFileDate, StatusWaiting, StatusUndated,
+	StatusForever,
 	StatusChanged, StatusExpired, StatusKept}
 
 // NeedsDecision reports whether a file with this status needs a keep_until decision.
@@ -60,11 +64,14 @@ type FileItem struct {
 	Retention   string // as given: a period (7y), Forever or YYYY-MM-DD, or its policy's name; "" = none
 	Policy      string // its retention policy's name, "" = none (then Retention is its own)
 	PolicyValue string // that policy's value: a period, Forever, YYYY-MM-DD, or "" for none yet
-	KeepUntil   string // worked out from the two: YYYY-MM-DD, Forever, or "" = none
-	ReviewedUTC string // when the current retention was set; "" = never
-	RuleDated   bool   // a directory rule set its policy once: no rule sets it again
-	RuleID      int64  // the rule its policy is set by; 0 = none (or its retention since set by hand)
-	Status      Status
+	KeepUntil   string // worked out from the two and a fired trigger: YYYY-MM-DD, Forever, or "" = none
+	// Trigger is its trigger's name, "" = none; TriggerAfter the trigger cell's period ("" = it ends when the trigger
+	// fires); TriggerFired the date the trigger fired, "" while it waits (docs/design/triggers.md).
+	Trigger, TriggerAfter, TriggerFired string
+	ReviewedUTC                         string // when the current retention was set; "" = never
+	RuleDated                           bool   // a directory rule set its policy once: no rule sets it again
+	RuleID                              int64  // the rule its policy is set by; 0 = none (or its retention since set by hand)
+	Status                              Status
 
 	UnreadableSince    int64  // the scan that flagged it, 0 = not flagged
 	UnreadableSinceUTC string // when that scan finished
@@ -80,7 +87,9 @@ type Filter struct {
 	RootID   int64  // 0 = every root
 	Scope    string // relative to the root, '/' separators; "" = the whole root
 	PolicyID int64  // only the files on this retention policy; 0 = any
-	FileID   int64  // only this file; 0 = any
+	// TriggerID: only the files using this trigger; 0 = any
+	TriggerID int64
+	FileID    int64 // only this file; 0 = any
 	// Ruleless: only the files a directory rule may give a policy, before their status: no retention, no policy,
 	// never given one by a rule. What a scan's rules look at, so they classify only those.
 	Ruleless bool
@@ -92,6 +101,9 @@ func (f Filter) scopeSQL() (string, []any) {
 	cond, args := "", []any(nil)
 	if f.PolicyID != 0 {
 		cond, args = " AND f.policy_id = ?", []any{f.PolicyID}
+	}
+	if f.TriggerID != 0 {
+		cond, args = cond+" AND f.trigger_id = ?", append(args, f.TriggerID)
 	}
 	if f.Ruleless {
 		cond += " AND f.retention IS NULL AND f.policy_id IS NULL AND f.rule_dated_utc IS NULL"
@@ -131,6 +143,9 @@ func classify(r fileRow, today string) Status {
 	if it.NeedsFileDate() {
 		return StatusNeedsFileDate
 	}
+	if it.Waiting() {
+		return StatusWaiting
+	}
 	if it.KeepUntil == "" {
 		return StatusUndated
 	}
@@ -167,7 +182,8 @@ func files(ctx context.Context, q querier, today string, f Filter) ([]FileItem, 
 		it := &r.item
 		var moveRoot, moveRel string
 		if err := rows.Scan(&it.FileID, &it.RootPath, &it.Path, &it.Kind, &it.Size, &it.MtimeNS, &it.Hash,
-			&it.FileDate, &it.Retention, &it.Policy, &it.PolicyValue, &it.KeepUntil, &it.ReviewedUTC, &it.RuleDated, &it.RuleID, &r.reviewedAfter, &r.reviewedHash, &it.UnreadableSince,
+			&it.FileDate, &it.Retention, &it.Policy, &it.PolicyValue, &it.KeepUntil, &it.Trigger, &it.TriggerAfter,
+			&it.TriggerFired, &it.ReviewedUTC, &it.RuleDated, &it.RuleID, &r.reviewedAfter, &r.reviewedHash, &it.UnreadableSince,
 			&it.UnreadableSinceUTC, &r.possibleMoveIn, &moveRoot, &moveRel, &it.MoveDetail); err != nil {
 			return *it, err
 		}
@@ -185,13 +201,13 @@ func files(ctx context.Context, q querier, today string, f Filter) ([]FileItem, 
 			WHERE e.kind = 'possible_move'
 			GROUP BY np.file_id)
 		SELECT f.id, r.path, p.path, f.kind, f.size, f.mtime_ns, coalesce(f.hash, ''),
-		       coalesce(f.file_date, ''), `+retentionColumns+`, coalesce(f.keep_until, ''),
+		       coalesce(f.file_date, ''), `+retentionColumns+`, coalesce(f.keep_until, ''), `+triggerFields+`,
 		       coalesce(f.reviewed_utc, ''), f.rule_dated_utc IS NOT NULL, coalesce(f.rule_id, 0),
 		       coalesce(f.reviewed_after_scan, 0),
 		       f.reviewed_hash, coalesce(f.unreadable_since_scan, 0), coalesce(us.finished_utc, us.started_utc, ''),
 		       coalesce(pe.scan_id, 0), coalesce(pr.path, ''), coalesce(pe.other_path, ''), coalesce(pe.detail, '')
 		FROM paths p
-		JOIN files f ON f.id = p.file_id`+policyJoin+`
+		JOIN files f ON f.id = p.file_id`+policyJoin+triggerJoin+`
 		JOIN roots r ON r.id = p.root_id
 		LEFT JOIN scans us ON us.id = f.unreadable_since_scan
 		LEFT JOIN pm ON pm.file_id = f.id
@@ -260,6 +276,9 @@ type RetentionRow struct {
 	Retention    string // a period (7y), Forever, YYYY-MM-DD or a policy name (lower case), as checked; "" = blank
 	KeepUntil    string // the display cell as read, to check it was left alone
 	HasKeepUntil bool   // the CSV has a keep_until column
+	// Trigger and TriggerAfter are the trigger cell as checked (ParseTriggerCell): the trigger's name, "" = blank,
+	// and the cell's period, "" = none (docs/design/triggers.md).
+	Trigger, TriggerAfter string
 }
 
 // Refusal is a row that was not applied, and why.
@@ -280,10 +299,19 @@ type Clear struct {
 	KeepUntil string // and the date it gave
 }
 
+// TriggerRemoval is a row whose blank trigger cell would remove the file's trigger.
+type TriggerRemoval struct {
+	FileID    int64
+	Path      string
+	Trigger   string // the stored trigger cell
+	KeepUntil string // the date the file had
+}
+
 // Past is a file an update left past its retention, for the summary to list (a typo such as 7d for 7y shows here).
 type Past struct {
 	Path      string
 	Retention string
+	Trigger   string // its trigger cell, "" for none: a fired trigger may be what ended it
 	KeepUntil string
 }
 
@@ -313,10 +341,10 @@ func createPolicies(ctx context.Context, tx *sql.Tx, nps []NewPolicy, now time.T
 	return created, nil
 }
 
-// applyRetentions records the rows' file_date and retention in one update batch (detail names its source), each with
-// its review. created gives the ID of each new policy the rows name.
-func applyRetentions(ctx context.Context, tx *sql.Tx, apply []retentionChange, created map[string]int64,
-	now time.Time, detail string) error {
+// applyRetentions records the rows' file_date, retention and trigger in one update batch (detail names its source),
+// each with its review. created and createdTriggers give the ID of each new policy and trigger the rows name.
+func applyRetentions(ctx context.Context, tx *sql.Tx, apply []retentionChange, created,
+	createdTriggers map[string]int64, now time.Time, detail string) error {
 	batch, err := newBatch(ctx, tx, now, "update", detail)
 	if err != nil {
 		return err
@@ -324,8 +352,9 @@ func applyRetentions(ctx context.Context, tx *sql.Tx, apply []retentionChange, c
 	for _, a := range apply {
 		r, c := a.r, a.c
 		if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, export_id, file_date, retention,
-			keep_until, hash) VALUES (?, ?, ?, ?, ?, ?, ?)`, batch, r.FileID, r.ExportID, nullString(c.fileDate),
-			nullString(c.retention), nullString(c.keepUntil), c.exportHash); err != nil {
+			keep_until, hash, trigger) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, batch, r.FileID, r.ExportID,
+			nullString(c.fileDate), nullString(c.retention), nullString(c.keepUntil), c.exportHash,
+			nullString(TriggerCell(c.trigger, c.triggerAfter))); err != nil {
 			return fmt.Errorf("record retention: %w", err)
 		}
 		// A file has a policy or a retention of its own, never both: a policy name goes in policy_id (the policy
@@ -339,11 +368,15 @@ func applyRetentions(ctx context.Context, tx *sql.Tx, apply []retentionChange, c
 				policy.Int64 = created[c.retention]
 			}
 		}
+		trigger := nullInt(c.triggerID)
+		if c.newTrigger {
+			trigger = nullInt(createdTriggers[c.trigger])
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE files SET file_date = ?, retention = ?, policy_id = ?,
 			keep_until = ?, reviewed_utc = ?, reviewed_after_scan = ?, reviewed_hash = ?,
-			rule_id = CASE WHEN policy_id IS ? THEN rule_id END WHERE id = ?`,
+			rule_id = CASE WHEN policy_id IS ? THEN rule_id END, trigger_id = ?, trigger_after = ? WHERE id = ?`,
 			nullString(c.fileDate), own, policy, nullString(c.keepUntil), utc(now), a.afterScan, c.exportHash, policy,
-			r.FileID); err != nil {
+			trigger, nullString(c.triggerAfter), r.FileID); err != nil {
 			return fmt.Errorf("record retention: %w", err)
 		}
 	}
@@ -381,17 +414,28 @@ type checked struct {
 	unchanged  bool        // as exported, or already the stored values: nothing to do
 	clear      bool        // a blank retention where one is stored
 	exportHash sql.NullString
+	// retChanged and trigChanged say which of the two the row changes: its file_date or retention, its trigger.
+	retChanged, trigChanged bool
 
 	fileDate, retention, keepUntil   string // the values to store
 	storedRetention, storedKeepUntil string // the stored retention: its policy's name if it is on one
 	policy                           bool   // retention names a policy
 	policyID                         int64  // its ID, 0 for a new one
 	newPolicy                        bool   // one that does not exist yet: created with no value, once confirmed
+	noValue                          bool   // on a policy with no value yet (a fired trigger may still date it)
+
+	trigger, triggerAfter string // the trigger to store, its name ("" = none) and the cell's period
+	storedTrigger         string // the stored trigger cell
+	triggerID             int64  // the trigger's ID, 0 for none or a new one
+	newTrigger            bool   // one that does not exist yet: created waiting, with the defaults, once confirmed
+	clearTrigger          bool   // a blank trigger cell where one is stored
 }
 
-// checkRow applies the update's rules to the retention half of one row of a combined CSV
-// (docs/design/retention-csv-columns.md).
-func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, policies policyCache) (checked, error) {
+// checkRow applies the update's rules to the retention half of one row of a combined CSV, its trigger cell included
+// (docs/design/retention-csv-columns.md and triggers.md). A cell left as exported is no decision: a row that changes
+// only its trigger keeps the stored file_date and retention, and one that changes only those keeps the stored trigger.
+func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, policies policyCache,
+	triggers triggerCache) (checked, error) {
 	var c checked
 	if !ex.found {
 		c.refusal = next.Text(fmt.Sprintf("export #%d is not in this register", r.ExportID))
@@ -402,9 +446,10 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 			KindName(ExportFiles)))
 		return c, nil
 	}
-	var expDate, expRetention, expKeep sql.NullString
-	err := tx.QueryRowContext(ctx, `SELECT hash, file_date, retention, keep_until FROM export_rows
-		WHERE export_id = ? AND file_id = ?`, r.ExportID, r.FileID).Scan(&c.exportHash, &expDate, &expRetention, &expKeep)
+	var expDate, expRetention, expKeep, expTrigger sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT hash, file_date, retention, keep_until, trigger FROM export_rows
+		WHERE export_id = ? AND file_id = ?`, r.ExportID, r.FileID).Scan(&c.exportHash, &expDate, &expRetention, &expKeep,
+		&expTrigger)
 	if errors.Is(err, sql.ErrNoRows) {
 		c.refusal = next.Text(fmt.Sprintf("file %d is not in export #%d (rows cannot be added)", r.FileID, r.ExportID))
 		return c, nil
@@ -440,7 +485,9 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 		c.fileDate = expDate.String
 	}
 	// Cells left as exported are not a decision, whatever happened since.
-	if c.fileDate == expDate.String && c.retention == expRetention.String {
+	retUntouched := c.fileDate == expDate.String && c.retention == expRetention.String
+	trigUntouched := TriggerCell(r.Trigger, r.TriggerAfter) == expTrigger.String
+	if retUntouched && trigUntouched {
 		c.unchanged = true
 		return c, nil
 	}
@@ -451,10 +498,33 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 	var hash sql.NullString
 	var storedDate string
 	var unused string // the policy's name and value, which the stored retention already says
+	var fired, storedName, storedAfter string
 	if err := tx.QueryRowContext(ctx, `SELECT f.hash, coalesce(f.file_date, ''), `+retentionColumns+`,
-		coalesce(f.keep_until, '') FROM files f`+policyJoin+`WHERE f.id = ?`, r.FileID).
-		Scan(&hash, &storedDate, &c.storedRetention, &unused, &unused, &c.storedKeepUntil); err != nil {
+		coalesce(f.keep_until, ''), `+triggerFields+` FROM files f`+policyJoin+triggerJoin+`WHERE f.id = ?`, r.FileID).
+		Scan(&hash, &storedDate, &c.storedRetention, &unused, &unused, &c.storedKeepUntil, &storedName, &storedAfter,
+			&fired); err != nil {
 		return c, fmt.Errorf("read file %d: %w", r.FileID, err)
+	}
+	c.storedTrigger = TriggerCell(storedName, storedAfter)
+	if retUntouched {
+		c.fileDate, c.retention = storedDate, c.storedRetention
+	}
+	c.trigger, c.triggerAfter = storedName, storedAfter
+	if !trigUntouched {
+		c.trigger, c.triggerAfter, fired = r.Trigger, r.TriggerAfter, ""
+		if c.trigger != "" {
+			t, err := triggers.get(ctx, tx, c.trigger)
+			if err != nil {
+				return c, err
+			}
+			c.triggerID, c.newTrigger, fired = t.id, t.id == 0, t.fired
+		}
+	} else if storedName != "" {
+		t, err := triggers.get(ctx, tx, storedName)
+		if err != nil {
+			return c, err
+		}
+		c.triggerID = t.id
 	}
 	if !present {
 		c.refusal = next.Text("no longer present; it is not in the register's current files")
@@ -487,6 +557,7 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 			return c, err
 		}
 		c.policyID, c.newPolicy, value = p.id, p.id == 0, p.value
+		c.noValue = value == ""
 	}
 	// A file_date read from the file name is marked (MarkedDate) and counts only once the mark is removed: left as
 	// exported it is no decision about the date, so the stored one stays; edited but still marked it is refused.
@@ -509,7 +580,9 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 		c.refusal = next.Text(markedDateRefusal(expDate.String))
 		return c, nil
 	}
-	if c.fileDate == storedDate && c.retention == c.storedRetention {
+	c.retChanged = c.fileDate != storedDate || c.retention != c.storedRetention
+	c.trigChanged = TriggerCell(c.trigger, c.triggerAfter) != c.storedTrigger
+	if !c.retChanged && !c.trigChanged {
 		c.unchanged = true
 		return c, nil
 	}
@@ -525,7 +598,9 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 		c.refusal = next.Text(err.Error())
 		return c, nil
 	}
+	c.keepUntil = withTrigger(c.keepUntil, fired, c.triggerAfter)
 	c.clear = c.retention == "" && c.storedRetention != ""
+	c.clearTrigger = c.trigger == "" && c.storedTrigger != ""
 	return c, nil
 }
 

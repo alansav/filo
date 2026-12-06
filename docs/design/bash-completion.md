@@ -39,9 +39,11 @@ Agreed 2026-11-20, designed 2026-11-28 (roadmap 36). Tab completes Filo's comman
   that act on something registered; a test checks every placeholder of every usage line has one. Defaults: `DIR`
   directories inside the roots, from disk (and the directories on the way to a root); `FILE` of `file set` and `file get`,
   and `PATH` of `info`, files from the register merged with the disk; `TAG` tags; `POLICY`, `--retention` and the
-  `NAME` of `retention set`, `rename`, `remove` and `info` policy names; `DEVICE` the devices met in journals;
-  `-o FILE` and `--db PATH` plain file names; nothing for `N`, `VALUE`, `DATE`, `--name PATTERN`,
-  `retention add NAME` and `device name NAME` (a new value). Overrides: `roots add DIR` any directory; `roots set`
+  `NAME` of `retention set`, `rename`, `remove` and `info` policy names; `NAME` of `triggers set`, `rename`,
+  `remove` and `info`, and `--trigger CELL`, trigger names (the cell's plain `NAME` form); `DEVICE` the devices met in journals;
+  `-o FILE` and `--db PATH` plain file names; nothing for `N`, `VALUE`, `DATE`, `DATE|PERIOD` (a value of
+  either kind), `TEXT`, `PERIOD`, `--name PATTERN`,
+  `retention add NAME`, `triggers add NAME` and `device name NAME` (a new value). Overrides: `roots add DIR` any directory; `roots set`
   and `remove DIR` the roots; `ROOT` of `roots ignore` and `include` the roots, then `ENTRY` the directories inside
   that root, relative to it, for `ignore`, and the root's ignore list for `include`; `update FILE` and `duplicates apply FILE` `.csv` files (offering synced directories
   first for `indexes add DIR` was dropped on 2026-11-29: bash sorts the candidates itself; `journal add` points to

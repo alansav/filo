@@ -78,7 +78,7 @@ func LostColumn(ctx context.Context, s *store.Store, path string, exports []int6
 	if err != nil || id == 0 {
 		return err
 	}
-	return next.Wrap(fmt.Errorf("%s is from export #%d, a CSV with both retention and tags, but it has no %s column",
+	return next.Wrap(fmt.Errorf("%s is from export #%d, a combined CSV, but it has no %s column",
 		path, id, missing), next.PutColumnBack, "")
 }
 

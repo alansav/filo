@@ -211,7 +211,7 @@ func TestDirCursors(t *testing.T) {
 	if _, ok, err := s.DirCursors(ctx, id); err != nil || ok {
 		t.Fatalf("a new directory's cursors: %v, %v", ok, err)
 	}
-	want := PublishCursors{1, 2, 3, 4}
+	want := PublishCursors{1, 2, 3, 4, 5}
 	if _, err := s.ApplySynced(ctx, SyncedChange{SyncedID: id, Cursor: &want}); err != nil {
 		t.Fatal(err)
 	}

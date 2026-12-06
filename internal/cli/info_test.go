@@ -192,3 +192,22 @@ func TestInfoDir(t *testing.T) {
 		t.Errorf("unknown directories shown:\n%s", r.stdout)
 	}
 }
+
+// TestInfoTrigger: filo info shows a file's trigger cell, waiting or fired, its status and keep_until while it waits,
+// a copy waiting for one, and a directory's listing says what a file waits for.
+func TestInfoTrigger(t *testing.T) {
+	ct := newShowTest(t)
+	in, filo, contains := ct.in, ct.filo, ct.contains
+	filo(ExitOK, "", false, "file", "set", in("bills/2025-03 Water.pdf"), "--trigger", "prius-sold")
+	filo(ExitOK, "", false, "file", "set", in("backup/2022-01.pdf"), "--trigger", "1y after prius-sold")
+	out := filo(ExitOK, "", false, "info", in("bills/2025-03 Water.pdf")).stdout
+	contains("waiting", out, "2025-03 Water.pdf   waiting for prius-sold", "status      waiting for prius-sold",
+		"trigger     prius-sold   waiting", "keep_until  after prius-sold")
+	out = filo(ExitOK, "", false, "info", in("bills/2022-01 British Gas.pdf")).stdout
+	contains("a copy waiting", out, "backup/2022-01.pdf   after prius-sold")
+	out = filo(ExitOK, "", false, "info", in("bills")).stdout
+	contains("directory", out, "waiting for prius-sold")
+	filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--fired", "2026-03-01", "-y")
+	out = filo(ExitOK, "", false, "info", in("backup/2022-01.pdf")).stdout
+	contains("fired", out, "trigger     1y after prius-sold   fired on 2026-03-01", "keep_until  2027-03-01")
+}

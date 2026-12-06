@@ -382,15 +382,12 @@ func checkGroup(j *Job, p GroupPlan, group []store.ExportedCopy, rootWhy func(in
 			return
 		}
 	}
-	// The retention rule: a copy can be deleted only if a kept copy lasts at least as long.
-	best := keep[0]
-	for _, c := range keep[1:] {
-		if !store.LastsAtLeast(best.KeepUntil, c.KeepUntil) {
-			best = c
-		}
-	}
+	// The retention rule: a copy can be deleted only if a kept copy lasts at least as long, triggers included
+	// (store.CopyLastsAtLeast).
 	for _, c := range del {
-		if !store.LastsAtLeast(best.KeepUntil, c.KeepUntil) {
+		if !slices.ContainsFunc(keep, func(k store.ExportedCopy) bool {
+			return store.CopyLastsAtLeast(k.FileItem, c.FileItem)
+		}) {
 			j.State, j.Reason, j.Root, j.Rel = JobRefused, next.Text("lasts longer ("+KeepNote(c.Candidate)+") than every "+
 				"copy kept: keep it instead, or keep both"), c.RootPath, c.Path
 			return
@@ -450,13 +447,16 @@ func oneSet(cs []store.ExportedCopy) bool {
 	return true
 }
 
-// KeepNote is a copy's retention as shown after its path: "until 2027-12-31", "forever", or nothing.
+// KeepNote is a copy's retention as shown after its path: "until 2027-12-31", "forever", "after prius-sold" (kept by
+// a waiting trigger alone), or nothing.
 func KeepNote(c store.Candidate) string {
-	switch c.KeepUntil {
-	case "":
+	switch k := c.KeepUntilCell(); {
+	case k == "":
 		return ""
-	case store.Forever:
+	case k == store.Forever:
 		return "forever"
+	case c.Waiting():
+		return k
 	}
 	return "until " + c.KeepUntil
 }
@@ -503,7 +503,7 @@ func CarryOut(ctx context.Context, s *store.Store, d *dispose.Disposer, j *Job, 
 	}
 	// The retention rule, against the copy actually kept.
 	for _, c := range j.Delete {
-		if !store.LastsAtLeast(kept.Candidate().KeepUntil, c.KeepUntil) {
+		if !store.CopyLastsAtLeast(kept.Candidate().FileItem, c.FileItem) {
 			res.Whole = next.WithPaths("the copy kept, %p, does not last as long (%s)", next.None, "",
 				at(kept.Candidate()), KeepNote(c.Candidate))
 			res.Skips = append(res.Skips, Skip{Root: c.RootPath, Rel: c.Path, Reason: res.Whole})
@@ -540,12 +540,26 @@ func recordSet(ctx context.Context, s *store.Store, j *Job, res *Result, now fun
 	return nil
 }
 
-// findKept checks the copies to keep on disk, longest retention first, and returns the first that is still the
-// content exported, or why none is. A copy that is, on disk, the same file as a copy to delete never counts.
+// findKept checks the copies to keep on disk, those that last at least as long as every copy to delete first, then
+// longest retention first, and returns the first that is still the content exported, or why none is. A copy that is,
+// on disk, the same file as a copy to delete never counts.
 func findKept(ctx context.Context, j *Job) (*dispose.Kept, next.Reason, error) {
 	keep := slices.Clone(j.Keep)
+	outlasts := func(k store.ExportedCopy) bool {
+		for _, c := range j.Delete {
+			if !store.CopyLastsAtLeast(k.FileItem, c.FileItem) {
+				return false
+			}
+		}
+		return true
+	}
 	slices.SortStableFunc(keep, func(a, b store.ExportedCopy) int {
+		oa, ob := outlasts(a), outlasts(b)
 		switch {
+		case oa && !ob:
+			return -1
+		case ob && !oa:
+			return 1
 		case store.LastsAtLeast(a.KeepUntil, b.KeepUntil) && !store.LastsAtLeast(b.KeepUntil, a.KeepUntil):
 			return -1
 		case store.LastsAtLeast(b.KeepUntil, a.KeepUntil) && !store.LastsAtLeast(a.KeepUntil, b.KeepUntil):

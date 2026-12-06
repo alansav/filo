@@ -13,6 +13,7 @@ import (
 var Fields = []struct{ Flag, Name string }{
 	{"file-date", "file_date"},
 	{"retention", "retention"},
+	{"trigger", "trigger"},
 	{"keep-until", "keep_until"},
 	{"status", "status"},
 	{"duplicates", "duplicates"},
@@ -34,6 +35,8 @@ func (f File) Value(flag string) string {
 		return f.FileDate
 	case "retention":
 		return f.Retention
+	case "trigger":
+		return store.TriggerCell(f.Trigger, f.TriggerAfter)
 	case "keep-until":
 		return f.KeepUntil
 	case "status":

@@ -47,7 +47,8 @@ func (e *env) exportFiles(ctx context.Context, s *store.Store, f store.Filter, w
 }
 
 // updateFiles is filo update FILE for a combined CSV: both halves of each row, asking once before anything is
-// written if any row clears a retention, removes a tag or names a new policy, unless yes (-y) answers.
+// written if any row clears a retention, removes a trigger or a tag, or names a new policy or trigger, unless yes
+// (-y) answers.
 func (e *env) updateFiles(ctx context.Context, s *store.Store, path string, parsed filecsv.Parsed, dry,
 	yes bool) error {
 	roots, err := registeredRoots(ctx, s)
@@ -179,13 +180,24 @@ func (e *env) filesCounts(res store.FilesUpdateResult, dry bool, refused int, re
 	if n := len(res.Pending.NewPolicies); dry && n > 0 {
 		r.Count(view.Neutral, view.Plural(int64(n), "policy", "policies")+" would be created")
 	}
-	if res.PoliciesCreated > 0 {
-		names := make([]string, len(res.Pending.NewPolicies))
-		for i, p := range res.Pending.NewPolicies {
+	if n := len(res.Pending.NewTriggers); dry && n > 0 {
+		r.Count(view.Neutral, view.Plural(int64(n), "trigger", "triggers")+" would be created")
+	}
+	created := func(n int, one, many string, ps []store.NewPolicy) {
+		if n == 0 {
+			return
+		}
+		names := make([]string, len(ps))
+		for i, p := range ps {
 			names[i] = p.Name
 		}
-		r.Count(view.Done, view.Plural(int64(res.PoliciesCreated), "policy", "policies")+" created: "+
-			strings.Join(names, ", "))
+		r.Count(view.Done, view.Plural(int64(n), one, many)+" created: "+strings.Join(names, ", "))
+	}
+	created(res.PoliciesCreated, "policy", "policies", res.Pending.NewPolicies)
+	created(res.TriggersCreated, "trigger", "triggers", res.Pending.NewTriggers)
+	if n := res.TriggersCreated; n > 0 {
+		r.Count(view.Attention, pluralWord(n, "it has", "they have")+" no description yet "+
+			"(filo triggers set NAME --description TEXT)")
 	}
 	if n := res.Set - res.NoValue; n > 0 {
 		r.Count(view.Done, view.Plural(int64(n), "file", "files")+would(" given a retention",
@@ -198,6 +210,15 @@ func (e *env) filesCounts(res store.FilesUpdateResult, dry bool, refused int, re
 	if res.Cleared > 0 {
 		r.Count(view.Done, view.Plural(int64(res.Cleared), "retention", "retentions")+would(" cleared",
 			" would be cleared"))
+	}
+	if n := res.TriggersSet; n > 0 {
+		r.Count(view.Done, view.Plural(int64(n), "file", "files")+would(" given a trigger",
+			" would be given a trigger"))
+	}
+	if n := res.TriggersRemoved; n > 0 {
+		r.Count(view.Done, view.Plural(int64(n), "file", "files")+would(pluralWord(n, " had its trigger removed",
+			" had their trigger removed"), pluralWord(n, " would have its trigger removed",
+			" would have their trigger removed")))
 	}
 	if n := len(res.TagsChanged); n > 0 {
 		r.Count(view.Done, view.Plural(int64(n), "file", "files")+would(pluralWord(n, " had its tags changed",
@@ -232,18 +253,26 @@ func (e *env) filesCounts(res store.FilesUpdateResult, dry bool, refused int, re
 	if res.Unchanged > 0 {
 		r.Count(view.Neutral, view.Plural(int64(res.Unchanged), "row", "rows")+" unchanged")
 	}
-	if res.Set+res.Cleared+len(res.TagsChanged)+len(res.Pending.Renames)+res.Unchanged+refused == 0 {
+	if res.Set+res.Cleared+res.TriggersSet+res.TriggersRemoved+len(res.TagsChanged)+len(res.Pending.Renames)+
+		res.Unchanged+refused == 0 {
 		r.Count(view.Neutral, "nothing to change")
 	}
 }
 
-// showPending lists what a combined update asks about: the retentions cleared, the tags removed, the new policies,
-// the renames and the moves, max of each before "… N more" (0: all), each part followed by a blank line.
+// showPending lists what a combined update asks about: the retentions cleared, the triggers removed, the tags
+// removed, the new policies and triggers, the renames and the moves, max of each before "… N more" (0: all), each
+// part followed by a blank line.
 func (e *env) showPending(roots []string, p store.FilesPending, max int) {
 	r := e.view
 	if n := len(p.Clears); n > 0 {
 		r.Note(view.Attention, view.Plural(int64(n), "retention is", "retentions are")+" cleared by a blank cell:")
 		clearList(r, roots, p.Clears, max)
+		r.Blank()
+	}
+	if n := len(p.TriggerRemovals); n > 0 {
+		r.Note(view.Attention, view.Plural(int64(n), "file loses its trigger", "files lose their trigger")+
+			" by a blank cell:")
+		triggerRemovalList(r, roots, p.TriggerRemovals, max)
 		r.Blank()
 	}
 	if n := len(p.Removals); n > 0 {
@@ -253,6 +282,10 @@ func (e *env) showPending(roots []string, p store.FilesPending, max int) {
 	}
 	if len(p.NewPolicies) > 0 {
 		showNewPolicies(r, p.NewPolicies)
+		r.Blank()
+	}
+	if len(p.NewTriggers) > 0 {
+		showNewTriggers(r, p.NewTriggers)
 		r.Blank()
 	}
 	var renames []store.Rename

@@ -14,6 +14,7 @@ var hints = map[next.Step]string{
 	next.UseDB:                 "; use --db",
 	next.DecideDuplicatesAgain: "; run filo duplicates export again to decide %s",
 	next.ListPolicies:          " (filo retention lists them)",
+	next.ListTriggers:          " (filo triggers lists them)",
 	next.ListRules:             " (filo rules lists them)",
 	next.ListRoots:             " (filo roots lists them)",
 	next.ListIndexes:           " (filo indexes lists them)",

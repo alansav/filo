@@ -441,6 +441,7 @@ const (
 	srcRulePatterns                   // the patterns of a directory's rules (rules set and remove --name)
 	srcNotCounted                     // what filo duplicates lists (duplicates include)
 	srcPolicies                       // policy names
+	srcTriggers                       // trigger names
 	srcDevices                        // the names of the devices met in a journal
 	srcSnapshots                      // the restorable snapshots, by time as listed (snapshots restore)
 	srcTags                           // tags in use
@@ -480,8 +481,11 @@ func argSource(cmd, sub, name string) srcKind {
 		return srcDevices
 	case "snapshots restore SNAPSHOT":
 		return srcSnapshots
-	case "retention add NAME", "retention add VALUE", "retention set VALUE", "device name NAME":
+	case "retention add NAME", "retention add VALUE", "retention set VALUE", "device name NAME", "triggers add NAME":
 		return srcNothing
+	case "triggers set NAME", "triggers rename OLD", "triggers rename NEW", "triggers remove NAME",
+		"triggers info NAME":
+		return srcTriggers
 	case "retention set NAME", "retention rename OLD", "retention rename NEW", "retention remove NAME",
 		"retention info NAME":
 		return srcPolicies
@@ -522,6 +526,10 @@ func flagSource(cmd, sub string, f complete.Flag) srcKind {
 		return srcPolicies
 	case f.Name == "--duplicates":
 		return srcDecisions
+	case f.Name == "--trigger":
+		return srcTriggers
+	case cmd == "triggers" && (f.Name == "--description" || f.Name == "--review" || f.Name == "--next"):
+		return srcNothing
 	case cmd == "rules" && f.Name == "--directory" && sub != "add":
 		return srcRuleDirs
 	case cmd == "rules" && f.Name == "--directory":
@@ -531,7 +539,7 @@ func flagSource(cmd, sub string, f complete.Flag) srcKind {
 	case cmd == "indexes" && f.Name == "--page" && sub != "add":
 		return srcIndexNames
 	case cmd == "indexes" && f.Name == "--page", f.Name == "--name" && f.Value == "PATTERN",
-		f.Value == "N", f.Value == "DATE":
+		f.Value == "N", f.Value == "DATE", f.Value == "CELL":
 		return srcNothing
 	}
 	return srcUnknown
@@ -565,6 +573,8 @@ func (c *completer) fetch(k srcKind, typed string, args []string) (string, []can
 		return wordsMode, c.rulePatterns()
 	case srcPolicies:
 		return wordsMode, c.policyCands()
+	case srcTriggers:
+		return wordsMode, c.triggerCands()
 	case srcDevices:
 		return wordsMode, c.deviceCands()
 	case srcSnapshots:
@@ -1002,6 +1012,22 @@ func (c *completer) policyCands() []cand {
 	var out []cand
 	for _, p := range ps {
 		out = append(out, cand{text: p.Name, done: true})
+	}
+	return out
+}
+
+func (c *completer) triggerCands() []cand {
+	s := c.store()
+	if s == nil {
+		return nil
+	}
+	ts, err := s.Triggers(c.ctx)
+	if err != nil {
+		return nil
+	}
+	var out []cand
+	for _, t := range ts {
+		out = append(out, cand{text: t.Name, done: true})
 	}
 	return out
 }

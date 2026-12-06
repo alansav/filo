@@ -71,6 +71,7 @@ type DeleteRun struct {
 	s       *Store
 	started time.Time
 	roots   map[int64]*runRoot
+	deleted []int64 // the files the run deleted, for RemoveSpentTriggers
 }
 
 type runRoot struct {
@@ -157,6 +158,7 @@ func (r *DeleteRun) Deleted(ctx context.Context, c Candidate, now time.Time) err
 	if err != nil {
 		return fmt.Errorf("record the deletion of %s: %w", c.AbsPath(), err)
 	}
+	r.deleted = append(r.deleted, c.FileID)
 	return nil
 }
 
@@ -209,6 +211,12 @@ func (r *DeleteRun) Finish(ctx context.Context, finished time.Time) error {
 	return errors.Join(errs...)
 }
 
+// RemoveSpentTriggers removes each fired trigger whose last present file the run deleted (Store.RemoveSpentTriggers),
+// and returns them, by name, as they were. Call it once the run is over, however it ended.
+func (r *DeleteRun) RemoveSpentTriggers(ctx context.Context, now time.Time) ([]Trigger, error) {
+	return r.s.RemoveSpentTriggers(ctx, r.deleted, now)
+}
+
 // SetRetention sets one present file's retention, from filo dispose's prompt. It keeps the file's file_date and
 // works keep_until out again; the retention covers the file's current content, which for a candidate is the content
 // its last retention was set on. It returns the new keep_until.
@@ -246,6 +254,11 @@ func (s *Store) SetRetention(ctx context.Context, fileID int64, retention string
 	if err != nil {
 		return "", err
 	}
+	fired, trigAfter, err := fileTrigger(ctx, tx, fileID)
+	if err != nil {
+		return "", err
+	}
+	keep = withTrigger(keep, fired, trigAfter)
 	after, err := latestScan(ctx, tx)
 	if err != nil {
 		return "", err
@@ -254,9 +267,13 @@ func (s *Store) SetRetention(ctx context.Context, fileID int64, retention string
 	if err != nil {
 		return "", err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until, hash)
-		VALUES (?, ?, ?, ?, ?, ?)`, batch, fileID, nullString(fileDate), nullString(retention), nullString(keep),
-		hash); err != nil {
+	cell, err := fileTriggerCell(ctx, tx, fileID)
+	if err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until, hash,
+		trigger) VALUES (?, ?, ?, ?, ?, ?, ?)`, batch, fileID, nullString(fileDate), nullString(retention),
+		nullString(keep), hash, nullString(cell)); err != nil {
 		return "", fmt.Errorf("record retention: %w", err)
 	}
 	// A retention of its own takes the file off its policy, if it had one; a policy name puts it on that one.
@@ -332,10 +349,10 @@ func (s *Store) DeletedByHash(ctx context.Context, hashes []string) (map[string]
 	return out, nil
 }
 
-// decisionInConflict reports whether keys (a file's keys in conflict) hold its date or its retention.
+// decisionInConflict reports whether keys (a file's keys in conflict) hold its date, its retention or its trigger.
 func decisionInConflict(keys []string) bool {
 	for _, k := range keys {
-		if k == "date" || k == "retention" {
+		if k == "date" || k == "retention" || k == "trigger" {
 			return true
 		}
 	}

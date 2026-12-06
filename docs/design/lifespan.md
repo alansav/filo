@@ -12,7 +12,8 @@ the register and the CSV file the user names; they never touch the files, except
   changes; `filo report` counts them so the pile stays visible, and typing a date over it later is how it ends. One
   word only, in any case (`Forever`): no aliases such as `indefinitely` or `never`.
 - **One date per file: `keep_until`**, worked out from the file's retention (see [Retention CSV
-  columns](retention-csv-columns.md)). Keep the file until then. On that date it becomes a deletion candidate, never
+  columns](retention-csv-columns.md)) and its trigger, the earlier of the two once the trigger has fired (see
+  [Triggers](triggers.md)). Keep the file until then. On that date it becomes a deletion candidate, never
   deleted automatically: `filo dispose` lists the candidates, and deleting each is the person's call (see
   [Disposal](disposal.md)). Filo tracks lifespan only. Hard legal retention is a later retention or `forever`; there are
   no holds.
@@ -23,12 +24,14 @@ the register and the CSV file the user names; they never touch the files, except
      file; the new one is the file whose path opened at the event's path in that scan;
   3. *needs a file_date* (schema 9, see [Named retention policies](named-retention-policies.md)): its policy is a period
      and it has no `file_date`;
-  4. *undated*: no `keep_until` (a policy with no value included);
-  5. *forever*: `keep_until` is `forever`;
-  6. *kept*: `keep_until` after today (local date);
-  7. *changed*: past its date, but a regular file whose hash is not the one the date was set on (or the date was set
+  4. *waiting* (schema 27, see [Triggers](triggers.md)): its trigger has not fired and its retention is blank or
+     `forever`;
+  5. *undated*: no `keep_until` (a policy with no value included);
+  6. *forever*: `keep_until` is `forever`;
+  7. *kept*: `keep_until` after today (local date);
+  8. *changed*: past its date, but a regular file whose hash is not the one the date was set on (or the date was set
      without a hash, or it has none now). A change before the date does not matter; at the date it needs a new one;
-  8. *expired*: past its date and unchanged: a deletion candidate.
+  9. *expired*: past its date and unchanged: a deletion candidate.
   *Unreadable*, *possible move*, *needs a file_date*, *undated* and *changed* need a decision; `filo report` counts
   them and shows the directories holding most of them.
 - **"Since" is measured in scans**, not clock times. Each export records the latest finished scan
@@ -63,14 +66,15 @@ the register and the CSV file the user names; they never touch the files, except
     added, removed or renamed, but not when a file is edited in place; "scanned a few minutes ago" is a guess that
     leaves out a file saved since, unnoticed; watching the disk needs a process running all the time.
 - **Columns**, in order: `id` (file row ID), `export` (export ID, see "An export ID names its device" below), `directory` (absolute), `name`, `size`
-  (bytes), `modified` (local time; a cue to when the file was last worked on), `file_date`, `retention`, `keep_until`
-  (see [Retention CSV columns](retention-csv-columns.md)), `tags` (see [Tags](tags.md)), `conflict` (what devices
-  sharing the file disagree on: `date`, `retention`, `tags`; blank for nothing; never read back: see [Sharing decisions
-  between devices](sharing.md)). The name is a column of its own because file names often carry dates. Left out on
+  (bytes), `modified` (local time; a cue to when the file was last worked on), `file_date`, `retention`, `trigger`
+  (see [Triggers](triggers.md)), `keep_until` (see [Retention CSV columns](retention-csv-columns.md)), `tags` (see
+  [Tags](tags.md)), `conflict` (what devices sharing the file disagree on: `date`, `retention`, `trigger`, `tags`;
+  blank for nothing; never read back: see [Sharing decisions between devices](sharing.md)). The name is a column of
+  its own because file names often carry dates. Left out on
   purpose: a reason (one purpose only), an action (a delete column in a spreadsheet is unsafe: a one-column sort or a
   fill-down puts it on the wrong rows), and creation or first-seen dates (not reliable: many filesystems do not record a
   birth time, and a copy, restore or sync resets it). `filo update` finds columns by header name and reads `id`,
-  `export`, `file_date`, `retention` and `tags` (and checks `keep_until` was left alone, and whether `name` or
+  `export`, `file_date`, `retention`, `trigger` and `tags` (and checks `keep_until` was left alone, and whether `name` or
   `directory` changed), so a spreadsheet may reorder columns or add its own. Rows are keyed on (export, id). Each
   export's rows, hashes and dates are stored in the register (`export_rows`).
 - **An export ID names its device** (decided with the person, 2026-11-28): the `export` cell is

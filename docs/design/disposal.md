@@ -125,4 +125,6 @@ three files that handle only Filo's own files: the register's snapshots, an `-o`
   - *`[r]etention…`* keeps the file's `file_date`, works `keep_until` out again, and is recorded as a one-row batch
     with command `delete`. A retention that is still past says so; the file still leaves this run's list.
   - *Prompts* are read in the background, so Ctrl-C ends a wait for an answer; nothing is deleted after it.
+- *Triggers* (see [Triggers](triggers.md)): the run ends by flagging the triggers due for review, and removes a
+  fired trigger whose last file it deleted, with a line; `filo duplicates apply` removes one the same way.
 - Scheduled runs only ever scan; Filo never schedules a deletion.

@@ -275,6 +275,7 @@ type ReviewEvent struct {
 	FileID    int64
 	FileDate  string
 	Retention string // a policy's name, or the file's own retention; "" = none
+	Trigger   string // the trigger cell (TriggerCell), "" = none
 	Hash      string
 }
 
@@ -282,7 +283,7 @@ type ReviewEvent struct {
 // CommandJournal), in order.
 func (s *Store) ReviewsSince(ctx context.Context, after int64) ([]ReviewEvent, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT r.id, r.file_id, coalesce(r.file_date, ''), coalesce(r.retention, ''),
-		coalesce(r.hash, '') FROM reviews r JOIN review_batches b ON b.id = r.batch_id
+		coalesce(r.trigger, ''), coalesce(r.hash, '') FROM reviews r JOIN review_batches b ON b.id = r.batch_id
 		WHERE r.id > ? AND b.command != ? ORDER BY r.id`, after, CommandJournal)
 	if err != nil {
 		return nil, err
@@ -291,7 +292,7 @@ func (s *Store) ReviewsSince(ctx context.Context, after int64) ([]ReviewEvent, e
 	var out []ReviewEvent
 	for rows.Next() {
 		var e ReviewEvent
-		if err := rows.Scan(&e.ID, &e.FileID, &e.FileDate, &e.Retention, &e.Hash); err != nil {
+		if err := rows.Scan(&e.ID, &e.FileID, &e.FileDate, &e.Retention, &e.Trigger, &e.Hash); err != nil {
 			return nil, err
 		}
 		out = append(out, e)
@@ -311,7 +312,10 @@ func (s *Store) Latest(ctx context.Context) (PublishCursors, error) {
 	if err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(id), 0) FROM policy_changes`).Scan(&c.PolicyChanges); err != nil {
 		return c, err
 	}
-	err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(id), 0) FROM events`).Scan(&c.Events)
+	if err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(id), 0) FROM events`).Scan(&c.Events); err != nil {
+		return c, err
+	}
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(id), 0) FROM trigger_changes`).Scan(&c.TriggerChanges)
 	return c, err
 }
 
@@ -455,7 +459,8 @@ func (s *Store) FileDecisions(ctx context.Context, fileID int64) ([]Decision, er
 }
 
 // ConflictedFiles returns the files with a conflict on what they are decided (their date, their retention, a tag,
-// or two values of a once key: "tag:" and the key), with the keys in conflict. A file whose date or retention is in conflict is never a delete candidate.
+// or two values of a once key: "tag:" and the key), with the keys in conflict. A file whose date, retention or
+// trigger is in conflict is never a delete candidate.
 func (s *Store) ConflictedFiles(ctx context.Context) (map[int64][]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT sf.file_id, d.key FROM decisions d JOIN shared_files sf
 		ON sf.synced_id = d.synced_id AND sf.fid = d.fid WHERE d.current = 1 AND sf.file_id IS NOT NULL
@@ -479,11 +484,12 @@ func (s *Store) ConflictedFiles(ctx context.Context) (map[int64][]string, error)
 }
 
 // FileValues is what a file is decided now: its file_date, its retention (its policy's name, or its own), that
-// policy's value, and its content; and whether it is present (has a current path) or was deleted by Filo.
+// policy's value, its trigger cell (TriggerCell, "" for none), and its content; and whether it is present (has a
+// current path) or was deleted by Filo.
 type FileValues struct {
-	FileDate, Retention, PolicyValue, Hash string
-	Policy                                 bool // Retention names a policy
-	Present, Deleted                       bool
+	FileDate, Retention, PolicyValue, Trigger, Hash string
+	Policy                                          bool // Retention names a policy
+	Present, Deleted                                bool
 }
 
 // Values returns file fileID's values (false: no such file in the register).
@@ -491,10 +497,10 @@ func (s *Store) Values(ctx context.Context, fileID int64) (FileValues, bool, err
 	var v FileValues
 	var policy sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT coalesce(f.file_date, ''), coalesce(f.retention, ''), p.name,
-		coalesce(p.value, ''), coalesce(f.hash, ''), f.deleted_utc IS NOT NULL,
+		coalesce(p.value, ''), coalesce(`+triggerCellSQL+`, ''), coalesce(f.hash, ''), f.deleted_utc IS NOT NULL,
 		EXISTS (SELECT 1 FROM paths x WHERE x.file_id = f.id AND x.valid_to_scan IS NULL)
-		FROM files f LEFT JOIN policies p ON p.id = f.policy_id WHERE f.id = ?`, fileID).Scan(&v.FileDate,
-		&v.Retention, &policy, &v.PolicyValue, &v.Hash, &v.Deleted, &v.Present)
+		FROM files f LEFT JOIN policies p ON p.id = f.policy_id`+triggerJoin+`WHERE f.id = ?`, fileID).Scan(&v.FileDate,
+		&v.Retention, &policy, &v.PolicyValue, &v.Trigger, &v.Hash, &v.Deleted, &v.Present)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, false, nil
 	}
@@ -541,6 +547,56 @@ func (s *Store) MarkPolicyChangesJournal(ctx context.Context, after int64) error
 	_, err := s.exec(ctx, `UPDATE policy_changes SET command = ? WHERE id > ? AND command IS NULL`, CommandJournal,
 		after)
 	return err
+}
+
+// TriggerEvent is a change of trigger made on this device, from the trigger history (docs/design/triggers.md,
+// Register): its kind, the trigger's name, its old value and its new one (for rename and move, the trigger moved to).
+type TriggerEvent struct {
+	ID       int64
+	Kind     string
+	Trigger  string
+	Old, New string
+}
+
+// TriggerChangesSince returns the trigger changes after after, but those that applied a journal's, in order.
+func (s *Store) TriggerChangesSince(ctx context.Context, after int64) ([]TriggerEvent, error) {
+	return queryAll(ctx, s.db, func(rows *sql.Rows) (TriggerEvent, error) {
+		var e TriggerEvent
+		err := rows.Scan(&e.ID, &e.Kind, &e.Trigger, &e.Old, &e.New)
+		return e, err
+	}, `SELECT id, kind, trigger, coalesce(old_value, ''), coalesce(new_value, '') FROM trigger_changes
+		WHERE id > ? AND coalesce(command, '') != ? ORDER BY id`, after, CommandJournal)
+}
+
+// MarkTriggerChangesJournal records that the trigger changes after after applied another device's decisions: they
+// are never written to this device's journal again.
+func (s *Store) MarkTriggerChangesJournal(ctx context.Context, after int64) error {
+	_, err := s.exec(ctx, `UPDATE trigger_changes SET command = ? WHERE id > ? AND command IS NULL`, CommandJournal,
+		after)
+	return err
+}
+
+// MarkReviewsJournal records that the reviews after after applied another device's decisions (a policy or a trigger
+// moved, a trigger removed, as the journal said): their batches are the journal's, never written to this device's
+// journal again, which would answer a newer decision with an older one.
+func (s *Store) MarkReviewsJournal(ctx context.Context, after int64) error {
+	_, err := s.exec(ctx, `UPDATE review_batches SET command = ? WHERE id IN (SELECT batch_id FROM reviews
+		WHERE id > ?) AND command != ?`, CommandJournal, after, CommandJournal)
+	return err
+}
+
+// lastTriggerChangeQuery is a trigger's last change, by its name: searched through ix_trigger_changes_trigger.
+const lastTriggerChangeQuery = `SELECT kind FROM trigger_changes WHERE trigger = ? ORDER BY id DESC LIMIT 1`
+
+// TriggerAutoRemoved reports whether trigger name's last change is its removal by a delete run, after its last file
+// was gone: that removal is this device's own, never written to a journal (docs/design/triggers.md, Sharing).
+func (s *Store) TriggerAutoRemoved(ctx context.Context, name string) (bool, error) {
+	var kind string
+	err := s.db.QueryRowContext(ctx, lastTriggerChangeQuery, name).Scan(&kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return kind == "auto-removed", err
 }
 
 // SettingsFID is the file ID the decisions that are not about one file are kept under: policies, rules, directories

@@ -58,6 +58,7 @@ Each subject's design is in its own file under `docs/design/`:
 - [Lifespan](design/lifespan.md)
 - [Retention CSV columns](design/retention-csv-columns.md)
 - [Named retention policies](design/named-retention-policies.md)
+- [Triggers](design/triggers.md)
 - [Directory rules](design/directory-rules.md)
 - [Disposal](design/disposal.md)
 - [Duplicates](design/duplicates.md)

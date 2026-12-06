@@ -1700,3 +1700,58 @@ picking up another device's register); and restoring from the copy through `filo
 from the roadmap and its contents list, its Documentation group now empty, and the Filo directory's rejection points
 to the design for it. No code changed, so no review was run. The branch was parked while item 25 and the roadmap's
 contents list were merged first, then took `main` in by a merge.
+
+## Retention until a trigger: how item 47 was built
+
+The person keeps some files until something happens rather than until a date (the car's papers until the Prius is
+sold, terms and conditions until a newer version is sent), each file for its own period after it. Proposed on
+2026-11-29 and designed with the person over the night of 2026-12-05 to 2026-12-06, one topic at a time: a trigger is
+a named record the person confirms, never detected; it sits beside retention, not inside it (its own `trigger`
+column, `NAME` or `PERIOD after NAME`, after the person rejected `RETENTION after TRIGGER` in the retention cell); a
+file is a candidate at the earlier of its retention date and its trigger's fired date plus the cell's period; a
+waiting trigger ends nothing, and a file kept only by one is *waiting*, a decision, not *undated*. An early design
+with *happened* and *called off* states, an expected date and a pending flag was replaced the same night by two
+states (*waiting*, *fired*), a review interval and a next review the person answers, and `filo triggers remove` in
+place of calling off. Shared like a policy, and a conflict never makes an end sooner. C5 became C7, still one item.
+
+Built on branch `retention-trigger` on 2026-12-06, one slice per session, reviewed once at the end (medium):
+
+- **Slice 1, the design**: `design/triggers.md`, new, with its parts in `lifespan.md`, `retention-csv-columns.md`,
+  `tags.md`, `showing-and-setting.md`, `duplicates.md`, `disposal.md`, `scan-and-reconcile.md`, `sharing.md`,
+  `commands.md` and `bash-completion.md`, and the `triggers` group in CLAUDE.md. Settled then: CSV order retention,
+  trigger, keep_until; `file set --trigger|--no-trigger`, `file get --trigger`; a policy with no value and a waiting
+  trigger is *undated*; a future `--fired` refused; a CSV that lost its trigger column refused; how copies with
+  triggers count in duplicates; each device keeps its own description and review interval in a disagreement.
+- **Slice 2, the store**: schema 27 (`triggers`, `trigger_changes`, `files.trigger_id` and `trigger_after`,
+  `export_rows.trigger`, `reviews.trigger`; the upgrade only adds); `workOutKeepUntil`, the one place an end is worked
+  out again, used by policies too; status *waiting*; trigger records and their history (add, description, review,
+  fired, next, rename, move, remove, auto-removed). Decided by the person on the way: a trigger merged into another is
+  removed, unlike a policy merge.
+- **Slice 3, the cell**: the trigger cell in the combined export and `filo update` (a new name creates a waiting
+  trigger, listed in the question; an untouched half keeps what is stored), the CSV's trigger column, `filo file set
+  --trigger|--no-trigger` and `filo file get --trigger`. The list filters (`--waiting`, `--due`, `--fired`, combined as
+  or) were agreed in this session and written into the design.
+- **Slice 4, the commands**: `filo triggers` (the list), `add`, `info`, `set` (`--fired`, `--next`, `--description`,
+  `--review`, one change per call; a fire or a merge asks only when a file's end moves, taking a fire back always
+  asks), `rename` (into an existing trigger is a merge) and `remove`; help, completion of names and of `DATE|PERIOD`,
+  the golden output. No new view component.
+- **Slice 5, reminders and auto-removal**: the report counts the files waiting and flags the triggers due for review;
+  `filo dispose` flags them at its end; `filo dispose` and `filo duplicates apply` remove a fired trigger whose last
+  file they deleted, with a line. Found missing from slice 2 and added: the report's count of waiting files.
+- **Slice 6, sharing**: settings `trigger:NAME:fired|next|review|description`, written to a journal only once a file
+  in that directory uses the trigger; a `trigger-move` fact; the file's trigger cell a file decision (none wins, then
+  the later end, waiting latest); a publish cursor for trigger changes; every review row records the trigger cell;
+  `filo triggers` says where a fire applies and `info` shows a disagreement. Found on the way and fixed: a policy move
+  taken from the journal left its review rows to be published again as this device's own decisions.
+- **Review findings**, fixed: the duplicates part of the design had not been built (copies now carry their trigger,
+  the retention rule across copies counts a trigger, the duplicates CSV has a trigger column); `trigger_changes` had
+  no index for the last change of a trigger (added, with a query-plan test); a journal's dates are stored trimmed, as
+  checked; a policy with no value counted as no policy in update's preview; `filo info` did not show a file's trigger;
+  the decisions in `filo triggers set`'s preview were moved from the CLI into the store. Left as they are: a future
+  fired date from another device's journal (it only makes ends later), and an old CSV without the trigger column (the
+  refusal already says to export again).
+- **Tests**: schema 27 and the upgrade; a file's end and status with a trigger waiting, fired, taken back, merged and
+  removed; the previews; the cell in export, update and `file set`; every `filo triggers` subcommand end to end, with
+  the golden list; the reminders in report and dispose; auto-removal in dispose and duplicates apply; duplicates
+  across copies with triggers; sharing (fields, the cell, removal, moves, each conflict's safe side) in `internal/share`
+  and end to end over two registers sharing one directory. Tested on Linux only, and not on two real synced devices.

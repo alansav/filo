@@ -1,0 +1,58 @@
+filo triggers [--waiting] [--due] [--fired]
+filo triggers add NAME [--description TEXT] [--review PERIOD]
+          [--next DATE|PERIOD]
+filo triggers set NAME --fired DATE [-y] [--dry-run]
+filo triggers set NAME --next DATE|PERIOD [-y] [--dry-run]
+filo triggers set NAME --description TEXT
+filo triggers set NAME --review PERIOD
+filo triggers rename OLD NEW [-y] [--dry-run]
+filo triggers remove NAME [-y] [--dry-run]
+filo triggers info NAME
+
+  A trigger is an event a file is kept until, such as prius-sold: typed in the
+  trigger column of the CSV from filo export (NAME, or 1y after NAME), or given
+  with filo file set --trigger. Filo never finds out that it happened: you say
+  so. Until it fires the file is kept by its retention alone (a blank retention
+  or forever: kept, waiting); once it fires, the file ends at the earlier of its
+  retention's date and the date it fired (plus the period).
+
+  A waiting trigger is due for review on its next review date, and stays due
+  until you answer. filo triggers lists them, flagging the due ones and those
+  with no description; --waiting, --due and --fired list only those (given
+  together, any of them). add creates one, waiting; info shows one and lists its
+  files.
+
+  set --fired records that it happened, on a date (today, or one before): every
+  file using it is worked out again, and it asks first if any would get an
+  earlier end, listing them. set --next is "not yet, ask me then": on a waiting
+  trigger it only moves the next review; on a fired one it takes the fire back,
+  after asking. set --description and --review change those, and no file's date.
+
+  rename moves every file to NEW: into a new name it is a rename, into an
+  existing trigger a merge (for a typo), its files taking NEW's state and OLD
+  removed. remove takes the trigger off its files, which fall back to their
+  retention (a blank one needs a retention again): how a trigger that will never
+  happen is called off. Both ask first.
+
+  In a synced directory (filo journal), a trigger its files use is shared with
+  the other devices, as a file's trigger is: fired, taken back, renamed or
+  removed on one device, it is on all of them, their other files included
+  (removed only where no file uses it). Where they disagree on its description
+  or review period, each keeps its own, and info shows both.
+
+Flags
+  --waiting                list: the waiting triggers, due or not
+  --due                    list: the waiting triggers due for review
+  --fired                  list: the fired triggers, with the files left to
+                           dispose of
+  --description TEXT       add and set: what it waits for (when the DVLA
+                           confirms the Prius is sold)
+  --review PERIOD          add and set: how often to review it while it waits
+                           (default 3m)
+  --next DATE|PERIOD       add: its first review, a date or a period from today
+                           (default: the review period from today); set: its
+                           next review
+  --fired DATE             set: the date it happened, YYYY-MM-DD or today
+  -y, --yes                set, rename and remove: go ahead without asking
+  --dry-run                set, rename and remove: show what would change, and
+                           change nothing

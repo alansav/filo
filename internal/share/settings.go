@@ -18,7 +18,8 @@ import (
 )
 
 // The decisions that are not about one file (docs/design/sharing.md, What is shared):
-// policies and tag key definitions (global: in every synced directory's journal), the rules inside a synced directory, the directories
+// policies and tag key definitions (global: in every synced directory's journal), triggers (global, written where a
+// file uses one: triggers.go), the rules inside a synced directory, the directories
 // excluded from duplicates, the contents always kept, the sets of records, and the tag indexes. Each
 // is one key with a value; a line of kind "setting" decides one, naming what it replaces, like a file decision. What
 // this device holds is compared with what is in effect, and a difference is written (the value "" for gone). A
@@ -50,11 +51,12 @@ const (
 	several   = "several"
 )
 
-// global reports whether setting key is the same in every synced directory, written in each one's journal and seen
-// once for all of them: a policy, and a tag key's definition.
+// global reports whether setting key is the same in every synced directory, seen once for all of them: a policy and
+// a tag key's definition (written in each one's journal), and a trigger (written where a file uses it).
 func global(key string) bool {
 	return strings.HasPrefix(key, keyPolicy) || strings.HasPrefix(key, keyTagKey) ||
-		strings.HasPrefix(key, keyTagSeveral) || strings.HasPrefix(key, keyTagValue)
+		strings.HasPrefix(key, keyTagSeveral) || strings.HasPrefix(key, keyTagValue) ||
+		strings.HasPrefix(key, keyTriggerPrefix)
 }
 
 // seenID is the ID setting key is seen under: 0 for a global one, else synced directory id's.
@@ -167,6 +169,20 @@ func localSettings(ctx context.Context, s *store.Store, me store.Device, sd stor
 	if err != nil {
 		return nil, nil, err
 	}
+	cur, err := s.CurrentByKey(ctx, sd.ID, store.SettingsFID)
+	if err != nil {
+		return nil, nil, err
+	}
+	var inSD []store.FileItem
+	for _, f := range files {
+		if _, ok := relIn(sd, sd.RootID, f.Path); ok {
+			inSD = append(inSD, f)
+		}
+	}
+	triggerHolds, err := triggerSettings(ctx, s, inSD, cur, local)
+	if err != nil {
+		return nil, nil, err
+	}
 	rel := map[int64]string{}
 	for _, f := range files {
 		if r, ok := relIn(sd, sd.RootID, f.Path); ok {
@@ -205,6 +221,8 @@ func localSettings(ctx context.Context, s *store.Store, me store.Device, sd stor
 	}
 	holds := func(key, seen string, me store.Device) bool {
 		switch {
+		case strings.HasPrefix(key, keyTriggerPrefix):
+			return triggerHolds(key)
 		case strings.HasPrefix(key, keyAlways):
 			return !alwaysAll[strings.TrimPrefix(key, keyAlways)]
 		case strings.HasPrefix(key, keyRecords):
@@ -277,10 +295,12 @@ func (pb *pub) publishSettings(ctx context.Context, s *store.Store, me store.Dev
 			// this device's to share (holds).
 			pb.seen = append(pb.seen, seenValue{pb.sd.ID, k, value})
 		}
+		// A trigger new to this journal (a file here uses it now) is written even if seen in another one.
+		firstHere := strings.HasPrefix(k, keyTriggerPrefix) && have && len(ds) == 0 && value != ""
 		switch {
 		case waiting && !pb.seeding:
 			continue // another device's decision, not applied here yet (seeding compares with it all the same)
-		case wasSeen && sameSetting(k, seen, value):
+		case wasSeen && sameSetting(k, seen, value) && !firstHere:
 			continue // what this device last wrote or took in: no change of its own (a conflict's safe side too)
 		case !wasSeen && (same || (len(ds) == 0 && value == "")):
 			continue
@@ -367,6 +387,17 @@ func settingDecisions(ctx context.Context, s *store.Store, lines []journal.Line,
 			ch.Decisions = append(ch.Decisions, store.Decision{Dev: l.Dev, Seq: l.Seq, FID: store.SettingsFID,
 				Key: b.Key, Value: b.Value, Decided: l.Time, Current: true})
 			ch.Replaces = append(ch.Replaces, refs)
+		case KindTriggerMove:
+			if !applyMoves {
+				continue // at a join, history, as a policy's moves
+			}
+			problem, err := applyTriggerMove(ctx, s, l, name, now)
+			if err != nil {
+				return problems, err
+			}
+			if problem != (next.Reason{}) {
+				problems = append(problems, problem)
+			}
 		case KindPolicyMove:
 			var b PolicyMoveBody
 			if !applyMoves || l.Body(&b) != nil {
@@ -391,7 +422,7 @@ func settingDecisions(ctx context.Context, s *store.Store, lines []journal.Line,
 					from, to), err))
 				continue
 			}
-			if err := s.MarkPolicyChangesJournal(ctx, before.PolicyChanges); err != nil {
+			if err := markJournal(ctx, s, before); err != nil {
 				return problems, err
 			}
 		}
@@ -406,6 +437,9 @@ func validSettingKey(k string) bool {
 	// A directory in a key is relative to the synced directory's top: checked as a line's path ("" for the top).
 	dirOK := func(rel string) bool { return rel == "" || journal.CheckPath(rel) == nil }
 	switch {
+	case strings.HasPrefix(k, keyTriggerPrefix):
+		_, _, ok := parseTriggerKey(k)
+		return ok
 	case strings.HasPrefix(k, keyPolicy):
 		_, err := store.PolicyName(strings.TrimPrefix(k, keyPolicy))
 		return err == nil
@@ -454,6 +488,10 @@ func settingEffective(key string, ds []store.Decision) (string, bool) {
 		return values[0], false
 	}
 	switch {
+	case strings.HasPrefix(key, keyTriggerPrefix):
+		_, field, _ := parseTriggerKey(key)
+		v, _ := triggerEffective(field, values) // a description or a review period: none, each device keeps its own
+		return v, true
 	case strings.HasPrefix(key, keyPolicy):
 		best, bestUntil := "", ""
 		for _, v := range values {
@@ -515,7 +553,12 @@ func applySetting(ctx context.Context, s *store.Store, me store.Device, sd store
 	// What is applied is seen: the value this device holds now, unless it holds another for a reason of its own
 	// (excluded above), which is then what it last took in.
 	value, _ := settingEffective(key, ds)
-	if local, _, err := localSettings(ctx, s, me, sd); err == nil {
+	if name, field, ok := parseTriggerKey(key); ok {
+		// A trigger's: what this device holds now (a removal refused, a field in conflict kept).
+		if value, err = triggerHeld(ctx, s, name, field); err != nil {
+			return true, problem, err
+		}
+	} else if local, _, err := localSettings(ctx, s, me, sd); err == nil {
 		if v, ok := local[key]; ok && strings.HasPrefix(key, keyExcluded) {
 			value = v
 		}
@@ -527,6 +570,13 @@ func applySettingValue(ctx context.Context, s *store.Store, me store.Device, sd 
 	ds []store.Decision, now time.Time, today string) (bool, next.Reason, error) {
 	value, _ := settingEffective(key, ds)
 	switch {
+	case strings.HasPrefix(key, keyTriggerPrefix):
+		name, field, ok := parseTriggerKey(key)
+		if !ok {
+			return true, next.Reason{}, nil
+		}
+		problem, err := applyTrigger(ctx, s, name, field, ds, now, today)
+		return err == nil, problem, err
 	case strings.HasPrefix(key, keyPolicy):
 		return applyPolicy(ctx, s, strings.TrimPrefix(key, keyPolicy), value, now)
 	case strings.HasPrefix(key, keyRule):
@@ -663,7 +713,7 @@ func applyPolicy(ctx context.Context, s *store.Store, name, value string, now ti
 			return true, next.Because(fmt.Sprintf("policy %s not set to %s here: ", n, v), err), nil
 		}
 	}
-	return true, problem, s.MarkPolicyChangesJournal(ctx, before.PolicyChanges)
+	return true, problem, markJournal(ctx, s, before)
 }
 
 // applyTagKey gives key the type value decided ("" removed, "set " before a type the person set). From the journal a

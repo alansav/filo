@@ -67,12 +67,14 @@ func TestRenderRetention(t *testing.T) {
 		r    report.Report
 		want []string
 	}{
-		{"nothing to decide", report.Report{Status: map[store.Status]int64{store.StatusKept: 3, store.StatusForever: 1}},
+		{"nothing to decide", report.Report{Status: map[store.Status]int64{store.StatusKept: 3, store.StatusForever: 1,
+			store.StatusWaiting: 2}},
 			[]string{
-				"Retention   4 files and symlinks",
+				"Retention   6 files and symlinks",
 				"  [ok] no file needs a retention",
 				"  - 3 kept until a later date",
 				"  - 1 kept forever",
+				"  - 2 waiting for a trigger",
 			}},
 		{"undecided and expired", report.Report{
 			Roots: []store.RootTotal{{Root: store.Root{Path: "/r"}}},
@@ -167,6 +169,42 @@ func TestNotCountedLine(t *testing.T) {
 		if got := notCountedLine(tc.n); got != tc.want {
 			t.Errorf("notCountedLine(%+v) = %q, want %q", tc.n, got, tc.want)
 		}
+	}
+}
+
+// TestRenderTriggers is scenario D1 in the report: the triggers line counts the triggers, and flags those due for
+// review with what to answer, also when no file has a retention yet.
+func TestRenderTriggers(t *testing.T) {
+	prius := store.Trigger{Name: "prius-sold", Review: "3m"}
+	terms := store.Trigger{Name: "terms-v2", Review: "1y"}
+	kept := map[store.Status]int64{store.StatusKept: 1}
+	tests := []struct {
+		name string
+		r    report.Report
+		want []string
+	}{
+		{"none due", report.Report{Status: kept, Triggers: 2}, []string{
+			"  - 2 triggers (filo triggers)",
+		}},
+		{"one due", report.Report{Status: kept, Triggers: 2, TriggersDue: []store.Trigger{prius}}, []string{
+			"  [!] 2 triggers, 1 due for review (filo triggers)",
+			"    Next: has prius-sold happened? filo triggers set prius-sold --fired DATE, or if not yet, " +
+				"filo triggers set prius-sold --next 3m",
+		}},
+		{"two due, no files", report.Report{Triggers: 2, TriggersDue: []store.Trigger{prius, terms}}, []string{
+			"  [!] 2 triggers, 2 due for review (filo triggers)",
+			"    Next: filo triggers --due; for each, filo triggers set NAME --fired DATE, or if not yet, " +
+				"filo triggers set NAME --next PERIOD",
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := reportSection(t, tc.r, "Retention")
+			got = got[len(got)-len(tc.want):]
+			if strings.Join(got, "\n") != strings.Join(tc.want, "\n") {
+				t.Errorf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(tc.want, "\n"))
+			}
+		})
 	}
 }
 

@@ -31,6 +31,8 @@ type Report struct {
 	NeedDateIn  []string               // the policies of the files that need a file_date: "bills, 7y"
 	RuleSet     int64                  // present files whose policy a directory rule set
 	RuleTies    []store.RuleTie        // files no rule gives a policy: two or more rules match them equally
+	Triggers    int64                  // the triggers
+	TriggersDue []store.Trigger        // of those, the ones due for review (Trigger.Due), by name
 }
 
 // DirDepth is how many levels below a root the report groups files needing a decision by.
@@ -55,6 +57,8 @@ func StatusLabel(s store.Status) string {
 		return "kept"
 	case store.StatusForever:
 		return "kept forever"
+	case store.StatusWaiting:
+		return "waiting for a trigger"
 	}
 	return string(s)
 }
@@ -126,6 +130,16 @@ func Build(ctx context.Context, s *store.Store, top int, today string) (Report, 
 	for _, p := range policies {
 		if PolicyAttention(p, today) != PolicyFine {
 			r.PolicyAttn++
+		}
+	}
+	triggers, err := s.Triggers(ctx)
+	if err != nil {
+		return r, err
+	}
+	r.Triggers = int64(len(triggers))
+	for _, t := range triggers {
+		if t.Due(today) {
+			r.TriggersDue = append(r.TriggersDue, t)
 		}
 	}
 	return r, nil

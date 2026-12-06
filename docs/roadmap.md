@@ -8,7 +8,7 @@ Filo does today is in `design.md` and the subject files under `design/`; how it 
 stays here while it is discussed and designed. When work on it starts, its design moves into its subject's file under
 `design/` (the first commit of its branch); when it is complete, nothing of it is left here. Items keep their numbers,
 so gaps in the numbering are work already done, or ideas rejected (see Rejected, at the end: 14 is deleting to the
-trash; 6 and 20 were rejected in the review of 2026-12-01). Last updated: 2026-12-05.
+trash; 6 and 20 were rejected in the review of 2026-12-01). Last updated: 2026-12-06.
 
 ## Contents
 
@@ -19,7 +19,6 @@ Kept in step with the headings: an item added, renamed or removed changes its li
 - [Next three](#next-three)
 - [Items](#items)
   - [New features](#new-features)
-    - [47. Retention until a trigger (V5, C5)](#47-retention-until-a-trigger-v5-c5)
     - [10. A summary for scheduled scans (V3, C2)](#10-a-summary-for-scheduled-scans-v3-c2)
     - [28. Setting up scheduled scans (V5, C2)](#28-setting-up-scheduled-scans-v5-c2)
     - [17a. Suggested directory rules (V3, C5)](#17a-suggested-directory-rules-v3-c5)
@@ -89,11 +88,9 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
-Picked on 2026-12-05, in this order:
+Picked on 2026-12-05; the other two are still to pick:
 
-1. **47. Retention until a trigger:** needs a design session first (pending and confirmed triggers shared through
-   the journal; how Filo asks whether a trigger has happened before item 10 exists).
-2. **52. Searching by period:** needs a design session first (how a period is written, how a search is written, the
+1. **52. Searching by period:** needs a design session first (how a period is written, how a search is written, the
    register's index for it, the find page's control).
 
 ## Items
@@ -106,17 +103,10 @@ grouped by kind (agreed 2026-12-05), related items next to each other within a g
 
 What Filo cannot do at all yet.
 
-#### 47. Retention until a trigger (V5, C5)
-Keep a file until something happens (until the car is sold), or for a time after it (one year after the car is sold),
-instead of until a date. Proposed by the person on 2026-11-29, shaped in the review of 2026-12-01, not designed yet:
-a trigger is a fourth kind of retention policy, beside a date, a duration and `forever`. Filo asks regularly whether
-each pending trigger has happened (10 could carry the reminder); a trigger may have an expected date. Once the person
-confirms it happened, the policy's duration runs from that date. While it is pending the file is kept, never
-eligible (fail safe).
-
 #### 10. A summary for scheduled scans (V3, C2)
 A short line ("4 files past retention, 2 need a decision") a timer can pass to a desktop notification, so candidates
-do not sit unnoticed. Filo still never deletes on its own. Perhaps with it, a finer split of exit codes.
+do not sit unnoticed, and the triggers due for review (`design/triggers.md`) counted with them. Filo still never deletes on its own.
+Perhaps with it, a finer split of exit codes.
 
 #### 28. Setting up scheduled scans (V5, C2)
 `design/commands.md` leaves scheduling to a systemd user timer; the README has an example, not yet

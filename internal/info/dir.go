@@ -44,6 +44,8 @@ func EntryStatus(e store.DirEntry) (string, string, bool) {
 			st = "kept until " + e.KeepUntil
 		case store.StatusForever:
 			st = "forever"
+		case store.StatusWaiting:
+			st = "waiting for " + e.Trigger
 		case store.StatusExpired:
 			st, attention = "expired "+e.KeepUntil, true
 		case store.StatusChanged:

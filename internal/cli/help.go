@@ -44,6 +44,14 @@ var overview = struct {
 			{Name: "retention add NAME [VALUE]", Text: "create a policy: a named retention such as bills 7y"},
 			{Name: "retention set|rename|remove|info NAME …",
 				Text: "change a policy (and every file using it), rename or merge it, remove it, or list its files"},
+			{Name: "triggers [--waiting] [--due] [--fired]",
+				Text: "list the triggers: events files are kept until, such as a car sold, and those due for review"},
+			{Name: "triggers add NAME [flags]", Text: "create a trigger, waiting until it fires"},
+			{Name: "triggers set NAME --fired DATE", Text: "record that it fired: its files get their end, after asking"},
+			{Name: "triggers set NAME --next DATE|PERIOD", Text: "not yet: review it again then"},
+			{Name: "triggers rename|remove NAME …",
+				Text: "rename a trigger or merge it into another, or remove it from its files, after asking"},
+			{Name: "triggers info NAME", Text: "show a trigger and list its files"},
 			{Name: "rules [DIR]", Text: "list the directory rules, at DIR and below"},
 			{Name: "rules add --directory DIR [--name PATTERN] --retention POLICY",
 				Text: "give POLICY to the files under DIR with no retention, now and as they arrive"},
@@ -249,9 +257,11 @@ var commandHelps = map[string]commandHelp{
 				"committed by mistake, or inside a synced directory (one with a journal: filo help journal), where " +
 				"it is copied to every device that shares it, unless --in-git or --in-synced allows that place. A " +
 				"directory a sync service shares but nobody marked for Filo is not known as one. Columns: id, export, directory, name, size, modified, file_date, retention, " +
-				"keep_until, tags, conflict. " +
+				"trigger, keep_until, tags, conflict. " +
 				"Fill in retention in a spreadsheet (a period such as 7y counted from file_date, a date, forever, or " +
-				"a policy name: filo help retention) and tags (separated by ;, see filo help tag), correct a " +
+				"a policy name: filo help retention), a trigger to keep the file until an event or for a period " +
+				"after it (NAME or 1y after NAME; a new name creates the trigger, asked first) and tags (separated " +
+				"by ;, see filo help tag), correct a " +
 				"name to rename the file, or change its directory to move it within its root, then run filo update " +
 				"FILE. A blank file_date is filled in from " +
 				"the file name when the name holds one clear date (2023-03-14, 20230314, or 2023-03 for the month's " +
@@ -317,6 +327,8 @@ var commandHelps = map[string]commandHelp{
 				"are removed, up to the root. Exit code 1 if a file could not be read or deleted.",
 			"A file kept until a date is past its retention on that date: kept until 2026-12-31, it is listed from " +
 				"2026-12-31 on. Nothing is deleted then; it is listed the next time filo dispose runs.",
+			"The run ends by naming the triggers due for review (filo triggers), and removes a fired trigger " +
+				"whose last file it deleted.",
 		},
 	},
 	"duplicates": {
@@ -335,7 +347,7 @@ var commandHelps = map[string]commandHelp{
 				"content; hard links to one file are one copy) with a copy under DIR (or under every root), with all " +
 				"its copies, as CSV to FILE, as filo export does (filo help export: replacing FILE, git repositories " +
 				"and synced directories). Columns: id, export, group, copies, directory, name, size, modified, " +
-				"file_date, retention, keep_until, action. In each group you decide on, write keep for the copy to " +
+				"file_date, retention, trigger, keep_until, action. In each group you decide on, write keep for the copy to " +
 				"keep and delete for the rest (or k and d); keep on two or more copies keeps them as separate files, " +
 				"each with its own retention; always on every row means the content belongs everywhere. A group left " +
 				"blank is left alone.",
@@ -344,9 +356,12 @@ var commandHelps = map[string]commandHelp{
 				"since is ignored. It lists what it will delete, what it will record (contents marked always, " +
 				"files kept as separate files) and what it won't touch, then asks: yes, select group by group, list, or no [y/s/l/N]. A " +
 				"copy is deleted only while a copy kept is still there with the same content, and only if a copy " +
-				"kept lasts at least as long (its keep_until). A CSV can be edited further and applied again: groups " +
+				"kept lasts at least as long (its keep_until; a copy waiting for a trigger lasts as long as it may, " +
+				"and a kept one only by its retention, unless both wait for the same trigger). A CSV can be edited " +
+				"further and applied again: groups " +
 				"done are reported, and only what is still as exported is acted on. Exit code 1 if the CSV refuses " +
-				"a group. A CSV exported on another device is refused: carry it out there.",
+				"a group. A CSV exported on another device is refused: carry it out there. A fired trigger whose " +
+				"last file it deleted is removed (filo triggers).",
 			"exclude makes the files under DIR, a directory inside a root, never count as duplicates, of each " +
 				"other or of files elsewhere. They are still scanned and their retentions are unchanged. It " +
 				"replaces the exclusions under DIR.",
@@ -390,6 +405,56 @@ var commandHelps = map[string]commandHelp{
 		after: []string{
 			"A file kept until 2026-12-31 is past its retention on 2026-12-31: it is listed by the next filo " +
 				"dispose, which asks before deleting anything.",
+		},
+	},
+	"triggers": {
+		usage: []string{
+			"filo triggers [--waiting] [--due] [--fired]",
+			"filo triggers add NAME [--description TEXT] [--review PERIOD]",
+			"          [--next DATE|PERIOD]",
+			"filo triggers set NAME --fired DATE [-y] [--dry-run]",
+			"filo triggers set NAME --next DATE|PERIOD [-y] [--dry-run]",
+			"filo triggers set NAME --description TEXT",
+			"filo triggers set NAME --review PERIOD",
+			"filo triggers rename OLD NEW [-y] [--dry-run]",
+			"filo triggers remove NAME [-y] [--dry-run]",
+			"filo triggers info NAME",
+		},
+		before: []string{
+			"A trigger is an event a file is kept until, such as prius-sold: typed in the trigger column of the " +
+				"CSV from filo export (NAME, or 1y after NAME), or given with filo file set --trigger. Filo never " +
+				"finds out that it happened: you say so. Until it fires the file is kept by its retention alone " +
+				"(a blank retention or forever: kept, waiting); once it fires, the file ends at the earlier of its " +
+				"retention's date and the date it fired (plus the period).",
+			"A waiting trigger is due for review on its next review date, and stays due until you answer. filo " +
+				"triggers lists them, flagging the due ones and those with no description; --waiting, --due and " +
+				"--fired list only those (given together, any of them). add creates one, waiting; info shows one " +
+				"and lists its files.",
+			"set --fired records that it happened, on a date (today, or one before): every file using it is " +
+				"worked out again, and it asks first if any would get an earlier end, listing them. set --next is " +
+				"\"not yet, ask me then\": on a waiting trigger it only moves the next review; on a fired one it " +
+				"takes the fire back, after asking. set --description and --review change those, and no file's date.",
+			"rename moves every file to NEW: into a new name it is a rename, into an existing trigger a merge " +
+				"(for a typo), its files taking NEW's state and OLD removed. remove takes the trigger off its " +
+				"files, which fall back to their retention (a blank one needs a retention again): how a trigger " +
+				"that will never happen is called off. Both ask first.",
+			"In a synced directory (filo journal), a trigger its files use is shared with the other devices, as " +
+				"a file's trigger is: fired, taken back, renamed or removed on one device, it is on all of them, " +
+				"their other files included (removed only where no file uses it). Where they disagree on its " +
+				"description or review period, each keeps its own, and info shows both.",
+		},
+		flags: []view.Term{
+			{Name: "--waiting", Text: "list: the waiting triggers, due or not"},
+			{Name: "--due", Text: "list: the waiting triggers due for review"},
+			{Name: "--fired", Text: "list: the fired triggers, with the files left to dispose of"},
+			{Name: "--description TEXT", Text: "add and set: what it waits for (when the DVLA confirms the Prius is sold)"},
+			{Name: "--review PERIOD", Text: "add and set: how often to review it while it waits (default 3m)"},
+			{Name: "--next DATE|PERIOD",
+				Text: "add: its first review, a date or a period from today (default: the review period from today); " +
+					"set: its next review"},
+			{Name: "--fired DATE", Text: "set: the date it happened, YYYY-MM-DD or today"},
+			{Name: "-y, --yes", Text: "set, rename and remove: go ahead without asking"},
+			{Name: "--dry-run", Text: "set, rename and remove: show what would change, and change nothing"},
 		},
 	},
 	"find": {
@@ -577,15 +642,19 @@ var commandHelps = map[string]commandHelp{
 			{
 				usage: []string{"filo file set FILE... [flags]"},
 				before: []string{
-					"Sets the file_date and the retention of each file, as the CSV from filo export does, for a few files at once: " +
+					"Sets the file_date, the retention and the trigger of each file, as the CSV from filo export does, for a few files at once: " +
 						"a retention is a period (7y, 18m, 6w, 30d, counted from file_date), forever, a date (YYYY-MM-DD) " +
-						"or a policy's name. Several flags can be given together. keep_until is worked out again.",
+						"or a policy's name; a trigger keeps the file until an event, or for a period after it (NAME or " +
+						"1y after NAME); once it has fired, the file ends at the earlier of that and its retention's date. " +
+						"Several flags can be given together. " +
+						"keep_until is worked out again.",
 					"All or nothing: if any file cannot be set (a period with no file_date, " +
 						"a file missing or not in the register), nothing changes and every refusal is listed. It asks " +
 						"only before replacing a value already stored, showing what each was and will be; a file given " +
 						"its first values is not asked about. A retention set here replaces a policy a directory rule set.",
 					"A policy name that is not a policy yet creates one with no value, and says so: its files need a " +
-						"retention until filo retention set NAME VALUE gives it one.",
+						"retention until filo retention set NAME VALUE gives it one. A trigger name that is not a " +
+						"trigger yet creates one, waiting, and says so.",
 					"--duplicates is about a content, not one file: always means it belongs everywhere, so none of its " +
 						"copies is ever a duplicate; records means the files named, two or more copies of it, are each a " +
 						"record with its own retention; counted undoes either (as filo duplicates include FILE does). " +
@@ -596,6 +665,8 @@ var commandHelps = map[string]commandHelp{
 					{Name: "--no-file-date", Text: "clear the file_date (refused where a period needs it)"},
 					{Name: "--retention R", Text: "a period, forever, a date or a policy's name"},
 					{Name: "--no-retention", Text: "clear the retention: the files need one again"},
+					{Name: "--trigger CELL", Text: "a trigger's name, or a period after it (1y after prius-sold)"},
+					{Name: "--no-trigger", Text: "remove the trigger: the files fall back to their retention"},
 					{Name: "--duplicates D", Text: "always, records or counted: a decision about the files' content"},
 					{Name: "--dry-run", Text: "show what would change, and change nothing"},
 					{Name: "-y, --yes", Text: "replace values without asking"},
@@ -618,9 +689,10 @@ var commandHelps = map[string]commandHelp{
 				flags: []view.Term{
 					{Name: "--file-date", Text: "the date a period counts from (YYYY-MM-DD)"},
 					{Name: "--retention", Text: "as typed (7y, forever, a date) or a policy's name"},
+					{Name: "--trigger", Text: "its trigger cell: a trigger's name, or a period after it"},
 					{Name: "--keep-until", Text: "the date it is kept until, or forever"},
-					{Name: "--status", Text: "kept, forever, expired, changed, undated, needs_file_date, possible_move, " +
-						"unreadable; missing or deleted for a file not present"},
+					{Name: "--status", Text: "kept, forever, waiting, expired, changed, undated, needs_file_date, " +
+						"possible_move, unreadable; missing or deleted for a file not present"},
 					{Name: "--duplicates", Text: "the content's decision: always, records or counted"},
 					{Name: "--size", Text: "in bytes"},
 					{Name: "--modified", Text: "its modification time, RFC 3339, local time"},

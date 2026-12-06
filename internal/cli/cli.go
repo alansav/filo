@@ -193,6 +193,8 @@ func (e *env) run(ctx context.Context, args []string) error {
 		return e.duplicates(ctx, *db, rest)
 	case "retention":
 		return e.retention(ctx, *db, rest)
+	case "triggers":
+		return e.triggers(ctx, *db, rest)
 	case "rules":
 		return e.rules(ctx, *db, rest)
 	case "info":

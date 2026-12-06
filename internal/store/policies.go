@@ -285,6 +285,7 @@ func (s *Store) preview(ctx context.Context, from, to Policy, today string) (Pol
 	for _, it := range files {
 		out.Files++
 		keep, _ := KeepUntil(it.FileDate, to.Value) // a period with no file_date has none
+		keep = withTrigger(keep, it.TriggerFired, it.TriggerAfter)
 		pf := PolicyFile{FileItem: it, OldKeepUntil: it.KeepUntil}
 		pf.KeepUntil, pf.Status = keep, ""
 		if past(keep) && !past(it.KeepUntil) {
@@ -293,42 +294,11 @@ func (s *Store) preview(ctx context.Context, from, to Policy, today string) (Pol
 		switch {
 		case it.FileDate == "" && IsPeriod(to.Value) && !IsPeriod(from.Value):
 			out.NoFileDate = append(out.NoFileDate, pf)
-		case to.Value == "" && it.KeepUntil != "":
+		case keep == "" && it.KeepUntil != "":
 			out.LoseDate = append(out.LoseDate, pf)
 		}
 	}
 	return out, nil
-}
-
-// workOutFiles works out again the keep_until of every file on the policy (present or missing; not those filo
-// deleted, whose row is their history) from its value, and returns how many keep_until values it changed.
-func workOutFiles(ctx context.Context, tx *sql.Tx, policyID int64, value string) (int64, error) {
-	type row struct {
-		id             int64
-		fileDate, keep string
-	}
-	rows, err := queryAll(ctx, tx, func(rows *sql.Rows) (row, error) {
-		var r row
-		err := rows.Scan(&r.id, &r.fileDate, &r.keep)
-		return r, err
-	}, `SELECT id, coalesce(file_date, ''), coalesce(keep_until, '') FROM files
-		WHERE policy_id = ? AND deleted_utc IS NULL`, policyID)
-	if err != nil {
-		return 0, err
-	}
-	var n int64
-	for _, r := range rows {
-		keep, _ := KeepUntil(r.fileDate, value) // a period with no file_date has none: it needs a file_date
-		if keep == r.keep {
-			continue
-		}
-		n++
-		if _, err := tx.ExecContext(ctx, `UPDATE files SET keep_until = ? WHERE id = ?`, nullString(keep),
-			r.id); err != nil {
-			return 0, err
-		}
-	}
-	return n, nil
 }
 
 // SetPolicy gives a policy a value, or changes it, and works out the keep_until of every file on it again. It returns
@@ -351,7 +321,7 @@ func (s *Store) SetPolicy(ctx context.Context, name, value string, now time.Time
 		utc(now), p.ID); err != nil {
 		return 0, fmt.Errorf("set policy %s: %w", p.Name, err)
 	}
-	changed, err := workOutFiles(ctx, tx, p.ID, value)
+	changed, err := workOutKeepUntil(ctx, tx, `f.policy_id = ?`, p.ID)
 	if err != nil {
 		return 0, fmt.Errorf("set policy %s: %w", p.Name, err)
 	}
@@ -412,7 +382,7 @@ func (s *Store) MovePolicy(ctx context.Context, from, to string, now time.Time) 
 			target.ID, p.ID); err != nil {
 			return 0, fmt.Errorf("move policy %s: %w", p.Name, err)
 		}
-		if _, err := workOutFiles(ctx, tx, target.ID, target.Value); err != nil {
+		if _, err := workOutKeepUntil(ctx, tx, `f.policy_id = ?`, target.ID); err != nil {
 			return 0, fmt.Errorf("move policy %s: %w", p.Name, err)
 		}
 		// The rules naming it follow its files (a rename keeps them: the policy keeps its ID).
@@ -430,8 +400,7 @@ func (s *Store) MovePolicy(ctx context.Context, from, to string, now time.Time) 
 			return 0, err
 		}
 		for _, id := range moved {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until,
-				hash) SELECT ?, id, file_date, ?, keep_until, hash FROM files WHERE id = ?`, batch, n, id); err != nil {
+			if err := reviewAsIs(ctx, tx, batch, id); err != nil {
 				return 0, fmt.Errorf("move policy %s: %w", p.Name, err)
 			}
 		}

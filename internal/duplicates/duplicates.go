@@ -24,7 +24,7 @@ import (
 // Header is the CSV's columns, in order. Reading finds columns by name, so a spreadsheet may reorder them or add its
 // own; it reads only id, export, group and action.
 var Header = []string{"id", "export", "group", "copies", "directory", "name", "size", "modified", "file_date",
-	"retention", "keep_until", "action"}
+	"retention", "trigger", "keep_until", "action"}
 
 var (
 	// ErrNotDuplicatesCSV means the header does not have the columns of a duplicates CSV.
@@ -92,7 +92,8 @@ func WriteCSV(w io.Writer, dev string, exportID int64, groups []store.DupContent
 			}
 			rec := append([]string{strconv.FormatInt(c.FileID, 10), ex, group, copies},
 				sheet.FileCells(c.RootPath, c.Path, c.Size, c.MtimeNS, loc)...)
-			rec = append(rec, c.FileDate, c.Retention, c.KeepUntil, action)
+			rec = append(rec, c.FileDate, c.Retention, store.TriggerCell(c.Trigger, c.TriggerAfter), c.KeepUntilCell(),
+				action)
 			if err := cw.Write(rec); err != nil {
 				return err
 			}

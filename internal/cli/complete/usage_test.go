@@ -30,6 +30,8 @@ func TestParseUsage(t *testing.T) {
 			Flags: []Flag{{"-r", ""}, {"--history", ""}}}},
 		{"filo x [DIR]... [--tag TAG]...", Usage{Words: []string{"x"}, Args: []Arg{{Name: "DIR", Optional: true,
 			Repeat: true}}, Flags: []Flag{{"--tag", "TAG"}}}},
+		{"filo triggers add NAME [--next DATE|PERIOD] [--waiting | --due]", Usage{Words: []string{"triggers", "add"},
+			Args: []Arg{{Name: "NAME"}}, Flags: []Flag{{"--next", "DATE|PERIOD"}, {"--waiting", ""}, {"--due", ""}}}},
 		{"filo policies add NAME [VALUE]", Usage{Words: []string{"policies", "add"},
 			Args: []Arg{{Name: "NAME"}, {Name: "VALUE", Optional: true}}}},
 	} {

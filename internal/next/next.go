@@ -23,6 +23,7 @@ const (
 
 	// Lists to look a name up in.
 	ListPolicies // the retention policies
+	ListTriggers // the triggers
 	ListRules    // the directory rules
 	ListRoots    // the roots
 	ListIndexes  // the tag indexes

@@ -19,9 +19,10 @@ func TestCheckGroups(t *testing.T) {
 	type copyCase struct {
 		rel       string
 		keepUntil string
-		gone      bool // not on disk
-		deleted   bool // deleted by filo
-		changed   bool // its size on disk differs from the register's
+		trigger   string // a waiting trigger's name, "" for none
+		gone      bool   // not on disk
+		deleted   bool   // deleted by filo
+		changed   bool   // its size on disk differs from the register's
 	}
 	tests := []struct {
 		name         string
@@ -43,6 +44,13 @@ func TestCheckGroups(t *testing.T) {
 			false, JobSkipped, "no copy would be left"},
 		{"the copy to delete lasts longer", []copyCase{{rel: "a/x", keepUntil: "2027-01-01"},
 			{rel: "b/x", keepUntil: store.Forever}}, []string{"a/x"}, []string{"b/x"}, false, JobRefused, "lasts longer"},
+		{"G1: delete a waiting copy, keep a dated one", []copyCase{{rel: "a/x", keepUntil: "2030-01-01"},
+			{rel: "b/x", trigger: "prius-sold"}}, []string{"a/x"}, []string{"b/x"}, false, JobRefused, "lasts longer (after prius-sold)"},
+		{"G1: keep one with the same trigger", []copyCase{{rel: "a/x", trigger: "prius-sold"},
+			{rel: "b/x", trigger: "prius-sold"}}, []string{"a/x"}, []string{"b/x"}, false, JobDelete, ""},
+		{"a kept copy with the trigger beside one dated", []copyCase{{rel: "a/x", trigger: "prius-sold"},
+			{rel: "b/x", keepUntil: "2027-01-01"}, {rel: "c/x", trigger: "prius-sold"}}, []string{"a/x", "b/x"},
+			[]string{"c/x"}, false, JobDelete, ""},
 		{"two kept: a set of records", []copyCase{{rel: "a/x"}, {rel: "b/x"}}, []string{"a/x", "b/x"}, nil, false,
 			JobRecord, ""},
 		{"always", []copyCase{{rel: "a/x"}, {rel: "b/x"}}, nil, nil, true, JobRecord, ""},
@@ -59,7 +67,7 @@ func TestCheckGroups(t *testing.T) {
 				ids[c.rel] = id
 				ec := store.ExportedCopy{Group: 1, PathOpen: true}
 				ec.FileID, ec.RootID, ec.RootPath, ec.Path = id, 1, root, c.rel
-				ec.Hash, ec.ReviewedHash, ec.KeepUntil = "h", "h", c.keepUntil
+				ec.Hash, ec.ReviewedHash, ec.KeepUntil, ec.Trigger = "h", "h", c.keepUntil, c.trigger
 				if c.deleted {
 					ec.Deleted = "2026-12-01T00:00:00Z"
 				}
@@ -150,6 +158,15 @@ func TestKeepNote(t *testing.T) {
 		if got := KeepNote(c); got != want {
 			t.Errorf("KeepNote(%q) = %q, want %q", in, got, want)
 		}
+	}
+	var waiting store.Candidate
+	waiting.Trigger = "prius-sold"
+	if got := KeepNote(waiting); got != "after prius-sold" {
+		t.Errorf("KeepNote of a copy waiting for a trigger = %q, want after prius-sold", got)
+	}
+	waiting.Retention, waiting.KeepUntil = "2027-12-31", "2027-12-31"
+	if got := KeepNote(waiting); got != "until 2027-12-31" {
+		t.Errorf("KeepNote of a waiting copy with a date = %q, want until 2027-12-31", got)
 	}
 }
 

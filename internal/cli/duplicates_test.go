@@ -51,7 +51,7 @@ func TestUpdateWithGroupColumn(t *testing.T) {
 	rcsv := filepath.Join(ct.work, "r.csv")
 	ct.filo(ExitOK, "", false, "export", "-o", rcsv)
 	rows := readRows(t, rcsv)
-	data := "id,export,retention,tags,group\n" + rows[0]["id"] + "," + rows[0]["export"] + ",forever,,bills\n"
+	data := "id,export,retention,trigger,tags,group\n" + rows[0]["id"] + "," + rows[0]["export"] + ",forever,,,bills\n"
 	if err := os.WriteFile(rcsv, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}

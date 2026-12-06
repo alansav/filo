@@ -3,7 +3,7 @@ package store
 // SchemaVersion is the schema this build reads and writes. It is stored in meta.schema_version when a database is
 // created. An older database with a migration in migrations is upgraded when it is opened; any other version is
 // refused.
-const SchemaVersion = 26
+const SchemaVersion = 27
 
 // Meta keys.
 const (
@@ -66,7 +66,9 @@ CREATE TABLE files (
     policy_id INTEGER,                  -- its retention policy (policies.id; then retention is NULL), NULL = none
     rule_id INTEGER,                    -- the rule that set its policy (rules.id); NULL = none, the rule removed, or
                                         -- its retention since set by hand
-    rule_dated_utc TEXT                 -- when a rule dated it; once set, no rule dates it again
+    rule_dated_utc TEXT,                -- when a rule dated it; once set, no rule dates it again
+    trigger_id INTEGER,                 -- its trigger (triggers.id), NULL = none (schema 27)
+    trigger_after TEXT                  -- the trigger cell's period; NULL = it ends when the trigger fires
 );
 
 CREATE TABLE paths (
@@ -91,7 +93,7 @@ CREATE TABLE events (
     detail TEXT
 );
 ` + reviewSQL + duplicatesSQL + policiesSQL + rulesSQL + tagsSQL + tagIndexSQL + syncedSQL + decisionsSQL + writersSQL + seenSQL + dirCursorsSQL +
-	removedBySQL + journalTrustSQL + forgetIndexesSQL + tagKeysSQL + eventsIndexesSQL
+	removedBySQL + journalTrustSQL + forgetIndexesSQL + tagKeysSQL + eventsIndexesSQL + triggersSQL
 
 // reviewSQL is the export and review tables, as of schema version 13.
 const reviewSQL = `
@@ -114,6 +116,7 @@ CREATE TABLE export_rows (
     path_id INTEGER REFERENCES paths(id),   -- duplicates and combined exports: the path shown
     tags TEXT,                              -- tags exports: the cell as exported
     name TEXT,                              -- combined exports: the name cell as exported (schema 13)
+    trigger TEXT,                           -- combined exports: the trigger cell as exported (schema 27)
     PRIMARY KEY (export_id, file_id)
 );
 
@@ -132,7 +135,8 @@ CREATE TABLE reviews (
     keep_until TEXT,
     hash TEXT,
     file_date TEXT,
-    retention TEXT
+    retention TEXT,
+    trigger TEXT                            -- the trigger cell as set (schema 27)
 );
 CREATE INDEX ix_reviews_file ON reviews(file_id);
 `
@@ -283,7 +287,56 @@ ALTER TABLE export_rows ADD COLUMN name TEXT;
 	// 25 -> 26: indexes on events by file and by scan (docs/design/data-model.md): events grows with every scan, and
 	// is looked up both ways. Indexes only.
 	25: eventsIndexesSQL,
+	// 26 -> 27: triggers (docs/design/triggers.md). New tables and columns, and the publish cursor of the trigger
+	// changes, made by migrate (addTriggers): no file has a trigger yet. No SQL here.
+	26: ``,
 }
+
+// triggerColumns is the columns schema version 27 adds to tables made by earlier versions: a file's trigger and the
+// cell's period, the trigger cell as exported and as set, and each synced directory's publish cursor of the trigger
+// changes. addTriggers adds each that is not there yet.
+var triggerColumns = []struct{ table, column, decl string }{
+	{"files", "trigger_id", "INTEGER"},
+	{"files", "trigger_after", "TEXT"},
+	{"export_rows", "trigger", "TEXT"},
+	{"reviews", "trigger", "TEXT"},
+	{"dir_cursors", "trigger_changes", "INTEGER NOT NULL DEFAULT 0"},
+}
+
+// triggersSQL is the triggers, added in schema version 27 (docs/design/triggers.md). A trigger is a named event the
+// person confirms has fired; a file using it has files.trigger_id set (not a declared foreign key: the store keeps it
+// pointing at a trigger, and removing a trigger clears it) and files.trigger_after, the cell's period (NULL: the file
+// ends when the trigger fires). Its keep_until stays stored: the retention's date while the trigger waits, the earlier
+// of that and the fired date plus the period once it has fired. trigger_changes is the history, as policy_changes is
+// a policy's: kind 'add', 'description', 'review', 'fired' (a fired date set, changed or taken back: new_value NULL),
+// 'next', 'rename', 'move' (a merge), 'remove' or 'auto-removed', the trigger's name at the time, the field's old and new value, how many files' keep_until
+// changed, and the command ('journal': another device's change applied here; NULL: a command here). IF NOT EXISTS lets
+// the upgrade tests replay it on a register created with them.
+const triggersSQL = `
+CREATE TABLE IF NOT EXISTS triggers (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,              -- lower case: letters, digits, - and _, starting with a letter
+    description TEXT NOT NULL DEFAULT '',
+    review TEXT NOT NULL,                   -- how often to review it while it waits: a period (3m)
+    next_review TEXT NOT NULL,              -- YYYY-MM-DD: due for review from this date while it waits
+    fired TEXT,                             -- YYYY-MM-DD it fired; NULL = waiting
+    added_utc TEXT NOT NULL,
+    changed_utc TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_files_trigger ON files(trigger_id);
+
+CREATE TABLE IF NOT EXISTS trigger_changes (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    trigger TEXT NOT NULL,
+    old_value TEXT,
+    new_value TEXT,
+    files INTEGER NOT NULL DEFAULT 0,
+    command TEXT,
+    changed_utc TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_trigger_changes_trigger ON trigger_changes(trigger, id);
+`
 
 // eventsIndexesSQL is the indexes added in schema version 26. events is the table that grows fastest, and is read by
 // file (a file's history, whether a scan saw it change, forgetting files) and by scan (a scan's events, removing a

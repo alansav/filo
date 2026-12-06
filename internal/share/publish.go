@@ -58,6 +58,7 @@ func Publish(ctx context.Context, s *store.Store, now time.Time) ([]next.Reason,
 		dc[sd.ID] = c
 		low.Reviews, low.TagChanges = min(low.Reviews, c.Reviews), min(low.TagChanges, c.TagChanges)
 		low.PolicyChanges, low.Events = min(low.PolicyChanges, c.PolicyChanges), min(low.Events, c.Events)
+		low.TriggerChanges = min(low.TriggerChanges, c.TriggerChanges)
 	}
 	reviews, err := s.ReviewsSince(ctx, low.Reviews)
 	if err != nil {
@@ -68,6 +69,10 @@ func Publish(ctx context.Context, s *store.Store, now time.Time) ([]next.Reason,
 		return nil, err
 	}
 	policyEvs, err := s.PolicyChangesSince(ctx, low.PolicyChanges)
+	if err != nil {
+		return nil, err
+	}
+	triggerEvs, err := s.TriggerChangesSince(ctx, low.TriggerChanges)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +134,7 @@ func Publish(ctx context.Context, s *store.Store, now time.Time) ([]next.Reason,
 		}
 		p := places[e.FileID]
 		for _, kv := range []struct{ kind, key, value string }{
-			{KindDate, keyDate, e.FileDate}, {KindRetention, keyRetention, e.Retention},
+			{KindDate, keyDate, e.FileDate}, {KindRetention, keyRetention, e.Retention}, {KindTrigger, keyTrigger, e.Trigger},
 		} {
 			if err := pb.decide(ctx, s, e.FileID, p, kv.kind, kv.key, kv.value, "", e.Hash, now); err != nil {
 				return problems, err
@@ -161,8 +166,8 @@ func Publish(ctx context.Context, s *store.Store, now time.Time) ([]next.Reason,
 	if err != nil {
 		return problems, err
 	}
-	// Settings (policies, rules, duplicates decisions, tag indexes) and policy moves, in every directory: by a run
-	// that changed something, or with a move to write; a directory not reachable is left quietly.
+	// Settings (policies, triggers, rules, duplicates decisions, tag indexes) and policy and trigger moves, in every
+	// directory: by a run that changed something, or with a move to write; a directory not reachable is left quietly.
 	for _, sd := range dirs {
 		var moves []store.PolicyEvent
 		for _, e := range policyEvs {
@@ -170,7 +175,13 @@ func Publish(ctx context.Context, s *store.Store, now time.Time) ([]next.Reason,
 				moves = append(moves, e)
 			}
 		}
-		if !s.Changed() && len(moves) == 0 {
+		var tmoves []store.TriggerEvent
+		for _, e := range triggerEvs {
+			if (e.Kind == "rename" || e.Kind == "move") && e.ID > dc[sd.ID].TriggerChanges {
+				tmoves = append(tmoves, e)
+			}
+		}
+		if !s.Changed() && len(moves) == 0 && len(tmoves) == 0 {
 			continue
 		}
 		pb := pubFor(sd, true)
@@ -178,6 +189,9 @@ func Publish(ctx context.Context, s *store.Store, now time.Time) ([]next.Reason,
 			continue
 		}
 		if err := pb.publishMoves(moves, now); err != nil {
+			return problems, err
+		}
+		if err := pb.publishTriggerMoves(ctx, s, tmoves, now); err != nil {
 			return problems, err
 		}
 		if err := pb.publishSettings(ctx, s, me, now); err != nil {

@@ -4,8 +4,8 @@ when the file reached the disk. So the combined CSV has a date to count from and
 (Until 2026-11-27 these columns were also a CSV of their own, from `filo export retention`; see [Tags](tags.md), "The
 combined CSV".)
 
-- **Columns**, in order: `id, export, directory, name, size, modified, file_date, retention, keep_until`, then
-  `tags`.
+- **Columns**, in order: `id, export, directory, name, size, modified, file_date, retention, trigger, keep_until`,
+  then `tags` (`trigger`: see [Triggers](triggers.md)).
   - `file_date`: the date the file is about or was issued, the date a retention period counts from. Typed by the
     person, or suggested by the export from the file name, marked `!` (below). Not the filesystem's creation date, which is not
     reliable. Kept in the register even when no retention uses it.
@@ -19,7 +19,8 @@ combined CSV".)
     - a date, `YYYY-MM-DD`: a fixed end date;
     - a policy name (see [Named retention policies](named-retention-policies.md)): the file takes that policy's value,
       whatever it is now or later becomes. `forever` is a reserved word, not a policy.
-  - `keep_until`: **display only**. The export fills in the end date Filo worked out (or `forever`), so the
+  - `keep_until`: **display only**. The export fills in the end date Filo worked out (or `forever`, or `after
+    NAME` for a file kept until a trigger fires), so the
     spreadsheet can sort and filter by it. The update only checks it was left alone, comparing it as a date (so
     surrounding spaces or `FOREVER` do not count as a change): a row whose `keep_until` holds another date is refused,
     "keep_until is worked out; change retention instead", and one holding a value that is not a date at all (a
