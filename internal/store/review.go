@@ -24,6 +24,10 @@ const (
 	// StatusNeedsFileDate: its policy is a period, and it has no file_date to count from
 	// (docs/design/named-retention-policies.md). Never a deletion candidate.
 	StatusNeedsFileDate Status = "needs_file_date"
+	// StatusInForce: its retention is a period and its cover has no end, so it has no keep_until yet
+	// (FileItem.InForce): needs no decision, and is never a deletion candidate until the cover is closed
+	// (docs/design/covers.md).
+	StatusInForce Status = "in_force"
 	// StatusWaiting: kept by a waiting trigger alone (FileItem.Waiting): needs no decision, and is never a deletion
 	// candidate until the trigger fires (docs/design/triggers.md).
 	StatusWaiting Status = "waiting"
@@ -41,8 +45,8 @@ const (
 )
 
 // Statuses lists every status in priority order.
-var Statuses = []Status{StatusUnreadable, StatusPossibleMove, StatusNeedsFileDate, StatusWaiting, StatusUndated,
-	StatusForever,
+var Statuses = []Status{StatusUnreadable, StatusPossibleMove, StatusNeedsFileDate, StatusInForce, StatusWaiting,
+	StatusUndated, StatusForever,
 	StatusChanged, StatusExpired, StatusKept}
 
 // NeedsDecision reports whether a file with this status needs a keep_until decision.
@@ -68,10 +72,13 @@ type FileItem struct {
 	// Trigger is its trigger's name, "" = none; TriggerAfter the trigger cell's period ("" = it ends when the trigger
 	// fires); TriggerFired the date the trigger fired, "" while it waits (docs/design/triggers.md).
 	Trigger, TriggerAfter, TriggerFired string
-	ReviewedUTC                         string // when the current retention was set; "" = never
-	RuleDated                           bool   // a directory rule set its policy once: no rule sets it again
-	RuleID                              int64  // the rule its policy is set by; 0 = none (or its retention since set by hand)
-	Status                              Status
+	// CoversFrom and CoversTo are its cover's first and last day, an open end as covers.OpenStart or covers.OpenEnd;
+	// "" each for none (docs/design/covers.md, FileItem.Cover).
+	CoversFrom, CoversTo string
+	ReviewedUTC          string // when the current retention was set; "" = never
+	RuleDated            bool   // a directory rule set its policy once: no rule sets it again
+	RuleID               int64  // the rule its policy is set by; 0 = none (or its retention since set by hand)
+	Status               Status
 
 	UnreadableSince    int64  // the scan that flagged it, 0 = not flagged
 	UnreadableSinceUTC string // when that scan finished
@@ -143,6 +150,9 @@ func classify(r fileRow, today string) Status {
 	if it.NeedsFileDate() {
 		return StatusNeedsFileDate
 	}
+	if it.InForce() {
+		return StatusInForce
+	}
 	if it.Waiting() {
 		return StatusWaiting
 	}
@@ -183,7 +193,7 @@ func files(ctx context.Context, q querier, today string, f Filter) ([]FileItem, 
 		var moveRoot, moveRel string
 		if err := rows.Scan(&it.FileID, &it.RootPath, &it.Path, &it.Kind, &it.Size, &it.MtimeNS, &it.Hash,
 			&it.FileDate, &it.Retention, &it.Policy, &it.PolicyValue, &it.KeepUntil, &it.Trigger, &it.TriggerAfter,
-			&it.TriggerFired, &it.ReviewedUTC, &it.RuleDated, &it.RuleID, &r.reviewedAfter, &r.reviewedHash, &it.UnreadableSince,
+			&it.TriggerFired, &it.CoversFrom, &it.CoversTo, &it.ReviewedUTC, &it.RuleDated, &it.RuleID, &r.reviewedAfter, &r.reviewedHash, &it.UnreadableSince,
 			&it.UnreadableSinceUTC, &r.possibleMoveIn, &moveRoot, &moveRel, &it.MoveDetail); err != nil {
 			return *it, err
 		}
@@ -202,7 +212,7 @@ func files(ctx context.Context, q querier, today string, f Filter) ([]FileItem, 
 			GROUP BY np.file_id)
 		SELECT f.id, r.path, p.path, f.kind, f.size, f.mtime_ns, coalesce(f.hash, ''),
 		       coalesce(f.file_date, ''), `+retentionColumns+`, coalesce(f.keep_until, ''), `+triggerFields+`,
-		       coalesce(f.reviewed_utc, ''), f.rule_dated_utc IS NOT NULL, coalesce(f.rule_id, 0),
+		       `+coversFields+`, coalesce(f.reviewed_utc, ''), f.rule_dated_utc IS NOT NULL, coalesce(f.rule_id, 0),
 		       coalesce(f.reviewed_after_scan, 0),
 		       f.reviewed_hash, coalesce(f.unreadable_since_scan, 0), coalesce(us.finished_utc, us.started_utc, ''),
 		       coalesce(pe.scan_id, 0), coalesce(pr.path, ''), coalesce(pe.other_path, ''), coalesce(pe.detail, '')
@@ -498,11 +508,12 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 	var hash sql.NullString
 	var storedDate string
 	var unused string // the policy's name and value, which the stored retention already says
-	var fired, storedName, storedAfter string
+	var fired, storedName, storedAfter, coversTo string
 	if err := tx.QueryRowContext(ctx, `SELECT f.hash, coalesce(f.file_date, ''), `+retentionColumns+`,
-		coalesce(f.keep_until, ''), `+triggerFields+` FROM files f`+policyJoin+triggerJoin+`WHERE f.id = ?`, r.FileID).
+		coalesce(f.keep_until, ''), `+triggerFields+`, coalesce(f.covers_to, '') FROM files f`+policyJoin+triggerJoin+`
+		WHERE f.id = ?`, r.FileID).
 		Scan(&hash, &storedDate, &c.storedRetention, &unused, &unused, &c.storedKeepUntil, &storedName, &storedAfter,
-			&fired); err != nil {
+			&fired, &coversTo); err != nil {
 		return c, fmt.Errorf("read file %d: %w", r.FileID, err)
 	}
 	c.storedTrigger = TriggerCell(storedName, storedAfter)
@@ -576,7 +587,7 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 	if storedDate == "" && expDate.String != "" && c.fileDate == expDate.String && !IsPeriod(value) {
 		c.fileDate = ""
 	}
-	if marked && c.fileDate == "" && IsPeriod(value) {
+	if marked && c.fileDate == "" && coversTo == "" && IsPeriod(value) {
 		c.refusal = next.Text(markedDateRefusal(expDate.String))
 		return c, nil
 	}
@@ -590,11 +601,11 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 		c.refusal = next.With(fmt.Sprintf("changed since export #%d", r.ExportID), next.ExportAgain, "")
 		return c, nil
 	}
-	if c.policy && IsPeriod(value) && c.fileDate == "" {
+	if c.policy && IsPeriod(value) && c.fileDate == "" && coversTo == "" {
 		c.refusal = next.Text(NeedsFileDateError{c.retention, value}.Error())
 		return c, nil
 	}
-	if c.keepUntil, err = KeepUntil(c.fileDate, value); err != nil {
+	if c.keepUntil, err = KeepUntilCovered(c.fileDate, coversTo, value); err != nil {
 		c.refusal = next.Text(err.Error())
 		return c, nil
 	}

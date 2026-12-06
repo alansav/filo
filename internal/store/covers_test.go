@@ -2,6 +2,9 @@ package store
 
 import (
 	"database/sql"
+	"time"
+
+	"github.com/alansav/filo/internal/covers"
 	"strconv"
 	"strings"
 	"testing"
@@ -79,4 +82,187 @@ func rawExecErr(path, stmt string) error {
 	defer db.Close()
 	_, err = db.Exec(stmt)
 	return err
+}
+
+var coversNow = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+
+const coversToday = "2026-12-06"
+
+// onCover gives the file at path the cover WHEN, as the CSV and filo file set will (slice 3). Its keep_until is not
+// worked out again.
+func (e *reviewEnv) onCover(path, when string) {
+	e.t.Helper()
+	c, err := covers.Parse(when)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if _, err := e.s.db.Exec(`UPDATE files SET covers_from = ?, covers_to = ? WHERE id = ?`, nullString(c.From),
+		nullString(c.To), e.known()[path].FileID); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// TestKeepUntilCovered is the rule of scenarios B1 and B2: a period counts from the later of file_date and the
+// cover's end, needs no file_date with a cover, and gives none while the cover has no end; a date, forever and a
+// blank retention are not affected.
+func TestKeepUntilCovered(t *testing.T) {
+	for _, tc := range []struct {
+		fileDate, covers, retention, want string
+		err                               bool
+	}{
+		{"2026-12-06", "2026-12-14..2027-12-13", "1y", "2028-12-13", false},
+		{"2026-11-02", "2026-10", "7y", "2033-11-02", false},
+		{"", "2025-04-06..2026-04-05", "6y", "2032-04-05", false},
+		{"2026-12-06", "2026-12-06..", "1y", "", false},
+		{"", "2026-12-06..", "1y", "", false},
+		{"2026-12-06", "2026-12-06..", "2030-01-01", "2030-01-01", false},
+		{"2026-12-06", "2026-12-06..", Forever, Forever, false},
+		{"2026-12-06", "..2026-03", "1y", "2027-12-06", false},
+		{"2026-12-06", "2026-12", "", "", false},
+		{"2026-01-31", "", "1m", "2026-02-28", false},
+		{"", "", "1y", "", true},
+	} {
+		c, err := covers.Parse(tc.covers)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := KeepUntilCovered(tc.fileDate, c.To, tc.retention)
+		if got != tc.want || (err != nil) != tc.err {
+			t.Errorf("KeepUntilCovered(%q, %q, %q) = %q, %v; want %q (error %v)", tc.fileDate, tc.covers,
+				tc.retention, got, err, tc.want, tc.err)
+		}
+	}
+}
+
+// TestCoversStatus is scenarios B1, B2 and B4 in the statuses: a period with an open cover, its own or its policy's,
+// is in force, which needs no decision; a cover lets a policy's period count with no file_date; a fixed date or
+// forever with an open cover keeps its status; a fired trigger gives a file in force its date.
+func TestCoversStatus(t *testing.T) {
+	e := newReviewEnv(t)
+	names := []string{"open", "policy-open", "policy-closed", "dated", "forever", "fired", "none"}
+	var nf []NewFile
+	for i, n := range names {
+		nf = append(nf, f(n, "h"+strconv.Itoa(i)))
+	}
+	e.apply(Changes{New: nf})
+	if err := e.s.AddPolicy(e.ctx, "bills", "1y", coversNow); err != nil {
+		t.Fatal(err)
+	}
+	for n, ret := range map[string]string{"open": "1y", "dated": "2030-01-01", "forever": Forever, "fired": "1y"} {
+		if _, err := e.s.db.Exec(`UPDATE files SET retention = ? WHERE id = ?`, ret, e.known()[n].FileID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.onPolicy("policy-open", "bills", "")
+	e.onPolicy("policy-closed", "bills", "")
+	for _, n := range []string{"open", "policy-open", "dated", "forever", "fired"} {
+		e.onCover(n, "2026-12-06..")
+	}
+	e.onCover("policy-closed", "2026-04-06..2027-04-05")
+	e.onTrigger("fired", "prius-sold", "", "2026-11-01")
+	if _, err := workOut(e, `1`); err != nil {
+		t.Fatal(err)
+	}
+
+	want := map[string]struct {
+		status Status
+		keep   string
+	}{
+		"open":          {StatusInForce, ""},
+		"policy-open":   {StatusInForce, ""},
+		"policy-closed": {StatusKept, "2028-04-05"},
+		"dated":         {StatusKept, "2030-01-01"},
+		"forever":       {StatusForever, Forever},
+		"fired":         {StatusChanged, "2026-11-01"},
+		"none":          {StatusUndated, ""},
+	}
+	fs := e.files(coversToday)
+	for _, n := range names {
+		if got := fs[n]; got.Status != want[n].status || got.KeepUntil != want[n].keep {
+			t.Errorf("%s: %s, keep_until %q; want %s, %q", n, got.Status, got.KeepUntil, want[n].status, want[n].keep)
+		}
+	}
+	if StatusInForce.NeedsDecision() {
+		t.Error("in force needs a decision")
+	}
+	if c := fs["open"].Cover(); c.String() != "2026-12-06.." || !c.Open() {
+		t.Errorf("open: cover %q", c)
+	}
+}
+
+// workOut works out again the keep_until of the files cond selects, in one transaction.
+func workOut(e *reviewEnv, cond string, args ...any) (int64, error) {
+	tx, err := e.s.db.BeginTx(e.ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	n, err := workOutKeepUntil(e.ctx, tx, cond, args...)
+	if err != nil {
+		return 0, err
+	}
+	return n, tx.Commit()
+}
+
+// TestRetentionsCountFromTheCover: every way of setting a retention counts a period from the cover's end, with no
+// file_date needed (filo file set, filo update, a retention typed at filo dispose, a change of policy), and closing an
+// open cover in the past leaves the file past its date when worked out again (scenario B3).
+func TestRetentionsCountFromTheCover(t *testing.T) {
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("set", "h1"), f("dispose", "h2"), f("policy", "h3"), f("update", "h4"),
+		f("set-open", "h5"), f("closed", "h6")}})
+	k := e.known()
+	e.onCover("set", "2026-12-14..2027-12-13")
+	e.onCover("dispose", "2025-04-06..2026-04-05")
+	e.onCover("policy", "2026-10")
+	e.onCover("update", "2026")
+	e.onCover("set-open", "2026-12-06..")
+	e.onCover("closed", "2019-01-01..")
+	set := func(path, fileDate, retention string) {
+		t.Helper()
+		res, err := e.s.SetFiles(e.ctx, []int64{k[path].FileID}, SetValues{FileDate: fileDate, SetFileDate: true,
+			Retention: retention, SetRetention: true}, coversNow, coversToday,
+			SetOptions{Confirm: func(SetResult) bool { return true }})
+		if err != nil || !res.Applied {
+			t.Fatalf("set %s: %+v, %v", path, res, err)
+		}
+	}
+	set("set", "2026-12-06", "1y")
+	set("set-open", "", "1y")
+	if _, err := e.s.SetRetention(e.ctx, k["dispose"].FileID, "6y", coversNow); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.s.AddPolicy(e.ctx, "bills", "7y", coversNow); err != nil {
+		t.Fatal(err)
+	}
+	e.onPolicy("policy", "bills", "2026-11-02")
+	e.onPolicy("closed", "bills", "")
+	e.workOut("bills")
+
+	ex, _ := e.export(coversToday, coversNow)
+	if _, err := e.update([]RetentionRow{{Line: 2, ExportID: ex, FileID: k["update"].FileID, Retention: "1m"}},
+		coversNow, coversToday, false, func(FilesPending) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+
+	want := map[string]string{"set": "2028-12-13", "dispose": "2032-04-05", "policy": "2033-11-02",
+		"update": "2027-01-31", "set-open": "", "closed": ""}
+	fs := e.files(coversToday)
+	for p, w := range want {
+		if got := fs[p].KeepUntil; got != w {
+			t.Errorf("%s: keep_until %q, want %q", p, got, w)
+		}
+	}
+	if got := fs["set-open"].Status; got != StatusInForce {
+		t.Errorf("set-open: %s, want in force", got)
+	}
+
+	// B3: the open cover closed in the past: worked out again, the file is past its date.
+	e.onCover("closed", "2019-01")
+	if _, err := workOut(e, `f.id = ?`, k["closed"].FileID); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.files(coversToday)["closed"]; got.KeepUntil != "2026-01-31" || got.Status != StatusExpired {
+		t.Errorf("closed: %s, keep_until %q; want expired, 2026-01-31", got.Status, got.KeepUntil)
+	}
 }

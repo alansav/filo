@@ -355,7 +355,7 @@ func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c 
 			continue
 		}
 		if !store.IsPolicyRef(rt) {
-			if _, err := store.KeepUntil(c.FileDate, rt); err != nil {
+			if _, err := store.KeepUntilCovered(c.FileDate, c.CoversTo, rt); err != nil {
 				r.Result(view.Refused, errText(err))
 				continue
 			}

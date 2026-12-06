@@ -37,10 +37,10 @@ func IsPolicyRef(retention string) bool {
 	return retention != "" && retention != Forever && retention[0] >= 'a' && retention[0] <= 'z'
 }
 
-// NeedsFileDate reports whether a file has a policy whose value is a period and no file_date to count from it: its
-// keep_until cannot be worked out, so it is never deleted (docs/design/named-retention-policies.md).
+// NeedsFileDate reports whether a file has a policy whose value is a period and no file_date or cover to count from
+// it: its keep_until cannot be worked out, so it is never deleted (docs/design/named-retention-policies.md).
 func (f FileItem) NeedsFileDate() bool {
-	return f.Policy != "" && f.FileDate == "" && IsPeriod(f.PolicyValue)
+	return f.Policy != "" && f.FileDate == "" && f.CoversTo == "" && IsPeriod(f.PolicyValue)
 }
 
 var (
@@ -284,7 +284,7 @@ func (s *Store) preview(ctx context.Context, from, to Policy, today string) (Pol
 	past := func(k string) bool { return k != "" && k != Forever && k <= today }
 	for _, it := range files {
 		out.Files++
-		keep, _ := KeepUntil(it.FileDate, to.Value) // a period with no file_date has none
+		keep, _ := KeepUntilCovered(it.FileDate, it.CoversTo, to.Value) // a period with no file_date has none
 		keep = withTrigger(keep, it.TriggerFired, it.TriggerAfter)
 		pf := PolicyFile{FileItem: it, OldKeepUntil: it.KeepUntil}
 		pf.KeepUntil, pf.Status = keep, ""
@@ -292,7 +292,7 @@ func (s *Store) preview(ctx context.Context, from, to Policy, today string) (Pol
 			out.Past = append(out.Past, pf)
 		}
 		switch {
-		case it.FileDate == "" && IsPeriod(to.Value) && !IsPeriod(from.Value):
+		case it.FileDate == "" && it.CoversTo == "" && IsPeriod(to.Value) && !IsPeriod(from.Value):
 			out.NoFileDate = append(out.NoFileDate, pf)
 		case keep == "" && it.KeepUntil != "":
 			out.LoseDate = append(out.LoseDate, pf)

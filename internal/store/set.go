@@ -51,6 +51,7 @@ type SetRow struct {
 	size                         int64
 	unreadable                   bool
 	triggerFired, triggerAfter   string // its trigger's fired date ("" = none or waiting) and the cell's period
+	coversTo                     string // its cover's last day, "" = none (docs/design/covers.md)
 	triggerName                  string // its trigger, "" = none
 	triggerID                    int64  // its ID, 0 for none or a new one
 	newTrigger                   bool   // the trigger does not exist yet
@@ -268,11 +269,12 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 	err := tx.QueryRowContext(ctx, `
 		SELECT f.hash, coalesce(f.file_date, ''), `+retentionColumns+`, coalesce(f.keep_until, ''), f.deleted_utc,
 		       coalesce(f.rule_id, 0), coalesce(ru.dir, ''), coalesce(ru.pattern, ''), f.policy_id IS NOT NULL,
-		       f.kind, f.size, f.unreadable_since_scan IS NOT NULL, `+triggerFields+`
+		       f.kind, f.size, f.unreadable_since_scan IS NOT NULL, `+triggerFields+`,
+		       coalesce(f.covers_to, '')
 		FROM files f`+policyJoin+triggerJoin+` LEFT JOIN rules ru ON ru.id = f.rule_id WHERE f.id = ?`, id).
 		Scan(&r.hash, &r.OldFileDate, &r.OldRetention, new(string), &r.OldPolicyValue, &r.OldKeepUntil, &deleted,
 			&ruleID, &r.RuleDir, &r.RulePattern, &r.oldPolicy, &r.kind, &r.size, &r.unreadable, &r.triggerName,
-			&r.triggerAfter, &r.triggerFired)
+			&r.triggerAfter, &r.triggerFired, &r.coversTo)
 	if err != nil {
 		return r, next.Reason{}, fmt.Errorf("read file %d: %w", id, err)
 	}
@@ -344,7 +346,7 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 		// A policy that does not exist yet is created with no value (SetResult.NewPolicies), as the CSV's is.
 		r.policyID, r.PolicyValue, value, r.newPolicy = p.id, p.value, p.value, p.id == 0
 	}
-	if IsPeriod(value) && r.FileDate == "" {
+	if IsPeriod(value) && r.FileDate == "" && r.coversTo == "" {
 		what := "retention " + r.Retention
 		if r.policy {
 			what += " (" + value + ")"
@@ -354,7 +356,7 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 		}
 		return r, next.With(what+" needs a file_date to count from", next.GiveFileDate, ""), nil
 	}
-	if r.KeepUntil, err = KeepUntil(r.FileDate, value); err != nil {
+	if r.KeepUntil, err = KeepUntilCovered(r.FileDate, r.coversTo, value); err != nil {
 		return r, next.Because("", err), nil
 	}
 	r.KeepUntil = withTrigger(r.KeepUntil, r.triggerFired, r.triggerAfter)

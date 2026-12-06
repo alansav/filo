@@ -93,7 +93,7 @@ func dateByRules(ctx context.Context, tx *sql.Tx, rootID int64, scope string, on
 		case only == nil || only[res.Rule.ID]:
 			r := byID[res.Rule.ID]
 			it.Retention, it.Policy, it.PolicyValue = r.Policy, r.Policy, r.PolicyValue
-			it.KeepUntil, _ = KeepUntil(it.FileDate, r.PolicyValue) // a period with no file_date has none
+			it.KeepUntil, _ = KeepUntilCovered(it.FileDate, it.CoversTo, r.PolicyValue) // a period with no file_date has none
 			it.Status = classify(fileRow{item: it, reviewedAfter: afterScan,
 				reviewedHash: sql.NullString{String: it.Hash, Valid: it.Hash != ""}}, today)
 			it.ReviewedUTC, it.RuleDated = utc(now), true

@@ -226,12 +226,12 @@ func (s *Store) SetRetention(ctx context.Context, fileID int64, retention string
 		return "", err
 	}
 	defer tx.Rollback()
-	var fileDate string
+	var fileDate, coversTo string
 	var hash sql.NullString
-	err = tx.QueryRowContext(ctx, `SELECT coalesce(f.file_date, ''), f.hash FROM files f
+	err = tx.QueryRowContext(ctx, `SELECT coalesce(f.file_date, ''), f.hash, coalesce(f.covers_to, '') FROM files f
 		WHERE f.id = ? AND f.deleted_utc IS NULL
 		  AND EXISTS (SELECT 1 FROM paths p WHERE p.file_id = f.id AND p.valid_to_scan IS NULL)`, fileID).
-		Scan(&fileDate, &hash)
+		Scan(&fileDate, &hash, &coversTo)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", fmt.Errorf("file %d is no longer present", fileID)
 	}
@@ -245,12 +245,12 @@ func (s *Store) SetRetention(ctx context.Context, fileID int64, retention string
 		if err != nil {
 			return "", err
 		}
-		if IsPeriod(p.Value) && fileDate == "" {
+		if IsPeriod(p.Value) && fileDate == "" && coversTo == "" {
 			return "", NeedsFileDateError{p.Name, p.Value}
 		}
 		value, policy = p.Value, sql.NullInt64{Int64: p.ID, Valid: true}
 	}
-	keep, err := KeepUntil(fileDate, value)
+	keep, err := KeepUntilCovered(fileDate, coversTo, value)
 	if err != nil {
 		return "", err
 	}
