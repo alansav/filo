@@ -368,7 +368,7 @@ func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c 
 				continue
 			}
 		}
-		keep, err := s.SetRetention(ctx, c.FileID, rt, now())
+		set, err := s.SetRetention(ctx, c.FileID, rt, now())
 		var needs store.NeedsFileDateError
 		if errors.Is(err, store.ErrNoPolicy) || errors.As(err, &needs) {
 			// An unknown policy (this prompt does not create one), or a period policy with no file_date. Any other
@@ -379,20 +379,14 @@ func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c 
 		if err != nil {
 			return false, err
 		}
-		value := rt
-		if store.IsPolicyRef(rt) {
-			p, err := s.Policy(ctx, rt)
-			if err != nil {
-				return false, err
-			}
-			value = p.Value
-		}
+		keep := set.KeepUntil
 		switch {
-		case keep == "" && value == "":
+		case set.InForce():
+			r.Result(view.Done, "in force: its cover has no end yet, so its "+set.Value+" counts from when it is "+
+				"closed")
+		case keep == "":
 			r.Result(view.Attention, "on policy "+rt+", which has no value yet: the file needs a retention until it "+
 				"gets one (filo retention set "+rt+" VALUE)")
-		case keep == "": // a period, and a cover with no end
-			r.Result(view.Done, "in force: its cover has no end yet, so its "+value+" counts from when it is closed")
 		case keep != store.Forever && keep <= today():
 			r.Result(view.Attention, "kept until "+keep+"; that is still past, so it will be listed again")
 		default:

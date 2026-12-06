@@ -239,8 +239,14 @@ func TestRetentionsCountFromTheCover(t *testing.T) {
 	}
 	set("set", "2026-12-06", "1y")
 	set("set-open", "", "1y")
-	if _, err := e.s.SetRetention(e.ctx, k["dispose"].FileID, "6y", coversNow); err != nil {
-		t.Fatal(err)
+	// filo dispose's new retention on the file in force says so.
+	if got, err := e.s.SetRetention(e.ctx, k["set-open"].FileID, "2y", coversNow); err != nil ||
+		got != (RetentionSet{Value: "2y"}) || !got.InForce() {
+		t.Fatalf("set-open: %+v, %v; want in force with 2y", got, err)
+	}
+	set("set-open", "", "1y")
+	if set, err := e.s.SetRetention(e.ctx, k["dispose"].FileID, "6y", coversNow); err != nil || set.InForce() {
+		t.Fatalf("dispose: %+v, %v; want a keep_until", set, err)
 	}
 	if err := e.s.AddPolicy(e.ctx, "bills", "7y", coversNow); err != nil {
 		t.Fatal(err)

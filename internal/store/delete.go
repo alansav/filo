@@ -219,11 +219,11 @@ func (r *DeleteRun) RemoveSpentTriggers(ctx context.Context, now time.Time) ([]T
 
 // SetRetention sets one present file's retention, from filo dispose's prompt. It keeps the file's file_date and
 // works keep_until out again; the retention covers the file's current content, which for a candidate is the content
-// its last retention was set on. It returns the new keep_until.
-func (s *Store) SetRetention(ctx context.Context, fileID int64, retention string, now time.Time) (string, error) {
+// its last retention was set on. It returns the new keep_until, and the retention it counts (a policy's value).
+func (s *Store) SetRetention(ctx context.Context, fileID int64, retention string, now time.Time) (RetentionSet, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return "", err
+		return RetentionSet{}, err
 	}
 	defer tx.Rollback()
 	var fileDate, coversTo string
@@ -233,52 +233,52 @@ func (s *Store) SetRetention(ctx context.Context, fileID int64, retention string
 		  AND EXISTS (SELECT 1 FROM paths p WHERE p.file_id = f.id AND p.valid_to_scan IS NULL)`, fileID).
 		Scan(&fileDate, &hash, &coversTo)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", fmt.Errorf("file %d is no longer present", fileID)
+		return RetentionSet{}, fmt.Errorf("file %d is no longer present", fileID)
 	}
 	if err != nil {
-		return "", fmt.Errorf("read file %d: %w", fileID, err)
+		return RetentionSet{}, fmt.Errorf("read file %d: %w", fileID, err)
 	}
 	// A policy name puts the file on that policy, which must exist: this prompt cannot ask to create one.
 	value, policy := retention, sql.NullInt64{}
 	if IsPolicyRef(retention) {
 		p, err := readPolicy(ctx, tx, retention)
 		if err != nil {
-			return "", err
+			return RetentionSet{}, err
 		}
 		if IsPeriod(p.Value) && fileDate == "" && coversTo == "" {
-			return "", NeedsFileDateError{p.Name, p.Value}
+			return RetentionSet{}, NeedsFileDateError{p.Name, p.Value}
 		}
 		value, policy = p.Value, sql.NullInt64{Int64: p.ID, Valid: true}
 	}
 	keep, err := KeepUntilCovered(fileDate, coversTo, value)
 	if err != nil {
-		return "", err
+		return RetentionSet{}, err
 	}
 	fired, trigAfter, err := fileTrigger(ctx, tx, fileID)
 	if err != nil {
-		return "", err
+		return RetentionSet{}, err
 	}
 	keep = withTrigger(keep, fired, trigAfter)
 	after, err := latestScan(ctx, tx)
 	if err != nil {
-		return "", err
+		return RetentionSet{}, err
 	}
 	batch, err := newBatch(ctx, tx, now, "delete", "filo dispose")
 	if err != nil {
-		return "", err
+		return RetentionSet{}, err
 	}
 	cell, err := fileTriggerCell(ctx, tx, fileID)
 	if err != nil {
-		return "", err
+		return RetentionSet{}, err
 	}
 	cover, err := fileCoversCell(ctx, tx, fileID)
 	if err != nil {
-		return "", err
+		return RetentionSet{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until, hash,
 		trigger, covers) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, batch, fileID, nullString(fileDate), nullString(retention),
 		nullString(keep), hash, nullString(cell), nullString(cover)); err != nil {
-		return "", fmt.Errorf("record retention: %w", err)
+		return RetentionSet{}, fmt.Errorf("record retention: %w", err)
 	}
 	// A retention of its own takes the file off its policy, if it had one; a policy name puts it on that one.
 	own := nullString(retention)
@@ -288,13 +288,22 @@ func (s *Store) SetRetention(ctx context.Context, fileID int64, retention string
 	if _, err := tx.ExecContext(ctx, `UPDATE files SET retention = ?, policy_id = ?, keep_until = ?, reviewed_utc = ?,
 		reviewed_after_scan = ?, reviewed_hash = ?, rule_id = CASE WHEN policy_id IS ? THEN rule_id END WHERE id = ?`,
 		own, policy, nullString(keep), utc(now), nullInt(after), hash, policy, fileID); err != nil {
-		return "", fmt.Errorf("record retention: %w", err)
+		return RetentionSet{}, fmt.Errorf("record retention: %w", err)
 	}
 	if err := s.commit(tx); err != nil {
-		return "", fmt.Errorf("record retention: %w", err)
+		return RetentionSet{}, fmt.Errorf("record retention: %w", err)
 	}
-	return keep, nil
+	return RetentionSet{KeepUntil: keep, Value: value}, nil
 }
+
+// RetentionSet is what SetRetention set: the file's keep_until ("" when it has none) and the retention it was worked
+// out from (a policy's value; "" for a policy that has none yet).
+type RetentionSet struct {
+	KeepUntil, Value string
+}
+
+// InForce reports whether the file is in force: a period counting from the end of a cover that has none yet.
+func (r RetentionSet) InForce() bool { return r.KeepUntil == "" && IsPeriod(r.Value) }
 
 // DeletedTotals is what filo has deleted, in all and in its last run that deleted anything.
 type DeletedTotals struct {

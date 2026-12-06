@@ -601,9 +601,9 @@ func TestSetRetentionPolicy(t *testing.T) {
 	if _, err := e.s.db.Exec(`UPDATE files SET file_date = '2019-03-14' WHERE id = ?`, e.known()["a"].FileID); err != nil {
 		t.Fatal(err)
 	}
-	keep, err := e.s.SetRetention(e.ctx, e.known()["a"].FileID, "bills", policyNow)
-	if err != nil || keep != "2026-03-14" {
-		t.Fatalf("SetRetention bills: %q, %v", keep, err)
+	set, err := e.s.SetRetention(e.ctx, e.known()["a"].FileID, "bills", policyNow)
+	if err != nil || set != (RetentionSet{KeepUntil: "2026-03-14", Value: "7y"}) || set.InForce() {
+		t.Fatalf("SetRetention bills: %+v, %v", set, err)
 	}
 	if a := e.files("2026-11-16")["a"]; a.Policy != "bills" || a.Retention != "bills" {
 		t.Errorf("a = %+v, want on bills", a)
