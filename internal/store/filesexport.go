@@ -329,7 +329,7 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 					Retention: c.storedRetention, KeepUntil: c.storedKeepUntil})
 			case c.retChanged:
 				res.Set++
-				if c.policy && c.keepUntil == "" {
+				if c.noValue {
 					res.NoValue++
 				}
 			}

@@ -422,6 +422,7 @@ type checked struct {
 	policy                           bool   // retention names a policy
 	policyID                         int64  // its ID, 0 for a new one
 	newPolicy                        bool   // one that does not exist yet: created with no value, once confirmed
+	noValue                          bool   // on a policy with no value yet (a fired trigger may still date it)
 
 	trigger, triggerAfter string // the trigger to store, its name ("" = none) and the cell's period
 	storedTrigger         string // the stored trigger cell
@@ -556,6 +557,7 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 			return c, err
 		}
 		c.policyID, c.newPolicy, value = p.id, p.id == 0, p.value
+		c.noValue = value == ""
 	}
 	// A file_date read from the file name is marked (MarkedDate) and counts only once the mark is removed: left as
 	// exported it is no decision about the date, so the stored one stays; edited but still marked it is refused.

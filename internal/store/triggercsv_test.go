@@ -188,6 +188,18 @@ func TestUpdateFilesTrigger(t *testing.T) {
 		}
 	})
 
+	t.Run("a policy with no value is counted so, though a fired trigger dates the file", func(t *testing.T) {
+		e, id, it := triggerCSVEnv(t)
+		res, err := e.s.UpdateFiles(e.ctx, []FilesRow{trow(2, id, it["c"], "bills", "terms", "")}, triggerNow.Add(2),
+			triggerToday, "f.csv", yes)
+		if err != nil || res.Set != 1 || res.PoliciesCreated != 1 || res.NoValue != 1 {
+			t.Fatalf("result %+v, %v", res, err)
+		}
+		if c := e.fileTriggerCell(it["c"].FileID); c != "terms||2026-03-01" {
+			t.Errorf("c %q", c)
+		}
+	})
+
 	t.Run("a cell left as exported keeps what is stored in the other half", func(t *testing.T) {
 		e, id, it := triggerCSVEnv(t)
 		res, err := e.s.UpdateFiles(e.ctx, []FilesRow{
