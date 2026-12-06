@@ -147,6 +147,23 @@ func Date(utc string) string {
 	return t.Local().Format("2006-01-02")
 }
 
+// CoverPeriod is the period the file's keep_until was counted from its cover's end with (docs/design/covers.md), so
+// that its date can say so; "" when it was not: no period, no cover or one with no end, a file_date as late as the
+// cover's end, or a fired trigger that ended it sooner.
+func (f File) CoverPeriod() string {
+	value := f.Retention
+	if f.Policy != "" {
+		value = f.PolicyValue
+	}
+	if !store.IsPeriod(value) || f.CoversTo == "" || f.Cover().Open() || f.CoversTo <= f.FileDate {
+		return ""
+	}
+	if keep, err := store.KeepUntil(f.CoversTo, value); err != nil || keep != f.KeepUntil {
+		return ""
+	}
+	return value
+}
+
 // Summary is the title's summary of where the file stands, and whether it needs a decision.
 func (f File) Summary() (string, bool) {
 	switch {
@@ -162,6 +179,8 @@ func (f File) Summary() (string, bool) {
 		return "kept forever", false
 	case store.StatusWaiting:
 		return "waiting for " + f.Trigger, false
+	case store.StatusInForce:
+		return "in force, no end yet", false
 	case store.StatusExpired:
 		return "expired " + f.KeepUntil, true
 	case store.StatusChanged:
