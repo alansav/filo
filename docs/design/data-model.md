@@ -1,4 +1,4 @@
-# Data model (schema version 27)
+# Data model (schema version 28)
 
 The register as `internal/store/schema.go` creates it (`schemaSQL`), with the meaning of each column. Keep the
 interval history and the partial unique index.
@@ -44,8 +44,9 @@ CREATE TABLE files (
     -- the current lifespan; the history is in reviews (and policy_changes)
     file_date TEXT,                     -- YYYY-MM-DD a retention period counts from; NULL = none
     retention TEXT,                     -- as given: a period (7y), 'forever' or YYYY-MM-DD; NULL = none or a policy
-    keep_until TEXT,                    -- worked out from the retention and a fired trigger: YYYY-MM-DD or
-                                        -- 'forever'; NULL = undated (waiting, with a waiting trigger)
+    keep_until TEXT,                    -- worked out from the retention, the cover and a fired trigger:
+                                        -- YYYY-MM-DD or 'forever'; NULL = undated (waiting, with a waiting
+                                        -- trigger; in force, with a period and a cover with no end)
     reviewed_utc TEXT,                  -- when the retention was last set; NULL = never
     reviewed_after_scan INTEGER REFERENCES scans(id), -- the latest scan the setting saw (an update: its export's)
     reviewed_hash TEXT,                 -- the content the retention was set on
@@ -57,7 +58,11 @@ CREATE TABLE files (
     rule_dated_utc TEXT,                -- when a rule set its policy; once set, no rule does it again
     trigger_id INTEGER,                 -- its trigger (triggers.id; schema 27); NULL = none. Not a declared
                                         -- foreign key: the store keeps it pointing at a trigger
-    trigger_after TEXT);                -- the trigger cell's period; NULL = it ends when the trigger fires
+    trigger_after TEXT,                 -- the trigger cell's period; NULL = it ends when the trigger fires
+    covers_from TEXT,                   -- the dates it covers (schema 28; see The dates a file covers): its
+    covers_to TEXT CHECK ((covers_from IS NULL) = (covers_to IS NULL) AND -- first and last day, YYYY-MM-DD;
+        (covers_to IS NULL OR covers_from <= covers_to)));               -- an open end 0001-01-01 or
+                                        -- 9999-12-31, never shown; both NULL = none
 
 CREATE TABLE paths (
     id INTEGER PRIMARY KEY, file_id INTEGER NOT NULL REFERENCES files(id),
@@ -68,6 +73,8 @@ CREATE TABLE paths (
 CREATE UNIQUE INDEX ux_paths_current ON paths(root_id, path) WHERE valid_to_scan IS NULL;
 CREATE INDEX ix_paths_file ON paths(file_id);
 CREATE INDEX ix_files_hash ON files(hash);
+CREATE INDEX ix_files_covers ON files(covers_to, covers_from) -- schema 28: filo find --covers (an overlap: the
+    WHERE covers_from IS NOT NULL;      -- end not before WHEN's start, the start not after its end), --no-covers
 
 CREATE TABLE events (
     id INTEGER PRIMARY KEY, scan_id INTEGER NOT NULL REFERENCES scans(id),
@@ -96,6 +103,7 @@ CREATE TABLE export_rows (
     tags TEXT,                          -- combined exports: the tags cell as exported
     name TEXT,                          -- combined exports: the name cell as exported (schema 13)
     trigger TEXT,                       -- combined exports: the trigger cell as exported (schema 27)
+    covers TEXT,                        -- combined exports: the covers cell as exported (schema 28)
     PRIMARY KEY (export_id, file_id));
 CREATE INDEX ix_export_rows_file ON export_rows(file_id);   -- schema 24, with the two below: every column
 CREATE INDEX ix_export_rows_path ON export_rows(path_id);   -- that points at files or paths is indexed, since
@@ -112,7 +120,8 @@ CREATE TABLE reviews (                  -- append-only: every retention ever set
     keep_until TEXT,                    -- NULL = cleared
     hash TEXT,
     file_date TEXT, retention TEXT,
-    trigger TEXT);                      -- the trigger cell as set (schema 27)
+    trigger TEXT,                       -- the trigger cell as set (schema 27)
+    covers TEXT);                       -- the cover as set, in its shortest spelling (schema 28)
 CREATE INDEX ix_reviews_file ON reviews(file_id);
 
 -- duplicates (see Duplicates)

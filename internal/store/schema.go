@@ -3,7 +3,7 @@ package store
 // SchemaVersion is the schema this build reads and writes. It is stored in meta.schema_version when a database is
 // created. An older database with a migration in migrations is upgraded when it is opened; any other version is
 // refused.
-const SchemaVersion = 27
+const SchemaVersion = 28
 
 // Meta keys.
 const (
@@ -290,7 +290,28 @@ ALTER TABLE export_rows ADD COLUMN name TEXT;
 	// 26 -> 27: triggers (docs/design/triggers.md). New tables and columns, and the publish cursor of the trigger
 	// changes, made by migrate (addTriggers): no file has a trigger yet. No SQL here.
 	26: ``,
+	// 27 -> 28: the dates a file covers (docs/design/covers.md). New columns and an index, made by migrate
+	// (addCovers): no file has a cover yet. No SQL here.
+	27: ``,
 }
+
+// coversColumns is the columns schema version 28 adds: a file's cover, its first and last day (an open end as
+// covers.OpenStart or covers.OpenEnd), both set or both NULL and never ending before they start; the covers cell as
+// exported and as set. addCovers adds each that is not there yet.
+var coversColumns = []struct{ table, column, decl string }{
+	{"files", "covers_from", "TEXT"},
+	{"files", "covers_to", "TEXT CHECK ((covers_from IS NULL) = (covers_to IS NULL) AND " +
+		"(covers_to IS NULL OR covers_from <= covers_to))"},
+	{"export_rows", "covers", "TEXT"},
+	{"reviews", "covers", "TEXT"},
+}
+
+// coversIndexSQL is the index of schema version 28 on the files with a cover, by its end then its start: a cover
+// overlaps WHEN when its end is not before WHEN's start and its start not after WHEN's end (filo find --covers), and
+// the files with none are the rest (--no-covers). IF NOT EXISTS lets the upgrade tests replay it.
+const coversIndexSQL = `
+CREATE INDEX IF NOT EXISTS ix_files_covers ON files(covers_to, covers_from) WHERE covers_from IS NOT NULL;
+`
 
 // triggerColumns is the columns schema version 27 adds to tables made by earlier versions: a file's trigger and the
 // cell's period, the trigger cell as exported and as set, and each synced directory's publish cursor of the trigger
