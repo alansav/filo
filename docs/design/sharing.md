@@ -71,7 +71,7 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   path history, inodes, scans, events, exports, snapshots, review history). Only decisions about files inside the
   synced directory are written, and a journal's decisions apply only to files inside that same synced directory,
   so a hash match can never reach a copy elsewhere.
-  - File decisions: a file's date; its retention or policy; its trigger; each tag added or removed; and what any rule decides
+  - File decisions: a file's date; the dates it covers; its retention or policy; its trigger; each tag added or removed; and what any rule decides
     for each file (both devices deciding the same merges).
   - Rules whose directory is inside the synced directory, relative to its top. A rule on a directory above it is
     shown, and the person is asked, per rule, to copy it to the synced directory's top, move it there, or leave it:
@@ -109,6 +109,11 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
     is. A conflict takes the later end: fired against waiting is waiting, two fired dates the later, two next
     reviews the earlier; `trigger` in the CSV's `conflict` column. A build before item 47 skips these lines, which
     is safe, since a trigger only brings an end forward.
+  - The dates a file covers (see [The dates a file covers](covers.md), "Sharing"; item 52): a file decision, matched by hash as
+    a date is. A conflict takes the later end, an open end beating any date; `covers` in the CSV's `conflict`
+    column. Since a cover can make an end later, which a build that skipped it would get wrong, a `covers` line is
+    journal format version 2: a build before item 52 stops reading that journal there ("made by a newer Filo")
+    rather than skip it.
   - Duplicates: a content always kept as separate copies, when a copy is inside (global, like a policy); members of
     sets of records inside; excluded directories inside, and one above it as "the whole synced directory is
     excluded".

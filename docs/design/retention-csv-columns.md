@@ -4,14 +4,15 @@ when the file reached the disk. So the combined CSV has a date to count from and
 (Until 2026-11-27 these columns were also a CSV of their own, from `filo export retention`; see [Tags](tags.md), "The
 combined CSV".)
 
-- **Columns**, in order: `id, export, directory, name, size, modified, file_date, retention, trigger, keep_until`,
-  then `tags` (`trigger`: see [Triggers](triggers.md)).
+- **Columns**, in order: `id, export, directory, name, size, modified, file_date, covers, retention, trigger,
+  keep_until`, then `tags` (`covers`: see [The dates a file covers](covers.md); `trigger`: see [Triggers](triggers.md)).
   - `file_date`: the date the file is about or was issued, the date a retention period counts from. Typed by the
     person, or suggested by the export from the file name, marked `!` (below). Not the filesystem's creation date, which is not
     reliable. Kept in the register even when no retention uses it.
   - `retention`, one cell for the decision, whose value says what kind it is:
     - a period, `Ny`, `Nm`, `Nw` or `Nd` (years, months, weeks, days; any case, stored without leading zeros, so
-      `07Y` is `7y`): keep until `file_date` plus that period. A
+      `07Y` is `7y`): keep until `file_date` plus that period (or the end of `covers` plus it, when that is later: see
+      [The dates a file covers](covers.md)). A
       month step that lands past a month's end stops on its last day. Unlike the dropped `+1y`, a period counts from
       a date written in the same row, so the same row means the same date whichever day it is applied. Stored as
       typed, apart from case and leading zeros: units are never converted (`7d` stays `7d`, `12m` stays `12m`);
@@ -26,13 +27,13 @@ combined CSV".)
     "keep_until is worked out; change retention instead", and one holding a value that is not a date at all (a
     spreadsheet rewrote it as `3/14/2030`) is refused with the same "format the column as text" hint as the other
     date columns.
-  - Of these, the update reads `id`, `export`, `file_date` and `retention`.
+  - Of these, the update reads `id`, `export`, `file_date`, `covers` and `retention`.
 - **Past dates are accepted**, whether typed
   or worked out from a period: a 2015 invoice with `7y` ends in 2022, which means it is already past its retention.
   The file simply becomes a deletion candidate. Since that also lets a typo through (`7d` for `7y`, 2016 for 2026),
   the update's summary **lists** the files it left past their retention (the first ten, then a count), with their
   retention and end date, and suggests checking for a typo; nothing is deleted until `filo dispose` is run.
-- **A period without a `file_date`** cannot be worked out: that row is refused with one line ("retention 7y needs a
+- **A period without a `file_date`** (or a `covers` to count from) cannot be worked out: that row is refused with one line ("retention 7y needs a
   file_date") and nothing is set for that file. The other rows still apply.
 - **Changing `file_date`** on a file whose retention is a period works its `keep_until` out again; a fixed date or
   `forever` does not depend on it.

@@ -23,7 +23,7 @@ Kept in step with the headings: an item added, renamed or removed changes its li
     - [28. Setting up scheduled scans (V5, C2)](#28-setting-up-scheduled-scans-v5-c2)
     - [17a. Suggested directory rules (V3, C5)](#17a-suggested-directory-rules-v3-c5)
     - [17b. File rules (V6, C5)](#17b-file-rules-v6-c5)
-    - [52. Searching by period (V5, C5)](#52-searching-by-period-v5-c5)
+    - [52. The dates a file covers (V5, C7)](#52-the-dates-a-file-covers-v5-c7)
     - [18b. Project notes and packages, notes and tasks (V5, C9)](#18b-project-notes-and-packages-notes-and-tasks-v5-c9)
     - [29. Links in exports (V5, C3)](#29-links-in-exports-v5-c3)
     - [21. Script mode (V4, C7)](#21-script-mode-v4-c7)
@@ -90,8 +90,7 @@ grouped by kind (see Items), in no order, and the next three are picked again wh
 
 Picked on 2026-12-05; the other two are still to pick:
 
-1. **52. Searching by period:** needs a design session first (how a period is written, how a search is written, the
-   register's index for it, the find page's control).
+1. **52. The dates a file covers:** designed on 2026-12-06; being built on the branch `covers-dates`.
 
 ## Items
 
@@ -142,12 +141,12 @@ it: they read the CSV, correct it, and `filo update` lists every rename and move
   CSV stays where the work is done. Directory rules could carry the same (`club-secretary/` gives `custodian:club`), one
   mechanism for both.
 
-#### 52. Searching by period (V5, C5)
-Split from item 49 (tag key definitions) on 2026-12-03, the person's idea: rather than a range search over two keys
-(`period_from<=2026-03-31`), a declared `period` type held in one tag, `period:2026-10-01-2026-10-31`, so a bill's
-period is one value and `filo find` and the find page can ask which files cover a date or overlap a range. Builds on the
-tag key definitions (a type is set with `filo tags set`). To plan when picked: the spelling of a period (two dates, a
-month `2026-10`, a year), how a search is written, the register's index for it, and the find page's control.
+#### 52. The dates a file covers (V5, C7)
+Being built on the branch `covers-dates`; the design is in `design/covers.md`, with its parts in `design/lifespan.md`,
+`design/retention-csv-columns.md`, `design/showing-and-setting.md`, `design/finding-files.md`,
+`design/tag-index-pages.md`, `design/duplicates.md`, `design/scan-and-reconcile.md`, `design/sharing.md` and
+`design/commands.md`. Designed on 2026-12-06 as a field of the file, `covers`, not a `period:` tag, since it also
+feeds retention (a period counts from the end of the cover); searching by it is one part (C5 became C7).
 
 #### 18b. Project notes and packages, notes and tasks (V5, C9)
 Pull a project's files together. By the direction above, Filo writes the list and a standard tool does the copying
