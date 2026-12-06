@@ -106,9 +106,9 @@ retention period (`7y`), hence the name `covers`.
 - **Register (schema version 28)**:
   - `files.covers_from` and `files.covers_to` (`YYYY-MM-DD`), both set or both NULL, with a `CHECK` that the start
     is not after the end. An open end is stored as `0001-01-01` or `9999-12-31`, so a search is one comparison of
-    plain dates; it is never shown as a date (the spelling leaves the end out). A partial index on
-    `(covers_to, covers_from) WHERE covers_from IS NOT NULL` serves `--covers` (a cover overlaps WHEN when its end
-    is not before WHEN's start and its start not after WHEN's end) and `--no-covers`.
+    plain dates; it is never shown as a date (the spelling leaves the end out). No index: `filo find` selects by
+    cover after reading its rows, as it does by tags (a cover overlaps WHEN when its end is not before WHEN's start
+    and its start not after WHEN's end), so no query looks a file up by its cover.
   - `export_rows.covers` and `reviews.covers` keep the cell as exported and as set.
   - `keep_until` stays stored and worked out, so the statuses and `filo dispose` read it as before: NULL while *in
     force*, the status read from the open end, checked just before *waiting*. No new stored word.

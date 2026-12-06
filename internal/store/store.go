@@ -513,14 +513,11 @@ func addTriggers(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-// addCovers is the upgrade to schema version 28: the columns of coversColumns that are not there yet, then their
-// index. No file has a cover, and nothing is written to a journal. A new register gets them from it too.
+// addCovers is the upgrade to schema version 28: the columns of coversColumns that are not there yet. No file has a
+// cover, and nothing is written to a journal. A new register gets them from it too. They have no index: filo find
+// selects by cover after reading its rows (internal/find), so no query looks a file up by its cover.
 func addCovers(ctx context.Context, tx *sql.Tx) error {
-	if err := addColumns(ctx, tx, coversColumns); err != nil {
-		return err
-	}
-	_, err := tx.ExecContext(ctx, coversIndexSQL)
-	return err
+	return addColumns(ctx, tx, coversColumns)
 }
 
 // addColumns adds each of the columns that its table does not have yet (a test may replay an upgrade on a register

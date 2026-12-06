@@ -290,7 +290,7 @@ ALTER TABLE export_rows ADD COLUMN name TEXT;
 	// 26 -> 27: triggers (docs/design/triggers.md). New tables and columns, and the publish cursor of the trigger
 	// changes, made by migrate (addTriggers): no file has a trigger yet. No SQL here.
 	26: ``,
-	// 27 -> 28: the dates a file covers (docs/design/covers.md). New columns and an index, made by migrate
+	// 27 -> 28: the dates a file covers (docs/design/covers.md). New columns, made by migrate
 	// (addCovers): no file has a cover yet. No SQL here.
 	27: ``,
 }
@@ -305,13 +305,6 @@ var coversColumns = []struct{ table, column, decl string }{
 	{"export_rows", "covers", "TEXT"},
 	{"reviews", "covers", "TEXT"},
 }
-
-// coversIndexSQL is the index of schema version 28 on the files with a cover, by its end then its start: a cover
-// overlaps WHEN when its end is not before WHEN's start and its start not after WHEN's end (filo find --covers), and
-// the files with none are the rest (--no-covers). IF NOT EXISTS lets the upgrade tests replay it.
-const coversIndexSQL = `
-CREATE INDEX IF NOT EXISTS ix_files_covers ON files(covers_to, covers_from) WHERE covers_from IS NOT NULL;
-`
 
 // triggerColumns is the columns schema version 27 adds to tables made by earlier versions: a file's trigger and the
 // cell's period, the trigger cell as exported and as set, and each synced directory's publish cursor of the trigger

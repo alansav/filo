@@ -14,7 +14,7 @@ import (
 // The dates a file covers (docs/design/covers.md): the register and store, slice 2.
 
 // dropCovers removes what schema 28 added, for a test that rebuilds schema 27.
-const dropCovers = `DROP INDEX ix_files_covers; ALTER TABLE files DROP COLUMN covers_to;
+const dropCovers = `ALTER TABLE files DROP COLUMN covers_to;
 ALTER TABLE files DROP COLUMN covers_from; ALTER TABLE export_rows DROP COLUMN covers;
 ALTER TABLE reviews DROP COLUMN covers;`
 
@@ -47,10 +47,6 @@ func TestCoversSchema(t *testing.T) {
 					c.column+`'`); len(n) != 1 {
 					t.Errorf("%s.%s missing", c.table, c.column)
 				}
-			}
-			led := rawStrings(t, db, `SELECT ii.name FROM pragma_index_info('ix_files_covers') ii ORDER BY ii.seqno`)
-			if strings.Join(led, " ") != "covers_to covers_from" {
-				t.Errorf("ix_files_covers on %v, want covers_to covers_from", led)
 			}
 			got := rawQueryString(t, db, `SELECT file_date || ' ' || retention || ' ' || keep_until || ' ' ||
 				coalesce(covers_from, 'none') || ' ' || coalesce(covers_to, 'none') FROM files WHERE id = 1`)

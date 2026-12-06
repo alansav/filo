@@ -73,8 +73,6 @@ CREATE TABLE paths (
 CREATE UNIQUE INDEX ux_paths_current ON paths(root_id, path) WHERE valid_to_scan IS NULL;
 CREATE INDEX ix_paths_file ON paths(file_id);
 CREATE INDEX ix_files_hash ON files(hash);
-CREATE INDEX ix_files_covers ON files(covers_to, covers_from) -- schema 28: filo find --covers (an overlap: the
-    WHERE covers_from IS NOT NULL;      -- end not before WHEN's start, the start not after its end), --no-covers
 
 CREATE TABLE events (
     id INTEGER PRIMARY KEY, scan_id INTEGER NOT NULL REFERENCES scans(id),
