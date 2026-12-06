@@ -49,7 +49,9 @@ Kept in step with the headings: an item added, renamed or removed changes its li
     - [Later a. `filo find`, the query view (V6, C3)](#later-a-filo-find-the-query-view-v6-c3)
   - [Bugs](#bugs)
   - [Documentation](#documentation)
+    - [56. A fuller Quick Start in the README (V4, C2)](#56-a-fuller-quick-start-in-the-readme-v4-c2)
   - [Development](#development)
+    - [57. Package tests for the logic moved out of the CLI (V3, C2)](#57-package-tests-for-the-logic-moved-out-of-the-cli-v3-c2)
     - [50. macOS support (V4, C5)](#50-macos-support-v4-c5)
 - [Deferred improvements](#deferred-improvements)
 - [Rejected](#rejected)
@@ -89,7 +91,8 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
-Picked on 2026-12-05: 47 and 52, both built; the next three are still to pick.
+Picked on 2026-12-06, in this order: 56 (a fuller Quick Start in the README), 57 (package tests for the logic moved
+out of the CLI) and 55 (reviewing files in force).
 
 ## Items
 
@@ -314,11 +317,28 @@ What Filo does wrong today. None known.
 
 ### Documentation
 
-Work on the documents alone, no code. None now.
+Work on the documents alone, no code.
+
+#### 56. A fuller Quick Start in the README (V4, C2)
+Proposed by the person on 2026-12-06. The Quick Start shows only the CSV route (`export`, a spreadsheet, `update`),
+so a newcomer works in bulk before knowing what a retention or a tag does. Make it a simple stepping stone: add a
+root and read the report; then one file by hand (`filo info`, `filo file set --retention`, its `file_date`, `filo
+tag`, `filo find --tag`), with how each works; then naming a decision (a policy, a directory rule); then the CSV as
+the same decisions for many files at once; then `filo dispose`; then one line pointing to the rest (triggers,
+covers, duplicates, tag indexes, synced directories, `filo help`). Short blocks, not a manual; every example run
+against a throwaway tree, so the output shown is real.
 
 ### Development
 
 How Filo is built, tested and shipped, rather than what it does.
+
+#### 57. Package tests for the logic moved out of the CLI (V3, C2)
+Found on 2026-12-06. Item 53 moved decisions out of `internal/cli` into internal packages, but some of their tests
+stayed end to end in the CLI, so the packages' own tests leave them uncovered: `internal/report` 31.8% (`Build`,
+`PolicyAttention`, `StatusLabel`, `EventParts`), `internal/info` 50.8% (`Index`, `Subdirs`, `EntryStatus`, `Parent`,
+`Summary`, `SharedOf`), `internal/export` 56.5% (`Files`, `Duplicates`, `LastScan`, `FilesExport`, `LostColumn`).
+A thick client or web server would call these directly, so their contract needs its own tests: table-driven unit
+tests in each package, no change in behaviour.
 
 #### 50. macOS support (V4, C5)
 Raised 2026-12-01, when the check workflow first ran the tests on macOS (item 22's pull request): they failed, so
