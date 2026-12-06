@@ -55,6 +55,8 @@ func StatusLabel(s store.Status) string {
 		return "kept"
 	case store.StatusForever:
 		return "kept forever"
+	case store.StatusWaiting:
+		return "waiting for a trigger"
 	}
 	return string(s)
 }

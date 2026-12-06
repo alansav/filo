@@ -257,6 +257,9 @@ func renderRetention(v *view.Renderer, r report.Report) {
 	if n := r.Status[store.StatusForever]; n > 0 {
 		v.Count(view.Neutral, view.Count(n)+" kept forever")
 	}
+	if n := r.Status[store.StatusWaiting]; n > 0 {
+		v.Count(view.Neutral, view.Count(n)+" waiting for a trigger")
+	}
 	if n := r.Status[store.StatusExpired]; n > 0 {
 		v.Count(view.Attention, view.Plural(n, "past its", "past their")+" retention: see filo dispose")
 	}
