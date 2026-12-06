@@ -6,8 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/view"
 )
@@ -374,6 +376,23 @@ func (e *env) triggerInfo(ctx context.Context, s *store.Store, name, today strin
 		fields = append(fields, next)
 	}
 	r.Fields(0, fields)
+	// Devices that disagree on a description or a review period each keep their own (docs/design/triggers.md).
+	sides, err := share.TriggerDisagreement(ctx, s, t.Name)
+	if err != nil {
+		return err
+	}
+	for _, f := range []struct{ field, flag string }{{"description", "--description TEXT"},
+		{"review", "--review PERIOD"}} {
+		if len(sides[f.field]) == 0 {
+			continue
+		}
+		var each []string
+		for _, side := range sides[f.field] {
+			each = append(each, side.Device+" "+strconv.Quote(side.Value))
+		}
+		r.Count(view.Attention, "devices disagree on the "+f.field+" ("+strings.Join(each, ", ")+"); each keeps "+
+			"its own until it is set again (filo triggers set "+t.Name+" "+f.flag+")")
+	}
 	if len(rows) > 0 {
 		r.Blank()
 		r.Files(view.FileList{Columns: []view.Column{{Header: "trigger"}, {Header: "retention"}, {Header: "until"}},
@@ -574,6 +593,9 @@ func (e *env) triggerFire(ctx context.Context, s *store.Store, name, date string
 	facts := append([]string{t.Name + " fired on " + date,
 		view.Plural(int64(len(p.Sooner)+len(p.Later)), "file", "files") + " with a new date"}, pastFacts(p)...)
 	r.Outcome("Done", facts...)
+	if err := e.showTriggerShared(ctx, s, t.Name, "fires"); err != nil {
+		return err
+	}
 	if len(p.Past) > 0 {
 		r.Blank()
 		r.Next("Nothing has been deleted. Next: filo dispose")
@@ -620,6 +642,22 @@ func (e *env) triggerNext(ctx context.Context, s *store.Store, name, next string
 	}
 	r.Outcome("Done", t.Name+" is waiting again", "next review "+next,
 		view.Plural(int64(len(p.Sooner)+len(p.Later)), "file", "files")+" with a new date")
+	return e.showTriggerShared(ctx, s, t.Name, "waits again")
+}
+
+// showTriggerShared says where else a change to trigger name applies (docs/design/triggers.md, Sharing): on the
+// devices sharing the synced directories it goes through, their files outside those included.
+func (e *env) showTriggerShared(ctx context.Context, s *store.Store, name, verb string) error {
+	sds, err := share.TriggerShared(ctx, s, name)
+	if err != nil || len(sds) == 0 {
+		return err
+	}
+	r := e.view
+	var dirs []string
+	for _, sd := range sds {
+		dirs = append(dirs, r.Tilde(sd.Abs()))
+	}
+	r.Detail(2, "It "+verb+" on the devices sharing "+strings.Join(dirs, ", ")+" too, for all their files.")
 	return nil
 }
 

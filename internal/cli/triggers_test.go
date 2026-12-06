@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -306,4 +307,48 @@ func TestDisposeRemovesSpentTriggers(t *testing.T) {
 	out = tt.filo(ExitOK, "", false, "triggers").stdout
 	tt.contains("left", out, "terms-v2   waiting")
 	tt.lacks("left", out, "prius-sold")
+}
+
+// TestTriggersSharedThroughTheCommands is scenario H1 through the commands (docs/design/triggers.md, Sharing): a
+// file's trigger set on one device reaches the other with its trigger; fired on one, it fires on the other, and
+// the output says so; a description set apart on both is shown both ways by filo triggers info; two cells on one
+// file are a conflict, marked trigger in the CSV.
+func TestTriggersSharedThroughTheCommands(t *testing.T) {
+	setNow(t, time.Date(2026, 12, 6, 12, 0, 0, 0, time.Local))
+	a, b := syncedPair(t, map[string]string{"car/v5c.pdf": "v5c", "x.pdf": "x"})
+	a.filo(ExitOK, "", false, "file", "set", a.in("Sync/car/v5c.pdf"), "--trigger", "1y after prius-sold")
+	a.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--description", "when the DVLA confirms")
+	copyFilo(t, a, b, "Sync")
+	out := b.filo(ExitOK, "", false, "triggers", "info", "prius-sold").stdout
+	b.contains("b's info", out, "when the DVLA confirms", "1 file", "1y after prius-sold")
+
+	out = a.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--fired", "2026-03-01", "-y").stdout
+	a.contains("a's fire", out, "It fires on the devices sharing "+a.in("Sync")+" too")
+	copyFilo(t, a, b, "Sync")
+	out = b.filo(ExitOK, "", false, "file", "get", b.in("Sync/car/v5c.pdf"), "--trigger").stdout
+	b.contains("b's cell", out, "1y after prius-sold")
+	b.contains("b's list", b.filo(ExitOK, "", false, "triggers").stdout, "fired", "2026-03-01")
+
+	// Each device writes its own description before seeing the other's.
+	a.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--description", "on a")
+	b.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--description", "on b")
+	copyFilo(t, a, b, "Sync")
+	copyFilo(t, b, a, "Sync")
+	a.filo(ExitOK, "", false, "scan")
+	out = a.filo(ExitOK, "", false, "triggers", "info", "prius-sold").stdout
+	a.contains("a's info of the disagreement", out, "on a", `devices disagree on the description (desktop "on b", `+
+		`laptop "on a")`, "filo triggers set prius-sold --description TEXT")
+
+	// Two cells on one file.
+	a.filo(ExitOK, "", false, "file", "set", a.in("Sync/x.pdf"), "--trigger", "prius-sold")
+	b.filo(ExitOK, "", false, "file", "set", b.in("Sync/x.pdf"), "--trigger", "2y after prius-sold")
+	copyFilo(t, a, b, "Sync")
+	copyFilo(t, b, a, "Sync")
+	a.filo(ExitOK, "", false, "scan")
+	a.contains("a's x", a.filo(ExitOK, "", false, "file", "get", a.in("Sync/x.pdf"), "--trigger").stdout,
+		"2y after prius-sold")
+	csv := filepath.Join(a.work, "all.csv")
+	a.filo(ExitOK, "", false, "export", "-o", csv)
+	a.contains("a's export", string(mustRead(t, csv)), "2y after prius-sold,2028-03-01,,trigger\n")
+	a.contains("a's report", a.filo(ExitOK, "", false, "report").stdout, "2 decisions in conflict")
 }
