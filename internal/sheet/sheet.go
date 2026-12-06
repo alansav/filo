@@ -30,6 +30,28 @@ func Cell(s string) string {
 	return s
 }
 
+// Link is the cell that opens the file at the absolute path abs from the spreadsheet: =HYPERLINK("file://…";"open").
+// Every byte of the path but '/' and the unreserved -._~, letters and digits is percent-encoded, so a file name
+// (untrusted) cannot end the string or the formula, and the label is a fixed word, never the name. Display only: no
+// update reads it. ';' separates the arguments, as Calc's own separator whatever the locale.
+func Link(abs string) string {
+	const hex = "0123456789ABCDEF"
+	var b strings.Builder
+	b.WriteString(`=HYPERLINK("file://`)
+	for _, c := range []byte(filepath.ToSlash(abs)) {
+		switch {
+		case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9', strings.IndexByte("-._~/", c) >= 0:
+			b.WriteByte(c)
+		default:
+			b.WriteByte('%')
+			b.WriteByte(hex[c>>4])
+			b.WriteByte(hex[c&15])
+		}
+	}
+	b.WriteString(`";"open")`)
+	return b.String()
+}
+
 // NewWriter starts a CSV for a spreadsheet on w: the byte order mark, then the header.
 func NewWriter(w io.Writer, header []string) (*csv.Writer, error) {
 	if _, err := io.WriteString(w, BOM); err != nil {

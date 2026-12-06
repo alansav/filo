@@ -31,6 +31,30 @@ func TestCell(t *testing.T) {
 	}
 }
 
+// TestLink: the path is percent-encoded but for '/' and the unreserved bytes, so nothing in a name can end the string.
+func TestLink(t *testing.T) {
+	tests := map[string]string{
+		"/home/u/doc.txt":          `=HYPERLINK("file:///home/u/doc.txt";"open")`,
+		"/home/u/a b/Bill (1).pdf": `=HYPERLINK("file:///home/u/a%20b/Bill%20%281%29.pdf";"open")`,
+		`/r/a"b;c,d.txt`:           `=HYPERLINK("file:///r/a%22b%3Bc%2Cd.txt";"open")`,
+		`/r/\")&x`:                 `=HYPERLINK("file:///r/%5C%22%29%26x";"open")`,
+		"/r/%41~-_.":               `=HYPERLINK("file:///r/%2541~-_.";"open")`,
+		"/r/line\nend\x00":         `=HYPERLINK("file:///r/line%0Aend%00";"open")`,
+		"/r/bad\xffname":           `=HYPERLINK("file:///r/bad%FFname";"open")`,
+		"/r/café.txt":              `=HYPERLINK("file:///r/caf%C3%A9.txt";"open")`,
+		"/r/=sum#?.txt":            `=HYPERLINK("file:///r/%3Dsum%23%3F.txt";"open")`,
+	}
+	for in, want := range tests {
+		got := Link(in)
+		if got != want {
+			t.Errorf("Link(%q) = %q, want %q", in, got, want)
+		}
+		if strings.Count(got, `"`) != 4 {
+			t.Errorf("Link(%q) = %q has a quote of its own", in, got)
+		}
+	}
+}
+
 // TestOpen: the separator is found from the header, in any case and order; a file without the columns gives the
 // headers it could read.
 func TestOpen(t *testing.T) {
