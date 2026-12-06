@@ -246,6 +246,11 @@ func (s *Store) SetRetention(ctx context.Context, fileID int64, retention string
 	if err != nil {
 		return "", err
 	}
+	fired, trigAfter, err := fileTrigger(ctx, tx, fileID)
+	if err != nil {
+		return "", err
+	}
+	keep = withTrigger(keep, fired, trigAfter)
 	after, err := latestScan(ctx, tx)
 	if err != nil {
 		return "", err

@@ -24,6 +24,9 @@ const (
 	// StatusNeedsFileDate: its policy is a period, and it has no file_date to count from
 	// (docs/design/named-retention-policies.md). Never a deletion candidate.
 	StatusNeedsFileDate Status = "needs_file_date"
+	// StatusWaiting: kept by a waiting trigger alone (FileItem.Waiting): needs no decision, and is never a deletion
+	// candidate until the trigger fires (docs/design/triggers.md).
+	StatusWaiting Status = "waiting"
 	// StatusUndated: it has no keep_until (a policy with no value included).
 	StatusUndated Status = "undated"
 	// StatusChanged: past its keep_until, but its content is not the content the date was set on (or the date was
@@ -38,7 +41,8 @@ const (
 )
 
 // Statuses lists every status in priority order.
-var Statuses = []Status{StatusUnreadable, StatusPossibleMove, StatusNeedsFileDate, StatusUndated, StatusForever,
+var Statuses = []Status{StatusUnreadable, StatusPossibleMove, StatusNeedsFileDate, StatusWaiting, StatusUndated,
+	StatusForever,
 	StatusChanged, StatusExpired, StatusKept}
 
 // NeedsDecision reports whether a file with this status needs a keep_until decision.
@@ -60,11 +64,14 @@ type FileItem struct {
 	Retention   string // as given: a period (7y), Forever or YYYY-MM-DD, or its policy's name; "" = none
 	Policy      string // its retention policy's name, "" = none (then Retention is its own)
 	PolicyValue string // that policy's value: a period, Forever, YYYY-MM-DD, or "" for none yet
-	KeepUntil   string // worked out from the two: YYYY-MM-DD, Forever, or "" = none
-	ReviewedUTC string // when the current retention was set; "" = never
-	RuleDated   bool   // a directory rule set its policy once: no rule sets it again
-	RuleID      int64  // the rule its policy is set by; 0 = none (or its retention since set by hand)
-	Status      Status
+	KeepUntil   string // worked out from the two and a fired trigger: YYYY-MM-DD, Forever, or "" = none
+	// Trigger is its trigger's name, "" = none; TriggerAfter the trigger cell's period ("" = it ends when the trigger
+	// fires); TriggerFired the date the trigger fired, "" while it waits (docs/design/triggers.md).
+	Trigger, TriggerAfter, TriggerFired string
+	ReviewedUTC                         string // when the current retention was set; "" = never
+	RuleDated                           bool   // a directory rule set its policy once: no rule sets it again
+	RuleID                              int64  // the rule its policy is set by; 0 = none (or its retention since set by hand)
+	Status                              Status
 
 	UnreadableSince    int64  // the scan that flagged it, 0 = not flagged
 	UnreadableSinceUTC string // when that scan finished
@@ -131,6 +138,9 @@ func classify(r fileRow, today string) Status {
 	if it.NeedsFileDate() {
 		return StatusNeedsFileDate
 	}
+	if it.Waiting() {
+		return StatusWaiting
+	}
 	if it.KeepUntil == "" {
 		return StatusUndated
 	}
@@ -167,7 +177,8 @@ func files(ctx context.Context, q querier, today string, f Filter) ([]FileItem, 
 		it := &r.item
 		var moveRoot, moveRel string
 		if err := rows.Scan(&it.FileID, &it.RootPath, &it.Path, &it.Kind, &it.Size, &it.MtimeNS, &it.Hash,
-			&it.FileDate, &it.Retention, &it.Policy, &it.PolicyValue, &it.KeepUntil, &it.ReviewedUTC, &it.RuleDated, &it.RuleID, &r.reviewedAfter, &r.reviewedHash, &it.UnreadableSince,
+			&it.FileDate, &it.Retention, &it.Policy, &it.PolicyValue, &it.KeepUntil, &it.Trigger, &it.TriggerAfter,
+			&it.TriggerFired, &it.ReviewedUTC, &it.RuleDated, &it.RuleID, &r.reviewedAfter, &r.reviewedHash, &it.UnreadableSince,
 			&it.UnreadableSinceUTC, &r.possibleMoveIn, &moveRoot, &moveRel, &it.MoveDetail); err != nil {
 			return *it, err
 		}
@@ -185,13 +196,13 @@ func files(ctx context.Context, q querier, today string, f Filter) ([]FileItem, 
 			WHERE e.kind = 'possible_move'
 			GROUP BY np.file_id)
 		SELECT f.id, r.path, p.path, f.kind, f.size, f.mtime_ns, coalesce(f.hash, ''),
-		       coalesce(f.file_date, ''), `+retentionColumns+`, coalesce(f.keep_until, ''),
+		       coalesce(f.file_date, ''), `+retentionColumns+`, coalesce(f.keep_until, ''), `+triggerFields+`,
 		       coalesce(f.reviewed_utc, ''), f.rule_dated_utc IS NOT NULL, coalesce(f.rule_id, 0),
 		       coalesce(f.reviewed_after_scan, 0),
 		       f.reviewed_hash, coalesce(f.unreadable_since_scan, 0), coalesce(us.finished_utc, us.started_utc, ''),
 		       coalesce(pe.scan_id, 0), coalesce(pr.path, ''), coalesce(pe.other_path, ''), coalesce(pe.detail, '')
 		FROM paths p
-		JOIN files f ON f.id = p.file_id`+policyJoin+`
+		JOIN files f ON f.id = p.file_id`+policyJoin+triggerJoin+`
 		JOIN roots r ON r.id = p.root_id
 		LEFT JOIN scans us ON us.id = f.unreadable_since_scan
 		LEFT JOIN pm ON pm.file_id = f.id
@@ -450,10 +461,12 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 	}
 	var hash sql.NullString
 	var storedDate string
-	var unused string // the policy's name and value, which the stored retention already says
+	var unused string // the policy's name and value, which the stored retention already says; the trigger's name
+	var fired, after string
 	if err := tx.QueryRowContext(ctx, `SELECT f.hash, coalesce(f.file_date, ''), `+retentionColumns+`,
-		coalesce(f.keep_until, '') FROM files f`+policyJoin+`WHERE f.id = ?`, r.FileID).
-		Scan(&hash, &storedDate, &c.storedRetention, &unused, &unused, &c.storedKeepUntil); err != nil {
+		coalesce(f.keep_until, ''), `+triggerFields+` FROM files f`+policyJoin+triggerJoin+`WHERE f.id = ?`, r.FileID).
+		Scan(&hash, &storedDate, &c.storedRetention, &unused, &unused, &c.storedKeepUntil, &unused, &after,
+			&fired); err != nil {
 		return c, fmt.Errorf("read file %d: %w", r.FileID, err)
 	}
 	if !present {
@@ -525,6 +538,7 @@ func checkRow(ctx context.Context, tx *sql.Tx, r RetentionRow, ex exportInfo, po
 		c.refusal = next.Text(err.Error())
 		return c, nil
 	}
+	c.keepUntil = withTrigger(c.keepUntil, fired, after)
 	c.clear = c.retention == "" && c.storedRetention != ""
 	return c, nil
 }

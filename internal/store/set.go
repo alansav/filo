@@ -45,6 +45,7 @@ type SetRow struct {
 	kind                         string
 	size                         int64
 	unreadable                   bool
+	triggerFired, triggerAfter   string // its trigger's fired date ("" = none or waiting) and the cell's period
 }
 
 // AbsPath is the row's file in full.
@@ -243,10 +244,11 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 	err := tx.QueryRowContext(ctx, `
 		SELECT f.hash, coalesce(f.file_date, ''), `+retentionColumns+`, coalesce(f.keep_until, ''), f.deleted_utc,
 		       coalesce(f.rule_id, 0), coalesce(ru.dir, ''), coalesce(ru.pattern, ''), f.policy_id IS NOT NULL,
-		       f.kind, f.size, f.unreadable_since_scan IS NOT NULL
-		FROM files f`+policyJoin+` LEFT JOIN rules ru ON ru.id = f.rule_id WHERE f.id = ?`, id).
+		       f.kind, f.size, f.unreadable_since_scan IS NOT NULL, `+triggerFields+`
+		FROM files f`+policyJoin+triggerJoin+` LEFT JOIN rules ru ON ru.id = f.rule_id WHERE f.id = ?`, id).
 		Scan(&r.hash, &r.OldFileDate, &r.OldRetention, new(string), &r.OldPolicyValue, &r.OldKeepUntil, &deleted,
-			&ruleID, &r.RuleDir, &r.RulePattern, &r.oldPolicy, &r.kind, &r.size, &r.unreadable)
+			&ruleID, &r.RuleDir, &r.RulePattern, &r.oldPolicy, &r.kind, &r.size, &r.unreadable, new(string),
+			&r.triggerAfter, &r.triggerFired)
 	if err != nil {
 		return r, next.Reason{}, fmt.Errorf("read file %d: %w", id, err)
 	}
@@ -310,6 +312,7 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 	if r.KeepUntil, err = KeepUntil(r.FileDate, value); err != nil {
 		return r, next.Because("", err), nil
 	}
+	r.KeepUntil = withTrigger(r.KeepUntil, r.triggerFired, r.triggerAfter)
 	r.Unchanged = r.FileDate == r.OldFileDate && r.Retention == r.OldRetention
 	r.Clears = r.Retention == "" && r.OldRetention != ""
 	r.Replaces = (r.OldFileDate != "" && r.FileDate != r.OldFileDate) ||
