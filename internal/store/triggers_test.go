@@ -638,3 +638,32 @@ func TestRemoveSpentTriggers(t *testing.T) {
 		t.Errorf("nothing deleted: %v, %v", spent, err)
 	}
 }
+
+// TestTriggerFilter is scenario D2's choice of triggers: --waiting, --due and --fired list the triggers matching any
+// of them, and none lists every trigger.
+func TestTriggerFilter(t *testing.T) {
+	due := Trigger{Name: "due", NextReview: triggerToday}
+	later := Trigger{Name: "later", NextReview: "2027-03-06"}
+	fired := Trigger{Name: "fired", NextReview: "2026-01-01", Fired: "2026-03-01"}
+	for _, tc := range []struct {
+		name string
+		f    TriggerFilter
+		want []string
+	}{
+		{"none", TriggerFilter{}, []string{"due", "later", "fired"}},
+		{"waiting", TriggerFilter{Waiting: true}, []string{"due", "later"}},
+		{"due", TriggerFilter{Due: true}, []string{"due"}},
+		{"fired", TriggerFilter{Fired: true}, []string{"fired"}},
+		{"due or fired", TriggerFilter{Due: true, Fired: true}, []string{"due", "fired"}},
+	} {
+		var got []string
+		for _, tr := range []Trigger{due, later, fired} {
+			if tc.f.Matches(tr, triggerToday) {
+				got = append(got, tr.Name)
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: lists %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

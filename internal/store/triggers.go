@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/alansav/filo/internal/next"
 )
 
 // Triggers (docs/design/triggers.md): a named event the person confirms has fired ("until the Prius is sold"). A file
@@ -110,7 +112,7 @@ var (
 	// ErrTriggerName means a name that cannot be a trigger's.
 	ErrTriggerName = errors.New("a trigger name is letters, digits, - and _, starting with a letter, and not forever")
 	// ErrNoTrigger means there is no trigger of that name.
-	ErrNoTrigger = errors.New("no such trigger")
+	ErrNoTrigger = next.New("no such trigger", next.ListTriggers, "")
 	// ErrTriggerExists means a trigger of that name exists already.
 	ErrTriggerExists = errors.New("a trigger of that name exists already")
 )
@@ -271,6 +273,22 @@ type Trigger struct {
 // Due reports whether a waiting trigger is due for review on today (YYYY-MM-DD): from its next review on, until the
 // person answers. A fired trigger is never due.
 func (t Trigger) Due(today string) bool { return t.Fired == "" && t.NextReview <= today }
+
+// TriggerFilter narrows a list of triggers (filo triggers --waiting, --due, --fired): a trigger is listed if it
+// matches any of the states given, and every trigger is listed when none is.
+type TriggerFilter struct {
+	Waiting bool // every waiting trigger, due or not
+	Due     bool // the waiting triggers due for review
+	Fired   bool // the fired triggers
+}
+
+// Matches reports whether the filter lists t on today (YYYY-MM-DD).
+func (f TriggerFilter) Matches(t Trigger, today string) bool {
+	if !f.Waiting && !f.Due && !f.Fired {
+		return true
+	}
+	return f.Waiting && t.Fired == "" || f.Due && t.Due(today) || f.Fired && t.Fired != ""
+}
 
 const triggersQuery = `
 	SELECT trg.id, trg.name, trg.description, trg.review, trg.next_review, coalesce(trg.fired, ''), trg.changed_utc,
