@@ -529,3 +529,34 @@ func TestFindFilesCovers(t *testing.T) {
 		t.Errorf("covers = %v, want %v", cs, want)
 	}
 }
+
+// TestCoversForTheJournal: a cover set on this device is in the review the journal publishes, Values gives a file's
+// cover to apply another device's against, and a cover in conflict keeps a file from being a delete candidate
+// (docs/design/covers.md, Sharing).
+func TestCoversForTheJournal(t *testing.T) {
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("bill", "h1")}})
+	id := e.known()["bill"].FileID
+	before, err := e.s.Latest(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := covers.Parse("2026-10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.SetFiles(e.ctx, []int64{id}, SetValues{Covers: c, SetCovers: true}, coversNow, coversToday,
+		SetOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	evs, err := e.s.ReviewsSince(e.ctx, before.Reviews)
+	if err != nil || len(evs) != 1 || evs[0].Covers != "2026-10" {
+		t.Errorf("reviews: %+v, %v; want one with covers 2026-10", evs, err)
+	}
+	if v, ok, err := e.s.Values(e.ctx, id); err != nil || !ok || v.Covers != c {
+		t.Errorf("values: %+v, %v, %v; want covers %+v", v, ok, err, c)
+	}
+	if !decisionInConflict([]string{"tag:a:b", "covers"}) {
+		t.Error("a cover in conflict does not keep a file")
+	}
+}

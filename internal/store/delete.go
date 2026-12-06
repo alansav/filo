@@ -353,10 +353,11 @@ func (s *Store) DeletedByHash(ctx context.Context, hashes []string) (map[string]
 	return out, nil
 }
 
-// decisionInConflict reports whether keys (a file's keys in conflict) hold its date, its retention or its trigger.
+// decisionInConflict reports whether keys (a file's keys in conflict) hold its date, its retention, its trigger or its
+// cover.
 func decisionInConflict(keys []string) bool {
 	for _, k := range keys {
-		if k == "date" || k == "retention" || k == "trigger" {
+		if k == "date" || k == "retention" || k == "trigger" || k == "covers" {
 			return true
 		}
 	}
