@@ -56,8 +56,10 @@ retention period (`7y`), hence the name `covers`.
   March". Not repeatable (an OR is two runs, as for every condition), and it combines with `--name` and `--tag`
   (AND). A file with no `covers` never matches. **`--no-covers`** finds the files with none (the to-do list, as
   `--no-tag sender:` is); it and `--covers` together are a usage error. A file's hard links are one file, as for
-  tags: found if one link's cover overlaps, and by `--no-covers` only if no link has one. See [Finding
-  files](finding-files.md).
+  tags: found if one link's cover overlaps, and by `--no-covers` only if no link has one. In a terminal, a row
+  shows the file's cover among Filo's own notes, first, in its shortest spelling (`sender:British Gas; type:bill
+  (covers 2026-10)`; with no tag, `covers 2026-10`), so a search by date shows what each file covers; a file whose
+  links have different covers shows each (`covers 2026-10, 2026-11`). See [Finding files](finding-files.md).
 
   | file's covers | `--covers 2026-03` | `--covers 2026-03-31..2026-04-02` |
   |---|---|---|
