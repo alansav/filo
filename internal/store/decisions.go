@@ -502,7 +502,8 @@ func (s *Store) Values(ctx context.Context, fileID int64) (FileValues, bool, err
 	var v FileValues
 	var policy sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT coalesce(f.file_date, ''), coalesce(f.retention, ''), p.name,
-		coalesce(p.value, ''), coalesce(`+triggerCellSQL+`, ''), coalesce(f.hash, ''), `+coversFields+`, f.deleted_utc IS NOT NULL,
+		coalesce(p.value, ''), coalesce(`+triggerCellSQL+`, ''), coalesce(f.hash, ''), `+coversFields+`,
+		f.deleted_utc IS NOT NULL,
 		EXISTS (SELECT 1 FROM paths x WHERE x.file_id = f.id AND x.valid_to_scan IS NULL)
 		FROM files f LEFT JOIN policies p ON p.id = f.policy_id`+triggerJoin+`WHERE f.id = ?`, fileID).Scan(&v.FileDate,
 		&v.Retention, &policy, &v.PolicyValue, &v.Trigger, &v.Hash, &v.Covers.From, &v.Covers.To, &v.Deleted, &v.Present)
