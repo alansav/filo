@@ -9,11 +9,17 @@ import (
 	"time"
 )
 
+// scanDay matches the dates the tour's scans write, which are the real day: only there, so a fixed date in the tour
+// that happens to be today is left as it is.
+var scanDay = regexp.MustCompile(`(unchanged since the last scan \(|first seen  )\d{4}-\d\d-\d\d`)
+
 // TestReadmeTour: the tour in README.md, run in order on an invented home directory, at a terminal (paths show as
-// ~/…), with the register where Filo keeps it by default (~/.local/share/filo/filo.db), so no --db is shown. Its
-// output is testdata/readme-tour.txt, and the README's output blocks are excerpts of it
+// ~/…), with FILO_DB naming the register's default place (~/.local/share/filo/filo.db), so no --db is shown (the
+// default itself is found from the process's environment, which a test does not change; TestDefaultDBPath covers
+// it). Its output is testdata/readme-tour.txt, and the README's output blocks are excerpts of it
 // (TestDesignExamplesAreGoldenOutput reads README.md too). The times of the scans, which are the real time, are shown
-// as 09:30 on the tour's day.
+// as 09:30 on the tour's day, their durations as under 0.1 s, and the home directory, where Filo prints it in full,
+// as /home/you.
 func TestReadmeTour(t *testing.T) {
 	ct := newCLITest(t)
 	day := time.Date(2026, 12, 6, 12, 0, 0, 0, time.Local)
@@ -103,8 +109,7 @@ func TestReadmeTour(t *testing.T) {
 		}
 		return day0 + " 09:30"
 	})
-	out = strings.ReplaceAll(out, time.Now().Format("2006-01-02"), day0)
-	out = strings.ReplaceAll(out, ct.root+string(filepath.Separator), "~/")
-	out = strings.ReplaceAll(out, ct.root, "~")
-	golden(t, "readme-tour.txt", ct.root, out)
+	out = scanDay.ReplaceAllString(out, "${1}"+day0)
+	out = took.ReplaceAllString(out, "under 0.1 s")
+	golden(t, "readme-tour.txt", ct.root, strings.ReplaceAll(out, ct.root, "/home/you"))
 }

@@ -162,7 +162,7 @@ Export #1   3 files . ~, under Downloads/
   - 3 without a retention, 0 with one
   - 0 tagged, 3 without a tag
 
-Next: fill in retention (7y, 18m, forever or a date) and tags (key:value or a bare value, separated by ;), or correct a name or a directory, then filo update ~/downloads.csv
+Next: fill in retention (7y, 18m, forever or a date) and tags (key:value or a bare value, separated by ;), or correct a name or a directory, then filo update /home/you/downloads.csv
 
 $ filo update ~/downloads.csv
 Update   downloads.csv . export #1 . 3 rows . ~
