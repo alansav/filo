@@ -48,7 +48,6 @@ Kept in step with the headings: an item added, renamed or removed changes its li
     - [24. A root's last whole scan (V3, C1)](#24-a-roots-last-whole-scan-v3-c1)
     - [Later a. `filo find`, the query view (V6, C3)](#later-a-filo-find-the-query-view-v6-c3)
   - [Bugs](#bugs)
-    - [25. Paths inside notes and reasons as structured parts (V2, C4)](#25-paths-inside-notes-and-reasons-as-structured-parts-v2-c4)
   - [Documentation](#documentation)
     - [9d. Backing up the snapshots (V4, C1)](#9d-backing-up-the-snapshots-v4-c1)
   - [Development](#development)
