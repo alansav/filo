@@ -265,7 +265,7 @@ func setValues(fs *flag.FlagSet, f setFlags) (store.SetValues, error) {
 			return v, usageError{fmt.Sprintf("--trigger: %v", err)}
 		case name == "":
 			return v, usageError{"--trigger needs a trigger's name, or a period after it, such as 1y after " +
-				"prius-sold (--no-trigger removes it)"}
+				"car-sold (--no-trigger removes it)"}
 		}
 		v.Trigger, v.TriggerAfter, v.SetTrigger = name, after, true
 	}

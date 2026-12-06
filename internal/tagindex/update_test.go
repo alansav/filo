@@ -98,7 +98,7 @@ func TestUpdate(t *testing.T) {
 	e.write("bills/gas.pdf", "gas")
 	e.write("bills/water.pdf", "water")
 	e.scan()
-	e.tag("bills/gas.pdf", "sender:British Gas")
+	e.tag("bills/gas.pdf", "sender:Acme Energy")
 	now := time.Date(2026, 11, 22, 14, 3, 0, 0, time.UTC)
 	rt, err := e.s.RootAt(e.ctx, e.root)
 	if err != nil {
@@ -136,7 +136,7 @@ func TestUpdate(t *testing.T) {
 	}
 
 	// A tag changes: the pages are written again.
-	e.tag("bills/water.pdf", "sender:Thames Water")
+	e.tag("bills/water.pdf", "sender:Riverside Water")
 	o, err = Update(e.ctx, e.s, e.index("bills", "index"), false, now, nil)
 	if err != nil || o.Skipped || o.Result.Written == 0 || o.Data.Tags() != 2 {
 		t.Errorf("update after tagging: %+v, %v", o, err)

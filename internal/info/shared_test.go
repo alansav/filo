@@ -17,7 +17,7 @@ func TestShared(t *testing.T) {
 	ds := []store.Decision{
 		dec("date", "2026-01-01", "L"), dec("retention", "7y", "L"), dec("retention", "forever", "D"),
 		dec("tag:bill", "bill", "L"), dec("tag:bill", "Bill", "D"), dec("tag:draft", "", "D"),
-		dec("tag:sender:edf", "sender:EDF", "L"), dec("tag:sender:engie", "sender:Engie", "X"),
+		dec("tag:sender:zap", "sender:ZAP", "L"), dec("tag:sender:volta", "sender:Volta", "X"),
 	}
 	got := shared(ds, map[string]string{"L": "laptop", "D": "desktop"}, []string{"tag:sender"})
 	want := []Shared{
@@ -27,8 +27,8 @@ func TestShared(t *testing.T) {
 		{What: "tag", Value: "bill", Device: "laptop"},
 		{What: "tag", Value: "Bill", Device: "desktop"},
 		{What: "tag", Value: "draft removed", Device: "desktop"},
-		{What: "tag", Value: "sender:EDF", Device: "laptop", Conflict: true},
-		{What: "tag", Value: "sender:Engie", Device: "X", Conflict: true},
+		{What: "tag", Value: "sender:ZAP", Device: "laptop", Conflict: true},
+		{What: "tag", Value: "sender:Volta", Device: "X", Conflict: true},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("%d shared, want %d: %+v", len(got), len(want), got)

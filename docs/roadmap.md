@@ -49,7 +49,6 @@ Kept in step with the headings: an item added, renamed or removed changes its li
     - [Later a. `filo find`, the query view (V6, C3)](#later-a-filo-find-the-query-view-v6-c3)
   - [Bugs](#bugs)
   - [Documentation](#documentation)
-    - [56. A fuller Quick Start in the README (V4, C2)](#56-a-fuller-quick-start-in-the-readme-v4-c2)
   - [Development](#development)
     - [57. Package tests for the logic moved out of the CLI (V3, C2)](#57-package-tests-for-the-logic-moved-out-of-the-cli-v3-c2)
     - [50. macOS support (V4, C5)](#50-macos-support-v4-c5)
@@ -74,8 +73,8 @@ and getting rid of it safely when its time comes. The register is how it does th
 
 ### The goal: finding files by tags, not by directories
 Agreed 2026-11-19/20 (the "virtual file system" of commit f3b092a; not a file system, see above). Received files
-land in one simple, stable structure (`received/YYYY/MM/YYYY-MM-DD British Gas Bill for October 2026.pdf`, 17b). The
-person tags files in Filo (`sender:British Gas`, `type:bill`, `project:house sale`) and finds them by tag rather
+land in one simple, stable structure (`received/YYYY/MM/YYYY-MM-DD Acme Energy Bill for October 2026.pdf`, 17b). The
+person tags files in Filo (`sender:Acme Energy`, `type:bill`, `project:house sale`) and finds them by tag rather
 than by a directory tree, from the command line or through a list piped to standard tools. A project is a tag, and
 Filo can write a markdown note linking to its files. Tagging happens on any device: after a first pass that tags
 everything, the routine is to drop a file in the inbox, tag it, and move it to `received/YYYY/MM/`. **Everything
@@ -91,8 +90,8 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
-Picked on 2026-12-06, in this order: 56 (a fuller Quick Start in the README), 57 (package tests for the logic moved
-out of the CLI) and 55 (reviewing files in force).
+Picked on 2026-12-06, in this order: 57 (package tests for the logic moved out of the CLI) and 55 (reviewing files
+in force); a third is to be picked.
 
 ## Items
 
@@ -128,10 +127,10 @@ rest. A suggestion only, never applied on its own. Worth less since records are 
 (`00-records/YYYY/MM/`), where a directory no longer says what kind of file it holds.
 
 #### 17b. File rules (V6, C5)
-Rules on file names rather than directories: a rule matches a name pattern (`BritishGas-*-YYYYMMDD.pdf` in
-`00-inbox`) and pre-fills the export with what it proposes: the `name` (`YYYY-MM-DD British Gas Bill Period.pdf`),
+Rules on file names rather than directories: a rule matches a name pattern (`AcmeEnergy-*-YYYYMMDD.pdf` in
+`00-inbox`) and pre-fills the export with what it proposes: the `name` (`YYYY-MM-DD Acme Energy Bill Period.pdf`),
 the `directory` (`00-records/YYYY/MM`), the `file_date`, the retention and tags (also from the deferred improvements:
-rules that tag by name pattern, `*British Gas*` gives `sender:British Gas`). Nothing moves before the person has seen
+rules that tag by name pattern, `*Acme Energy*` gives `sender:Acme Energy`). Nothing moves before the person has seen
 it: they read the CSV, correct it, and `filo update` lists every rename and move and asks, as today. Absorbs 34
 (received documents, from 2026-11-19), whose convention it serves:
 - **Inbox.** One directory where everything received lands. Each file is renamed `YYYY-MM-DD sender
@@ -143,7 +142,7 @@ it: they read the CSV, correct it, and `filo update` lists every rename and move
 - **Inbox ageing.** A report line for files in the inbox longer than N days, from `first_seen_scan`, so the inbox
   does not become a new pile. Needs a root setting that marks a directory as an inbox.
 - **Default and required attributes** (added 2026-12-01; builds on the tag key definitions, `design/tags.md`). A rule
-  names `key:value` tags with a default value (`sender:British Gas`), pre-filled in the export for the person to
+  names `key:value` tags with a default value (`sender:Acme Energy`), pre-filled in the export for the person to
   correct, or keys a file must have (`period_from`, `period_to`). A missing required value is a reminder, never a
   blocker, as "new, needs a date" is: the report counts the files that lack one ("12 files need `period_from`"), the
   export shows each row's missing keys, and `filo update` refuses a row that clears one. No prompting file by file: the
@@ -172,6 +171,11 @@ A large item: broken down into smaller ones when it is picked.
 `filo export --links`: a column whose cell opens the file (and, for duplicates, its directory) from the spreadsheet,
 so copies can be checked with a click. Mainly for duplicates. Whether a spreadsheet makes such a cell clickable is to
 be checked in Calc first; the column is display-only, and file names inside it are untrusted.
+To investigate (2026-12-06): a cell `=HYPERLINK("file://PATH/FILENAME", "Open")`. It is a formula on purpose, the one
+cell exempt from the formula guard (`internal/sheet`), so the path must be percent-encoded into the URL (a `"` or a
+control character in a name must not end the string or the cell), and the column ignored by `filo update`. To check:
+whether Calc evaluates a formula from an imported CSV, what it does with a `file://` link (opens the file in its
+application, or in Calc), and the same in other spreadsheets the person uses.
 
 #### 21. Script mode (V4, C7)
 For the cautious: instead of acting, Filo writes a script that does it, for the person to read and run (`filo dispose
@@ -319,14 +323,7 @@ What Filo does wrong today. None known.
 
 Work on the documents alone, no code.
 
-#### 56. A fuller Quick Start in the README (V4, C2)
-Proposed by the person on 2026-12-06. The Quick Start shows only the CSV route (`export`, a spreadsheet, `update`),
-so a newcomer works in bulk before knowing what a retention or a tag does. Make it a simple stepping stone: add a
-root and read the report; then one file by hand (`filo info`, `filo file set --retention`, its `file_date`, `filo
-tag`, `filo find --tag`), with how each works; then naming a decision (a policy, a directory rule); then the CSV as
-the same decisions for many files at once; then `filo dispose`; then one line pointing to the rest (triggers,
-covers, duplicates, tag indexes, synced directories, `filo help`). Short blocks, not a manual; every example run
-against a throwaway tree, so the output shown is real.
+None planned.
 
 ### Development
 

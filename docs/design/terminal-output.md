@@ -114,6 +114,11 @@ command's output with them. The examples here are excerpts of them.
     (the help pages), the prose says which command the example is.
   - **`TestDesignExamplesAreGoldenOutput`** (`internal/cli`) reads `docs/design/*.md` and every golden file, and fails
     with the document, the line and the first line of the example that no golden holds after the lines before it.
+  - **`README.md` is held to the same rule**: its output blocks are excerpts of
+    `internal/cli/testdata/readme-tour.txt`, written by `TestReadmeTour`, which runs the README's tour in order on an
+    invented home directory (`HOME` pointed at it, so paths show as `~/…`, and as `/home/you/…` where Filo prints them
+    in full; `FILO_DB` naming the register's default place, so no `--db` is shown). The tour shows invented files, not
+    test data; the real time of a scan is shown as 09:30 on the tour's day.
   - **Every command has golden output**: each group and verb listed in `internal/cli/help.go` (the one list of
     commands) appears as a `$ filo GROUP VERB` line in some golden file, and a test fails when one does not. So every
     golden file except the help pages shows each command it runs as a `$ filo …` line, written by its test, and a new

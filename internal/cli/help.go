@@ -70,7 +70,7 @@ var overview = struct {
 			{Name: "info PATH...", Text: "everything filo holds about a file or directory: retention, history, copies"},
 			{Name: "file set FILE... [flags]", Text: "set files' file_date, retention or duplicates decision"},
 			{Name: "file get FILE... --FIELD...", Text: "print fields of files, for scripts: --retention, --keep-until …"},
-			{Name: "tag|untag FILE... TAG...", Text: "give files tags, such as sender:British Gas or urgent, or remove them"},
+			{Name: "tag|untag FILE... TAG...", Text: "give files tags, such as sender:Acme Energy or urgent, or remove them"},
 			{Name: "tags", Text: "list the tags in use, with how many files have each"},
 			{Name: "tags info KEY:", Text: "show a key's definition, its values and those that do not fit"},
 			{Name: "tags set|add|remove", Text: "set a key's type (date, string, list) or once or several, change a " +
@@ -422,7 +422,7 @@ var commandHelps = map[string]commandHelp{
 			"filo triggers info NAME",
 		},
 		before: []string{
-			"A trigger is an event a file is kept until, such as prius-sold: typed in the trigger column of the " +
+			"A trigger is an event a file is kept until, such as car-sold: typed in the trigger column of the " +
 				"CSV from filo export (NAME, or 1y after NAME), or given with filo file set --trigger. Filo never " +
 				"finds out that it happened: you say so. Until it fires the file is kept by its retention alone " +
 				"(a blank retention or forever: kept, waiting); once it fires, the file ends at the earlier of its " +
@@ -448,7 +448,7 @@ var commandHelps = map[string]commandHelp{
 			{Name: "--waiting", Text: "list: the waiting triggers, due or not"},
 			{Name: "--due", Text: "list: the waiting triggers due for review"},
 			{Name: "--fired", Text: "list: the fired triggers, with the files left to dispose of"},
-			{Name: "--description TEXT", Text: "add and set: what it waits for (when the DVLA confirms the Prius is sold)"},
+			{Name: "--description TEXT", Text: "add and set: what it waits for (when the sale of the car is confirmed)"},
 			{Name: "--review PERIOD", Text: "add and set: how often to review it while it waits (default 3m)"},
 			{Name: "--next DATE|PERIOD",
 				Text: "add: its first review, a date or a period from today (default: the review period from today); " +
@@ -491,14 +491,14 @@ var commandHelps = map[string]commandHelp{
 	"tag": {
 		usage: []string{"filo tag FILE... TAG...", "filo untag FILE... TAG..."},
 		before: []string{
-			"Gives each file the tags, or removes them. A tag is key:value (sender:British Gas, project:house " +
+			"Gives each file the tags, or removes them. A tag is key:value (sender:Acme Energy, project:house " +
 				"sale) or a bare value (urgent); a file can have any number, and several values for one key. The " +
 				"files come first: the arguments that are on the disk are files, and the first that is not starts " +
 				"the tags, so quote a tag with spaces. A tag that is also the name of something in the current " +
 				"directory is read as a file: run filo from another directory.",
 			"Spelling: the first colon ends the key when what is before it is letters, digits, - and _ with a " +
 				"letter (10:30 call is a bare tag). Keys are lower case; values keep the case first typed, and match " +
-				"in any case: once a file has sender:British Gas, sender:british gas gives another file the same " +
+				"in any case: once a file has sender:Acme Energy, sender:acme energy gives another file the same " +
 				"tag (filo tags rename changes the spelling). Spaces in a value are trimmed and runs of them made " +
 				"one. A tag cannot hold ; or *, and needs a value: sender: alone is a search, or for untag every " +
 				"value of the key.",
@@ -531,7 +531,7 @@ var commandHelps = map[string]commandHelp{
 				"remove KEY: removes a definition you set (or one another device deduced), once no file has the key. None of them changes a tag, so " +
 				"none asks.",
 			"tags rename gives every file that has OLD the tag NEW instead, spelled as typed: it fixes a typo in a " +
-				"key or a value, or changes only the case (sender:british gas to sender:British Gas). With key: for " +
+				"key or a value, or changes only the case (sender:acme energy to sender:Acme Energy). With key: for " +
 				"both (sendr: sender:) it renames the key of every value. A file that has both keeps one.",
 			"When NEW is a tag (or key) some file has already, the two merge and cannot be told apart again, so " +
 				"rename shows how many files have each and asks first; no terminal and no -y changes nothing.",
@@ -674,7 +674,7 @@ var commandHelps = map[string]commandHelp{
 					{Name: "--no-file-date", Text: "clear the file_date (refused where a period needs it)"},
 					{Name: "--retention R", Text: "a period, forever, a date or a policy's name"},
 					{Name: "--no-retention", Text: "clear the retention: the files need one again"},
-					{Name: "--trigger CELL", Text: "a trigger's name, or a period after it (1y after prius-sold)"},
+					{Name: "--trigger CELL", Text: "a trigger's name, or a period after it (1y after car-sold)"},
 					{Name: "--no-trigger", Text: "remove the trigger: the files fall back to their retention"},
 					{Name: "--covers WHEN", Text: "the dates the files cover (2026-10, 2026-04-06..2027-04-05)"},
 					{Name: "--no-covers", Text: "clear the cover (refused where a period counts from it alone)"},

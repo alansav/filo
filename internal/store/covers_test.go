@@ -156,7 +156,7 @@ func TestCoversStatus(t *testing.T) {
 		e.onCover(n, "2026-12-06..")
 	}
 	e.onCover("policy-closed", "2026-04-06..2027-04-05")
-	e.onTrigger("fired", "prius-sold", "", "2026-11-01")
+	e.onTrigger("fired", "car-sold", "", "2026-11-01")
 	if _, err := workOut(e, `1`); err != nil {
 		t.Fatal(err)
 	}

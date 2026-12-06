@@ -85,9 +85,9 @@ the tool for many). Replaces "Later b, setting dates in place".
   under it, so only titles start at the left edge. Order: File, Retention, Copies. One `Next:` line at the end.
 
   ```
-  [1/3] 2022-01 British Gas.pdf   kept until 2029-01-31 . 8 B . <root>/bills
+  [1/3] 2022-01 Acme Energy.pdf   kept until 2029-01-31 . 8 B . <root>/bills
     File
-      path        <root>/bills/2022-01 British Gas.pdf
+      path        <root>/bills/2022-01 Acme Energy.pdf
       root        <root>
       size        8 B
       modified    <time>   unchanged since the last scan (<today>)
@@ -140,7 +140,7 @@ the tool for many). Replaces "Later b, setting dates in place".
     Directories   1
       2023/   1 file . 8 B   [!] 1 needs a decision
     Files   2
-      2022-01 British Gas.pdf    8 B   kept until 2029-01-31 . has copies
+      2022-01 Acme Energy.pdf    8 B   kept until 2029-01-31 . has copies
       2025-03 Water.pdf         10 B   [!] undated
 
   Next: filo info FILE for one file, filo file set FILE... to change files (filo help file for more)
@@ -172,7 +172,7 @@ the tool for many). Replaces "Later b, setting dates in place".
       home/backup/   1 file . [!] 1 needs a decision
         2022-01.pdf   8 B   [!] undated . has copies
       home/bills/   2 files . [!] 1 needs a decision
-        2022-01 British Gas.pdf    8 B   kept until 2029-01-31 . has copies
+        2022-01 Acme Energy.pdf    8 B   kept until 2029-01-31 . has copies
         2025-03 Water.pdf         10 B   [!] undated
       home/bills/2023/   1 file . [!] 1 needs a decision
         rule * -> bills (7y)

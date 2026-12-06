@@ -137,14 +137,14 @@ func TestRetentionAndTagsAreShared(t *testing.T) {
 		t.Fatal("b wrote a's decision to its own journal")
 	}
 	// b tags the file; a gets the tag.
-	tg, _ := tags.Parse("sender:British Gas")
+	tg, _ := tags.Parse("sender:Acme Energy")
 	if _, err := b.s.TagFiles(ctx, []int64{b.file("bills/gas.pdf")}, []tags.Tag{tg}, t0.Add(4*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	b.publish(t0.Add(4 * time.Minute))
 	syncFilo(t, b, a)
 	a.imp(t0.Add(5 * time.Minute))
-	if got := a.tags("bills/gas.pdf"); len(got) != 1 || got[0] != "sender:British Gas" {
+	if got := a.tags("bills/gas.pdf"); len(got) != 1 || got[0] != "sender:Acme Energy" {
 		t.Fatalf("a's tags = %q", got)
 	}
 }
@@ -349,7 +349,7 @@ func TestDerivedID(t *testing.T) {
 func TestTagSpelledOtherwiseIsNoConflict(t *testing.T) {
 	ctx := context.Background()
 	a, b := pair(t, map[string]string{"x.pdf": "x"})
-	for n, spelled := range map[*node]string{a: "sender:British Gas", b: "sender:british gas"} {
+	for n, spelled := range map[*node]string{a: "sender:Acme Energy", b: "sender:acme energy"} {
 		tg, _ := tags.Parse(spelled)
 		if _, err := n.s.TagFiles(ctx, []int64{n.file("x.pdf")}, []tags.Tag{tg}, t0); err != nil {
 			t.Fatal(err)

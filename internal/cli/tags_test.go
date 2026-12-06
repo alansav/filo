@@ -15,17 +15,17 @@ func TestTagsGolden(t *testing.T) {
 		t.Helper()
 		out.WriteString("$ filo " + title + "\n" + filo(ExitOK, "y\n", true, args...).stdout + "\n") // a merge: yes
 	}
-	sep, oct := in("received/2026/09/2026-09-02 British Gas Bill.pdf"), in("received/2026/10/2026-10-03 British Gas Bill.pdf")
+	sep, oct := in("received/2026/09/2026-09-02 Acme Energy Bill.pdf"), in("received/2026/10/2026-10-03 Acme Energy Bill.pdf")
 	step("tags (none yet)", "tags")
-	filo(ExitOK, "", false, "tag", sep, oct, "sender:british gas", "type:bill")
-	filo(ExitOK, "", false, "tag", in("notes/ideas.txt"), "sendr:British Gaz", "urgent")
+	filo(ExitOK, "", false, "tag", sep, oct, "sender:acme energy", "type:bill")
+	filo(ExitOK, "", false, "tag", in("notes/ideas.txt"), "sendr:Acme Enrgy", "urgent")
 	step("tags", "tags")
-	step("tags rename 'sendr:British Gaz' 'sendr:British Gas'", "tags", "rename", "sendr:British Gaz",
-		"sendr:British Gas")
-	step("tags rename 'sender:british gas' 'sender:British Gas'", "tags", "rename", "sender:british gas",
-		"sender:British Gas")
+	step("tags rename 'sendr:Acme Enrgy' 'sendr:Acme Energy'", "tags", "rename", "sendr:Acme Enrgy",
+		"sendr:Acme Energy")
+	step("tags rename 'sender:acme energy' 'sender:Acme Energy'", "tags", "rename", "sender:acme energy",
+		"sender:Acme Energy")
 	step("tags rename sendr: sender:", "tags", "rename", "sendr:", "sender:")
-	step("tags rename type:bill 'sender:British Gas' (merging)", "tags", "rename", "type:bill", "sender:British Gas")
+	step("tags rename type:bill 'sender:Acme Energy' (merging)", "tags", "rename", "type:bill", "sender:Acme Energy")
 	step("tags rename urgent urgent", "tags", "rename", "urgent", "urgent")
 	filo(ExitOK, "", false, "tag", in("notes/ideas.txt"), "kind:bill", "type:bill")
 	filo(ExitOK, "", false, "tag", sep, "type:bill")
@@ -59,7 +59,7 @@ func TestTagsGolden(t *testing.T) {
 func TestTagsRenameAsksBeforeMerging(t *testing.T) {
 	ct := newTagTest(t)
 	filo, in := ct.filo, ct.in
-	sep, oct := in("received/2026/09/2026-09-02 British Gas Bill.pdf"), in("received/2026/10/2026-10-03 British Gas Bill.pdf")
+	sep, oct := in("received/2026/09/2026-09-02 Acme Energy Bill.pdf"), in("received/2026/10/2026-10-03 Acme Energy Bill.pdf")
 	filo(ExitOK, "", false, "tag", sep, "type:bill")
 	filo(ExitOK, "", false, "tag", oct, "type:invoice")
 	tagsNow := func() string { return filo(ExitOK, "", false, "tags").stdout }
@@ -88,8 +88,8 @@ func TestTagsRenameAsksBeforeMerging(t *testing.T) {
 func TestTagsListsKeys(t *testing.T) {
 	ct := newTagTest(t)
 	filo, in := ct.filo, ct.in
-	sep, oct, note := in("received/2026/09/2026-09-02 British Gas Bill.pdf"),
-		in("received/2026/10/2026-10-03 British Gas Bill.pdf"), in("notes/ideas.txt")
+	sep, oct, note := in("received/2026/09/2026-09-02 Acme Energy Bill.pdf"),
+		in("received/2026/10/2026-10-03 Acme Energy Bill.pdf"), in("notes/ideas.txt")
 	filo(ExitOK, "", false, "tag", sep, "paid:2026-09-20", "invoice:00123", "urgent")
 	filo(ExitOK, "", false, "tag", oct, "paid:2026-10-21", "invoice:00124")
 	filo(ExitOK, "", false, "tag", note, "project:house", "project:car")
@@ -114,7 +114,7 @@ func TestTagsListsKeys(t *testing.T) {
 func TestTagsInfo(t *testing.T) {
 	ct := newTagTest(t)
 	filo, in := ct.filo, ct.in
-	filo(ExitOK, "", false, "tag", in("received/2026/09/2026-09-02 British Gas Bill.pdf"), "paid:2026-09-20")
+	filo(ExitOK, "", false, "tag", in("received/2026/09/2026-09-02 Acme Energy Bill.pdf"), "paid:2026-09-20")
 	ct.write("copies/a.txt", "same")
 	ct.write("copies/b.txt", "same")
 	filo(ExitOK, "", false, "scan")
@@ -147,7 +147,7 @@ func TestTagsInfo(t *testing.T) {
 func TestTagsSetAddRemove(t *testing.T) {
 	ct := newTagTest(t)
 	filo, in := ct.filo, ct.in
-	sep, oct := in("received/2026/09/2026-09-02 British Gas Bill.pdf"), in("received/2026/10/2026-10-03 British Gas Bill.pdf")
+	sep, oct := in("received/2026/09/2026-09-02 Acme Energy Bill.pdf"), in("received/2026/10/2026-10-03 Acme Energy Bill.pdf")
 	filo(ExitOK, "", false, "tag", sep, "type:bill", "ref:soon")
 	filo(ExitOK, "", false, "tag", oct, "type:Receipt", "ref:2026-10-21", "project:a", "project:b")
 	var out strings.Builder

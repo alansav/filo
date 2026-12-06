@@ -45,18 +45,18 @@ func (n *node) fire(name, date string, at time.Time) {
 func TestTriggerCellIsShared(t *testing.T) {
 	ctx := context.Background()
 	a, b := pair(t, map[string]string{"car/v5c.pdf": "v5c"})
-	a.setTrigger("car/v5c.pdf", "1y after prius-sold", t0.Add(time.Minute))
+	a.setTrigger("car/v5c.pdf", "1y after car-sold", t0.Add(time.Minute))
 	syncFilo(t, a, b)
 	if dr := b.imp(t0.Add(2 * time.Minute)); dr.Waiting != 0 || dr.Conflicts != 0 || len(dr.Problems) != 0 {
 		t.Fatalf("b's import: %+v", dr)
 	}
-	if v := b.values("car/v5c.pdf"); v.Trigger != "1y after prius-sold" {
+	if v := b.values("car/v5c.pdf"); v.Trigger != "1y after car-sold" {
 		t.Fatalf("b's file: trigger %q", v.Trigger)
 	}
-	if tr, err := b.s.Trigger(ctx, "prius-sold"); err != nil || tr.Fired != "" {
+	if tr, err := b.s.Trigger(ctx, "car-sold"); err != nil || tr.Fired != "" {
 		t.Fatalf("b's trigger: %+v, %v", tr, err)
 	}
-	if _, err := a.s.RemoveTrigger(ctx, "prius-sold", t0.Add(3*time.Minute)); err != nil {
+	if _, err := a.s.RemoveTrigger(ctx, "car-sold", t0.Add(3*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	a.publish(t0.Add(3 * time.Minute))
@@ -74,17 +74,17 @@ func TestTriggerCellConflictTakesTheLaterEnd(t *testing.T) {
 	ctx := context.Background()
 	a, b := pair(t, map[string]string{"x.pdf": "x", "y.pdf": "y"})
 	for _, n := range []*node{a, b} {
-		if _, err := n.s.AddTrigger(ctx, store.NewTrigger{Name: "prius-sold"}, "2026-11-28", t0); err != nil {
+		if _, err := n.s.AddTrigger(ctx, store.NewTrigger{Name: "car-sold"}, "2026-11-28", t0); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := n.s.AddTrigger(ctx, store.NewTrigger{Name: "lease"}, "2026-11-28", t0); err != nil {
 			t.Fatal(err)
 		}
-		n.fire("prius-sold", "2026-03-01", t0)
+		n.fire("car-sold", "2026-03-01", t0)
 	}
-	a.setTrigger("x.pdf", "prius-sold", t0.Add(time.Minute))
-	b.setTrigger("x.pdf", "1y after prius-sold", t0.Add(time.Minute))
-	a.setTrigger("y.pdf", "1y after prius-sold", t0.Add(time.Minute))
+	a.setTrigger("x.pdf", "car-sold", t0.Add(time.Minute))
+	b.setTrigger("x.pdf", "1y after car-sold", t0.Add(time.Minute))
+	a.setTrigger("y.pdf", "1y after car-sold", t0.Add(time.Minute))
 	b.setTrigger("y.pdf", "lease", t0.Add(time.Minute))
 	syncFilo(t, a, b)
 	syncFilo(t, b, a)
@@ -92,7 +92,7 @@ func TestTriggerCellConflictTakesTheLaterEnd(t *testing.T) {
 		if dr := n.imp(t0.Add(2 * time.Minute)); dr.Conflicts != 2 {
 			t.Fatalf("%s: %d conflicts", n.name, dr.Conflicts)
 		}
-		if x, y := n.values("x.pdf"), n.values("y.pdf"); x.Trigger != "1y after prius-sold" || y.Trigger != "lease" {
+		if x, y := n.values("x.pdf"), n.values("y.pdf"); x.Trigger != "1y after car-sold" || y.Trigger != "lease" {
 			t.Fatalf("%s: the later end: x %q, y %q", n.name, x.Trigger, y.Trigger)
 		}
 		conf, _ := n.s.ConflictedFiles(ctx)
@@ -115,7 +115,7 @@ func TestTriggerCellWaitsForItsContent(t *testing.T) {
 	a, b := pair(t, map[string]string{"x.pdf": "x"})
 	b.write("x.pdf", "edited")
 	b.scan()
-	a.setTrigger("x.pdf", "prius-sold", t0.Add(time.Minute))
+	a.setTrigger("x.pdf", "car-sold", t0.Add(time.Minute))
 	syncFilo(t, a, b)
 	if dr := b.imp(t0.Add(2 * time.Minute)); dr.Waiting != 1 {
 		t.Fatalf("b's import: %+v", dr)
@@ -170,39 +170,39 @@ func exchange(t *testing.T, a, b *node, at time.Time) {
 func TestTriggerIsShared(t *testing.T) {
 	ctx := context.Background()
 	a, b := pair(t, map[string]string{"car/v5c.pdf": "v5c"})
-	if _, err := a.s.AddTrigger(ctx, store.NewTrigger{Name: "prius-sold", Description: "when the DVLA confirms",
+	if _, err := a.s.AddTrigger(ctx, store.NewTrigger{Name: "car-sold", Description: "when the sale of the car is confirmed",
 		Review: "1m", NextReview: "2027-01-15"}, "2026-11-28", t0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.s.AddTrigger(ctx, store.NewTrigger{Name: "lease"}, "2026-11-28", t0); err != nil {
 		t.Fatal(err)
 	}
-	a.setTrigger("car/v5c.pdf", "1y after prius-sold", t0.Add(time.Minute))
+	a.setTrigger("car/v5c.pdf", "1y after car-sold", t0.Add(time.Minute))
 	// b has a file of its own, outside the synced directory, waiting for the same trigger.
 	b.writeAt("own.pdf", "own")
 	b.scan()
 	b.exchangeTo(a, t0.Add(2*time.Minute))
-	tr, ok := b.trigger("prius-sold")
-	if !ok || tr.Description != "when the DVLA confirms" || tr.Review != "1m" || tr.NextReview != "2027-01-15" ||
+	tr, ok := b.trigger("car-sold")
+	if !ok || tr.Description != "when the sale of the car is confirmed" || tr.Review != "1m" || tr.NextReview != "2027-01-15" ||
 		tr.Fired != "" {
 		t.Fatalf("b's trigger: %+v, %v", tr, ok)
 	}
 	if strings.Contains(a.journalText(), "lease") {
 		t.Fatal("a trigger no file in the synced directory uses was written to the journal")
 	}
-	for name, want := range map[string]int{"prius-sold": 1, "lease": 0} {
+	for name, want := range map[string]int{"car-sold": 1, "lease": 0} {
 		if sds, err := TriggerShared(ctx, a.s, name); err != nil || len(sds) != want {
 			t.Errorf("%s shared through %+v, %v; want %d", name, sds, err, want)
 		}
 	}
-	if _, err := b.s.SetFiles(ctx, []int64{b.fileAt("own.pdf")}, store.SetValues{Trigger: "prius-sold",
+	if _, err := b.s.SetFiles(ctx, []int64{b.fileAt("own.pdf")}, store.SetValues{Trigger: "car-sold",
 		SetTrigger: true}, t0, "2026-11-28", store.SetOptions{Confirm: func(store.SetResult) bool { return true }}); err != nil {
 		t.Fatal(err)
 	}
 
-	a.fire("prius-sold", "2026-03-01", t0.Add(3*time.Minute))
+	a.fire("car-sold", "2026-03-01", t0.Add(3*time.Minute))
 	exchange(t, a, b, t0.Add(4*time.Minute))
-	if tr, _ := b.trigger("prius-sold"); tr.Fired != "2026-03-01" {
+	if tr, _ := b.trigger("car-sold"); tr.Fired != "2026-03-01" {
 		t.Fatalf("b's trigger after a fired it: %+v", tr)
 	}
 	until := func(n *node, id int64) string {
@@ -231,15 +231,15 @@ func TestTriggerIsShared(t *testing.T) {
 	}
 
 	// b takes the fire back (filo triggers set --next): a waits again, and takes the next review.
-	if _, err := b.s.SetTriggerNext(ctx, "prius-sold", "2027-02-01", t0.Add(6*time.Minute)); err != nil {
+	if _, err := b.s.SetTriggerNext(ctx, "car-sold", "2027-02-01", t0.Add(6*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.s.SetTriggerDescription(ctx, "prius-sold", "the V5C is sent", t0.Add(6*time.Minute)); err != nil {
+	if _, err := b.s.SetTriggerDescription(ctx, "car-sold", "the V5C is sent", t0.Add(6*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	b.publish(t0.Add(6 * time.Minute))
 	exchange(t, a, b, t0.Add(7*time.Minute))
-	if tr, _ := a.trigger("prius-sold"); tr.Fired != "" || tr.NextReview != "2027-02-01" ||
+	if tr, _ := a.trigger("car-sold"); tr.Fired != "" || tr.NextReview != "2027-02-01" ||
 		tr.Description != "the V5C is sent" {
 		t.Fatalf("a's trigger after b took the fire back: %+v", tr)
 	}
@@ -254,26 +254,26 @@ func TestTriggerIsShared(t *testing.T) {
 func TestTriggerConflictsTakeTheSafeSide(t *testing.T) {
 	ctx := context.Background()
 	a, b := pair(t, map[string]string{"x.pdf": "x"})
-	a.setTrigger("x.pdf", "prius-sold", t0.Add(time.Minute))
+	a.setTrigger("x.pdf", "car-sold", t0.Add(time.Minute))
 	exchange(t, a, b, t0.Add(2*time.Minute))
-	if _, ok := b.trigger("prius-sold"); !ok {
+	if _, ok := b.trigger("car-sold"); !ok {
 		t.Fatal("b has no trigger")
 	}
 	// Both answer at once: a fires it (no conflict: b decided nothing about that), each says when to ask next and
 	// writes a description, and b changes the review period (no conflict either).
-	a.fire("prius-sold", "2026-03-01", t0.Add(3*time.Minute))
+	a.fire("car-sold", "2026-03-01", t0.Add(3*time.Minute))
 	for _, c := range []struct {
 		n          *node
 		next, desc string
 	}{{a, "2027-05-01", "on a"}, {b, "2027-04-01", "on b"}} {
-		if _, err := c.n.s.JournalTriggerNext(ctx, "prius-sold", c.next, t0.Add(3*time.Minute)); err != nil {
+		if _, err := c.n.s.JournalTriggerNext(ctx, "car-sold", c.next, t0.Add(3*time.Minute)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := c.n.s.SetTriggerDescription(ctx, "prius-sold", c.desc, t0.Add(3*time.Minute)); err != nil {
+		if _, err := c.n.s.SetTriggerDescription(ctx, "car-sold", c.desc, t0.Add(3*time.Minute)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := b.s.SetTriggerReview(ctx, "prius-sold", "1m", t0.Add(3*time.Minute)); err != nil {
+	if _, err := b.s.SetTriggerReview(ctx, "car-sold", "1m", t0.Add(3*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	a.publish(t0.Add(3 * time.Minute))
@@ -285,7 +285,7 @@ func TestTriggerConflictsTakeTheSafeSide(t *testing.T) {
 		desc string
 	}{{a, "on a"}, {b, "on b"}} {
 		dr := c.n.imp(t0.Add(4 * time.Minute))
-		tr, _ := c.n.trigger("prius-sold")
+		tr, _ := c.n.trigger("car-sold")
 		if tr.Fired != "2026-03-01" || tr.NextReview != "2027-04-01" || tr.Description != c.desc || tr.Review != "1m" ||
 			dr.Conflicts != 2 {
 			t.Errorf("%s: %+v, %d conflicts", c.n.name, tr, dr.Conflicts)
@@ -297,7 +297,7 @@ func TestTriggerConflictsTakeTheSafeSide(t *testing.T) {
 		t.Fatalf("a wrote a conflict's safe side to its journal:\n%s", a.journalText())
 	}
 	// filo triggers info shows each device's description.
-	sides, err := TriggerDisagreement(ctx, b.s, "prius-sold")
+	sides, err := TriggerDisagreement(ctx, b.s, "car-sold")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,25 +307,25 @@ func TestTriggerConflictsTakeTheSafeSide(t *testing.T) {
 	}
 
 	// a changes the date it fired while b takes the fire back: waiting.
-	a.fire("prius-sold", "2026-02-01", t0.Add(6*time.Minute))
-	if _, err := b.s.SetTriggerNext(ctx, "prius-sold", "2027-04-01", t0.Add(6*time.Minute)); err != nil {
+	a.fire("car-sold", "2026-02-01", t0.Add(6*time.Minute))
+	if _, err := b.s.SetTriggerNext(ctx, "car-sold", "2027-04-01", t0.Add(6*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	b.publish(t0.Add(6 * time.Minute))
 	exchange(t, a, b, t0.Add(7*time.Minute))
 	for _, n := range []*node{a, b} {
-		if tr, _ := n.trigger("prius-sold"); tr.Fired != "" {
+		if tr, _ := n.trigger("car-sold"); tr.Fired != "" {
 			t.Errorf("%s: fired %s against taken back, want waiting", n.name, tr.Fired)
 		}
 	}
 
 	// Each fires it on another date: the later. New decisions on the description and the next review resolve them.
-	a.fire("prius-sold", "2026-03-01", t0.Add(8*time.Minute))
-	b.fire("prius-sold", "2026-04-01", t0.Add(8*time.Minute))
-	if _, err := a.s.SetTriggerDescription(ctx, "prius-sold", "agreed", t0.Add(8*time.Minute)); err != nil {
+	a.fire("car-sold", "2026-03-01", t0.Add(8*time.Minute))
+	b.fire("car-sold", "2026-04-01", t0.Add(8*time.Minute))
+	if _, err := a.s.SetTriggerDescription(ctx, "car-sold", "agreed", t0.Add(8*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.s.JournalTriggerNext(ctx, "prius-sold", "2027-06-01", t0.Add(8*time.Minute)); err != nil {
+	if _, err := a.s.JournalTriggerNext(ctx, "car-sold", "2027-06-01", t0.Add(8*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	a.publish(t0.Add(8 * time.Minute))
@@ -336,7 +336,7 @@ func TestTriggerConflictsTakeTheSafeSide(t *testing.T) {
 		t.Errorf("b: %d conflicts, want 1 (fired)", dr.Conflicts)
 	}
 	for _, n := range []*node{a, b} {
-		if tr, _ := n.trigger("prius-sold"); tr.Fired != "2026-04-01" || tr.Description != "agreed" ||
+		if tr, _ := n.trigger("car-sold"); tr.Fired != "2026-04-01" || tr.Description != "agreed" ||
 			tr.NextReview != "2027-06-01" {
 			t.Errorf("%s: %+v, want fired the later 2026-04-01, agreed, 2027-06-01", n.name, tr)
 		}
@@ -348,21 +348,21 @@ func TestTriggerConflictsTakeTheSafeSide(t *testing.T) {
 func TestTriggerRemovalAndMoveAreShared(t *testing.T) {
 	ctx := context.Background()
 	a, b := pair(t, map[string]string{"x.pdf": "x", "y.pdf": "y"})
-	a.setTrigger("x.pdf", "prius-sold", t0.Add(time.Minute))
+	a.setTrigger("x.pdf", "car-sold", t0.Add(time.Minute))
 	a.setTrigger("y.pdf", "lease", t0.Add(time.Minute))
 	exchange(t, a, b, t0.Add(2*time.Minute))
-	if _, err := a.s.MoveTrigger(ctx, "prius-sodl", "x", t0); err == nil {
+	if _, err := a.s.MoveTrigger(ctx, "car-sodl", "x", t0); err == nil {
 		t.Fatal("moved a trigger that does not exist")
 	}
-	if _, err := a.s.MoveTrigger(ctx, "prius-sold", "car-sold", t0.Add(3*time.Minute)); err != nil {
+	if _, err := a.s.MoveTrigger(ctx, "car-sold", "car-sale", t0.Add(3*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	a.publish(t0.Add(3 * time.Minute))
 	exchange(t, a, b, t0.Add(4*time.Minute))
-	if _, ok := b.trigger("prius-sold"); ok {
+	if _, ok := b.trigger("car-sold"); ok {
 		t.Fatal("b still has the old name")
 	}
-	if _, ok := b.trigger("car-sold"); !ok || b.values("x.pdf").Trigger != "car-sold" {
+	if _, ok := b.trigger("car-sale"); !ok || b.values("x.pdf").Trigger != "car-sale" {
 		t.Fatalf("b after the rename: x's trigger %q", b.values("x.pdf").Trigger)
 	}
 
@@ -373,7 +373,7 @@ func TestTriggerRemovalAndMoveAreShared(t *testing.T) {
 		t0, "2026-11-28", store.SetOptions{Confirm: func(store.SetResult) bool { return true }}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"lease", "car-sold"} {
+	for _, name := range []string{"lease", "car-sale"} {
 		if _, err := a.s.RemoveTrigger(ctx, name, t0.Add(5*time.Minute)); err != nil {
 			t.Fatal(err)
 		}
@@ -381,8 +381,8 @@ func TestTriggerRemovalAndMoveAreShared(t *testing.T) {
 	a.publish(t0.Add(5 * time.Minute))
 	syncFilo(t, a, b)
 	dr := b.imp(t0.Add(6 * time.Minute))
-	if _, ok := b.trigger("car-sold"); ok {
-		t.Error("b kept car-sold, which no file of its uses any more")
+	if _, ok := b.trigger("car-sale"); ok {
+		t.Error("b kept car-sale, which no file of its uses any more")
 	}
 	if _, ok := b.trigger("lease"); !ok || b.values("y.pdf").Trigger != "" {
 		t.Errorf("b: lease kept %v, y's trigger %q", ok, b.values("y.pdf").Trigger)
@@ -472,14 +472,14 @@ func TestSeedingATrigger(t *testing.T) {
 		n.write("car/v5c.pdf", "v5c")
 		n.scan()
 	}
-	a.setTrigger("car/v5c.pdf", "1y after prius-sold", t0) // before any synced directory: nothing written
+	a.setTrigger("car/v5c.pdf", "1y after car-sold", t0) // before any synced directory: nothing written
 	a.mark()
 	syncFilo(t, a, b)
 	if _, notes := b.join(); len(notes) > 0 {
 		t.Fatalf("join notes: %+v", notes)
 	}
 	b.imp(t0.Add(time.Minute))
-	if v := b.values("car/v5c.pdf"); v.Trigger != "1y after prius-sold" {
+	if v := b.values("car/v5c.pdf"); v.Trigger != "1y after car-sold" {
 		t.Fatalf("b's file after joining: trigger %q, want a's seeded cell", v.Trigger)
 	}
 }

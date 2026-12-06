@@ -201,7 +201,7 @@ func splitFilesTags(pos []string) (files, typed []string, err error) {
 	return files, typed, nil
 }
 
-// tagNote is a file's tags after a path: "sender:British Gas; type:bill", or "no tags".
+// tagNote is a file's tags after a path: "sender:Acme Energy; type:bill", or "no tags".
 func tagNote(ts []tags.Tag) string {
 	if len(ts) == 0 {
 		return "no tags"

@@ -14,10 +14,10 @@ Agreed 2026-11-20, designed 2026-11-28 (roadmap 36). Tab completes Filo's comman
   the cursor (`${COMP_LINE:0:COMP_POINT}`, so Filo never has to know whether bash counts the cursor in characters or
   bytes) and the word bash will replace (`$2`), reads the answer with `mapfile` (never through
   word splitting or globbing), and sets `COMPREPLY`. Filo works out the arguments itself, quotes and backslashes
-  included, so bash's split of words at `:` and `=` never mangles `sender:Bri`, and the `bash-completion` package is
+  included, so bash's split of words at `:` and `=` never mangles `sender:Acm`, and the `bash-completion` package is
   not needed. The answer's first line is how bash should treat it: `files` (bash quotes the candidates itself, shows
   only their last part in a list, adds `/` after a directory and a space after a file) or `words` (Filo has quoted
-  them, `sender:British\ Gas`, or inside a quote already opened, and ends a finished word with a space; a key,
+  them, `sender:Acme\ Energy`, or inside a quote already opened, and ends a finished word with a space; a key,
   `sender:`, and a directory, `bills/`, end without one, so typing goes on). A candidate holding a control character
   is left out: it cannot be typed, and would break the line protocol; so is one holding `!` inside an open double
   quote, where an interactive bash expands it as history and no backslash stops it. An answer with a directory only

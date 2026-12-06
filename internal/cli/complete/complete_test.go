@@ -16,12 +16,12 @@ func TestParse(t *testing.T) {
 		{"filo sh", "sh", Line{Args: []string{"filo"}, Current: "sh", OK: true}},
 		{"filo  tag  a.txt sen", "sen", Line{Args: []string{"filo", "tag", "a.txt"}, Current: "sen", OK: true}},
 		// bash's word starts after the colon: the key comes before it.
-		{"filo tag a sender:Bri", "Bri", Line{Args: []string{"filo", "tag", "a"}, Current: "sender:Bri",
+		{"filo tag a sender:Acm", "Acm", Line{Args: []string{"filo", "tag", "a"}, Current: "sender:Acm",
 			Before: "sender:", OK: true}},
 		// Backslashes and quotes, closed and open.
 		{`filo show My\ Doc`, `My\ Doc`, Line{Args: []string{"filo", "show"}, Current: "My Doc", OK: true}},
-		{`filo tag 'a b' "sender:British G`, "sender:British G", Line{Args: []string{"filo", "tag", "a b"},
-			Current: "sender:British G", Quote: '"', OK: true}},
+		{`filo tag 'a b' "sender:Acme E`, "sender:Acme E", Line{Args: []string{"filo", "tag", "a b"},
+			Current: "sender:Acme E", Quote: '"', OK: true}},
 		{`filo tag x 'it''s`, "s", Line{Args: []string{"filo", "tag", "x"}, Current: "its", Before: "it",
 			Quote: '\'', OK: true}}, // 'it' closes, then 's opens a quote: bash's word starts after it
 		{`filo tag x "a\"b`, `a\"b`, Line{Args: []string{"filo", "tag", "x"}, Current: `a"b`, Quote: '"',
@@ -47,16 +47,16 @@ func TestInsert(t *testing.T) {
 		ok                    bool
 	}{
 		{"filo tag a sen", "sen", "sender:", false, "sender:", true},
-		{"filo tag a sender:bri", "bri", "sender:British Gas", true, `British\ Gas `, true},
-		{`filo tag a "sender:bri`, "sender:bri", "sender:British Gas", true, `sender:British Gas" `, true},
-		{`filo tag a 'sender:bri`, "sender:bri", "sender:Bob's", true, `sender:Bob'\''s' `, true},
+		{"filo tag a sender:acm", "acm", "sender:Acme Energy", true, `Acme\ Energy `, true},
+		{`filo tag a "sender:acm`, "sender:acm", "sender:Acme Energy", true, `sender:Acme Energy" `, true},
+		{`filo tag a 'sender:acm`, "sender:acm", "sender:Bob's", true, `sender:Bob'\''s' `, true},
 		{`filo tag a "x`, "x", `x"$y`, true, `x\"\$y" `, true},
 		{"filo tag a ur", "ur", "urgent", true, "urgent ", true},
 		{"filo show ", "", "~/notes (old)/", false, `~/notes\ \(old\)/`, true},
 		{"filo show ", "", "~x", true, `\~x `, true},
 		{"filo show a/", "a/", "a/#1 & co", true, `a/#1\ \&\ co `, true},
-		{"filo tag a sender:bri", "bri", "type:bill", true, "", false},
-		{"filo tag a SENDER:", "", "sender:British Gas", true, `British\ Gas `, true},
+		{"filo tag a sender:acm", "acm", "type:bill", true, "", false},
+		{"filo tag a SENDER:", "", "sender:Acme Energy", true, `Acme\ Energy `, true},
 		{`filo tag a "note:w`, "note:w", "note:wow!now", true, "", false},
 		{"filo tag a note:w", "w", "note:wow!now", true, `wow\!now `, true},
 	} {

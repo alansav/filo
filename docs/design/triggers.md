@@ -1,6 +1,6 @@
 # Triggers
-Keep a file until something happens ("until the Prius is sold"), or for a time after it ("one year after the
-Prius is sold"), instead of until a date. Roadmap item 47, proposed by the person on 2026-11-29 and designed with
+Keep a file until something happens ("until the car is sold"), or for a time after it ("one year after the
+car is sold"), instead of until a date. Roadmap item 47, proposed by the person on 2026-11-29 and designed with
 them on 2026-12-05/06, topic by topic.
 
 - **What a trigger is**: a named event the person confirms has happened, recorded as a trigger, which covers both
@@ -13,7 +13,7 @@ them on 2026-12-05/06, topic by topic.
   writing that in the retention cell (`RETENTION after TRIGGER`). So a trigger has its own `trigger` column in the
   combined CSV, its own flag on `filo file set`, and its own commands, `filo triggers`.
 - **The trigger cell**: `NAME`, kept until the trigger fires, or `PERIOD after NAME`, kept for that period after it
-  (`1y after prius-sold`). The period is a retention period (`Ny`, `Nm`, `Nw`, `Nd`, any case, stored without
+  (`1y after car-sold`). The period is a retention period (`Ny`, `Nm`, `Nw`, `Nd`, any case, stored without
   leading zeros, never converted; see [Retention CSV columns](retention-csv-columns.md)), and `after` any case.
   A trigger's name follows a policy's rules (letters, digits, `-` and `_`, starting with a letter; any case, stored
   lowercase), so a name is never mistaken for a period. Trigger and policy names are apart: one column each.
@@ -32,8 +32,8 @@ them on 2026-12-05/06, topic by topic.
   statuses above it are checked first as before: a file that needs a `file_date` is flagged so, trigger or not. A
   file with a waiting trigger and a retention date is *kept*, *changed* or *expired* by that date, as without the
   trigger. In the CSV, its `keep_until` cell is `after NAME` (display only, like the rest of `keep_until`).
-- **What a trigger holds**: its name, a description (as long as needed: "when the DVLA confirms the Prius is no
-  longer mine"), how often to review it (a period, default `3m`), the date of its next review, and, once it has
+- **What a trigger holds**: its name, a description (as long as needed: "when the sale of the car is
+  confirmed"), how often to review it (a period, default `3m`), the date of its next review, and, once it has
   fired, the date it fired. Two states only: **waiting** (no fired date) and **fired**. There is no "called off":
   removing the trigger is that (below), and there is no expected date: the next review is the date to be asked on.
 - **Reviewing a waiting trigger** (the reminder; item 10 will later only count the triggers due). A waiting trigger
@@ -41,7 +41,7 @@ them on 2026-12-05/06, topic by topic.
   answers are: it fired (`set NAME --fired DATE`), not yet (`set NAME --next DATE|PERIOD`, a period counted from
   the day answered: "ask me then"), or remove it. A due trigger is flagged in `filo report` (the Retention section's
   triggers line), at the end of `filo dispose`, and in `filo triggers`; no other command mentions it. The flag's
-  `Next:` spells out the "not yet" with the trigger's own review period (`filo triggers set prius-sold --next 3m`).
+  `Next:` spells out the "not yet" with the trigger's own review period (`filo triggers set car-sold --next 3m`).
 - **`filo triggers`** (a group of its own: a trigger is not a retention policy; see [Commands and
   scheduling](commands.md)):
   - `filo triggers` lists each trigger: its name, state (waiting, with its next review, or fired, with the date),
@@ -66,7 +66,7 @@ them on 2026-12-05/06, topic by topic.
   - `info NAME` shows its fields and every file using it (cell, retention, until, path), cut at 10 in a terminal with
     "… N more", all when piped, as `filo retention info` does.
   - `rename OLD NEW`: into a new name a rename (everything goes with it); into an existing trigger a merge, for a
-    typo (`prius-sodl`): the files take NEW's state, worked out again, listed when any gets a date, and it asks;
+    typo (`car-sodl`): the files take NEW's state, worked out again, listed when any gets a date, and it asks;
     OLD is removed (unlike a merged policy, which stays with no files: a trigger left behind would be flagged for
     review).
   - `remove NAME`: the files using it forget it and fall back to their retention (blank: *undated* again), listed,
@@ -88,7 +88,7 @@ them on 2026-12-05/06, topic by topic.
     retention, as a past retention date is.
 - **A fired trigger is removed when its last file goes**: at the end of a `filo dispose` or `filo duplicates
   apply` run that deleted the last present file using a fired trigger, the trigger is removed, with a line saying
-  so (`prius-sold fired on 2026-03-01 and its last file is gone: removed`). A waiting trigger with no files stays:
+  so (`car-sold fired on 2026-03-01 and its last file is gone: removed`). A waiting trigger with no files stays:
   it may be set up ahead of its files.
 - **Duplicates** (see [Duplicates](duplicates.md), "Retention across copies"): a copy can be deleted only if a kept
   copy lasts at least as long. A waiting trigger's end is not known, so a copy to delete that is *waiting* lasts as
@@ -139,7 +139,7 @@ them on 2026-12-05/06, topic by topic.
   | scenario | outcome |
   |---|---|
   | A1 a CSV names a new trigger, confirmed; declined or no terminal | a waiting trigger with the defaults, flagged `no description`; nothing recorded |
-  | A2 `prius-sold`, `1y after Prius-Sold`, `1y after`, `after x`, `7y` in the cell | the trigger; one year after it; the row refused three times |
+  | A2 `car-sold`, `1y after Car-Sold`, `1y after`, `after x`, `7y` in the cell | the trigger; one year after it; the row refused three times |
   | A3 `triggers add` an existing or invalid name | refused |
   | B1 blank retention, waiting trigger | *waiting*, no decision needed, `after NAME` in the CSV |
   | B2 a retention date, waiting trigger | kept until the date, as without the trigger |

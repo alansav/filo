@@ -107,7 +107,7 @@ on the person's phone opens the file).
   URL-encoded (`%20` for a space, so a `#` or `?` in a name cannot break one). The output is deterministic (sorted,
   no times), so syncing it makes no conflict copies.
 - **Pages.** `NAME.html` is the find page (below). The static pages are in `.NAME/`, for browsing one tag at a time
-  and as the fallback where a viewer runs no script; each has a trail at the top (`bills › sender › British Gas`),
+  and as the fallback where a viewer runs no script; each has a trail at the top (`bills › sender › Acme Energy`),
   whose first part opens the list of keys, and a "Find" link to `NAME.html`.
   - `.NAME/index.html`: each key with its number of values and files; "other tags", the bare tags; and in a section
     of its own, "11 files have no tags", linking to `.NAME/_untagged.html`. (Until roadmap 44, 2026-11-27, this was
@@ -119,7 +119,7 @@ on the person's phone opens the file).
     systems; no key holds a dot.
   - `.NAME/<key>/<slug>-<hash>.html`: one value's files. The slug holds only `a-z`, `0-9` and `-` (at most 40), the
     hash is eight hex digits of the key and the folded value. The slug alone would make different tags one name
-    (`British Gas` and `British-Gas`, values with no Latin letters, values too long for a file name); with the hash
+    (`Acme Energy` and `Acme-Energy`, values with no Latin letters, values too long for a file name); with the hash
     a tag's page has the same name on every run and device, and keeps it when only its case is renamed, so
     bookmarks keep working. Two tags of one key with the same name (never seen; the hash makes it unlikely) fail the
     writing, never overwrite each other.
@@ -137,11 +137,11 @@ on the person's phone opens the file).
   directory, opened on every device (desktop, laptop, iPad, iPhone and GrapheneOS, where a script was checked to
   run from a local page). A synced directory's index is written by any device that shares it, each from its own
   register (see "A tag index in a synced directory").
-  - **Matching.** The selected tags of one key match either value (`sender:British Gas` or `sender:EDF`); tags of
+  - **Matching.** The selected tags of one key match either value (`sender:Acme Energy` or `sender:ZAP`); tags of
     different keys, and the bare tags, must all match. The directory filter and the search combine with them. The
     search matches the file's name and directory, ignoring case. Counts narrow: only the tags still found among the
     results are offered, each with its count among them, so a tap never leads to no files.
-  - **Picking tags.** One box at the top: as the person types, it suggests the matching tags (`sender:British Gas ·
+  - **Picking tags.** One box at the top: as the person types, it suggests the matching tags (`sender:Acme Energy ·
     12 files`), a tap adding one to the selection, and the text left searches names and directories. Below it, the
     keys, collapsed, each with its number of values (`sender · 23 values`, "other" for the bare tags), opening to
     its values still found, most files first. A date or string key (see [Tags](tags.md), "Tag key definitions";
@@ -151,7 +151,7 @@ on the person's phone opens the file).
     The static pages are unchanged (every value its page: the fallback, and bookmarks keep working). Two devices
     briefly disagreeing on a type, each writing the synced index from its register, change only how a key opens;
     accepted. The selection is a row of removable chips above the results
-    (`sender: British Gas ×`, `in received/2026 ×`). The directory is chosen by drilling down from the index's
+    (`sender: Acme Energy ×`, `in received/2026 ×`). The directory is chosen by drilling down from the index's
     directory (`bills › received › 2026`), one directory at a time.
   - **Results.** The file rows of the static pages, newest first, 200 at a time with "Show more", so a phone stays
     fast with thousands of files. The selection and the search are kept in the address (`#tag=type%3Abill&dir=

@@ -14,14 +14,14 @@ import (
 
 func TestRenameRun(t *testing.T) {
 	e := newReviewEnv(t)
-	e.apply(Changes{New: []NewFile{f("d/Britsh Gas bill.pdf", "ha"), f("d/other.pdf", "hb")}})
+	e.apply(Changes{New: []NewFile{f("d/Acme Enrgy bill.pdf", "ha"), f("d/other.pdf", "hb")}})
 	k := e.known()
-	a := k["d/Britsh Gas bill.pdf"]
+	a := k["d/Acme Enrgy bill.pdf"]
 	if _, err := e.s.TagFiles(e.ctx, []int64{a.FileID}, []tags.Tag{mustTag(t, "type:bill")}, tagNow); err != nil {
 		t.Fatal(err)
 	}
 	c, ok, err := renameCandidate(e.ctx, e.s.db, a.FileID)
-	if err != nil || !ok || c.Path != "d/Britsh Gas bill.pdf" || c.PathID != a.PathID || c.RootID != e.root.ID {
+	if err != nil || !ok || c.Path != "d/Acme Enrgy bill.pdf" || c.PathID != a.PathID || c.RootID != e.root.ID {
 		t.Fatalf("candidate %+v, %v, %v", c, ok, err)
 	}
 	if _, ok, err := renameCandidate(e.ctx, e.s.db, 9999); ok || err != nil {
@@ -30,14 +30,14 @@ func TestRenameRun(t *testing.T) {
 
 	started := time.Now()
 	run := e.s.BeginRenameRun(started)
-	if err := run.Renamed(e.ctx, c, "d/British Gas bill.pdf", started); err != nil {
+	if err := run.Renamed(e.ctx, c, "d/Acme Energy bill.pdf", started); err != nil {
 		t.Fatal(err)
 	}
 	if err := run.Finish(e.ctx, started.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	k = e.known()
-	if _, old := k["d/Britsh Gas bill.pdf"]; old || k["d/British Gas bill.pdf"].FileID != a.FileID {
+	if _, old := k["d/Acme Enrgy bill.pdf"]; old || k["d/Acme Energy bill.pdf"].FileID != a.FileID {
 		t.Fatalf("known after the rename = %+v, want the same file at its new path", k)
 	}
 	if e.tagList(a.FileID) != "type:bill" {
@@ -45,7 +45,7 @@ func TestRenameRun(t *testing.T) {
 	}
 	if v := rawQueryString(t, e.db, `SELECT e.kind || '|' || e.path || '|' || e.other_path || '|' || e.detail || '|' ||
 		s.kind || '|' || s.moved_count || '|' || (s.finished_utc IS NOT NULL) FROM events e JOIN scans s ON s.id = e.scan_id
-		WHERE e.file_id = `+itoa(a.FileID)); v != "moved|d/British Gas bill.pdf|d/Britsh Gas bill.pdf|renamed by filo update|rename|1|1" {
+		WHERE e.file_id = `+itoa(a.FileID)); v != "moved|d/Acme Energy bill.pdf|d/Acme Enrgy bill.pdf|renamed by filo update|rename|1|1" {
 		t.Errorf("event = %q", v)
 	}
 	// The root's last scan is still its real one: a rename run is not a scan of the disk.
@@ -73,7 +73,7 @@ func TestUpdateFilesRenames(t *testing.T) {
 	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
 	setup := func(t *testing.T) (*reviewEnv, int64, map[string]FilesItem) {
 		e := newReviewEnv(t)
-		e.apply(Changes{New: []NewFile{f("d/Britsh bill.pdf", "ha"), f("d/b.pdf", "hb"), f("d/c.pdf", "hc"),
+		e.apply(Changes{New: []NewFile{f("d/Acem bill.pdf", "ha"), f("d/b.pdf", "hb"), f("d/c.pdf", "hc"),
 			f("e/c.pdf", "hd")}})
 		id, items := e.filesExport(today, now)
 		return e, id, items
@@ -95,7 +95,7 @@ func TestUpdateFilesRenames(t *testing.T) {
 
 	t.Run("a name cell edited asks for a rename; one left as exported does not", func(t *testing.T) {
 		e, id, it := setup(t)
-		res, err := e.s.UpdateFiles(e.ctx, []FilesRow{row(2, id, it["d/Britsh bill.pdf"], "British bill.pdf"),
+		res, err := e.s.UpdateFiles(e.ctx, []FilesRow{row(2, id, it["d/Acem bill.pdf"], "Acme bill.pdf"),
 			untouched(3, id, it["d/b.pdf"])}, now, today, "f.csv", opt)
 		if err != nil {
 			t.Fatal(err)
@@ -106,8 +106,8 @@ func TestUpdateFilesRenames(t *testing.T) {
 		if r := res.Pending.Renames[0]; len(r.Symlinks) != 0 {
 			t.Errorf("symlinks %v, want none", r.Symlinks)
 		}
-		if r := res.Pending.Renames[0]; r.Name != "British bill.pdf" || r.Path != "d/Britsh bill.pdf" ||
-			r.FileID != it["d/Britsh bill.pdf"].FileID || r.PathID == 0 {
+		if r := res.Pending.Renames[0]; r.Name != "Acme bill.pdf" || r.Path != "d/Acem bill.pdf" ||
+			r.FileID != it["d/Acem bill.pdf"].FileID || r.PathID == 0 {
 			t.Errorf("rename %+v", r)
 		}
 	})
@@ -117,10 +117,10 @@ func TestUpdateFilesRenames(t *testing.T) {
 		disk = "changed since the last scan"
 		defer func() { disk = "" }()
 		res, err := e.s.UpdateFiles(e.ctx, []FilesRow{
-			row(2, id, it["d/Britsh bill.pdf"], "bad"), // the name rules
-			row(3, id, it["d/b.pdf"], "c.pdf"),         // another file's name in the directory
-			row(4, id, it["d/c.pdf"], "x.pdf"),         // the file line 3 wants the name of: refused too
-			row(5, id, it["e/c.pdf"], "c2.pdf"),        // the disk check, for a rename nothing else refused
+			row(2, id, it["d/Acem bill.pdf"], "bad"), // the name rules
+			row(3, id, it["d/b.pdf"], "c.pdf"),       // another file's name in the directory
+			row(4, id, it["d/c.pdf"], "x.pdf"),       // the file line 3 wants the name of: refused too
+			row(5, id, it["e/c.pdf"], "c2.pdf"),      // the disk check, for a rename nothing else refused
 		}, now, today, "f.csv", opt)
 		if err != nil {
 			t.Fatal(err)

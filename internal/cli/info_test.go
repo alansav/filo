@@ -15,7 +15,7 @@ func newShowTest(t *testing.T) *cliTest {
 	t.Helper()
 	ct := newCLITest(t)
 	setNow(t, time.Date(2026, 11, 20, 12, 0, 0, 0, time.Local))
-	ct.write("bills/2022-01 British Gas.pdf", "gas bill")
+	ct.write("bills/2022-01 Acme Energy.pdf", "gas bill")
 	ct.write("backup/2022-01.pdf", "gas bill")
 	ct.write("inbox/water.pdf", "water bill")
 	ct.write("notes.txt", "notes")
@@ -23,7 +23,7 @@ func newShowTest(t *testing.T) *cliTest {
 	ct.filo(ExitOK, "", false, "retention", "add", "bills", "7y")
 	csv := filepath.Join(ct.work, "r.csv")
 	ct.filo(ExitOK, "", false, "export", "-o", csv)
-	editCSV(t, csv, accepting(setRetention(map[string]string{"2022-01 British Gas.pdf": "bills"})))
+	editCSV(t, csv, accepting(setRetention(map[string]string{"2022-01 Acme Energy.pdf": "bills"})))
 	ct.filo(ExitOK, "y\n", true, "update", csv)
 	if err := os.Rename(ct.in("inbox/water.pdf"), ct.in("bills/2025-03 Water.pdf")); err != nil {
 		t.Fatal(err)
@@ -38,11 +38,11 @@ func newShowTest(t *testing.T) *cliTest {
 // TestInfoGolden: filo info of three files (kept on a policy with a copy; moved and undated; missing), plain.
 func TestInfoGolden(t *testing.T) {
 	ct := newShowTest(t)
-	out := ct.filo(ExitOK, "", false, "info", ct.in("bills/2022-01 British Gas.pdf"),
+	out := ct.filo(ExitOK, "", false, "info", ct.in("bills/2022-01 Acme Energy.pdf"),
 		ct.in("bills/2025-03 Water.pdf"), ct.in("notes.txt")).stdout
 	out = regexp.MustCompile(`\d{4}-\d\d-\d\d \d\d:\d\d`).ReplaceAllString(out, "<time>")
 	out = strings.ReplaceAll(out, time.Now().Format(time.DateOnly), "<today>")
-	golden(t, "info.txt", ct.root, "$ filo info <root>/bills/2022-01 British Gas.pdf <root>/bills/2025-03 Water.pdf <root>/notes.txt\n\n"+out)
+	golden(t, "info.txt", ct.root, "$ filo info <root>/bills/2022-01 Acme Energy.pdf <root>/bills/2025-03 Water.pdf <root>/notes.txt\n\n"+out)
 }
 
 // TestInfo: the lookups, the flags and the errors.
@@ -57,18 +57,18 @@ func TestInfo(t *testing.T) {
 	lacks("history", out, "moved from", "[1/")
 
 	// --verify reads the file; changed on disk, the modified line says so without reading it.
-	contains("verify", filo(ExitOK, "", false, "info", "--verify", in("bills/2022-01 British Gas.pdf")).stdout,
+	contains("verify", filo(ExitOK, "", false, "info", "--verify", in("bills/2022-01 Acme Energy.pdf")).stdout,
 		"content matches the register (read now)")
-	ct.write("bills/2022-01 British Gas.pdf", "gas bill, edited")
-	out = filo(ExitOK, "", false, "info", in("bills/2022-01 British Gas.pdf")).stdout
+	ct.write("bills/2022-01 Acme Energy.pdf", "gas bill, edited")
+	out = filo(ExitOK, "", false, "info", in("bills/2022-01 Acme Energy.pdf")).stdout
 	contains("changed", out, "[!] changed on disk since the last scan: run filo scan")
 	lacks("changed", out, "read now")
 	contains("changed, verified", filo(ExitOK, "", false, "info", "--verify",
-		in("bills/2022-01 British Gas.pdf")).stdout, "[!] differs from the register (read now)")
-	if err := os.Remove(in("bills/2022-01 British Gas.pdf")); err != nil {
+		in("bills/2022-01 Acme Energy.pdf")).stdout, "[!] differs from the register (read now)")
+	if err := os.Remove(in("bills/2022-01 Acme Energy.pdf")); err != nil {
 		t.Fatal(err)
 	}
-	contains("gone", filo(ExitOK, "", false, "info", in("bills/2022-01 British Gas.pdf")).stdout,
+	contains("gone", filo(ExitOK, "", false, "info", in("bills/2022-01 Acme Energy.pdf")).stdout,
 		"[!] not on disk")
 
 	// Errors: each path that cannot be shown is a line on stderr, the others are still shown, and the exit is 1.
@@ -140,7 +140,7 @@ func TestInfoWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ct.filo(ExitOK, "", false, "info", "--verify", "--history", ct.in("bills/2022-01 British Gas.pdf"))
+	ct.filo(ExitOK, "", false, "info", "--verify", "--history", ct.in("bills/2022-01 Acme Energy.pdf"))
 	after, err := os.Stat(ct.db)
 	if err != nil {
 		t.Fatal(err)
@@ -198,18 +198,18 @@ func TestInfoDir(t *testing.T) {
 func TestInfoTrigger(t *testing.T) {
 	ct := newShowTest(t)
 	in, filo, contains := ct.in, ct.filo, ct.contains
-	filo(ExitOK, "", false, "file", "set", in("bills/2025-03 Water.pdf"), "--trigger", "prius-sold")
-	filo(ExitOK, "", false, "file", "set", in("backup/2022-01.pdf"), "--trigger", "1y after prius-sold")
+	filo(ExitOK, "", false, "file", "set", in("bills/2025-03 Water.pdf"), "--trigger", "car-sold")
+	filo(ExitOK, "", false, "file", "set", in("backup/2022-01.pdf"), "--trigger", "1y after car-sold")
 	out := filo(ExitOK, "", false, "info", in("bills/2025-03 Water.pdf")).stdout
-	contains("waiting", out, "2025-03 Water.pdf   waiting for prius-sold", "status      waiting for prius-sold",
-		"trigger     prius-sold   waiting", "keep_until  after prius-sold")
-	out = filo(ExitOK, "", false, "info", in("bills/2022-01 British Gas.pdf")).stdout
-	contains("a copy waiting", out, "backup/2022-01.pdf   after prius-sold")
+	contains("waiting", out, "2025-03 Water.pdf   waiting for car-sold", "status      waiting for car-sold",
+		"trigger     car-sold   waiting", "keep_until  after car-sold")
+	out = filo(ExitOK, "", false, "info", in("bills/2022-01 Acme Energy.pdf")).stdout
+	contains("a copy waiting", out, "backup/2022-01.pdf   after car-sold")
 	out = filo(ExitOK, "", false, "info", in("bills")).stdout
-	contains("directory", out, "waiting for prius-sold")
-	filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--fired", "2026-03-01", "-y")
+	contains("directory", out, "waiting for car-sold")
+	filo(ExitOK, "", false, "triggers", "set", "car-sold", "--fired", "2026-03-01", "-y")
 	out = filo(ExitOK, "", false, "info", in("backup/2022-01.pdf")).stdout
-	contains("fired", out, "trigger     1y after prius-sold   fired on 2026-03-01", "keep_until  2027-03-01")
+	contains("fired", out, "trigger     1y after car-sold   fired on 2026-03-01", "keep_until  2027-03-01")
 }
 
 // TestFileSetCovers is scenario D2: filo file set --covers sets a cover and works keep_until out from its end, with no
@@ -219,7 +219,7 @@ func TestInfoTrigger(t *testing.T) {
 func TestFileSetCovers(t *testing.T) {
 	ct := newShowTest(t)
 	in, filo, contains := ct.in, ct.filo, ct.contains
-	water, gas, copyOf := in("bills/2025-03 Water.pdf"), in("bills/2022-01 British Gas.pdf"), in("backup/2022-01.pdf")
+	water, gas, copyOf := in("bills/2025-03 Water.pdf"), in("bills/2022-01 Acme Energy.pdf"), in("backup/2022-01.pdf")
 
 	r := filo(ExitOK, "", false, "file", "set", water, "--retention", "1y", "--covers", "2026-12-14..2027-12-13")
 	contains("set", r.stdout, "covers 2026-12-14..2027-12-13")

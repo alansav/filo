@@ -1801,3 +1801,37 @@ Built on branch `covers-dates` on 2026-12-06, one slice per session, reviewed on
   decision, each conflict's safe side, seeding) in `internal/share` and end to end over two registers sharing one
   directory; the find page's script with `node --test`. Tested on Linux only; the find page not in a real browser
   (only node's fake DOM), and its WHEN parser mirrors Go's by a parallel table of cases, not a shared test.
+
+## The README as a tour: how item 56 was built
+
+Proposed by the person on 2026-12-06: the README's Quick Start showed only the CSV route, so a newcomer worked in bulk
+before knowing what a retention or a tag does. Designed with the person the same day: the README is read to decide
+whether to download Filo, so it runs intro, a tour with real output, the promises, Install, then synced directories,
+the data and scheduling, and Uninstall. Linux only, as built today (the macOS lines went out; item 50). The tour adds
+`~` as a root and reads the report, gives one file a date and a retention, tags and finds, names a retention policy,
+sets a trigger, does many files at once through the CSV, disposes, and adds a tag index (with screenshots), then
+lists the rest (rules, covers, duplicates, synced directories, snapshots, help). No directory rules in the steps.
+Decided in the same session: real names out of every example on the branch (not `history.md`): Acme Energy, ZAP,
+Volta and Riverside Water for the companies, `car-sold` "when the sale of the car is confirmed" for the trigger.
+
+Built on branch `simplify-readme` on 2026-12-06, in two slices, reviewed once at the end (medium):
+
+- **Slice a**: Chromium and a font in the dev container, for screenshots of a page; the trigger example became
+  `car-sold` (the tests' own second trigger `car-sale`); the invented company names in docs, help and tests (`*gas*`
+  became `*energy*`, the gas safety certificate an energy performance certificate). Split by subject, not docs then
+  tests, since the design's examples are golden excerpts and must change with the tests to stay green.
+- **Slice b**: a note on item 29, at the person's request (a `=HYPERLINK` cell to investigate); `TestReadmeTour`,
+  which runs the tour in order on an invented home directory into `testdata/readme-tour.txt`, with README.md read by
+  `TestDesignExamplesAreGoldenOutput`; the README rewritten, with `docs/images/index-desktop.png` and
+  `index-phone.png` made by replaying the tour with `bin/filo` on a scratch tree and Chromium headless (900x760 and
+  390x780; no script for it).
+- **Review findings**, fixed: the tour test replaced every occurrence of today's date, so it would fail on a day that
+  matched a fixed date in the tour (now only the scans' dates); it did not mask scan durations, so a slow run could
+  fail; it rewrote the home directory to `~` everywhere, hiding that the Next line after `filo export -o` prints the
+  path in full (as the design says; the golden now shows `/home/you` there); the README told the person to copy a
+  snapshot in by hand instead of `filo snapshots restore`; the design note on the README carried a date. Left as
+  they are: the item 29 note on this branch and its detail (the person's request, a list of what to check, not a
+  design), and the default database path not run by the tour (it comes from the process's environment, which a test
+  does not change; `TestDefaultDBPath` covers it).
+- **Tests**: `TestReadmeTour` and the README in `TestDesignExamplesAreGoldenOutput`. Tested on Linux only; the
+  screenshots were checked by eye, and the Chromium install in the container was untested when committed.

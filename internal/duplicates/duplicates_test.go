@@ -277,12 +277,12 @@ func TestWriteCSV(t *testing.T) {
 		{Hash: "h2", Copies: []store.DupCopy{cp(3, "2020/terms.pdf", 5), cp(4, "2021/terms.pdf", 5),
 			cp(5, "new/terms.pdf", 0)}},
 	}
-	groups[0].Copies[1].Trigger, groups[0].Copies[1].TriggerAfter = "prius-sold", "1y" // waiting: shown, display only
+	groups[0].Copies[1].Trigger, groups[0].Copies[1].TriggerAfter = "car-sold", "1y" // waiting: shown, display only
 	var b bytes.Buffer
 	if err := WriteCSV(&b, testDev, 9, groups, time.UTC); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(b.String(), ",,1y after prius-sold,after prius-sold,\n") {
+	if !strings.Contains(b.String(), ",,1y after car-sold,after car-sold,\n") {
 		t.Errorf("the waiting copy's row has no trigger and keep_until cells:\n%s", b.String())
 	}
 	p, err := ParseCSV(b.Bytes())

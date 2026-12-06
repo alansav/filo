@@ -21,14 +21,14 @@ func TestWriteAndParse(t *testing.T) {
 			Size: 12, MtimeNS: mtime, FileDate: date, Retention: ret, KeepUntil: keep}, Tags: ts}
 	}
 	items := []store.FilesItem{
-		item(7, "received/bill.pdf", "2026-10-01", "7y", "2033-10-01", tags.Tag{Key: "sender", Value: "British Gas"},
+		item(7, "received/bill.pdf", "2026-10-01", "7y", "2033-10-01", tags.Tag{Key: "sender", Value: "Acme Energy"},
 			tags.Tag{Key: "type", Value: "bill"}),
 		item(8, "=odd.txt", "!2023-07-14", "", "", tags.Tag{Value: "-draft"}),
 		item(9, "top.txt", "", "forever", "forever"),
 		item(10, "car.pdf", "", "", ""),
 	}
 	items[2].Conflict = "retention"                                     // devices sharing it disagree: shown, never read back
-	items[3].Trigger, items[3].TriggerAfter = "prius-sold", "1y"        // waiting: kept until after it (docs/design/triggers.md)
+	items[3].Trigger, items[3].TriggerAfter = "car-sold", "1y"          // waiting: kept until after it (docs/design/triggers.md)
 	items[0].CoversFrom, items[0].CoversTo = "2026-09-01", "2026-09-30" // shown in its shortest spelling
 	items = append(items, item(11, "policy.pdf", "2026-12-06", "1y", ""))
 	items[4].CoversFrom, items[4].CoversTo = "2026-12-06", covers.OpenEnd // in force (docs/design/covers.md)
@@ -37,10 +37,10 @@ func TestWriteAndParse(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "\ufeffid,export,directory,name,size,modified,file_date,covers,retention,trigger,keep_until,tags,conflict\n" +
-		"7,D.3,/home/u/Documents/received,bill.pdf,12,2026-10-03 09:30,2026-10-01,2026-09,7y,,2033-10-01,sender:British Gas; type:bill,\n" +
+		"7,D.3,/home/u/Documents/received,bill.pdf,12,2026-10-03 09:30,2026-10-01,2026-09,7y,,2033-10-01,sender:Acme Energy; type:bill,\n" +
 		"8,D.3,/home/u/Documents,'=odd.txt,12,2026-10-03 09:30,!2023-07-14,,,,,'-draft,\n" +
 		"9,D.3,/home/u/Documents,top.txt,12,2026-10-03 09:30,,,forever,,forever,,retention\n" +
-		"10,D.3,/home/u/Documents,car.pdf,12,2026-10-03 09:30,,,,1y after prius-sold,after prius-sold,,\n" +
+		"10,D.3,/home/u/Documents,car.pdf,12,2026-10-03 09:30,,,,1y after car-sold,after car-sold,,\n" +
 		"11,D.3,/home/u/Documents,policy.pdf,12,2026-10-03 09:30,2026-12-06,2026-12-06..,1y,,in force,,\n"
 	if want = d(want); b.String() != want {
 		t.Errorf("CSV:\n%s\nwant:\n%s", b.String(), want)
@@ -52,7 +52,7 @@ func TestWriteAndParse(t *testing.T) {
 	r := p.Rows[0]
 	if r.FileID != 7 || r.ExportID != 3 || r.Line != 2 || r.FileDate != "2026-10-01" || r.Retention != "7y" ||
 		!r.HasFileDate || !r.HasKeepUntil || r.KeepUntil != "2033-10-01" ||
-		store.JoinTags(r.Tags) != "sender:British Gas; type:bill" {
+		store.JoinTags(r.Tags) != "sender:Acme Energy; type:bill" {
 		t.Errorf("row 1 = %+v", r)
 	}
 	if r := p.Rows[1]; r.FileDate != "!2023-07-14" || store.JoinTags(r.Tags) != "-draft" {
@@ -61,7 +61,7 @@ func TestWriteAndParse(t *testing.T) {
 	if r := p.Rows[2]; r.Retention != store.Forever || len(r.Tags) != 0 {
 		t.Errorf("row 3 = %+v", r)
 	}
-	if r := p.Rows[3]; r.Trigger != "prius-sold" || r.TriggerAfter != "1y" || r.KeepUntil != "after prius-sold" {
+	if r := p.Rows[3]; r.Trigger != "car-sold" || r.TriggerAfter != "1y" || r.KeepUntil != "after car-sold" {
 		t.Errorf("row 4 = %+v", r)
 	}
 	if r := p.Rows[0]; !r.HasCovers || r.Covers != items[0].Cover() {
@@ -76,8 +76,8 @@ func TestWriteAndParse(t *testing.T) {
 // the row, and a keep_until of after NAME read as the export wrote it.
 func TestParseCSVTriggerCell(t *testing.T) {
 	csv := "id,export,retention,trigger,keep_until,tags,covers\n" +
-		"1,D.3,,Prius-Sold,AFTER Prius-Sold,\n" +
-		"2,D.3,7y,1Y after prius-sold,,\n" +
+		"1,D.3,,Car-Sold,AFTER Car-Sold,\n" +
+		"2,D.3,7y,1Y after car-sold,,\n" +
 		"3,D.3,,1y after,,\n" +
 		"4,D.3,,after x,,\n" +
 		"5,D.3,,7y,,\n" +
@@ -86,8 +86,8 @@ func TestParseCSVTriggerCell(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.Rows) != 2 || p.Rows[0].Trigger != "prius-sold" || p.Rows[0].TriggerAfter != "" ||
-		p.Rows[0].KeepUntil != "after prius-sold" || p.Rows[1].Trigger != "prius-sold" || p.Rows[1].TriggerAfter != "1y" {
+	if len(p.Rows) != 2 || p.Rows[0].Trigger != "car-sold" || p.Rows[0].TriggerAfter != "" ||
+		p.Rows[0].KeepUntil != "after car-sold" || p.Rows[1].Trigger != "car-sold" || p.Rows[1].TriggerAfter != "1y" {
 		t.Errorf("rows = %+v", p.Rows)
 	}
 	lines := map[int]string{}

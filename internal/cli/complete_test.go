@@ -66,10 +66,10 @@ func completionTree(t *testing.T) *cliTest {
 		t.Fatal(err)
 	}
 	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
-	ct.filo(ExitOK, "", false, "tag", ct.in("docs/bills 2026/gas.pdf"), "sender:British Gas", "type:bill", "urgent")
+	ct.filo(ExitOK, "", false, "tag", ct.in("docs/bills 2026/gas.pdf"), "sender:Acme Energy", "type:bill", "urgent")
 	ct.filo(ExitOK, "", false, "tag", ct.in("notes/ideas.txt"), "sender:Bob's Garage")
 	ct.filo(ExitOK, "", false, "retention", "add", "bills", "7y")
-	ct.filo(ExitOK, "", false, "triggers", "add", "prius-sold")
+	ct.filo(ExitOK, "", false, "triggers", "add", "car-sold")
 	ct.filo(ExitOK, "", false, rule("add", ct.in("docs"), "*.pdf", "bills")...)
 	ct.filo(ExitOK, "", false, "indexes", "add", ct.in("notes"), "--page", "ideas")
 	if err := os.Remove(ct.in("docs/gone.txt")); err != nil {
@@ -148,9 +148,9 @@ func TestCompleteTags(t *testing.T) {
 	t.Chdir(t.TempDir()) // tag offers the files in the current directory too: none here
 	wantCompletion(t, ct, "filo tag "+gas+" ", "words", "urgent ", "sender:", "type:")
 	wantCompletion(t, ct, "filo tag "+gas+" se", "words", "sender:")
-	wantCompletion(t, ct, "filo tag "+gas+" SENDER:b", "words", `British\ Gas `, `Bob\'s\ Garage `)
+	wantCompletion(t, ct, "filo tag "+gas+" SENDER:", "words", `Acme\ Energy `, `Bob\'s\ Garage `)
 	wantCompletion(t, ct, "filo tag "+gas+" urgent ", "words", "urgent ", "sender:", "type:")
-	wantCompletion(t, ct, "filo untag "+gas+" sender:", "words", " ", `British\ Gas `) // sender: is finished
+	wantCompletion(t, ct, "filo untag "+gas+" sender:", "words", " ", `Acme\ Energy `) // sender: is finished
 	wantCompletion(t, ct, "filo untag "+ct.in("notes/ideas.txt")+" ", "words", "sender: ")
 	wantCompletion(t, ct, "filo find --tag ty", "words", "type:")
 	wantCompletion(t, ct, "filo find --no-tag=ur", "words", "urgent ") // bash's word starts after =
@@ -160,8 +160,8 @@ func TestCompleteTags(t *testing.T) {
 	wantCompletion(t, ct, "filo tags set ty", "words", "type: ")
 	wantCompletion(t, ct, "filo tags set type: ", "words", "date ", "list ", "once ", "several ", "string ")
 	// Inside a quote already open, the value goes on in it and is closed.
-	l := `filo tag ` + gas + ` "sender:Bri`
-	if mode, got := completeIn(ct, l, "sender:Bri"); mode != "words" || !slices.Equal(got, []string{`sender:British Gas" `}) {
+	l := `filo tag ` + gas + ` "sender:Acm`
+	if mode, got := completeIn(ct, l, "sender:Acm"); mode != "words" || !slices.Equal(got, []string{`sender:Acme Energy" `}) {
 		t.Errorf("in a quote: %s %q", mode, got)
 	}
 }
@@ -193,10 +193,10 @@ func TestCompleteRegistered(t *testing.T) {
 	wantCompletion(t, ct, "filo rules add --directory "+ct.in("docs")+" --retention ", "words", "bills ")
 	wantCompletion(t, ct, "filo retention info b", "words", "bills ")
 	wantCompletion(t, ct, "filo retention add ", "words")
-	wantCompletion(t, ct, "filo triggers info p", "words", "prius-sold ")
+	wantCompletion(t, ct, "filo triggers info c", "words", "car-sold ")
 	wantCompletion(t, ct, "filo triggers add ", "words")
 	wantCompletion(t, ct, "filo triggers add x --next ", "words")
-	wantCompletion(t, ct, "filo file set x --trigger p", "words", "prius-sold ")
+	wantCompletion(t, ct, "filo file set x --trigger c", "words", "car-sold ")
 	wantCompletion(t, ct, "filo file set x --retention b", "words", "bills ")
 	ct.env["HOME"] = ct.work
 	wantCompletion(t, ct, "filo roots set ~/", "files", "~/home")

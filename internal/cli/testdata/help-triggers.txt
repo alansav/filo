@@ -9,7 +9,7 @@ filo triggers rename OLD NEW [-y] [--dry-run]
 filo triggers remove NAME [-y] [--dry-run]
 filo triggers info NAME
 
-  A trigger is an event a file is kept until, such as prius-sold: typed in the
+  A trigger is an event a file is kept until, such as car-sold: typed in the
   trigger column of the CSV from filo export (NAME, or 1y after NAME), or given
   with filo file set --trigger. Filo never finds out that it happened: you say
   so. Until it fires the file is kept by its retention alone (a blank retention
@@ -45,8 +45,8 @@ Flags
   --due                    list: the waiting triggers due for review
   --fired                  list: the fired triggers, with the files left to
                            dispose of
-  --description TEXT       add and set: what it waits for (when the DVLA
-                           confirms the Prius is sold)
+  --description TEXT       add and set: what it waits for (when the sale of the
+                           car is confirmed)
   --review PERIOD          add and set: how often to review it while it waits
                            (default 3m)
   --next DATE|PERIOD       add: its first review, a date or a period from today

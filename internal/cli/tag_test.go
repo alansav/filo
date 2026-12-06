@@ -12,8 +12,8 @@ func newTagTest(t *testing.T) *cliTest {
 	t.Helper()
 	ct := newCLITest(t)
 	setNow(t, time.Date(2026, 11, 22, 12, 0, 0, 0, time.Local))
-	ct.write("received/2026/09/2026-09-02 British Gas Bill.pdf", "september bill")
-	ct.write("received/2026/10/2026-10-03 British Gas Bill.pdf", "october bill")
+	ct.write("received/2026/09/2026-09-02 Acme Energy Bill.pdf", "september bill")
+	ct.write("received/2026/10/2026-10-03 Acme Energy Bill.pdf", "october bill")
 	ct.write("notes/ideas.txt", "ideas")
 	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
 	return ct
@@ -30,9 +30,9 @@ func TestTagGolden(t *testing.T) {
 		t.Helper()
 		out.WriteString("$ filo " + title + "\n" + filo(ExitOK, "", true, args...).stdout + "\n")
 	}
-	sep, oct := in("received/2026/09/2026-09-02 British Gas Bill.pdf"), in("received/2026/10/2026-10-03 British Gas Bill.pdf")
-	step("tag SEP OCT 'sender:British Gas' type:bill", "tag", sep, oct, "sender:British Gas", "type:bill")
-	step("tag NOTE 'sender:british gas' urgent", "tag", in("notes/ideas.txt"), "sender:british gas", "urgent")
+	sep, oct := in("received/2026/09/2026-09-02 Acme Energy Bill.pdf"), in("received/2026/10/2026-10-03 Acme Energy Bill.pdf")
+	step("tag SEP OCT 'sender:Acme Energy' type:bill", "tag", sep, oct, "sender:Acme Energy", "type:bill")
+	step("tag NOTE 'sender:acme energy' urgent", "tag", in("notes/ideas.txt"), "sender:acme energy", "urgent")
 	step("tag SEP OCT project:house type:Bill", "tag", sep, oct, "project:house", "type:Bill")
 	ct.write("inbox/scan 2026-10-03.pdf", "october bill")
 	step("tag INBOX urgent (not seen yet)", "tag", in("inbox/scan 2026-10-03.pdf"), "urgent")
@@ -97,17 +97,17 @@ func TestTagRefusals(t *testing.T) {
 func TestTagDefinitionRefusals(t *testing.T) {
 	ct := newTagTest(t)
 	filo, in, contains := ct.filo, ct.in, ct.contains
-	sep, oct := in("received/2026/09/2026-09-02 British Gas Bill.pdf"), in("received/2026/10/2026-10-03 British Gas Bill.pdf")
-	filo(ExitOK, "", false, "tag", sep, oct, "paid:2026-10-20", "sender:British Gas")
-	r := filo(ExitError, "", false, "tag", sep, oct, "sender:EDF", "paid:soon", "urgent")
+	sep, oct := in("received/2026/09/2026-09-02 Acme Energy Bill.pdf"), in("received/2026/10/2026-10-03 Acme Energy Bill.pdf")
+	filo(ExitOK, "", false, "tag", sep, oct, "paid:2026-10-20", "sender:Acme Energy")
+	r := filo(ExitError, "", false, "tag", sep, oct, "sender:ZAP", "paid:soon", "urgent")
 	contains("filo tag", r.stdout, "[refused] Nothing was changed: 5 problems with the tags' keys\n"+
 		"  [refused] paid:soon is not a date (YYYY-MM-DD)\n"+
 		"  [refused] "+sep+"   paid: is once per file and the file has paid:2026-10-20\n"+
-		"  [refused] "+sep+"   sender: is once per file and the file has sender:British Gas\n"+
+		"  [refused] "+sep+"   sender: is once per file and the file has sender:Acme Energy\n"+
 		"  [refused] "+oct+"   paid: is once per file and the file has paid:2026-10-20\n"+
-		"  [refused] "+oct+"   sender: is once per file and the file has sender:British Gas\n",
+		"  [refused] "+oct+"   sender: is once per file and the file has sender:Acme Energy\n",
 		"Next: fix the tags above and run filo tag again (filo tags info KEY: shows a key's definition)")
-	ct.lacks("filo tag changed nothing", filo(ExitOK, "", false, "info", sep).stdout, "urgent", "EDF", "soon")
+	ct.lacks("filo tag changed nothing", filo(ExitOK, "", false, "info", sep).stdout, "urgent", "ZAP", "soon")
 
 	// A file not seen yet: checked before it is registered, so a refusal leaves it unregistered; its copies' tags
 	// are not held against what is typed, and what breaks a key is kept and flagged.
@@ -121,11 +121,11 @@ func TestTagDefinitionRefusals(t *testing.T) {
 	contains("a new file refused", r.stdout, "[refused] Nothing was changed: 1 problem with the tags' keys\n"+
 		"  [refused] paid:soon is not a date (YYYY-MM-DD)\n")
 	contains("not registered", filo(ExitError, "", false, "info", cp).stderr, "not in the register")
-	r = filo(ExitOK, "", false, "tag", cp, "sender:EDF")
+	r = filo(ExitOK, "", false, "tag", cp, "sender:ZAP")
 	contains("a new file tagged", r.stdout, "registered 1 new file",
 		"[!] "+cp+"   sender: is once per file and the file has ",
 		"[!] kept, as its copies gave it: filo tags info KEY: lists what does not fit")
-	contains("both kept", filo(ExitOK, "", false, "info", cp).stdout, "sender:EDF", "sender:British Gas")
+	contains("both kept", filo(ExitOK, "", false, "info", cp).stdout, "sender:ZAP", "sender:Acme Energy")
 
 	filo(ExitOK, "", false, "tag", in("notes/ideas.txt"), "ref:abc")
 	r = filo(ExitError, "", false, "tags", "rename", "ref:", "paid:")

@@ -13,7 +13,7 @@ file contents (see `roadmap.md`, Rejected, "Building search"); tags add `--tag` 
 
   | `--name` | finds | does not find |
   |---|---|---|
-  | `*gas*` | `2026-10-03 British Gas Bill.pdf` | `gas/notes.txt` (the directory) |
+  | `*energy*` | `2026-10-03 Acme Energy Bill.pdf` | `energy/notes.txt` (the directory) |
   | `*.PDF` | `bill.pdf`, `Bill.Pdf` | `bill.pdf.bak` |
   | `Q1 [draft]*` | `Q1 [draft] budget.xlsx` | |
   | `report?.pdf` | only `report?.pdf` | `report1.pdf` |
@@ -48,16 +48,16 @@ file contents (see `roadmap.md`, Rejected, "Building search"); tags add `--tag` 
   found: the heading and a Next line about the name.
 
   ```
-  $ filo find --name '*gas*'
+  $ filo find --name '*energy*'
   Scan #2   6 files seen . under 0.1 s . <root>
     [ok] no changes
 
-  Found   3 files . 37 B . named *gas* . <root>
+  Found   3 files . 37 B . named *energy* . <root>
 
       modified     size
-      2026-10-14   11 B   house/gas safety certificate.pdf
-      2026-10-02   14 B   received/2026/09/2026-09-02 British Gas Bill.pdf
-      2026-10-03   12 B   received/2026/10/2026-10-03 British Gas Bill.pdf
+      2026-10-14   11 B   house/energy performance certificate.pdf
+      2026-10-02   14 B   received/2026/09/2026-09-02 Acme Energy Bill.pdf
+      2026-10-03   12 B   received/2026/10/2026-10-03 Acme Energy Bill.pdf
   ```
 - **Piped**: one absolute path per line, escaped as all output is (see [Commands and scheduling](commands.md), "Output
   cannot act on the terminal"), since a piped list often ends in a terminal (`| less`). Almost every name is unchanged

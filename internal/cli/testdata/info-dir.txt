@@ -9,7 +9,7 @@ bills   directory . 1 directory . 2 files . 18 B . <root>
   Directories   1
     2023/   1 file . 8 B   [!] 1 needs a decision
   Files   2
-    2022-01 British Gas.pdf    8 B   kept until 2029-01-31 . has copies
+    2022-01 Acme Energy.pdf    8 B   kept until 2029-01-31 . has copies
     2025-03 Water.pdf         10 B   [!] undated
 
 Next: filo info FILE for one file, filo file set FILE... to change files (filo help file for more)
@@ -27,7 +27,7 @@ home and below   directory . 3 directories . 5 files . 39 B . <work>
   home/backup/   1 file . [!] 1 needs a decision
     2022-01.pdf   8 B   [!] undated . has copies
   home/bills/   2 files . [!] 1 needs a decision
-    2022-01 British Gas.pdf    8 B   kept until 2029-01-31 . has copies
+    2022-01 Acme Energy.pdf    8 B   kept until 2029-01-31 . has copies
     2025-03 Water.pdf         10 B   [!] undated
   home/bills/2023/   1 file . [!] 1 needs a decision
     rule * -> bills (7y)

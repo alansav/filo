@@ -85,7 +85,7 @@ func TestUpdateTags(t *testing.T) {
 		e.apply(Changes{New: []NewFile{f("a", "ha"), f("b", "hb"), f("c", "hc")}})
 		k := e.known()
 		if _, err := e.s.TagFiles(e.ctx, []int64{k["a"].FileID}, []tags.Tag{mustTag(t, "type:bill"),
-			mustTag(t, "sender:British Gas")}, tagNow); err != nil {
+			mustTag(t, "sender:Acme Energy")}, tagNow); err != nil {
 			t.Fatal(err)
 		}
 		id, _ := e.filesExport("2026-11-27", tagNow)
@@ -96,18 +96,18 @@ func TestUpdateTags(t *testing.T) {
 		e, id, k := setup(t)
 		var asked []TagChange
 		res := e.updateTags([]TagRow{
-			{Line: 2, ExportID: id, FileID: k["a"].FileID, Tags: cell(t, "SENDER:British Gas")},
-			{Line: 3, ExportID: id, FileID: k["b"].FileID, Tags: cell(t, "sender:british gas; urgent; urgent")},
+			{Line: 2, ExportID: id, FileID: k["a"].FileID, Tags: cell(t, "SENDER:Acme Energy")},
+			{Line: 3, ExportID: id, FileID: k["b"].FileID, Tags: cell(t, "sender:acme energy; urgent; urgent")},
 			{Line: 4, ExportID: id, FileID: k["c"].FileID, Tags: nil},
 		}, false, func(p FilesPending) bool { asked = p.Removals; return true })
 		if len(res.TagsChanged) != 2 || res.Unchanged != 1 || len(asked) != 1 ||
 			asked[0].Removed[0].String() != "type:bill" {
 			t.Errorf("result %+v, asked %+v", res, asked)
 		}
-		if got := e.tagList(k["a"].FileID); got != "sender:British Gas" {
+		if got := e.tagList(k["a"].FileID); got != "sender:Acme Energy" {
 			t.Errorf("a's tags = %q", got)
 		}
-		if got := e.tagList(k["b"].FileID); got != "urgent; sender:British Gas" { // the spelling the tag has
+		if got := e.tagList(k["b"].FileID); got != "urgent; sender:Acme Energy" { // the spelling the tag has
 			t.Errorf("b's tags = %q", got)
 		}
 		var cmds int
@@ -136,7 +136,7 @@ func TestUpdateTags(t *testing.T) {
 		if !res.Declined || len(res.Pending.Removals) != 1 {
 			t.Errorf("result %+v", res)
 		}
-		if got := e.tagList(k["a"].FileID); got != "sender:British Gas; type:bill" {
+		if got := e.tagList(k["a"].FileID); got != "sender:Acme Energy; type:bill" {
 			t.Errorf("a's tags = %q", got)
 		}
 		if got := e.tagList(k["b"].FileID); got != "" {
@@ -156,7 +156,7 @@ func TestUpdateTags(t *testing.T) {
 		if got := JoinTags(res.TagsChanged[1].Added); got != "type:bill" {
 			t.Errorf("dry run adds %q, want type:bill", got)
 		}
-		if got := e.tagList(k["a"].FileID); got != "sender:British Gas; type:bill" {
+		if got := e.tagList(k["a"].FileID); got != "sender:Acme Energy; type:bill" {
 			t.Errorf("a's tags = %q", got)
 		}
 	})
@@ -164,21 +164,21 @@ func TestUpdateTags(t *testing.T) {
 	t.Run("a spelling repeated over rows: a dry run shows each as written, the run gives the first", func(t *testing.T) {
 		e, id, k := setup(t)
 		rows := []TagRow{
-			{Line: 2, ExportID: id, FileID: k["b"].FileID, Tags: cell(t, "SENDER:british gas; batch:New")},
-			{Line: 3, ExportID: id, FileID: k["c"].FileID, Tags: cell(t, "sender:british gas; batch:NEW")},
+			{Line: 2, ExportID: id, FileID: k["b"].FileID, Tags: cell(t, "SENDER:acme energy; batch:New")},
+			{Line: 3, ExportID: id, FileID: k["c"].FileID, Tags: cell(t, "sender:acme energy; batch:NEW")},
 		}
 		res := e.updateTags(rows, true, nil)
 		if len(res.TagsChanged) != 2 {
 			t.Fatalf("dry run: %+v", res)
 		}
-		for i, want := range []string{"sender:British Gas; batch:New", "sender:British Gas; batch:NEW"} {
+		for i, want := range []string{"sender:Acme Energy; batch:New", "sender:Acme Energy; batch:NEW"} {
 			if got := JoinTags(res.TagsChanged[i].Added); got != want {
 				t.Errorf("dry run row %d adds %q, want %q", i, got, want)
 			}
 		}
 		e.updateTags(rows, false, nil)
 		for _, f := range []string{"b", "c"} {
-			if got := e.tagList(k[f].FileID); got != "batch:New; sender:British Gas" {
+			if got := e.tagList(k[f].FileID); got != "batch:New; sender:Acme Energy" {
 				t.Errorf("%s's tags = %q", f, got)
 			}
 		}

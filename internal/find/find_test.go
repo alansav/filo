@@ -14,8 +14,8 @@ func TestMatch(t *testing.T) {
 		pattern, name string
 		want          bool
 	}{
-		{"*gas*", "2026-10-03 British Gas Bill.pdf", true},
-		{"*gas*", "notes.txt", false},
+		{"*energy*", "2026-10-03 Acme Energy Bill.pdf", true},
+		{"*energy*", "notes.txt", false},
 		{"*.PDF", "bill.pdf", true},
 		{"*.PDF", "Bill.Pdf", true},
 		{"*.pdf", "bill.pdf.bak", false},
@@ -117,8 +117,8 @@ func TestSelectTags(t *testing.T) {
 		{FileID: 6, RootID: 1, Rel: "d/link two.pdf", Inode: 7, Links: 1},
 	}
 	tagsOf := map[int64][]tags.Tag{
-		1: {parse("sender:British Gas"), parse("type:bill")},
-		2: {parse("sender:Thames Water"), parse("type:bill"), parse("urgent")},
+		1: {parse("sender:Acme Energy"), parse("type:bill")},
+		2: {parse("sender:Riverside Water"), parse("type:bill"), parse("urgent")},
 		3: {parse("project:house")},
 		6: {parse("project:house"), parse("urgent")},
 	}
@@ -129,7 +129,7 @@ func TestSelectTags(t *testing.T) {
 		want          []string
 	}{
 		{"a tag", "", []string{"type:bill"}, nil, []string{"a/gas bill.pdf", "a/water bill.pdf"}},
-		{"a value in any case", "", []string{"sender:BRITISH GAS"}, nil, []string{"a/gas bill.pdf"}},
+		{"a value in any case", "", []string{"sender:ACME ENERGY"}, nil, []string{"a/gas bill.pdf"}},
 		{"a key", "", []string{"project:"}, nil, []string{"b/notes.txt", "c/link one.pdf"}},
 		{"a wildcard", "", []string{"sender:*water*"}, nil, []string{"a/water bill.pdf"}},
 		{"two tags: both", "", []string{"type:bill", "urgent"}, nil, []string{"a/water bill.pdf"}},

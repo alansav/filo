@@ -15,7 +15,7 @@ Update   all.csv . export #1 . 3 rows . <work>/home
   [ok] 2 files had their tags changed
 
     notes/ideas.txt   added project:house
-    received/2026/10/2026-10-03 British Gas Bill.pdf   added urgent
+    received/2026/10/2026-10-03 Acme Energy Bill.pdf   added urgent
 
 $ filo update again.csv --dry-run
 Update (dry run)   again.csv . export #2 . 3 rows . <work>/home
@@ -25,13 +25,13 @@ Update (dry run)   again.csv . export #2 . 3 rows . <work>/home
     forever     forever   notes/ideas.txt
 
 [!] 1 file loses tags:
-    received/2026/09/2026-09-02 British Gas Bill.pdf   removed type:bill
+    received/2026/09/2026-09-02 Acme Energy Bill.pdf   removed type:bill
 
   [ok] 1 retention would be cleared
   [ok] 2 files would have their tags changed
 
-    received/2026/09/2026-09-02 British Gas Bill.pdf   removed type:bill
-    received/2026/10/2026-10-03 British Gas Bill.pdf   added paid
+    received/2026/09/2026-09-02 Acme Energy Bill.pdf   removed type:bill
+    received/2026/10/2026-10-03 Acme Energy Bill.pdf   added paid
 
 Dry run: nothing was written.
 
@@ -43,14 +43,14 @@ Update   again.csv . export #2 . 3 rows . <work>/home
     forever     forever   notes/ideas.txt
 
 [!] 1 file loses tags:
-    received/2026/09/2026-09-02 British Gas Bill.pdf   removed type:bill
+    received/2026/09/2026-09-02 Acme Energy Bill.pdf   removed type:bill
 
 Apply the update? Nothing is recorded otherwise. [y/N/l] 
   [ok] 1 retention cleared
   [ok] 2 files had their tags changed
 
-    received/2026/09/2026-09-02 British Gas Bill.pdf   removed type:bill
-    received/2026/10/2026-10-03 British Gas Bill.pdf   added paid
+    received/2026/09/2026-09-02 Acme Energy Bill.pdf   removed type:bill
+    received/2026/10/2026-10-03 Acme Energy Bill.pdf   added paid
 
 $ filo update again.csv (again: nothing to change)
 Update   again.csv . export #2 . 3 rows . <work>/home
@@ -61,7 +61,7 @@ $ filo update third.csv (refused row, declined)
 Update   third.csv . export #3 . 3 rows . <work>/home
 
 [!] 1 file loses tags:
-    received/2026/10/2026-10-03 British Gas Bill.pdf   removed paid; urgent; sender:British Gas; type:bill
+    received/2026/10/2026-10-03 Acme Energy Bill.pdf   removed paid; urgent; sender:Acme Energy; type:bill
 
 New policies                                                          1 . bills
   - bills   1 row

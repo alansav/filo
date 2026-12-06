@@ -60,13 +60,13 @@ func TestScanCopiesTags(t *testing.T) {
 	}{
 		{"a copy of a tagged file takes its tags, quietly", func(e *env) {
 			e.write("copy.pdf", "bill")
-		}, "copy.pdf", "sender:British Gas; type:bill", 0},
+		}, "copy.pdf", "sender:Acme Energy; type:bill", 0},
 		{"copies whose tags differ give their union, and the scan says so", func(e *env) {
 			e.write("b.pdf", "bill")
 			e.scan()
 			e.tag("b.pdf", "project:house")
 			e.write("copy.pdf", "bill")
-		}, "copy.pdf", "project:house; sender:British Gas; type:bill", 1},
+		}, "copy.pdf", "project:house; sender:Acme Energy; type:bill", 1},
 		{"an untagged copy beside a tagged one differs too", func(e *env) {
 			e.write("b.pdf", "bill")
 			e.scan() // b takes a's tags, then loses them
@@ -75,7 +75,7 @@ func TestScanCopiesTags(t *testing.T) {
 				e.t.Fatal(err)
 			}
 			e.write("copy.pdf", "bill")
-		}, "copy.pdf", "sender:British Gas; type:bill", 1},
+		}, "copy.pdf", "sender:Acme Energy; type:bill", 1},
 		{"another content takes nothing", func(e *env) {
 			e.write("other.pdf", "letter")
 		}, "other.pdf", "", 0},
@@ -85,7 +85,7 @@ func TestScanCopiesTags(t *testing.T) {
 		}, "copy.pdf", "", 0},
 		{"a moved file keeps its own tags, and gives none", func(e *env) {
 			e.mv("a.pdf", "moved.pdf")
-		}, "moved.pdf", "sender:British Gas; type:bill", 0},
+		}, "moved.pdf", "sender:Acme Energy; type:bill", 0},
 		{"a file this scan finds missing gives none, even when the move is not paired", func(e *env) {
 			e.write("b/a.pdf", "bill")
 			e.write("c/a.pdf", "bill")
@@ -103,7 +103,7 @@ func TestScanCopiesTags(t *testing.T) {
 			e := newEnv(t, nil)
 			e.write("a.pdf", "bill")
 			e.scan()
-			e.tag("a.pdf", "type:bill", "sender:British Gas")
+			e.tag("a.pdf", "type:bill", "sender:Acme Energy")
 			tt.do(e)
 			sum := e.scan()
 			if got := e.tagsOf(tt.rel); got != tt.want {

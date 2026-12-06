@@ -28,7 +28,7 @@ func TestSeeding(t *testing.T) {
 	}
 	setOn(a, "bills/gas.pdf", "7y")
 	setOn(a, "x.pdf", "1y")
-	tg, _ := tags.Parse("sender:EDF")
+	tg, _ := tags.Parse("sender:ZAP")
 	if _, err := a.s.TagFiles(ctx, []int64{a.file("bills/gas.pdf")}, []tags.Tag{tg}, t0); err != nil {
 		t.Fatal(err)
 	}

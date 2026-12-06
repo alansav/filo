@@ -12,8 +12,8 @@ func TestParse(t *testing.T) {
 		err  error
 	}{
 		{"type:bill", Tag{"type", "bill"}, nil},
-		{"Sender: British  Gas ", Tag{"sender", "British Gas"}, nil},
-		{"  sender:British\tGas", Tag{"sender", "British Gas"}, nil},
+		{"Sender: Acme  Energy ", Tag{"sender", "Acme Energy"}, nil},
+		{"  sender:Acme\tEnergy", Tag{"sender", "Acme Energy"}, nil},
 		{"project:trip: Paris 2027", Tag{"project", "trip: Paris 2027"}, nil},
 		{"10:30 call", Tag{"", "10:30 call"}, nil},
 		{"re: invoice", Tag{"re", "invoice"}, nil},
@@ -32,7 +32,7 @@ func TestParse(t *testing.T) {
 		{"", Tag{}, ErrEmpty},
 		{"   ", Tag{}, ErrEmpty},
 		{"type:bill;receipt", Tag{}, ErrSeparator},
-		{"*gas*", Tag{}, ErrWildcard},
+		{"*energy*", Tag{}, ErrWildcard},
 		{"sender:*", Tag{}, ErrWildcard},
 		{"a\x00b", Tag{}, ErrControl},
 		{"a\x1bb", Tag{}, ErrControl},
@@ -64,8 +64,8 @@ func TestParseSearch(t *testing.T) {
 	}{
 		{"sender:", Search{Key: "sender", AnyValue: true}, nil},
 		{"Sender:", Search{Key: "sender", AnyValue: true}, nil},
-		{"sender:*gas*", Search{Key: "sender", Value: "*gas*"}, nil},
-		{"sender:British  Gas", Search{Key: "sender", Value: "British Gas"}, nil},
+		{"sender:*energy*", Search{Key: "sender", Value: "*energy*"}, nil},
+		{"sender:Acme  Energy", Search{Key: "sender", Value: "Acme Energy"}, nil},
 		{"urgent", Search{Value: "urgent"}, nil},
 		{"*", Search{Value: "*"}, nil},
 		{"", Search{}, ErrEmpty},
@@ -97,14 +97,14 @@ func TestMatches(t *testing.T) {
 		tag    Tag
 		want   bool
 	}{
-		{"sender:british gas", Tag{"sender", "British Gas"}, true},
-		{"sender:BRITISH GAS", Tag{"sender", "British Gas"}, true},
-		{"sender:", Tag{"sender", "British Gas"}, true},
-		{"sender:*gas*", Tag{"sender", "British Gas"}, true},
-		{"sender:*gas", Tag{"sender", "British Gas Ltd"}, false},
-		{"sender:gas", Tag{"sender", "British Gas"}, false},
-		{"type:", Tag{"sender", "British Gas"}, false},
-		{"British Gas", Tag{"sender", "British Gas"}, false}, // a bare search finds bare tags only
+		{"sender:acme energy", Tag{"sender", "Acme Energy"}, true},
+		{"sender:ACME ENERGY", Tag{"sender", "Acme Energy"}, true},
+		{"sender:", Tag{"sender", "Acme Energy"}, true},
+		{"sender:*energy*", Tag{"sender", "Acme Energy"}, true},
+		{"sender:*energy", Tag{"sender", "Acme Energy Ltd"}, false},
+		{"sender:energy", Tag{"sender", "Acme Energy"}, false},
+		{"type:", Tag{"sender", "Acme Energy"}, false},
+		{"Acme Energy", Tag{"sender", "Acme Energy"}, false}, // a bare search finds bare tags only
 		{"urgent", Tag{"", "Urgent"}, true},
 		{"urg*", Tag{"", "urgent"}, true},
 		{"urgent?", Tag{"", "urgent"}, false}, // ? is an ordinary character
@@ -126,13 +126,13 @@ func TestMatches(t *testing.T) {
 }
 
 func TestFoldAndSame(t *testing.T) {
-	if Fold("British Gas") != Fold("bRITISH gAS") {
+	if Fold("Acme Energy") != Fold("aCME eNERGY") {
 		t.Error("Fold differs by case")
 	}
 	if Fold("Gas") == Fold("Gaz") {
 		t.Error("Fold made different values equal")
 	}
-	if !(Tag{"sender", "British Gas"}).Same(Tag{"sender", "british gas"}) {
+	if !(Tag{"sender", "Acme Energy"}).Same(Tag{"sender", "acme energy"}) {
 		t.Error("Same ignores case of the value")
 	}
 	if (Tag{"sender", "x"}).Same(Tag{"", "x"}) {

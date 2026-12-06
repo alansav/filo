@@ -91,6 +91,8 @@ prefix.) The image is built with Claude Code by default (`scripts/dev.sh build`;
   container, and a container built before Node was added needs a rebuild)
 - Vet and lint: `go vet ./...` and `staticcheck ./...`
 - Format: `gofmt -l -w .`
+- Screenshots of a page: `chromium --headless --screenshot=OUT.png --window-size=W,H file://PAGE` (Chromium is in
+  the dev container; a container built before it was added needs a rebuild)
 - All four, as every commit passes them: `make check` (gofmt, vet, staticcheck, tests; stops at the first failure)
 - Throwaway test tree: `scripts/testtree.sh init DIR` then `scripts/testtree.sh mutate DIR`, with DIR under your own
   home directory (for example `~/FiloTest`) or a temp directory. `mutate` makes a directory and a file unreadable;

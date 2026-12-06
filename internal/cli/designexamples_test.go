@@ -212,8 +212,8 @@ func TestDesignExamplesFences(t *testing.T) {
 	}
 }
 
-// TestDesignExamplesAreGoldenOutput: every output example in docs/design/ is an excerpt of a golden file, so a change
-// to the output that is not carried into the design fails here.
+// TestDesignExamplesAreGoldenOutput: every output example in docs/design/ and README.md is an excerpt of a golden
+// file, so a change to the output that is not carried into the design or the README fails here.
 func TestDesignExamplesAreGoldenOutput(t *testing.T) {
 	goldenFiles, err := filepath.Glob(filepath.Join("testdata", "*.txt"))
 	if err != nil || len(goldenFiles) == 0 {
@@ -231,6 +231,7 @@ func TestDesignExamplesAreGoldenOutput(t *testing.T) {
 	if err != nil || len(docs) == 0 {
 		t.Fatalf("no design documents: %v", err)
 	}
+	docs = append(docs, filepath.Join("..", "..", "README.md")) // its tour is testdata/readme-tour.txt
 	examples := 0
 	for _, d := range docs {
 		b, err := os.ReadFile(d)

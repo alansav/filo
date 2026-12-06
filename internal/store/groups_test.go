@@ -327,7 +327,7 @@ func TestDuplicateCopiesCarryTheirTrigger(t *testing.T) {
 	ctx := context.Background()
 	g := newGroupFixture(t)
 	g.exec(`INSERT INTO triggers (id, name, review, next_review, fired, added_utc, changed_utc)
-		VALUES (1, 'prius-sold', '3m', '2027-01-01', NULL, '2026-12-06T00:00:00Z', '2026-12-06T00:00:00Z')`)
+		VALUES (1, 'car-sold', '3m', '2027-01-01', NULL, '2026-12-06T00:00:00Z', '2026-12-06T00:00:00Z')`)
 	a := g.file("h", "1:a.pdf")
 	g.file("h", "1:b.pdf")
 	g.exec(`UPDATE files SET trigger_id = 1, trigger_after = '1y' WHERE id = ?`, a)
@@ -340,7 +340,7 @@ func TestDuplicateCopiesCarryTheirTrigger(t *testing.T) {
 	for _, c := range groups[0].Copies {
 		got = append(got, cell(c.FileItem))
 	}
-	if want := []string{"a.pdf:1y after prius-sold", "b.pdf:"}; !slices.Equal(got, want) {
+	if want := []string{"a.pdf:1y after car-sold", "b.pdf:"}; !slices.Equal(got, want) {
 		t.Errorf("group copies = %q, want %q", got, want)
 	}
 	id, err := g.s.RecordDuplicatesExport(ctx, "/x.csv", time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC), groups, func(int64) error { return nil })
@@ -351,7 +351,7 @@ func TestDuplicateCopiesCarryTheirTrigger(t *testing.T) {
 	if err := g.s.db.QueryRow(`SELECT coalesce(trigger, '') FROM export_rows WHERE file_id = ?`, a).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
-	if stored != "1y after prius-sold" {
+	if stored != "1y after car-sold" {
 		t.Errorf("export_rows.trigger = %q", stored)
 	}
 	copies, err := g.s.ExportedCopies(ctx, []int64{id})
@@ -362,7 +362,7 @@ func TestDuplicateCopiesCarryTheirTrigger(t *testing.T) {
 	for _, c := range copies[id] {
 		got = append(got, cell(c.FileItem))
 	}
-	if want := []string{"a.pdf:1y after prius-sold", "b.pdf:"}; !slices.Equal(got, want) {
+	if want := []string{"a.pdf:1y after car-sold", "b.pdf:"}; !slices.Equal(got, want) {
 		t.Errorf("exported copies = %q, want %q", got, want)
 	}
 }

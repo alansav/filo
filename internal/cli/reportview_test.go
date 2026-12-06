@@ -176,7 +176,7 @@ func TestNotCountedLine(t *testing.T) {
 // TestRenderTriggers is scenario D1 in the report: the triggers line counts the triggers, and flags those due for
 // review with what to answer, also when no file has a retention yet.
 func TestRenderTriggers(t *testing.T) {
-	prius := store.Trigger{Name: "prius-sold", Review: "3m"}
+	car := store.Trigger{Name: "car-sold", Review: "3m"}
 	terms := store.Trigger{Name: "terms-v2", Review: "1y"}
 	kept := map[store.Status]int64{store.StatusKept: 1}
 	tests := []struct {
@@ -187,12 +187,12 @@ func TestRenderTriggers(t *testing.T) {
 		{"none due", report.Report{Status: kept, Triggers: 2}, []string{
 			"  - 2 triggers (filo triggers)",
 		}},
-		{"one due", report.Report{Status: kept, Triggers: 2, TriggersDue: []store.Trigger{prius}}, []string{
+		{"one due", report.Report{Status: kept, Triggers: 2, TriggersDue: []store.Trigger{car}}, []string{
 			"  [!] 2 triggers, 1 due for review (filo triggers)",
-			"    Next: has prius-sold happened? filo triggers set prius-sold --fired DATE, or if not yet, " +
-				"filo triggers set prius-sold --next 3m",
+			"    Next: has car-sold happened? filo triggers set car-sold --fired DATE, or if not yet, " +
+				"filo triggers set car-sold --next 3m",
 		}},
-		{"two due, no files", report.Report{Triggers: 2, TriggersDue: []store.Trigger{prius, terms}}, []string{
+		{"two due, no files", report.Report{Triggers: 2, TriggersDue: []store.Trigger{car, terms}}, []string{
 			"  [!] 2 triggers, 2 due for review (filo triggers)",
 			"    Next: filo triggers --due; for each, filo triggers set NAME --fired DATE, or if not yet, " +
 				"filo triggers set NAME --next PERIOD",

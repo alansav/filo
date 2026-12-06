@@ -16,7 +16,7 @@ import (
 func TestPlaceFactFollowsAnEditedAndMovedFile(t *testing.T) {
 	ctx := context.Background()
 	a, b := pair(t, map[string]string{"bills/x.pdf": "old"})
-	tg, _ := tags.Parse("sender:EDF")
+	tg, _ := tags.Parse("sender:ZAP")
 	if _, err := b.s.TagFiles(ctx, []int64{b.file("bills/x.pdf")}, []tags.Tag{tg}, t0); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestPlaceFactFollowsAnEditedAndMovedFile(t *testing.T) {
 	a.scan()
 	syncFilo(t, b, a)
 	a.imp(t0.Add(3 * time.Minute)) // one import: the fact and the decisions it carries over, together
-	if got := a.tags("house/gas.pdf"); len(got) != 1 || got[0] != "sender:EDF" {
+	if got := a.tags("house/gas.pdf"); len(got) != 1 || got[0] != "sender:ZAP" {
 		t.Fatalf("a's moved file's tags: %q", got)
 	}
 }
