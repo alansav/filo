@@ -16,8 +16,8 @@ import (
 // Header is the combined CSV's columns up to its retention cells, in order (package filecsv adds tags). The update
 // finds columns by name, so a spreadsheet may reorder them or add its own; of these it reads id, export, file_date,
 // covers (docs/design/covers.md), retention and trigger (docs/design/triggers.md), and checks that keep_until (worked
-// out by filo, for display) was left alone.
-var Header = []string{"id", "export", "directory", "name", "size", "modified", "file_date", "covers", "retention",
+// out by filo, for display) was left alone. link (sheet.Link) is for display only, never read.
+var Header = []string{"id", "export", "directory", "name", "link", "size", "modified", "file_date", "covers", "retention",
 	"trigger", "keep_until"}
 
 const dateLayout = store.DateLayout

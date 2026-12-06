@@ -68,8 +68,8 @@ the register and the CSV file the user names; they never touch the files, except
     lstats, and hashes nothing. Every cheaper test misses something: a directory's mtime changes when a file in it is
     added, removed or renamed, but not when a file is edited in place; "scanned a few minutes ago" is a guess that
     leaves out a file saved since, unnoticed; watching the disk needs a process running all the time.
-- **Columns**, in order: `id` (file row ID), `export` (export ID, see "An export ID names its device" below), `directory` (absolute), `name`, `size`
-  (bytes), `modified` (local time; a cue to when the file was last worked on), `file_date`, `covers` (see [The dates a
+- **Columns**, in order: `id` (file row ID), `export` (export ID, see "An export ID names its device" below), `directory` (absolute), `name`, `link`
+  (opens the file; display only, see [Retention CSV columns](retention-csv-columns.md)), `size` (bytes), `modified` (local time; a cue to when the file was last worked on), `file_date`, `covers` (see [The dates a
   file covers](covers.md)), `retention`, `trigger`
   (see [Triggers](triggers.md)), `keep_until` (see [Retention CSV columns](retention-csv-columns.md)), `tags` (see
   [Tags](tags.md)), `conflict` (what devices sharing the file disagree on: `date`, `covers`, `retention`, `trigger`, `tags`;

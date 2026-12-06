@@ -1835,3 +1835,33 @@ Built on branch `simplify-readme` on 2026-12-06, in two slices, reviewed once at
   does not change; `TestDefaultDBPath` covers it).
 - **Tests**: `TestReadmeTour` and the README in `TestDesignExamplesAreGoldenOutput`. Tested on Linux only; the
   screenshots were checked by eye, and the Chromium install in the container was untested when committed.
+
+## Links in exports: how item 29 was built
+
+Raised as a note on 2026-12-06, during item 56, at the person's request: a cell in the export that opens the file,
+to check copies and fill in rows with a click. Agreed the same day: a `link` column after `name` in every export
+that lists files (the combined CSV and the duplicates CSV), always there, display only; an `.ods` export was
+deferred (see the roadmap's deferred improvements). Checked in Calc on 2026-12-06, before building: the link works
+only when "Evaluate formulas" is ticked in the Text Import dialog (otherwise the cell shows the formula as text);
+Ctrl+click then opens the file without a question; `;` and `,` both work as the separator; a percent-encoded `"` in
+the path works; and a display cell escaped by the formula guard (`'=1+1`) stays text with the option ticked.
+
+Built on branch `export-links` on 2026-12-06, in one slice, reviewed once at the end (medium):
+
+- **Slice**: the design in `design/retention-csv-columns.md`; `sheet.Link`, the `=HYPERLINK` cell with the path
+  percent-encoded but for `/` and the unreserved bytes and a fixed label; the column in `sheet.FileCells`, so both
+  exports have it, with the help, the README and the tests' expected CSVs.
+- **Review findings**, fixed: the dated Calc check was in the design (now here); the separator was `;`, which
+  Excel and the others reject in an English locale, so it is `,` (Calc takes both; `;` had been kept as Calc's own
+  in every locale, which matters less than the other spreadsheets for the one person using Filo); a click opened any
+  file through the desktop, so a program, script or `.desktop` launcher in an untrusted directory could run: a
+  file with an execute bit, not a regular file, or whose permissions cannot be read now gets a link to its
+  directory, labelled `directory` (decided with the person); a line in the design on absolute paths (a relative
+  link breaks when the CSV moves) and on very long ones (percent-encoding makes a non-ASCII name three times longer
+  or more, past what some spreadsheets open); no test checked the duplicates CSV's link cells; `setNow`'s doc comment
+  had ended up on a new helper. Left: macOS's spreadsheets, a bullet on item 50.
+- **Tests**: `TestHyperlink` (the encoding), `TestLink` (a plain file and a symlink to one opened; an executable,
+  one executable by others only, a symlink to an executable, a directory and a missing file get the directory),
+  `TestFileCells`, the duplicates `TestWriteCSV` link cells, and the link cells in the end-to-end exports (files,
+  covers, triggers, duplicates). Tested on Linux only; the `,` separator and the directory link were not checked
+  again in Calc after the review.

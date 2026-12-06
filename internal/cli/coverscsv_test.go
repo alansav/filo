@@ -28,7 +28,7 @@ func TestFilesCSVCovers(t *testing.T) {
 
 	again := filepath.Join(work, "again.csv")
 	filo(ExitOK, "", false, "export", "-o", again, "--no-scan")
-	ct.contains("export", string(mustRead(t, again)), "/notes,ideas.txt,5,", ",2026-10,,,,", ",2026-12-06..,1y,,in force,")
+	ct.contains("export", string(mustRead(t, again)), "/notes,ideas.txt,\"=HYPERLINK(", linkTail("/notes/ideas.txt")+"5,", ",2026-10,,,,", ",2026-12-06..,1y,,in force,")
 	ct.contains("again", filo(ExitOK, "", false, "update", again).stdout, "3 rows unchanged")
 
 	// A blank cell is asked about, then clears the cover.

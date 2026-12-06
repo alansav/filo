@@ -41,8 +41,9 @@ rules, the listing before the question and the check at the moment of deleting b
   group's copies, also those outside DIR (the copy to keep may live elsewhere), so exports of different directories
   can overlap. One row per copy, groups numbered in order of their first path. Same CSV rules as the combined CSV
   (byte order mark, formula guard, `-o` required, mode 0600, an existing file replaced only after asking). Columns: `id, export, group, copies,
-  directory, name, size, modified, file_date, retention, trigger, keep_until, action`. `copies` is the group's size, so a
-  filtered view shows when copies are hidden. The retention columns are display only. `export_rows` records each
+  directory, name, link, size, modified, file_date, retention, trigger, keep_until, action`. `copies` is the group's size, so a
+  filtered view shows when copies are hidden. The retention columns are display only, and so is `link`, which opens
+  the copy (see [Retention CSV columns](retention-csv-columns.md)). `export_rows` records each
   row's hash, group and path. **A scan first**, of every root, not only DIR, since a group's copies can be anywhere;
   `--no-scan` skips it (see [Lifespan](lifespan.md), "A scan first"). The `action` cell is blank, except `keep` on a
   copy that is one of a set of records (a new copy of records is exported with them: `delete` it, or `keep` it to join

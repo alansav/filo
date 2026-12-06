@@ -30,6 +30,49 @@ func Cell(s string) string {
 	return s
 }
 
+// Link is the cell that opens the file at the absolute path abs from the spreadsheet: =HYPERLINK("file://…","open").
+// A file that could run when opened (any execute bit set, not a regular file, or its permissions cannot be read) gets
+// a link to its directory instead, labelled "directory", so a click never runs an untrusted file. Display only: no
+// update reads it; FileCells puts it after the name. It reads the file's permissions, nothing else.
+func Link(abs string) string {
+	if couldRun(abs) {
+		dir := filepath.Dir(abs)
+		if !strings.HasSuffix(dir, string(filepath.Separator)) {
+			dir += string(filepath.Separator)
+		}
+		return hyperlink(dir, "directory")
+	}
+	return hyperlink(abs, "open")
+}
+
+// couldRun reports whether opening the file at abs from the desktop could run it rather than show it: it has an
+// execute bit, is not a regular file, or cannot be looked at. A symlink is judged by its target.
+func couldRun(abs string) bool {
+	fi, err := os.Stat(abs)
+	return err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0o111 != 0
+}
+
+// hyperlink is the formula linking to abs with the fixed label. Every byte of the path but '/' and the unreserved
+// -._~, letters and digits is percent-encoded, so a file name (untrusted) cannot end the string or the formula. ','
+// separates the arguments: Calc takes it, and so do the other spreadsheets in their default locale.
+func hyperlink(abs, label string) string {
+	const hex = "0123456789ABCDEF"
+	var b strings.Builder
+	b.WriteString(`=HYPERLINK("file://`)
+	for _, c := range []byte(filepath.ToSlash(abs)) {
+		switch {
+		case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9', strings.IndexByte("-._~/", c) >= 0:
+			b.WriteByte(c)
+		default:
+			b.WriteByte('%')
+			b.WriteByte(hex[c>>4])
+			b.WriteByte(hex[c&15])
+		}
+	}
+	b.WriteString(`","` + label + `")`)
+	return b.String()
+}
+
 // NewWriter starts a CSV for a spreadsheet on w: the byte order mark, then the header.
 func NewWriter(w io.Writer, header []string) (*csv.Writer, error) {
 	if _, err := io.WriteString(w, BOM); err != nil {
@@ -43,11 +86,13 @@ func NewWriter(w io.Writer, header []string) (*csv.Writer, error) {
 }
 
 // FileCells are the cells every export shows of a file at rel ('/'-separated) in the root at root: its directory
-// (the root's path and the file's directory in it), name, size and modified time (in loc, to the minute).
+// (the root's path and the file's directory in it), name, link (Link), size and modified time (in loc, to the
+// minute).
 func FileCells(root, rel string, size, mtimeNS int64, loc *time.Location) []string {
 	dir, name := path.Split(rel)
 	directory := filepath.Join(root, filepath.FromSlash(dir)) // as store gives a file's path: "/" + "etc" is /etc
-	return []string{Cell(directory), Cell(name), strconv.FormatInt(size, 10),
+	return []string{Cell(directory), Cell(name), Link(filepath.Join(root, filepath.FromSlash(rel))),
+		strconv.FormatInt(size, 10),
 		time.Unix(0, mtimeNS).In(loc).Format("2006-01-02 15:04")}
 }
 

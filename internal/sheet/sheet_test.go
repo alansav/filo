@@ -31,6 +31,79 @@ func TestCell(t *testing.T) {
 	}
 }
 
+// TestHyperlink: the path is percent-encoded but for '/' and the unreserved bytes, so nothing in a name can end the
+// string.
+func TestHyperlink(t *testing.T) {
+	tests := map[string]string{
+		"/home/u/doc.txt":          `=HYPERLINK("file:///home/u/doc.txt","open")`,
+		"/home/u/a b/Bill (1).pdf": `=HYPERLINK("file:///home/u/a%20b/Bill%20%281%29.pdf","open")`,
+		`/r/a"b;c,d.txt`:           `=HYPERLINK("file:///r/a%22b%3Bc%2Cd.txt","open")`,
+		`/r/\")&x`:                 `=HYPERLINK("file:///r/%5C%22%29%26x","open")`,
+		"/r/%41~-_.":               `=HYPERLINK("file:///r/%2541~-_.","open")`,
+		"/r/line\nend\x00":         `=HYPERLINK("file:///r/line%0Aend%00","open")`,
+		"/r/bad\xffname":           `=HYPERLINK("file:///r/bad%FFname","open")`,
+		"/r/café.txt":              `=HYPERLINK("file:///r/caf%C3%A9.txt","open")`,
+		"/r/=sum#?.txt":            `=HYPERLINK("file:///r/%3Dsum%23%3F.txt","open")`,
+	}
+	for in, want := range tests {
+		got := hyperlink(in, "open")
+		if got != want {
+			t.Errorf("hyperlink(%q) = %q, want %q", in, got, want)
+		}
+		if strings.Count(got, `"`) != 4 {
+			t.Errorf("hyperlink(%q) = %q has a quote of its own", in, got)
+		}
+	}
+}
+
+// TestLink: a plain file is opened; one that could run (an execute bit, not a regular file, or gone) gets its
+// directory, and nothing of the file in the cell.
+func TestLink(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, perm os.FileMode) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, nil, perm); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(p, perm); err != nil { // past the umask
+			t.Fatal(err)
+		}
+		return p
+	}
+	doc := write("doc.pdf", 0o644)
+	if err := os.Symlink(doc, filepath.Join(dir, "to-doc")); err != nil {
+		t.Fatal(err)
+	}
+	run := write("invoice.pdf.desktop", 0o744)
+	if err := os.Symlink(run, filepath.Join(dir, "to-run")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		want string
+	}{
+		{"doc.pdf", hyperlink(doc, "open")},
+		{"to-doc", hyperlink(filepath.Join(dir, "to-doc"), "open")},
+		{"invoice.pdf.desktop", hyperlink(dir+"/", "directory")},
+		{"other-x", hyperlink(dir+"/", "directory")}, // made below, executable by others only
+		{"to-run", hyperlink(dir+"/", "directory")},
+		{"sub", hyperlink(dir+"/", "directory")},
+		{"gone.txt", hyperlink(dir+"/", "directory")},
+	}
+	write("other-x", 0o601)
+	for _, tt := range tests {
+		if got := Link(filepath.Join(dir, tt.name)); got != tt.want {
+			t.Errorf("Link(%s) = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+	if got, want := Link("/nothing-here"), `=HYPERLINK("file:///","directory")`; got != want {
+		t.Errorf("Link(/nothing-here) = %q, want %q", got, want)
+	}
+}
+
 // TestOpen: the separator is found from the header, in any case and order; a file without the columns gives the
 // headers it could read.
 func TestOpen(t *testing.T) {
@@ -169,11 +242,11 @@ func TestFileCells(t *testing.T) {
 		root, rel string
 		want      []string
 	}{
-		{"/home/u", "doc.txt", []string{"/home/u", "doc.txt", "12", "2026-05-02 00:30"}},
-		{"/home/u", "a/b/doc.txt", []string{"/home/u/a/b", "doc.txt", "12", "2026-05-02 00:30"}},
-		{"/home/u", "a/=sum.txt", []string{"/home/u/a", "'=sum.txt", "12", "2026-05-02 00:30"}},
-		{"/", "hosts", []string{"/", "hosts", "12", "2026-05-02 00:30"}},
-		{"/", "etc/hosts", []string{"/etc", "hosts", "12", "2026-05-02 00:30"}},
+		{"/home/u", "doc.txt", []string{"/home/u", "doc.txt", Link("/home/u/doc.txt"), "12", "2026-05-02 00:30"}},
+		{"/home/u", "a/b/doc.txt", []string{"/home/u/a/b", "doc.txt", Link("/home/u/a/b/doc.txt"), "12", "2026-05-02 00:30"}},
+		{"/home/u", "a/=sum.txt", []string{"/home/u/a", "'=sum.txt", Link("/home/u/a/=sum.txt"), "12", "2026-05-02 00:30"}},
+		{"/", "hosts", []string{"/", "hosts", Link("/hosts"), "12", "2026-05-02 00:30"}},
+		{"/", "etc/hosts", []string{"/etc", "hosts", Link("/etc/hosts"), "12", "2026-05-02 00:30"}},
 	}
 	for _, tt := range tests {
 		if got := FileCells(tt.root, tt.rel, 12, mtime, loc); !slices.Equal(got, tt.want) {

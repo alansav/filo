@@ -49,7 +49,7 @@ func TestFilesCSVTrigger(t *testing.T) {
 		"car-sold", "Apply the update? Nothing is recorded otherwise.", "[ok] 1 file had its trigger removed")
 	third := filepath.Join(work, "third.csv")
 	filo(ExitOK, "", false, "export", "-o", third, "--no-scan")
-	ct.contains("export after the removal", string(mustRead(t, third)), "/notes,ideas.txt,5,")
+	ct.contains("export after the removal", string(mustRead(t, third)), "/notes,ideas.txt,\"=HYPERLINK(", linkTail("/notes/ideas.txt")+"5,")
 	ct.lacks("export after the removal", string(mustRead(t, third)), ",,,,car-sold,after car-sold,,\n")
 }
 
