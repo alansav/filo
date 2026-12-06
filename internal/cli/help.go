@@ -210,7 +210,7 @@ var commandHelps = map[string]commandHelp{
 				"and retentions; its settings then apply to all of it. A directory inside an existing root is " +
 				"already covered: scan it with filo scan DIR.",
 			"roots remove makes filo forget a root as if it had never been added: its files' records, with their " +
-				"retentions, file dates and tags, its directory rules and its scans. No file on disk is touched, so " +
+				"retentions, file dates, covers and tags, its directory rules and its scans. No file on disk is touched, so " +
 				"it works on a root that is not mounted. Policies and tag names stay. A synced directory in it is " +
 				"left, without writing to its journal, so the other devices keep every decision. It is refused " +
 				"while a tag index has its pages in it (filo indexes remove first). It shows what it will forget " +
@@ -219,7 +219,7 @@ var commandHelps = map[string]commandHelp{
 			"roots ignore adds ENTRY to the root's ignore list: a name without a / is skipped anywhere in the root " +
 				"(bin, *.bak), one with a / is a path relative to the root (Projects/old-vm, old-vm/ at the top). " +
 				"The wildcards *, ? and [...] match within one part of a path. The registered files the entry newly " +
-				"covers are removed from filo, with their retentions, tags and file dates, and the directory rules " +
+				"covers are removed from filo, with their retentions, tags, file dates and covers, and the directory rules " +
 				"under it; no file on disk is touched. It asks only when such work would be lost, after a warning. " +
 				"It is refused while a tag index has its pages under the entry (filo indexes remove first).",
 			"roots include takes ENTRY, exactly as listed by filo roots, off the ignore list: its files are found " +

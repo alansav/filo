@@ -354,6 +354,9 @@ func (e *env) rootsRemove(ctx context.Context, dbBefore string, args []string) e
 		if p.FileDates > 0 {
 			lost = append(lost, view.Plural(p.FileDates, "file date", "file dates"))
 		}
+		if p.Covers > 0 {
+			lost = append(lost, view.Plural(p.Covers, "cover", "covers"))
+		}
 		if p.Tagged > 0 {
 			lost = append(lost, view.Plural(p.Tagged, "tagged file", "tagged files"))
 		}

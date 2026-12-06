@@ -20,6 +20,7 @@ type Ignore struct {
 	Tagged     int64      // of them, those with a tag
 	Tags       []TagFiles // their tags, the most files first
 	FileDates  int64      // of them, those with a file date the person set
+	Covers     int64      // of them, those with a cover
 	Rules      int64      // the directory rules removed
 	Duplicates int64      // the duplicates decisions removed
 	Synced     []string   // the synced directories this device leaves, absolute paths
@@ -81,6 +82,9 @@ func (r *Renderer) IgnoreWarning(g Ignore) {
 	}
 	if g.FileDates > 0 {
 		lines = append(lines, Count(g.FileDates)+" with a file date you set")
+	}
+	if g.Covers > 0 {
+		lines = append(lines, Count(g.Covers)+" with a cover")
 	}
 	if g.Rules > 0 {
 		lines = append(lines, Plural(g.Rules, "directory rule", "directory rules"))
