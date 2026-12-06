@@ -312,7 +312,10 @@ func (s *Store) Latest(ctx context.Context) (PublishCursors, error) {
 	if err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(id), 0) FROM policy_changes`).Scan(&c.PolicyChanges); err != nil {
 		return c, err
 	}
-	err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(id), 0) FROM events`).Scan(&c.Events)
+	if err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(id), 0) FROM events`).Scan(&c.Events); err != nil {
+		return c, err
+	}
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(id), 0) FROM trigger_changes`).Scan(&c.TriggerChanges)
 	return c, err
 }
 
@@ -544,6 +547,45 @@ func (s *Store) MarkPolicyChangesJournal(ctx context.Context, after int64) error
 	_, err := s.exec(ctx, `UPDATE policy_changes SET command = ? WHERE id > ? AND command IS NULL`, CommandJournal,
 		after)
 	return err
+}
+
+// TriggerEvent is a change of trigger made on this device, from the trigger history (docs/design/triggers.md,
+// Register): its kind, the trigger's name, its old value and its new one (for rename and move, the trigger moved to).
+type TriggerEvent struct {
+	ID       int64
+	Kind     string
+	Trigger  string
+	Old, New string
+}
+
+// TriggerChangesSince returns the trigger changes after after, but those that applied a journal's, in order.
+func (s *Store) TriggerChangesSince(ctx context.Context, after int64) ([]TriggerEvent, error) {
+	return queryAll(ctx, s.db, func(rows *sql.Rows) (TriggerEvent, error) {
+		var e TriggerEvent
+		err := rows.Scan(&e.ID, &e.Kind, &e.Trigger, &e.Old, &e.New)
+		return e, err
+	}, `SELECT id, kind, trigger, coalesce(old_value, ''), coalesce(new_value, '') FROM trigger_changes
+		WHERE id > ? AND coalesce(command, '') != ? ORDER BY id`, after, CommandJournal)
+}
+
+// MarkTriggerChangesJournal records that the trigger changes after after applied another device's decisions: they
+// are never written to this device's journal again.
+func (s *Store) MarkTriggerChangesJournal(ctx context.Context, after int64) error {
+	_, err := s.exec(ctx, `UPDATE trigger_changes SET command = ? WHERE id > ? AND command IS NULL`, CommandJournal,
+		after)
+	return err
+}
+
+// TriggerAutoRemoved reports whether trigger name's last change is its removal by a delete run, after its last file
+// was gone: that removal is this device's own, never written to a journal (docs/design/triggers.md, Sharing).
+func (s *Store) TriggerAutoRemoved(ctx context.Context, name string) (bool, error) {
+	var kind string
+	err := s.db.QueryRowContext(ctx, `SELECT kind FROM trigger_changes WHERE trigger = ? ORDER BY id DESC LIMIT 1`,
+		name).Scan(&kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return kind == "auto-removed", err
 }
 
 // SettingsFID is the file ID the decisions that are not about one file are kept under: policies, rules, directories

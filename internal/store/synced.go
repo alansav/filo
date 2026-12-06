@@ -157,22 +157,24 @@ func (s *Store) ApplySynced(ctx context.Context, c SyncedChange) (int64, error) 
 
 // PublishCursors are how far this device has written its own decisions to its journals: the last review and the
 // last tag change looked at (docs/design/sharing.md).
-type PublishCursors struct{ Reviews, TagChanges, PolicyChanges, Events int64 }
+type PublishCursors struct{ Reviews, TagChanges, PolicyChanges, Events, TriggerChanges int64 }
 
-// Meta keys of the publish cursors (schema 16; policy changes schema 17).
+// Meta keys of the publish cursors (schema 16; policy changes schema 17; events 19; trigger changes 27).
 const (
 	metaPublishReviews  = "publish_reviews_id"
 	metaPublishTags     = "publish_tag_changes_id"
 	metaPublishPolicies = "publish_policy_changes_id"
 	metaPublishEvents   = "publish_events_id"
+	metaPublishTriggers = "publish_trigger_changes_id"
 )
 
 // DirCursors returns how far this device's publishing in synced directory id has got (false: no row yet, so it
 // starts from the register's cursors).
 func (s *Store) DirCursors(ctx context.Context, id int64) (PublishCursors, bool, error) {
 	var c PublishCursors
-	err := s.db.QueryRowContext(ctx, `SELECT reviews, tag_changes, policy_changes, events FROM dir_cursors
-		WHERE synced_id = ?`, id).Scan(&c.Reviews, &c.TagChanges, &c.PolicyChanges, &c.Events)
+	err := s.db.QueryRowContext(ctx, `SELECT reviews, tag_changes, policy_changes, events, trigger_changes
+		FROM dir_cursors WHERE synced_id = ?`, id).Scan(&c.Reviews, &c.TagChanges, &c.PolicyChanges, &c.Events,
+		&c.TriggerChanges)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, false, nil
 	}
@@ -186,7 +188,7 @@ func (s *Store) Cursors(ctx context.Context) (PublishCursors, error) {
 		key string
 		to  *int64
 	}{{metaPublishReviews, &c.Reviews}, {metaPublishTags, &c.TagChanges}, {metaPublishPolicies, &c.PolicyChanges},
-		{metaPublishEvents, &c.Events}} {
+		{metaPublishEvents, &c.Events}, {metaPublishTriggers, &c.TriggerChanges}} {
 		v, err := metaValue(ctx, s.db, kv.key)
 		if err != nil {
 			return c, err
@@ -230,7 +232,7 @@ func (s *Store) Publish(ctx context.Context, cs []SyncedChange, cur PublishCurso
 		key string
 		v   int64
 	}{{metaPublishReviews, cur.Reviews}, {metaPublishTags, cur.TagChanges}, {metaPublishPolicies, cur.PolicyChanges},
-		{metaPublishEvents, cur.Events}} {
+		{metaPublishEvents, cur.Events}, {metaPublishTriggers, cur.TriggerChanges}} {
 		if _, err := tx.ExecContext(ctx, `UPDATE meta SET value = ? WHERE key = ?`, fmt.Sprint(kv.v), kv.key); err != nil {
 			return err
 		}
@@ -318,9 +320,11 @@ func applySynced(ctx context.Context, tx *sql.Tx, c SyncedChange) (int64, error)
 	}
 	if c.Cursor != nil {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO dir_cursors (synced_id, reviews, tag_changes, policy_changes,
-			events) VALUES (?, ?, ?, ?, ?) ON CONFLICT (synced_id) DO UPDATE SET reviews = excluded.reviews,
-			tag_changes = excluded.tag_changes, policy_changes = excluded.policy_changes, events = excluded.events`,
-			id, c.Cursor.Reviews, c.Cursor.TagChanges, c.Cursor.PolicyChanges, c.Cursor.Events); err != nil {
+			events, trigger_changes) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (synced_id) DO UPDATE SET
+			reviews = excluded.reviews, tag_changes = excluded.tag_changes, policy_changes = excluded.policy_changes,
+			events = excluded.events, trigger_changes = excluded.trigger_changes`,
+			id, c.Cursor.Reviews, c.Cursor.TagChanges, c.Cursor.PolicyChanges, c.Cursor.Events,
+			c.Cursor.TriggerChanges); err != nil {
 			return 0, err
 		}
 	}

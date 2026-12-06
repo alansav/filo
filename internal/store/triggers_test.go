@@ -14,7 +14,8 @@ import (
 // dropTriggers removes what schema 27 added, for a test that rebuilds schema 26.
 const dropTriggers = `DROP INDEX ix_files_trigger; DROP TABLE trigger_changes; DROP TABLE triggers;
 ALTER TABLE files DROP COLUMN trigger_id; ALTER TABLE files DROP COLUMN trigger_after;
-ALTER TABLE export_rows DROP COLUMN trigger; ALTER TABLE reviews DROP COLUMN trigger;`
+ALTER TABLE export_rows DROP COLUMN trigger; ALTER TABLE reviews DROP COLUMN trigger;
+ALTER TABLE dir_cursors DROP COLUMN trigger_changes; DELETE FROM meta WHERE key = 'publish_trigger_changes_id';`
 
 // TestTriggersSchema is scenario H2: a new register and one upgraded from schema 26 have the triggers tables, the
 // files' columns and their index, and the cells' columns; the upgrade changes nothing else.
@@ -38,6 +39,9 @@ func TestTriggersSchema(t *testing.T) {
 			s := mustOpen(t, Options{DBPath: db})
 			if v := readMeta(t, s)[metaSchemaVersion]; v != strconv.Itoa(SchemaVersion) {
 				t.Errorf("schema_version = %s, want %d", v, SchemaVersion)
+			}
+			if v := readMeta(t, s)[metaPublishTriggers]; v != "0" {
+				t.Errorf("%s = %q, want 0", metaPublishTriggers, v)
 			}
 			mustClose(t, s)
 			for _, c := range []struct{ table, want string }{
@@ -830,5 +834,64 @@ func TestTriggerConflictKeepsAFile(t *testing.T) {
 		if got := decisionInConflict(c.keys); got != c.want {
 			t.Errorf("%v: %v, want %v", c.keys, got, c.want)
 		}
+	}
+}
+
+// TestTriggerChangesToPublish: the trigger changes made here are read back for the journals, past the cursor, until
+// marked as applying another device's; Latest moves the cursor past them; a delete run's removal is told apart.
+func TestTriggerChangesToPublish(t *testing.T) {
+	e := newReviewEnv(t)
+	start, err := e.s.Latest(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.addTrigger(NewTrigger{Name: "prius-sold"})
+	if _, err := e.s.MoveTrigger(e.ctx, "prius-sold", "car-sold", triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	evs, err := e.s.TriggerChangesSince(e.ctx, start.TriggerChanges)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, ev := range evs {
+		got = append(got, ev.Kind+" "+ev.Trigger+">"+ev.New)
+	}
+	if want := []string{"add prius-sold>", "rename prius-sold>car-sold"}; !slices.Equal(got, want) {
+		t.Errorf("changes %q, want %q", got, want)
+	}
+	mid, _ := e.s.Latest(e.ctx)
+	if mid.TriggerChanges != evs[1].ID {
+		t.Errorf("latest %d, want %d", mid.TriggerChanges, evs[1].ID)
+	}
+	if _, err := e.s.FireTrigger(e.ctx, "car-sold", "2026-03-01", triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.s.MarkTriggerChangesJournal(e.ctx, mid.TriggerChanges); err != nil {
+		t.Fatal(err)
+	}
+	if evs, _ := e.s.TriggerChangesSince(e.ctx, start.TriggerChanges); len(evs) != 2 {
+		t.Errorf("after marking the fire as another device's: %+v", evs)
+	}
+
+	e.apply(Changes{New: []NewFile{f("a", "h1")}})
+	e.onTrigger("a", "car-sold", "", "")
+	for _, c := range []struct {
+		name string
+		want bool
+	}{{"car-sold", false}, {"never", false}} {
+		if got, err := e.s.TriggerAutoRemoved(e.ctx, c.name); err != nil || got != c.want {
+			t.Errorf("%s auto-removed: %v, %v", c.name, got, err)
+		}
+	}
+	a := e.known()["a"].FileID
+	if _, err := e.s.db.Exec(`UPDATE files SET deleted_utc = 'x' WHERE id = ?`, a); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.RemoveSpentTriggers(e.ctx, []int64{a}, triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.s.TriggerAutoRemoved(e.ctx, "car-sold"); err != nil || !got {
+		t.Errorf("car-sold after the delete run: %v, %v", got, err)
 	}
 }

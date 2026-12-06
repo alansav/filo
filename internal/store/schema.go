@@ -287,18 +287,20 @@ ALTER TABLE export_rows ADD COLUMN name TEXT;
 	// 25 -> 26: indexes on events by file and by scan (docs/design/data-model.md): events grows with every scan, and
 	// is looked up both ways. Indexes only.
 	25: eventsIndexesSQL,
-	// 26 -> 27: triggers (docs/design/triggers.md). New tables and columns, made by migrate (addTriggers): no file
-	// has a trigger yet. No SQL here.
+	// 26 -> 27: triggers (docs/design/triggers.md). New tables and columns, and the publish cursor of the trigger
+	// changes, made by migrate (addTriggers): no file has a trigger yet. No SQL here.
 	26: ``,
 }
 
 // triggerColumns is the columns schema version 27 adds to tables made by earlier versions: a file's trigger and the
-// cell's period, and the trigger cell as exported and as set. addTriggers adds each that is not there yet.
+// cell's period, the trigger cell as exported and as set, and each synced directory's publish cursor of the trigger
+// changes. addTriggers adds each that is not there yet.
 var triggerColumns = []struct{ table, column, decl string }{
 	{"files", "trigger_id", "INTEGER"},
 	{"files", "trigger_after", "TEXT"},
 	{"export_rows", "trigger", "TEXT"},
 	{"reviews", "trigger", "TEXT"},
+	{"dir_cursors", "trigger_changes", "INTEGER NOT NULL DEFAULT 0"},
 }
 
 // triggersSQL is the triggers, added in schema version 27 (docs/design/triggers.md). A trigger is a named event the

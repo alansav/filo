@@ -118,11 +118,11 @@ func TestPublishMovesTheCursorsOnce(t *testing.T) {
 	err := s.Publish(ctx, []SyncedChange{{SyncedID: id, Journals: []JournalUpdate{{Dev: "me",
 		Lines: []JournalLine{{1, []byte("l1")}}, Seq: 1, Offset: 3}}, Decisions: []Decision{{Dev: "me", Seq: 1, FID: "f",
 		Key: "date", Value: "2026-01-01", Applied: true}}, Replaces: [][]LineRef{nil}, Shared: map[string]int64{"f": 0}}},
-		PublishCursors{Reviews: 7, TagChanges: 3, PolicyChanges: 2, Events: 5})
+		PublishCursors{Reviews: 7, TagChanges: 3, PolicyChanges: 2, Events: 5, TriggerChanges: 4})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cur, _ := s.Cursors(ctx); cur != (PublishCursors{7, 3, 2, 5}) {
+	if cur, _ := s.Cursors(ctx); cur != (PublishCursors{7, 3, 2, 5, 4}) {
 		t.Fatalf("cursors = %+v", cur)
 	}
 	if _, known, _ := s.SharedFile(ctx, id, "f"); !known {

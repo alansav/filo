@@ -352,6 +352,9 @@ func create(ctx context.Context, db *sql.DB) error {
 	if err := insertCursors(ctx, tx); err != nil {
 		return err
 	}
+	if err := addTriggers(ctx, tx); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -488,7 +491,8 @@ func migrate(ctx context.Context, db *sql.DB, v int) ([]next.Reason, error) {
 }
 
 // addTriggers is the upgrade to schema version 27: the columns of triggerColumns that are not there yet (a test may
-// replay it on a register made with them), then the triggers tables.
+// replay it on a register made with them), then the triggers tables, and the publish cursor of the trigger changes
+// (none yet). A new register gets the columns and the cursor from it too.
 func addTriggers(ctx context.Context, tx *sql.Tx) error {
 	for _, c := range triggerColumns {
 		var n int
@@ -503,7 +507,11 @@ func addTriggers(ctx context.Context, tx *sql.Tx) error {
 			return err
 		}
 	}
-	_, err := tx.ExecContext(ctx, triggersSQL)
+	if _, err := tx.ExecContext(ctx, triggersSQL); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO meta (key, value) SELECT ?, coalesce(max(id), 0)
+		FROM trigger_changes`, metaPublishTriggers)
 	return err
 }
 
