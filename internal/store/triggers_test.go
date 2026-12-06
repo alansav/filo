@@ -903,3 +903,23 @@ func TestTriggerChangesToPublish(t *testing.T) {
 		t.Errorf("car-sold after the delete run: %v, %v", got, err)
 	}
 }
+
+// TestMarkReviewsJournal: the reviews a change from the journal made are not read back for the journals.
+func TestMarkReviewsJournal(t *testing.T) {
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("a", "h1")}})
+	e.onTrigger("a", "prius-sold", "", "")
+	before, _ := e.s.Latest(e.ctx)
+	if _, err := e.s.MoveTrigger(e.ctx, "prius-sold", "car-sold", triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	if evs, _ := e.s.ReviewsSince(e.ctx, before.Reviews); len(evs) != 1 {
+		t.Fatalf("reviews of the move: %+v", evs)
+	}
+	if err := e.s.MarkReviewsJournal(e.ctx, before.Reviews); err != nil {
+		t.Fatal(err)
+	}
+	if evs, _ := e.s.ReviewsSince(e.ctx, before.Reviews); len(evs) != 0 {
+		t.Errorf("reviews of the move after marking: %+v", evs)
+	}
+}

@@ -576,6 +576,15 @@ func (s *Store) MarkTriggerChangesJournal(ctx context.Context, after int64) erro
 	return err
 }
 
+// MarkReviewsJournal records that the reviews after after applied another device's decisions (a policy or a trigger
+// moved, a trigger removed, as the journal said): their batches are the journal's, never written to this device's
+// journal again, which would answer a newer decision with an older one.
+func (s *Store) MarkReviewsJournal(ctx context.Context, after int64) error {
+	_, err := s.exec(ctx, `UPDATE review_batches SET command = ? WHERE id IN (SELECT batch_id FROM reviews
+		WHERE id > ?) AND command != ?`, CommandJournal, after, CommandJournal)
+	return err
+}
+
 // TriggerAutoRemoved reports whether trigger name's last change is its removal by a delete run, after its last file
 // was gone: that removal is this device's own, never written to a journal (docs/design/triggers.md, Sharing).
 func (s *Store) TriggerAutoRemoved(ctx context.Context, name string) (bool, error) {
