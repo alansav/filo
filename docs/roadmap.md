@@ -24,7 +24,6 @@ Kept in step with the headings: an item added, renamed or removed changes its li
     - [55. Reviewing files in force (V4, C4)](#55-reviewing-files-in-force-v4-c4)
     - [17a. Suggested directory rules (V3, C5)](#17a-suggested-directory-rules-v3-c5)
     - [17b. File rules (V6, C5)](#17b-file-rules-v6-c5)
-    - [52. The dates a file covers (V5, C7)](#52-the-dates-a-file-covers-v5-c7)
     - [18b. Project notes and packages, notes and tasks (V5, C9)](#18b-project-notes-and-packages-notes-and-tasks-v5-c9)
     - [29. Links in exports (V5, C3)](#29-links-in-exports-v5-c3)
     - [21. Script mode (V4, C7)](#21-script-mode-v4-c7)
@@ -90,9 +89,7 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
-Picked on 2026-12-05; the other two are still to pick:
-
-1. **52. The dates a file covers:** designed on 2026-12-06; being built on the branch `covers-dates`.
+Picked on 2026-12-05: 47 and 52, both built; the next three are still to pick.
 
 ## Items
 
@@ -118,9 +115,9 @@ Several items lean on regular scans: 10, 27a, 9.
 #### 55. Reviewing files in force (V4, C4)
 Proposed by the person on 2026-12-06, with item 52: a file whose cover has no end (`2026-12-06..`, terms and
 conditions, a current policy schedule) stays correct only if the person notices when it is replaced, and nothing
-prompts them; item 52 only counts such files in `filo report`. A periodic "still current?" for them, oldest first:
-each confirmed (asked again later) or closed. Probably reuses the triggers' review pattern (a review period, due
-items counted in the report; `design/triggers.md`) rather than a new one.
+prompts them; `filo report` only counts such files (`design/covers.md`). A periodic "still current?" for them,
+oldest first: each confirmed (asked again later) or closed. Probably reuses the triggers' review pattern (a review
+period, due items counted in the report; `design/triggers.md`) rather than a new one.
 
 #### 17a. Suggested directory rules (V3, C5)
 Point out directories where most files already share one policy and offer the `filo rules add` that would cover the
@@ -149,13 +146,6 @@ it: they read the CSV, correct it, and `filo update` lists every rename and move
   export shows each row's missing keys, and `filo update` refuses a row that clears one. No prompting file by file: the
   CSV stays where the work is done. Directory rules could carry the same (`club-secretary/` gives `custodian:club`), one
   mechanism for both.
-
-#### 52. The dates a file covers (V5, C7)
-Being built on the branch `covers-dates`; the design is in `design/covers.md`, with its parts in `design/lifespan.md`,
-`design/retention-csv-columns.md`, `design/showing-and-setting.md`, `design/finding-files.md`,
-`design/tag-index-pages.md`, `design/duplicates.md`, `design/scan-and-reconcile.md`, `design/sharing.md` and
-`design/commands.md`. Designed on 2026-12-06 as a field of the file, `covers`, not a `period:` tag, since it also
-feeds retention (a period counts from the end of the cover); searching by it is one part (C5 became C7).
 
 #### 18b. Project notes and packages, notes and tasks (V5, C9)
 Pull a project's files together. By the direction above, Filo writes the list and a standard tool does the copying
