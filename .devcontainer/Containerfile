@@ -36,6 +36,12 @@ RUN case "$(dpkg --print-architecture)" in \
  && rm /tmp/node.tar.gz \
  && node --version
 
+# Chromium, headless, for the README's screenshots of a tag index (chromium --headless --screenshot) and later for
+# testing pages in a browser; a font package so the pages render with real glyphs.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends chromium fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/*
+
 RUN groupadd --gid "${GID}" dev \
  && useradd --create-home --uid "${UID}" --gid "${GID}" --shell /bin/bash dev \
  && mkdir -p /workspace /home/dev/go/pkg/mod /home/dev/.cache/go-build /home/dev/.claude \
