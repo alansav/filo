@@ -2,6 +2,7 @@ package duplicates
 
 import (
 	"bytes"
+	"encoding/csv"
 	"errors"
 	"slices"
 	"strconv"
@@ -296,6 +297,23 @@ func TestWriteCSV(t *testing.T) {
 	want := []string{"9 1 1 ", "9 1 2 ", "9 2 3 keep", "9 2 4 keep", "9 2 5 "}
 	if !slices.Equal(got, want) {
 		t.Errorf("rows read back = %q, want %q", got, want)
+	}
+	records, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(b.String(), sheet.BOM))).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := slices.Index(Header, "name")
+	if name < 0 || name+1 >= len(Header) || Header[name+1] != "link" {
+		t.Fatalf("header %q: want link right after name", Header)
+	}
+	var links []string
+	for _, r := range records[1:] {
+		links = append(links, r[name+1])
+	}
+	wantLinks := []string{sheet.Link("/r/a/x"), sheet.Link("/r/b/x"), sheet.Link("/r/2020/terms.pdf"),
+		sheet.Link("/r/2021/terms.pdf"), sheet.Link("/r/new/terms.pdf")}
+	if !slices.Equal(links, wantLinks) {
+		t.Errorf("link cells = %q, want %q", links, wantLinks)
 	}
 	if !strings.HasPrefix(b.String(), sheet.BOM+strings.Join(Header, ",")) || !strings.HasSuffix(Header[len(Header)-1], "action") {
 		t.Errorf("header: %q", strings.SplitN(b.String(), "\n", 2)[0])

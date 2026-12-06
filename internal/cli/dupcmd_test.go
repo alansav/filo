@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -144,6 +145,15 @@ func TestDuplicatesGolden(t *testing.T) {
 	d := newDupTest(t, files)
 	d.setRetentions(map[string]string{"2020/terms.pdf": "2027-12-31", "2021/terms.pdf": "2028-12-31"})
 	p := d.export("d.csv")
+	exported, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{"2020/terms.pdf", "2021/terms.pdf"} { // the link cell follows the name
+		if cell := ",terms.pdf," + csvLink(d.in(rel)) + ","; !strings.Contains(string(exported), cell) {
+			t.Errorf("export lacks %q", cell)
+		}
+	}
 	actions := map[string]string{"2020/terms.pdf": "keep", "2021/terms.pdf": "keep"}
 	for _, dir := range []string{"a", "b", "c", "d", "e"} {
 		actions["projects/"+dir+"/LICENSE"] = "always"
