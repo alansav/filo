@@ -307,6 +307,41 @@ func TestRetentionsCountFromTheCover(t *testing.T) {
 	}
 }
 
+// TestPoliciesCountTheCover: a file on a period policy with a cover and no file_date needs no file_date, so the
+// policy list does not count it, and removing the policy (once the file is missing) leaves it its retention, which
+// still has the cover to count from.
+func TestPoliciesCountTheCover(t *testing.T) {
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("covered", "h1"), f("undated", "h2"), f("dated", "h3")}})
+	if err := e.s.AddPolicy(e.ctx, "bills", "7y", coversNow); err != nil {
+		t.Fatal(err)
+	}
+	e.onCover("covered", "2026-10")
+	e.onPolicy("covered", "bills", "")
+	e.onPolicy("undated", "bills", "")
+	e.onPolicy("dated", "bills", "2026-01-01")
+	e.workOut("bills")
+	p, err := e.s.Policy(e.ctx, "bills")
+	if err != nil || p.Files != 3 || p.NoFileDate != 1 {
+		t.Errorf("bills: %d files, %d without a file_date (%v); want 3 and 1, only undated", p.Files, p.NoFileDate,
+			err)
+	}
+
+	k := e.known()
+	e.apply(Changes{Close: []int64{k["covered"].PathID, k["undated"].PathID, k["dated"].PathID}})
+	if err := e.s.RemovePolicy(e.ctx, "bills", coversNow); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{"covered": "7y 2033-10-31", "undated": "none none",
+		"dated": "7y 2033-01-01"} {
+		var got string
+		if err := e.s.db.QueryRow(`SELECT coalesce(retention, 'none') || ' ' || coalesce(keep_until, 'none')
+			FROM files WHERE id = ?`, e.knownAll(path)).Scan(&got); err != nil || got != want {
+			t.Errorf("%s after removing bills: retention and keep_until %s (%v), want %s", path, got, err, want)
+		}
+	}
+}
+
 // TestSetCovers is the store side of scenario D2: filo file set --covers sets a cover and works keep_until out again
 // from it, records it in the review history, and asks before replacing or clearing one; a cover a period counts from
 // cannot be cleared from a file with no file_date.

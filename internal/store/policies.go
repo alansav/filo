@@ -94,7 +94,7 @@ type Policy struct {
 	Name       string
 	Value      string // a period, a date or Forever; "" = none yet
 	Files      int64  // present files using it
-	NoFileDate int64  // of those, files without a file_date while the value is a period
+	NoFileDate int64  // of those, files without a file_date or a cover while the value is a period
 	ChangedUTC string
 }
 
@@ -103,7 +103,7 @@ const policiesQuery = `
 	       (SELECT count(*) FROM files f WHERE f.policy_id = pol.id AND f.deleted_utc IS NULL
 	          AND EXISTS (SELECT 1 FROM paths p WHERE p.file_id = f.id AND p.valid_to_scan IS NULL)),
 	       (SELECT count(*) FROM files f WHERE f.policy_id = pol.id AND f.deleted_utc IS NULL AND f.file_date IS NULL
-	          AND EXISTS (SELECT 1 FROM paths p WHERE p.file_id = f.id AND p.valid_to_scan IS NULL))
+	          AND f.covers_to IS NULL AND EXISTS (SELECT 1 FROM paths p WHERE p.file_id = f.id AND p.valid_to_scan IS NULL))
 	FROM policies pol`
 
 func scanPolicy(rows *sql.Rows) (Policy, error) {
@@ -410,8 +410,8 @@ func (s *Store) MovePolicy(ctx context.Context, from, to string, now time.Time) 
 
 // RemovePolicy removes a policy that no present file and no directory rule uses (ErrPolicyInUse otherwise). Files filo deleted, and
 // missing files, that were on it keep their keep_until, with the policy's value as a retention of their own, so a
-// missing file that comes back still has one; except a period with no file_date to count from, which would be a
-// retention without a keep_until: those get none, and need a retention if they come back.
+// missing file that comes back still has one; except a period with no file_date and no cover to count from, which
+// would be a retention without a keep_until: those get none, and need a retention if they come back.
 func (s *Store) RemovePolicy(ctx context.Context, name string, now time.Time) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -434,7 +434,8 @@ func (s *Store) RemovePolicy(ctx context.Context, name string, now time.Time) er
 			next.ListRules, "")
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE files SET policy_id = NULL, rule_id = NULL,
-		retention = CASE WHEN ? AND file_date IS NULL THEN NULL ELSE ? END WHERE policy_id = ?`,
+		retention = CASE WHEN ? AND file_date IS NULL AND covers_to IS NULL THEN NULL ELSE ? END
+		WHERE policy_id = ?`,
 		IsPeriod(p.Value), nullString(p.Value), p.ID); err != nil {
 		return fmt.Errorf("remove policy %s: %w", p.Name, err)
 	}
