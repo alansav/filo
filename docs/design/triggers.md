@@ -46,7 +46,12 @@ them on 2026-12-05/06, topic by topic.
   scheduling](commands.md)):
   - `filo triggers` lists each trigger: its name, state (waiting, with its next review, or fired, with the date),
     how many files use it, and flags what needs attention: due for review (`! due: has it happened?`), and no
-    description (`! no description`, a trigger created from a CSV). Asks nothing.
+    description (`! no description`, a trigger created from a CSV). Asks nothing. Three flags narrow the list (asked
+    for by the person on 2026-12-06): `--waiting`, every waiting trigger, due or not; `--due`, only the waiting
+    triggers due for review; `--fired`, only the fired triggers, each with how many files are left to dispose of.
+    Given together they list the triggers matching any of them (`--due --fired` is everything needing action); with
+    none, every trigger. A trigger with no description is flagged in any list, filtered or not; it is not a state,
+    so it has no flag of its own.
   - `add NAME [--description TEXT] [--review PERIOD] [--next DATE|PERIOD]` creates a waiting trigger: review every
     `3m` unless given, next review the date given, or today plus the period given, or today plus the review period.
     Refused if it exists or the name is not valid. Only adds, so it does not ask.
@@ -140,6 +145,7 @@ them on 2026-12-05/06, topic by topic.
   | C2 fire with a date long past | the files past their date are listed and asked about; `-y`; no terminal changes nothing |
   | C3 change the fired date; un-fire with `--next` | worked out again, asked |
   | D1 due trigger | flagged by `filo report`, `filo dispose` and `filo triggers`; `--next 3m` clears it |
+  | D2 `filo triggers --waiting`, `--due`, `--fired`, `--due --fired` | the waiting; the due; the fired; due or fired |
   | E1 `rename` into a new and into an existing trigger | a rename; a merge, asked, OLD removed |
   | E2 `remove` a waiting and a fired trigger in use | its files fall back to their retention, asked |
   | E3 dispose deletes the last file of a fired trigger; of a waiting one | removed, with a line; kept |
