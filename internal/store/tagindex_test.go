@@ -192,6 +192,8 @@ func TestIndexFiles(t *testing.T) {
 	if _, err := e.s.db.Exec(`UPDATE files SET file_date = '2026-09-02' WHERE id = ?`, k["bills/2026/b.pdf"].FileID); err != nil {
 		t.Fatal(err)
 	}
+	e.onCover("bills/2026/b.pdf", "2026-09")
+	e.onCover("bills/a.pdf", "2026-12-06..")
 	got, err := e.s.IndexFiles(e.ctx, e.root.ID, "bills")
 	if err != nil {
 		t.Fatal(err)
@@ -202,9 +204,10 @@ func TestIndexFiles(t *testing.T) {
 		for _, tg := range f.Tags {
 			ts = append(ts, tg.String())
 		}
-		lines = append(lines, f.Rel+" "+f.FileDate+" ["+strings.Join(ts, "; ")+"]")
+		lines = append(lines, f.Rel+" "+f.FileDate+" "+f.Cover.String()+" ["+strings.Join(ts, "; ")+"]")
 	}
-	want := []string{"bills/2026/b.pdf 2026-09-02 []", "bills/a.pdf  [urgent; type:bill]"}
+	// A cover with no file_date is read too.
+	want := []string{"bills/2026/b.pdf 2026-09-02 2026-09 []", "bills/a.pdf  2026-12-06.. [urgent; type:bill]"}
 	if !slices.Equal(lines, want) {
 		t.Errorf("IndexFiles(bills) =\n%q\nwant\n%q", lines, want)
 	}

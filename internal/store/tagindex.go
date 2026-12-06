@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/tags"
 )
@@ -273,12 +274,13 @@ func (s *Store) indexPaths(ctx context.Context) ([]string, error) {
 type IndexFile struct {
 	Rel      string // relative to the root, '/'-separated
 	MtimeNS  int64
-	FileDate string // YYYY-MM-DD; "" = none
+	FileDate string       // YYYY-MM-DD; "" = none
+	Cover    covers.Cover // the dates it covers; the zero Cover for none
 	Tags     []tags.Tag
 }
 
 // IndexFiles returns the regular files present at dir and below in a root ("" for all of it), each path a file of
-// its own (a hard link too), with its file_date and tags, ordered by path (docs/design/tag-index-pages.md, "The
+// its own (a hard link too), with its file_date, cover and tags, ordered by path (docs/design/tag-index-pages.md, "The
 // files"). Missing files, files deleted by filo and symlinks are not among them.
 func (s *Store) IndexFiles(ctx context.Context, rootID int64, dir string) ([]IndexFile, error) {
 	fs, err := s.TagItems(ctx, rootID, dir)
@@ -289,18 +291,22 @@ func (s *Store) IndexFiles(ctx context.Context, rootID int64, dir string) ([]Ind
 	for i, f := range fs {
 		ids[i] = f.FileID
 	}
-	dates := map[int64]string{}
+	type dated struct {
+		date  string
+		cover covers.Cover
+	}
+	dates := map[int64]dated{}
 	err = inBatches(ids, func(in string, args []any) error {
-		rows, err := s.db.QueryContext(ctx, `SELECT id, file_date FROM files WHERE file_date IS NOT NULL AND id IN (`+in+`)`,
-			args...)
+		rows, err := s.db.QueryContext(ctx, `SELECT f.id, coalesce(f.file_date, ''), `+coversFields+` FROM files f
+			WHERE (f.file_date IS NOT NULL OR f.covers_from IS NOT NULL) AND f.id IN (`+in+`)`, args...)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var id int64
-			var d string
-			if err := rows.Scan(&id, &d); err != nil {
+			var d dated
+			if err := rows.Scan(&id, &d.date, &d.cover.From, &d.cover.To); err != nil {
 				return err
 			}
 			dates[id] = d
@@ -308,11 +314,12 @@ func (s *Store) IndexFiles(ctx context.Context, rootID int64, dir string) ([]Ind
 		return rows.Err()
 	})
 	if err != nil {
-		return nil, fmt.Errorf("read file dates: %w", err)
+		return nil, fmt.Errorf("read file dates and covers: %w", err)
 	}
 	out := make([]IndexFile, len(fs))
 	for i, f := range fs {
-		out[i] = IndexFile{Rel: f.Rel, MtimeNS: f.MtimeNS, FileDate: dates[f.FileID], Tags: f.Tags}
+		d := dates[f.FileID]
+		out[i] = IndexFile{Rel: f.Rel, MtimeNS: f.MtimeNS, FileDate: d.date, Cover: d.cover, Tags: f.Tags}
 	}
 	return out, nil
 }
