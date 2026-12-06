@@ -302,3 +302,68 @@ func applyTriggerMove(ctx context.Context, s *store.Store, l journal.Line, name 
 	}
 	return next.Reason{}, markJournal(ctx, s, before)
 }
+
+// TriggerSide is one device's value of a trigger's field the devices disagree on (docs/design/triggers.md, Sharing).
+type TriggerSide struct {
+	Device string // the device's name, or its ID when not known
+	Value  string
+}
+
+// TriggerDisagreement returns, for trigger name's description and review period, each device's value where the
+// devices sharing it disagree (each keeps using its own), by field, by device name; none when they agree.
+func TriggerDisagreement(ctx context.Context, s *store.Store, name string) (map[string][]TriggerSide, error) {
+	sds, err := s.SyncedDirs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]TriggerSide{}
+	for _, field := range []string{trigDescription, trigReview} {
+		var sides []TriggerSide
+		values := map[string]bool{}
+		for _, sd := range sds {
+			ds, err := s.CurrentDecisions(ctx, sd.ID, store.SettingsFID, triggerKey(name, field))
+			if err != nil {
+				return nil, err
+			}
+			for _, d := range ds {
+				side := TriggerSide{Device: deviceName(ctx, s, d.Dev), Value: d.Value}
+				if !slices.Contains(sides, side) {
+					sides = append(sides, side)
+					values[d.Value] = true
+				}
+			}
+		}
+		if len(values) > 1 {
+			slices.SortFunc(sides, func(a, b TriggerSide) int { return strings.Compare(a.Device, b.Device) })
+			out[field] = sides
+		}
+	}
+	return out, nil
+}
+
+// TriggerShared returns the joined synced directories trigger name is shared through: those whose journal holds it,
+// or where a file uses it (written by this run's end); a change to it applies on the devices sharing them too.
+func TriggerShared(ctx context.Context, s *store.Store, name string) ([]store.SyncedDir, error) {
+	dirs, err := joinedDirs(ctx, s)
+	if err != nil || len(dirs) == 0 {
+		return nil, err
+	}
+	files, err := s.TriggerFiles(ctx, name, retention.Today(time.Now()))
+	if err != nil {
+		return nil, err
+	}
+	var out []store.SyncedDir
+	for _, sd := range dirs {
+		ds, err := s.CurrentDecisions(ctx, sd.ID, store.SettingsFID, triggerKey(name, trigNext))
+		if err != nil {
+			return nil, err
+		}
+		in := len(ds) > 0 || slices.ContainsFunc(files, func(f store.FileItem) bool {
+			return f.RootPath == sd.RootPath && sd.Contains(sd.RootID, f.Path)
+		})
+		if in {
+			out = append(out, sd)
+		}
+	}
+	return out, nil
+}

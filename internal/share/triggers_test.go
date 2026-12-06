@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -189,6 +190,11 @@ func TestTriggerIsShared(t *testing.T) {
 	if strings.Contains(a.journalText(), "lease") {
 		t.Fatal("a trigger no file in the synced directory uses was written to the journal")
 	}
+	for name, want := range map[string]int{"prius-sold": 1, "lease": 0} {
+		if sds, err := TriggerShared(ctx, a.s, name); err != nil || len(sds) != want {
+			t.Errorf("%s shared through %+v, %v; want %d", name, sds, err, want)
+		}
+	}
 	if _, err := b.s.SetFiles(ctx, []int64{b.fileAt("own.pdf")}, store.SetValues{Trigger: "prius-sold",
 		SetTrigger: true}, t0, "2026-11-28", store.SetOptions{Confirm: func(store.SetResult) bool { return true }}); err != nil {
 		t.Fatal(err)
@@ -289,6 +295,15 @@ func TestTriggerConflictsTakeTheSafeSide(t *testing.T) {
 	a.publish(t0.Add(5 * time.Minute))
 	if a.lines(a.dev().ID) != before {
 		t.Fatalf("a wrote a conflict's safe side to its journal:\n%s", a.journalText())
+	}
+	// filo triggers info shows each device's description.
+	sides, err := TriggerDisagreement(ctx, b.s, "prius-sold")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]TriggerSide{trigDescription: {{"desktop", "on b"}, {"laptop", "on a"}}}
+	if !reflect.DeepEqual(sides, want) {
+		t.Errorf("disagreement: %+v, want %+v", sides, want)
 	}
 
 	// a changes the date it fired while b takes the fire back: waiting.
