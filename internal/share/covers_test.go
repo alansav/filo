@@ -147,6 +147,25 @@ func TestCoversConflictTakesTheLaterEnd(t *testing.T) {
 	}
 }
 
+// TestRetentionConflictOnAFileInForce: a file in force has no end yet, so in a conflict of retentions a period
+// outlasts any date, as forever does: the cover is counted when the two are compared.
+func TestRetentionConflictOnAFileInForce(t *testing.T) {
+	a, b := pair(t, map[string]string{"policy.pdf": "p"})
+	a.setCovers("policy.pdf", "2026-11-01..", t0.Add(time.Minute))
+	syncFilo(t, a, b)
+	b.imp(t0.Add(2 * time.Minute))
+	a.set("policy.pdf", "2026-11-01", "1y", t0.Add(3*time.Minute))
+	b.set("policy.pdf", "2026-11-01", "2030-01-01", t0.Add(3*time.Minute))
+	syncFilo(t, a, b)
+	syncFilo(t, b, a)
+	for _, n := range []*node{a, b} {
+		n.imp(t0.Add(4 * time.Minute))
+		if v := n.values("policy.pdf"); v.Retention != "1y" {
+			t.Errorf("%s: retention %q, want the period, which has no end while in force", n.name, v.Retention)
+		}
+	}
+}
+
 // TestSeedingACover: a cover set before the directory was marked is written to the journal when it is marked.
 func TestSeedingACover(t *testing.T) {
 	a := newNode(t, "laptop")
