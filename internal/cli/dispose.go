@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/dispose"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/retention"
@@ -339,7 +340,14 @@ func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c 
 	r := e.view
 	question := "new retention: a period from file_date " + c.FileDate + " (such as 7y), forever, YYYY-MM-DD, or a " +
 		"policy; blank to go back"
-	if c.FileDate == "" {
+	switch from := c.CoversTo; {
+	case from == covers.OpenEnd: // a period gives no date while the cover has no end: the file would be in force
+		question = "new retention: forever, YYYY-MM-DD, a policy, or a period (such as 7y) from the end of its " +
+			"cover " + c.Cover().String() + ", which has none yet; blank to go back"
+	case from != "" && from > c.FileDate:
+		question = "new retention: a period from the end of its cover " + c.Cover().String() + " (such as 7y), " +
+			"forever, YYYY-MM-DD, or a policy; blank to go back"
+	case c.FileDate == "":
 		question = "new retention: forever, YYYY-MM-DD or a policy (a period needs a file_date, which this file has " +
 			"not got); blank to go back"
 	}
@@ -371,10 +379,20 @@ func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c 
 		if err != nil {
 			return false, err
 		}
+		value := rt
+		if store.IsPolicyRef(rt) {
+			p, err := s.Policy(ctx, rt)
+			if err != nil {
+				return false, err
+			}
+			value = p.Value
+		}
 		switch {
-		case keep == "" && store.IsPolicyRef(rt):
+		case keep == "" && value == "":
 			r.Result(view.Attention, "on policy "+rt+", which has no value yet: the file needs a retention until it "+
 				"gets one (filo retention set "+rt+" VALUE)")
+		case keep == "": // a period, and a cover with no end
+			r.Result(view.Done, "in force: its cover has no end yet, so its "+value+" counts from when it is closed")
 		case keep != store.Forever && keep <= today():
 			r.Result(view.Attention, "kept until "+keep+"; that is still past, so it will be listed again")
 		default:
