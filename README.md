@@ -316,8 +316,8 @@ is gone. Run the same version of Filo on every device that shares a directory (`
 One database per device holds every root: `~/.local/share/filo/filo.db` (`$XDG_DATA_HOME/filo/filo.db` if that is
 set). `--db PATH` or `FILO_DB` chooses another. It is private to you, and one Filo uses it at a time. **Don't sync the
 database itself between machines**: it describes one device's files (synced directories share decisions instead).
-Every run that changes it leaves a snapshot in `filo.db.snapshots/` beside it; to go back, with no Filo running, move
-`filo.db` and its `-wal` and `-shm` files aside and copy a snapshot in.
+Every run that changes it leaves a snapshot in `filo.db.snapshots/` beside it; `filo snapshots restore` puts one
+back, after asking, and keeps the register it replaces as a snapshot too.
 
 A newer Filo upgrades an older database the first time it opens it; older versions then refuse it, so upgrade Filo on
 every device.
