@@ -10,6 +10,51 @@ stays here while it is discussed and designed. When work on it starts, its desig
 so gaps in the numbering are work already done, or ideas rejected (see Rejected, at the end: 14 is deleting to the
 trash; 6 and 20 were rejected in the review of 2026-12-01). Last updated: 2026-12-05.
 
+## Contents
+
+Kept in step with the headings: an item added, renamed or removed changes its line here too.
+
+- [Direction](#direction)
+  - [The goal: finding files by tags, not by directories](#the-goal-finding-files-by-tags-not-by-directories)
+- [Next three](#next-three)
+- [Items](#items)
+  - [New features](#new-features)
+    - [47. Retention until a trigger (V5, C5)](#47-retention-until-a-trigger-v5-c5)
+    - [10. A summary for scheduled scans (V3, C2)](#10-a-summary-for-scheduled-scans-v3-c2)
+    - [28. Setting up scheduled scans (V5, C2)](#28-setting-up-scheduled-scans-v5-c2)
+    - [17a. Suggested directory rules (V3, C5)](#17a-suggested-directory-rules-v3-c5)
+    - [17b. File rules (V6, C5)](#17b-file-rules-v6-c5)
+    - [52. Searching by period (V5, C5)](#52-searching-by-period-v5-c5)
+    - [18b. Project notes and packages, notes and tasks (V5, C9)](#18b-project-notes-and-packages-notes-and-tasks-v5-c9)
+    - [29. Links in exports (V5, C3)](#29-links-in-exports-v5-c3)
+    - [21. Script mode (V4, C7)](#21-script-mode-v4-c7)
+    - [27a. `filo revert`: undo a rearrangement (V5, C7)](#27a-filo-revert-undo-a-rearrangement-v5-c7)
+    - [46. Which device made each change (V4, C3)](#46-which-device-made-each-change-v4-c3)
+    - [35. Forgetting deleted files (V6, C4)](#35-forgetting-deleted-files-v6-c4)
+    - [15. Where the space goes (V5, C3)](#15-where-the-space-goes-v5-c3)
+    - [7a. `filo scan --verify` (V5, C3)](#7a-filo-scan---verify-v5-c3)
+    - [7b. Checking sidecar hash files (V3, C3)](#7b-checking-sidecar-hash-files-v3-c3)
+    - [7c. Vital files and `filo export checksums -o FILE` (V4, C4)](#7c-vital-files-and-filo-export-checksums--o-file-v4-c4)
+    - [8. Backup awareness (V6, C8)](#8-backup-awareness-v6-c8)
+    - [Later c. A UI in place of the CSV (V8, C10)](#later-c-a-ui-in-place-of-the-csv-v8-c10)
+    - [Later e. A watcher (V3, C8)](#later-e-a-watcher-v3-c8)
+  - [Improvements to existing features](#improvements-to-existing-features)
+    - [5a. Progress line in the report (V6, C2)](#5a-progress-line-in-the-report-v6-c2)
+    - [5b. `filo export --needing-retention` (V6, C2)](#5b-filo-export---needing-retention-v6-c2)
+    - [16. Undoing an update batch (V5, C6)](#16-undoing-an-update-batch-v5-c6)
+    - [27b. Confirming a possible move (V3, C3)](#27b-confirming-a-possible-move-v3-c3)
+    - [13. Removing empty directories (V5, C4)](#13-removing-empty-directories-v5-c4)
+    - [23. All of a scan's events (V3, C2)](#23-all-of-a-scans-events-v3-c2)
+    - [24. A root's last whole scan (V3, C1)](#24-a-roots-last-whole-scan-v3-c1)
+    - [Later a. `filo find`, the query view (V6, C3)](#later-a-filo-find-the-query-view-v6-c3)
+  - [Bugs](#bugs)
+  - [Documentation](#documentation)
+    - [9d. Backing up the snapshots (V4, C1)](#9d-backing-up-the-snapshots-v4-c1)
+  - [Development](#development)
+    - [50. macOS support (V4, C5)](#50-macos-support-v4-c5)
+- [Deferred improvements](#deferred-improvements)
+- [Rejected](#rejected)
+
 ## Direction
 
 Agreed 2026-11-17. Filo's job is the lifecycle of files: knowing what there is, deciding how long each file stays,
