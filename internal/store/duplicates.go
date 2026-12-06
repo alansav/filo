@@ -73,7 +73,7 @@ func loadContents(ctx context.Context, q querier, hashes string, args ...any) ([
 		var ino int64
 		err := rows.Scan(&c.FileID, &c.RootID, &c.RootPath, &c.PathID, &c.Path, &c.Size, &c.MtimeNS, &c.CtimeNS,
 			&c.Hash, &ino, &c.FileDate, &c.Retention, &c.Policy, &c.PolicyValue, &c.KeepUntil, &c.ReviewedUTC, &c.ReviewedHash, &c.Unreadable,
-			&c.RecordSet, &r.always)
+			&c.RecordSet, &r.always, &c.Trigger, &c.TriggerAfter, &c.TriggerFired)
 		c.Kind = "file"
 		c.Ino = uint64(ino)
 		return r, err
@@ -81,9 +81,9 @@ func loadContents(ctx context.Context, q querier, hashes string, args ...any) ([
 		SELECT f.id, p.root_id, r.path, p.id, p.path, f.size, f.mtime_ns, f.ctime_ns, f.hash, coalesce(f.inode, 0),
 		       coalesce(f.file_date, ''), `+retentionColumns+`, coalesce(f.keep_until, ''),
 		       coalesce(f.reviewed_utc, ''), coalesce(f.reviewed_hash, ''), f.unreadable_since_scan IS NOT NULL,
-		       coalesce(dr.set_id, 0), ah.hash IS NOT NULL
+		       coalesce(dr.set_id, 0), ah.hash IS NOT NULL, `+triggerFields+`
 		FROM paths p
-		JOIN files f ON f.id = p.file_id`+policyJoin+`
+		JOIN files f ON f.id = p.file_id`+policyJoin+triggerJoin+`
 		JOIN roots r ON r.id = p.root_id
 		LEFT JOIN duplicate_records dr ON dr.file_id = f.id AND dr.hash = f.hash
 		LEFT JOIN always_hashes ah ON ah.hash = f.hash
@@ -231,7 +231,7 @@ func (s *Store) RecordDuplicatesExport(ctx context.Context, path string, now tim
 	write func(exportID int64) error) (int64, error) {
 	return s.recordExport(ctx, path, now, ExportDuplicates, func(tx *sql.Tx, id int64) error {
 		stmt, err := tx.PrepareContext(ctx, `INSERT INTO export_rows (export_id, file_id, hash, file_date, retention,
-			keep_until, dup_group, path_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+			keep_until, dup_group, path_id, trigger) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 		if err != nil {
 			return err
 		}
@@ -239,7 +239,8 @@ func (s *Store) RecordDuplicatesExport(ctx context.Context, path string, now tim
 		for i, g := range groups {
 			for _, c := range g.Copies {
 				if _, err := stmt.ExecContext(ctx, id, c.FileID, c.Hash, nullString(c.FileDate),
-					nullString(c.Retention), nullString(c.KeepUntil), i+1, c.PathID); err != nil {
+					nullString(c.Retention), nullString(c.KeepUntil), i+1, c.PathID,
+					nullString(TriggerCell(c.Trigger, c.TriggerAfter))); err != nil {
 					return err
 				}
 			}
@@ -284,6 +285,77 @@ func LastsAtLeast(kept, other string) bool {
 		return false
 	}
 	return kept >= other
+}
+
+// CopyLastsAtLeast is LastsAtLeast for two copies of a content, their triggers included (docs/design/triggers.md,
+// "Duplicates"). A fired trigger is already in each keep_until. A waiting trigger's end is not known: a copy to delete
+// (other) that waits lasts until its retention's date, the latest it can end, or as long as forever with none; a kept
+// copy that waits lasts only as long as its retention says. When both wait for the same trigger and other's period
+// after it is no longer than kept's, the trigger ends them in step: only their retentions are compared, a blank one
+// lasting until the trigger.
+func CopyLastsAtLeast(kept, other FileItem) bool {
+	k, o := kept.KeepUntil, other.KeepUntil
+	if !waitsForTrigger(other) {
+		return LastsAtLeast(k, o)
+	}
+	if waitsForTrigger(kept) && kept.Trigger == other.Trigger && periodNoLonger(other.TriggerAfter, kept.TriggerAfter) {
+		return LastsAtLeast(orForever(k), orForever(o))
+	}
+	return LastsAtLeast(k, orForever(o))
+}
+
+// waitsForTrigger reports whether f has a trigger that has not fired.
+func waitsForTrigger(f FileItem) bool { return f.Trigger != "" && f.TriggerFired == "" }
+
+func orForever(keep string) string {
+	if keep == "" {
+		return Forever
+	}
+	return keep
+}
+
+// periodNoLonger reports whether period a (a trigger cell's, "" for none: the fire itself) ends no later than period
+// b from any start: the same unit compares counts, days and weeks are days, years and months are months; a count of
+// days against one of months is checked from every day of four years (a leap year's cycle), so it is never guessed.
+// A period that cannot be read is longer than any (as a, never no longer; as b, never longer than a).
+func periodNoLonger(a, b string) bool {
+	if a == "" {
+		return true
+	}
+	if b == "" {
+		return false
+	}
+	na, ua, oka := period(a)
+	nb, ub, okb := period(b)
+	if !oka || !okb {
+		return false
+	}
+	inDays := func(n int, u byte) (int, bool) {
+		switch u {
+		case 'd':
+			return n, true
+		case 'w':
+			return 7 * n, true
+		case 'm':
+			return n, false
+		}
+		return 12 * n, false // y
+	}
+	da, aDays := inDays(na, ua)
+	db, bDays := inDays(nb, ub)
+	if aDays == bDays {
+		return da <= db
+	}
+	start := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := 0; i < 4*366; i++ {
+		from := start.AddDate(0, 0, i).Format(DateLayout)
+		ea, errA := KeepUntil(from, a)
+		eb, errB := KeepUntil(from, b)
+		if errA != nil || errB != nil || ea > eb {
+			return false
+		}
+	}
+	return true
 }
 
 // NotCounted is what is kept out of the duplicate groups on purpose (docs/design/duplicates.md), for the report's

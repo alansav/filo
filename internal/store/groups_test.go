@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/alansav/filo/internal/next"
 )
@@ -317,5 +318,51 @@ func TestMigrateFromV7Quiet(t *testing.T) {
 	defer mustClose(t, s)
 	if got := s.UpgradeNotes(); len(got) != 0 {
 		t.Errorf("UpgradeNotes = %+v, want none", got)
+	}
+}
+
+// TestDuplicateCopiesCarryTheirTrigger: a duplicate group's copies, and the copies of a duplicates export, carry
+// their trigger, which the retention rule across copies needs (docs/design/triggers.md, "Duplicates").
+func TestDuplicateCopiesCarryTheirTrigger(t *testing.T) {
+	ctx := context.Background()
+	g := newGroupFixture(t)
+	g.exec(`INSERT INTO triggers (id, name, review, next_review, fired, added_utc, changed_utc)
+		VALUES (1, 'prius-sold', '3m', '2027-01-01', NULL, '2026-12-06T00:00:00Z', '2026-12-06T00:00:00Z')`)
+	a := g.file("h", "1:a.pdf")
+	g.file("h", "1:b.pdf")
+	g.exec(`UPDATE files SET trigger_id = 1, trigger_after = '1y' WHERE id = ?`, a)
+	groups, err := g.s.DuplicateGroups(ctx, Filter{})
+	if err != nil || len(groups) != 1 {
+		t.Fatalf("groups = %v, %v", groups, err)
+	}
+	cell := func(c FileItem) string { return c.Path + ":" + TriggerCell(c.Trigger, c.TriggerAfter) }
+	var got []string
+	for _, c := range groups[0].Copies {
+		got = append(got, cell(c.FileItem))
+	}
+	if want := []string{"a.pdf:1y after prius-sold", "b.pdf:"}; !slices.Equal(got, want) {
+		t.Errorf("group copies = %q, want %q", got, want)
+	}
+	id, err := g.s.RecordDuplicatesExport(ctx, "/x.csv", time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC), groups, func(int64) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored string
+	if err := g.s.db.QueryRow(`SELECT coalesce(trigger, '') FROM export_rows WHERE file_id = ?`, a).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != "1y after prius-sold" {
+		t.Errorf("export_rows.trigger = %q", stored)
+	}
+	copies, err := g.s.ExportedCopies(ctx, []int64{id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = nil
+	for _, c := range copies[id] {
+		got = append(got, cell(c.FileItem))
+	}
+	if want := []string{"a.pdf:1y after prius-sold", "b.pdf:"}; !slices.Equal(got, want) {
+		t.Errorf("exported copies = %q, want %q", got, want)
 	}
 }
