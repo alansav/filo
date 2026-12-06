@@ -224,8 +224,8 @@ func (r *renderer) main() {
 
 // findTag and findFile are the find page's data (docs/design/tag-index-pages.md, "The find page"), in short names
 // since a page holds every file: a tag's key, value and page (relative to the pages directory); a file's name, its
-// directory (relative to the index's, "" for the index's own), its link from NAME.html, its date and its tags (their
-// positions in the tags); and each key's type, which says how the page offers its values.
+// directory (relative to the index's, "" for the index's own), its link from NAME.html, its date, its cover (if it has
+// one) and its tags (their positions in the tags); and each key's type, which says how the page offers its values.
 type findTag struct {
 	K string `json:"k"`
 	V string `json:"v"`
@@ -233,11 +233,20 @@ type findTag struct {
 }
 
 type findFile struct {
-	N string `json:"n"`
-	D string `json:"d"`
-	H string `json:"h"`
+	N string     `json:"n"`
+	D string     `json:"d"`
+	H string     `json:"h"`
+	T string     `json:"t"`
+	C *findCover `json:"c,omitempty"` // none for a file with no cover
+	G []int      `json:"g"`
+}
+
+// findCover is a file's cover on the find page: its first and last day as stored (an open end as covers.OpenStart or
+// covers.OpenEnd, so the script's overlap is plain comparisons) and its shortest spelling, as the row shows it.
+type findCover struct {
+	F string `json:"f"`
 	T string `json:"t"`
-	G []int  `json:"g"`
+	S string `json:"s"`
 }
 
 type findData struct {
@@ -283,6 +292,9 @@ func (r *renderer) find(style []byte) ([]byte, error) {
 	}
 	for _, f := range r.d.Files {
 		ff := findFile{N: path.Base(f.Rel), H: href(0, f.Rel), T: f.Date, G: []int{}}
+		if !f.Cover.IsZero() {
+			ff.C = &findCover{F: f.Cover.From, T: f.Cover.To, S: f.Cover.String()}
+		}
 		if d := path.Dir(f.Rel); d != "." {
 			ff.D = d
 		}
