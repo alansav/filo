@@ -112,7 +112,7 @@ retention period (`7y`), hence the name `covers`.
   - `export_rows.covers` and `reviews.covers` keep the cell as exported and as set.
   - `keep_until` stays stored and worked out, so the statuses and `filo dispose` read it as before: NULL while *in
     force*, the status read from the open end, checked just before *waiting*. No new stored word.
-  - The upgrade only adds the columns and the index: no file has a cover, nothing is written to a journal.
+  - The upgrade only adds the columns: no file has a cover, nothing is written to a journal.
 - **The scenarios** (the test list):
 
   | scenario | outcome |
@@ -130,4 +130,4 @@ retention period (`7y`), hence the name `covers`.
   | E1 two devices set different covers | the later end applies, counted as a conflict, not a candidate |
   | E2 a `covers` line read by a build that knows only version 1 | that journal stops there, "made by a newer Filo" |
   | F1 the find page: the box, the chip, the address, the counts | the files that overlap; `#covers=` restores it |
-  | G1 the upgrade from schema 27 | columns and index added, nothing else changes |
+  | G1 the upgrade from schema 27 | columns added, nothing else changes |
