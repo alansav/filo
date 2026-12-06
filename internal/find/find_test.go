@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tags"
 )
@@ -158,6 +159,69 @@ func TestSelectTags(t *testing.T) {
 				}
 				if f.Inode != 0 && len(f.Tags) != 2 { // the links' tags together
 					t.Errorf("%s: tags %v, want the links' two", f.Rel, f.Tags)
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestSelectCovers: --covers finds the files whose cover shares a day with WHEN, open ends reaching as far as they go
+// (docs/design/covers.md, scenario C1's table); --no-covers the files with none (C2). A file's hard links are one
+// file: found if one link's cover overlaps, and by --no-covers only if no link has one. With --name, both must hold.
+func TestSelectCovers(t *testing.T) {
+	cover := func(s string) covers.Cover {
+		c, err := covers.Parse(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	fs := []store.FoundFile{
+		{FileID: 1, RootID: 1, Rel: "march.pdf", Cover: cover("2026-03")},
+		{FileID: 2, RootID: 1, Rel: "april.pdf", Cover: cover("2026-04")},
+		{FileID: 3, RootID: 1, Rel: "year.pdf", Cover: cover("2026-01..2026-12")},
+		{FileID: 4, RootID: 1, Rel: "february.pdf", Cover: cover("2026-02-01..2026-02-28")},
+		{FileID: 5, RootID: 1, Rel: "open.pdf", Cover: cover("2026-03-20..")},
+		{FileID: 6, RootID: 1, Rel: "none.pdf"},
+		{FileID: 7, RootID: 1, Rel: "until.pdf", Cover: cover("..2026-01-15")},
+		{FileID: 8, RootID: 1, Rel: "link one.pdf", Inode: 7, Links: 1}, // hard links, a cover on one
+		{FileID: 9, RootID: 1, Rel: "link two.pdf", Inode: 7, Links: 1, Cover: cover("2026-03-15")},
+		// hard links, each its own cover, one of them twice
+		{FileID: 10, RootID: 1, Rel: "both a.pdf", Inode: 8, Links: 2, Cover: cover("2026-11")},
+		{FileID: 11, RootID: 1, Rel: "both b.pdf", Inode: 8, Links: 2, Cover: cover("2026-10")},
+		{FileID: 12, RootID: 1, Rel: "both c.pdf", Inode: 8, Links: 2, Cover: cover("2026-11")},
+	}
+	for _, tc := range []struct {
+		name, pattern, covers string
+		none                  bool
+		want                  []string
+	}{
+		{"a month", "", "2026-03", false, []string{"march.pdf 2026-03", "year.pdf 2026", "open.pdf 2026-03-20..",
+			"link one.pdf 2026-03-15"}},
+		{"across a month's end", "", "2026-03-31..2026-04-02", false, []string{"march.pdf 2026-03",
+			"april.pdf 2026-04", "year.pdf 2026", "open.pdf 2026-03-20.."}},
+		{"in force on a day", "", "2026-03-15", false, []string{"march.pdf 2026-03", "year.pdf 2026",
+			"link one.pdf 2026-03-15"}},
+		{"an open start", "", "..2025", false, []string{"until.pdf ..2026-01-15"}},
+		{"an open end", "", "2027..", false, []string{"open.pdf 2026-03-20.."}},
+		{"with a name", "*a*", "2026-03", false, []string{"march.pdf 2026-03", "year.pdf 2026"}},
+		{"links' covers: each once, earliest first", "both*", "2026-11", false,
+			[]string{"both a.pdf 2026-10 2026-11"}},
+		{"no covers: not one link has one", "", "", true, []string{"none.pdf"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := Query{Name: tc.pattern, NoCovers: tc.none}
+			if tc.covers != "" {
+				q.Covers = cover(tc.covers)
+			}
+			var got []string
+			for _, f := range Select(fs, q, nil) {
+				got = append(got, f.Rel)
+				for _, c := range f.Covers {
+					got[len(got)-1] += " " + c.String()
 				}
 			}
 			if !slices.Equal(got, tc.want) {

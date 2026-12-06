@@ -507,3 +507,23 @@ func TestDisposeStopsWhenOutputFails(t *testing.T) {
 		})
 	}
 }
+
+// TestDisposeNewRetentionWithACover: a new retention typed at filo dispose for a file with a cover says what a period
+// counts from, the cover's end, and a period given to a file whose cover has no end leaves it in force.
+func TestDisposeNewRetentionWithACover(t *testing.T) {
+	ct := newCLITest(t)
+	setNow(t, time.Date(2026, 11, 13, 12, 0, 0, 0, time.Local))
+	ct.write("bill.pdf", "a")
+	ct.write("terms.pdf", "b")
+	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
+	ct.filo(ExitOK, "", false, "file", "set", ct.in("bill.pdf"), "--retention", "1y", "--covers", "2024-01")
+	ct.filo(ExitOK, "", false, "file", "set", ct.in("terms.pdf"), "--retention", "2026-11-01", "--covers", "2024-01..")
+	r := ct.filo(ExitOK, "s\nr\n7y\nr\n1y\n", true, "dispose")
+	ct.contains("select", r.stdout, "new retention: a period from the end of its cover 2024-01 (such as 7y)",
+		"[ok] kept until 2031-01-31",
+		"new retention: forever, YYYY-MM-DD, a policy, or a period (such as 7y) from the end of its cover 2024.., "+
+			"which has none yet", "[ok] in force: its cover has no end yet, so its 1y counts from when it is closed")
+	if got := ct.filo(ExitOK, "", false, "file", "get", ct.in("terms.pdf"), "--status").stdout; got != "in_force\n" {
+		t.Errorf("terms.pdf: %q", got)
+	}
+}

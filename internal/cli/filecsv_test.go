@@ -42,8 +42,8 @@ func TestFilesCSVGolden(t *testing.T) {
 	csvPath := filepath.Join(work, "all.csv")
 	step("export -o all.csv --no-scan", "", ExitOK, "export", "-o", csvPath, "--no-scan")
 	ct.contains("CSV", string(mustRead(t, csvPath)),
-		"id,export,directory,name,size,modified,file_date,retention,trigger,keep_until,tags,conflict\n",
-		",2026-09-02 British Gas Bill.pdf,14,", ",!2026-09-02,,,,sender:British Gas; type:bill,\n")
+		"id,export,directory,name,size,modified,file_date,covers,retention,trigger,keep_until,tags,conflict\n",
+		",2026-09-02 British Gas Bill.pdf,14,", ",!2026-09-02,,,,,sender:British Gas; type:bill,\n")
 	editCSV(t, csvPath, accepting(edits(
 		setRetention(map[string]string{"2026-09-02 British Gas Bill.pdf": "7y", "2026-10-03 British Gas Bill.pdf": "7y",
 			"ideas.txt": "forever"}),
@@ -122,6 +122,9 @@ func TestFilesCSVKinds(t *testing.T) {
 	write(strings.Replace(data, ",trigger,keep_until,", ",keep_until,", 1)) // or exported before triggers
 	ct.contains("lost trigger", filo(ExitError, "", false, "update", csvPath).stderr,
 		"is from export #1, a combined CSV, but it has no trigger column; put it back")
+	write(strings.Replace(data, ",file_date,covers,", ",file_date,", 1)) // or exported before covers
+	ct.contains("lost covers", filo(ExitError, "", false, "update", csvPath).stderr,
+		"is from export #1, a combined CSV, but it has no covers column; put it back")
 
 	// Every row refused for its cells: still a combined CSV, and the reasons are its own.
 	write(data)
@@ -130,9 +133,9 @@ func TestFilesCSVKinds(t *testing.T) {
 	ct.contains("all refused", filo(ExitError, "", false, "update", csvPath, "-y").stdout, "Update   all.csv",
 		`tags "a*b": a tag cannot hold "*"`)
 
-	// All three columns lost: not a filo CSV.
+	// All four columns lost: not a filo CSV.
 	write(strings.Replace(strings.Replace(data, ",keep_until,tags,conflict\n", ",keep_until,labels,conflict\n", 1),
-		",retention,trigger,", ",ret,trig,", 1))
+		",covers,retention,trigger,", ",when,ret,trig,", 1))
 	ct.contains("both lost", filo(ExitError, "", false, "update", csvPath).stderr, "not a filo CSV")
 
 	// A directory named like an export is given as ./duplicates; one named retention or tags, words no export

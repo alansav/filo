@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/tags"
 	"github.com/alansav/filo/internal/walk"
 )
@@ -29,7 +30,8 @@ func TestAddIgnore(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := e.s.SetFiles(e.ctx, []int64{a}, SetValues{FileDate: "2024-01-31", SetFileDate: true,
-		Retention: "7y", SetRetention: true}, now, "2026-11-30", SetOptions{}); err != nil {
+		Retention: "7y", SetRetention: true, Covers: covers.Cover{From: "2024-01-01", To: "2024-01-31"},
+		SetCovers: true}, now, "2026-11-30", SetOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, dir := range []string{"Projects/old-vm/sub", "Projects"} {
@@ -68,9 +70,9 @@ func TestAddIgnore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Files != 3 || p.Retentions != 1 || p.FileDates != 1 || p.Tagged != 2 || p.Rules != 1 || p.Duplicates != 2 ||
-		len(p.Synced) != 1 || p.Synced[0].ID != 1 || len(p.Indexes) != 0 || !p.WorkLost() || p.Already {
-		t.Errorf("preview = %+v, want 3 files, 1 retention, 1 file date, 2 tagged, 1 rule, 2 duplicates decisions "+
+	if p.Files != 3 || p.Retentions != 1 || p.FileDates != 1 || p.Covers != 1 || p.Tagged != 2 || p.Rules != 1 ||
+		p.Duplicates != 2 || len(p.Synced) != 1 || p.Synced[0].ID != 1 || len(p.Indexes) != 0 || !p.WorkLost() || p.Already {
+		t.Errorf("preview = %+v, want 3 files, 1 retention, 1 file date, 1 cover, 2 tagged, 1 rule, 2 duplicates decisions "+
 			"(a record, an excluded directory), synced s1", p)
 	}
 	if len(p.Tags) != 2 || p.Tags[0].Tag.Key != "type" || p.Tags[0].Files != 2 || p.Tags[1].Tag.Value != "car" ||

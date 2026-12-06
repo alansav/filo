@@ -13,7 +13,7 @@ func TestIgnoreWarning(t *testing.T) {
 		want string
 	}{
 		{"all", Ignore{Root: "/home/u/Documents", Entry: "Projects/old-vm", Files: 783, Retentions: 345, Tagged: 123,
-			Tags: tags, FileDates: 40, Rules: 2, Duplicates: 1, Synced: []string{"/home/u/Documents/Projects/old-vm/s"},
+			Tags: tags, FileDates: 40, Covers: 12, Rules: 2, Duplicates: 1, Synced: []string{"/home/u/Documents/Projects/old-vm/s"},
 			Notes: []Overlap{{Covers, "Projects/old-vm/sub"}}},
 			"Ignore   Projects/old-vm . ~/Documents\n" +
 				"  - covers Projects/old-vm/sub\n" +
@@ -22,6 +22,7 @@ func TestIgnoreWarning(t *testing.T) {
 				"    345 with a retention\n" +
 				"    123 with tags: bills/gas 1,412 . car 12 . household 9 . and 2 more tags\n" +
 				"    40 with a file date you set\n" +
+				"    12 with a cover\n" +
 				"    2 directory rules\n" +
 				"    1 duplicates decision\n" +
 				"    synced directory ~/Documents/Projects/old-vm/s: this device leaves it and writes nothing to its " +

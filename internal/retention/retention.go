@@ -8,16 +8,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/sheet"
 	"github.com/alansav/filo/internal/store"
 )
 
 // Header is the combined CSV's columns up to its retention cells, in order (package filecsv adds tags). The update
 // finds columns by name, so a spreadsheet may reorder them or add its own; of these it reads id, export, file_date,
-// retention and trigger (docs/design/triggers.md), and checks that keep_until (worked out by filo, for display) was
-// left alone.
-var Header = []string{"id", "export", "directory", "name", "size", "modified", "file_date", "retention", "trigger",
-	"keep_until"}
+// covers (docs/design/covers.md), retention and trigger (docs/design/triggers.md), and checks that keep_until (worked
+// out by filo, for display) was left alone.
+var Header = []string{"id", "export", "directory", "name", "size", "modified", "file_date", "covers", "retention",
+	"trigger", "keep_until"}
 
 const dateLayout = store.DateLayout
 
@@ -77,12 +78,16 @@ func ParseRetention(s string) (string, error) {
 }
 
 // parseKeepUntil reads the display-only keep_until cell, so that a cell a spreadsheet merely reformatted compares
-// equal to what was exported: "" , forever (any case), after NAME (any case, store.KeepUntilAfter) or a date. A value
+// equal to what was exported: "" , forever (any case), after NAME (any case, store.KeepUntilAfter), in force (any
+// case, store.KeepUntilInForce) or a date. A value
 // that is none of these is refused with the same hint as the other date columns.
 func parseKeepUntil(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if strings.EqualFold(s, store.Forever) {
 		return store.Forever, nil
+	}
+	if strings.EqualFold(strings.Join(strings.Fields(s), " "), store.KeepUntilInForce) {
+		return store.KeepUntilInForce, nil
 	}
 	if f := strings.Fields(s); len(f) == 2 && strings.EqualFold(f[0], "after") {
 		if name, err := store.TriggerName(f[1]); err == nil {
@@ -90,6 +95,16 @@ func parseKeepUntil(s string) (string, error) {
 		}
 	}
 	return ParseDate(s)
+}
+
+// parseCovers checks a covers cell with covers.Parse; a cell holding anything a WHEN never does (a letter, a /) is
+// most likely a spreadsheet's rewrite of one (Oct-26, 10/3/2026), so its refusal says how to stop that.
+func parseCovers(s string) (covers.Cover, error) {
+	c, err := covers.Parse(s)
+	if err != nil && strings.Trim(s, "0123456789-. ") != "" {
+		err = fmt.Errorf("%w%s", err, formatHint)
+	}
+	return c, err
 }
 
 // DateReader reads file_dates from file names against one fixed day, so a long export uses the same bounds for every
@@ -188,7 +203,7 @@ func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 // Today is t's date in its location, as YYYY-MM-DD.
 func Today(t time.Time) string { return t.Format(dateLayout) }
 
-// ReadRow reads a row's retention cells, the file_date, trigger and keep_until ones if the sheet has them, for the
+// ReadRow reads a row's retention cells, the file_date, covers, trigger and keep_until ones if the sheet has them, for the
 // file id of export ex: the row, or why it is refused.
 func ReadRow(sh *sheet.Sheet, row sheet.Row, id, ex int64) (store.RetentionRow, string) {
 	rr := store.RetentionRow{Line: row.Line, ExportID: ex, FileID: id}
@@ -205,6 +220,12 @@ func ReadRow(sh *sheet.Sheet, row sheet.Row, id, ex int64) (store.RetentionRow, 
 		rr.HasFileDate = true
 		if rr.FileDate, err = parseFileDate(row.Get("file_date")); err != nil {
 			return rr, fmt.Sprintf("file_date %v", err)
+		}
+	}
+	if sh.Has("covers") {
+		rr.HasCovers = true
+		if rr.Covers, err = parseCovers(row.Get("covers")); err != nil {
+			return rr, fmt.Sprintf("covers %v", err)
 		}
 	}
 	if sh.Has("keep_until") {

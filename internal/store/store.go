@@ -355,6 +355,9 @@ func create(ctx context.Context, db *sql.DB) error {
 	if err := addTriggers(ctx, tx); err != nil {
 		return err
 	}
+	if err := addCovers(ctx, tx); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -480,6 +483,11 @@ func migrate(ctx context.Context, db *sql.DB, v int) ([]next.Reason, error) {
 			return fail(err)
 		}
 	}
+	if v == 27 {
+		if err := addCovers(ctx, tx); err != nil {
+			return fail(err)
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE meta SET value = ? WHERE key = ?`, strconv.Itoa(v+1),
 		metaSchemaVersion); err != nil {
 		return fail(err)
@@ -494,7 +502,28 @@ func migrate(ctx context.Context, db *sql.DB, v int) ([]next.Reason, error) {
 // replay it on a register made with them), then the triggers tables, and the publish cursor of the trigger changes
 // (none yet). A new register gets the columns and the cursor from it too.
 func addTriggers(ctx context.Context, tx *sql.Tx) error {
-	for _, c := range triggerColumns {
+	if err := addColumns(ctx, tx, triggerColumns); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, triggersSQL); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO meta (key, value) SELECT ?, coalesce(max(id), 0)
+		FROM trigger_changes`, metaPublishTriggers)
+	return err
+}
+
+// addCovers is the upgrade to schema version 28: the columns of coversColumns that are not there yet. No file has a
+// cover, and nothing is written to a journal. A new register gets them from it too. They have no index: filo find
+// selects by cover after reading its rows (internal/find), so no query looks a file up by its cover.
+func addCovers(ctx context.Context, tx *sql.Tx) error {
+	return addColumns(ctx, tx, coversColumns)
+}
+
+// addColumns adds each of the columns that its table does not have yet (a test may replay an upgrade on a register
+// made with them).
+func addColumns(ctx context.Context, tx *sql.Tx, columns []struct{ table, column, decl string }) error {
+	for _, c := range columns {
 		var n int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM pragma_table_info(?) WHERE name = ?`, c.table,
 			c.column).Scan(&n); err != nil {
@@ -507,12 +536,7 @@ func addTriggers(ctx context.Context, tx *sql.Tx) error {
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, triggersSQL); err != nil {
-		return err
-	}
-	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO meta (key, value) SELECT ?, coalesce(max(id), 0)
-		FROM trigger_changes`, metaPublishTriggers)
-	return err
+	return nil
 }
 
 // escapeOldIgnores escapes the wildcard characters in each root's ignore names, saved before schema 23 made them

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/find"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tags"
@@ -25,6 +26,10 @@ func TestRenderFind(t *testing.T) {
 	tagged.Tags = []tags.Tag{{Key: "sender", Value: "British Gas"}, {Key: "type", Value: "bill"}}
 	lockedTagged := locked // a bare tag that reads like a note
 	lockedTagged.Tags = []tags.Tag{{Value: "could not be read"}}
+	coveredTagged := tagged
+	coveredTagged.Covers = []covers.Cover{{From: "2026-10-01", To: "2026-10-31"}}
+	coveredLocked := locked // its links' two covers
+	coveredLocked.Covers = []covers.Cover{{From: "2026-10-01", To: "2026-10-31"}, {From: "2026-12-14", To: covers.OpenEnd}}
 	for _, tc := range []struct {
 		name    string
 		files   []find.File
@@ -80,6 +85,15 @@ func TestRenderFind(t *testing.T) {
 			"    modified        size\n" +
 			"    2026-10-04   2.0 KiB   house/gas safety.pdf   could not be read   (could not be read; and 1 hard link, " +
 			"the same file)\n"},
+		{"covers: first among filo's notes, after the tags", []find.File{coveredTagged, coveredLocked}, "", "",
+			view.Where{Roots: []string{docs}}, "", "" +
+				"Found   2 files . 186 KiB . ~/Documents\n" +
+				"\n" +
+				"    modified        size\n" +
+				"    2026-10-03   184 KiB   received/2026/10/gas bill.pdf   sender:British Gas; type:bill   " +
+				"(covers 2026-10)\n" +
+				"    2026-10-04   2.0 KiB   house/gas safety.pdf   covers 2026-10, 2026-12-14..; could not be read; " +
+				"and 1 hard link, the same file\n"},
 		{"nothing found by tag", nil, "", "type:invoice", view.Where{Roots: []string{docs}}, "", "" +
 			"Found   no files . tagged type:invoice . ~/Documents\n" +
 			"\n" +

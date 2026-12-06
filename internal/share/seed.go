@@ -10,9 +10,9 @@ import (
 )
 
 // Seed writes to this device's journal in synced directory sd the decisions it holds about what is there that are
-// not in effect there yet (docs/design/sharing.md, Identity cases, seeding): every file's
-// date, retention and tags, and the settings. On marking, that is everything decided so far; on joining, after the
-// other devices' decisions were taken in, only what differs, which becomes a conflict. It returns the problems met.
+// not in effect there yet (docs/design/sharing.md, Identity cases, seeding): every file's date, retention, cover and
+// tags, and the settings. On marking, that is everything decided so far; on joining, after the other devices'
+// decisions were taken in, only what differs, which becomes a conflict. It returns the problems met.
 func Seed(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.Time) ([]next.Reason, error) {
 	me, err := s.Device(ctx)
 	if err != nil {
@@ -46,6 +46,8 @@ func Seed(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.Time
 		if f.Hash != "" {
 			for _, kv := range []struct{ kind, key, value string }{
 				{KindDate, keyDate, f.FileDate}, {KindRetention, keyRetention, f.Retention},
+				{KindTrigger, keyTrigger, store.TriggerCell(f.Trigger, f.TriggerAfter)},
+				{KindCovers, keyCovers, f.Cover().String()},
 			} {
 				if err := pb.decide(ctx, s, f.FileID, p, kv.kind, kv.key, kv.value, "", f.Hash, now); err != nil {
 					return nil, err

@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -47,7 +48,7 @@ func TestEncodeParseVerify(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.V != Version || l.Dev != dev || l.Seq != 2 || l.Kind != "test" {
+	if l.V != Version1 || l.Dev != dev || l.Seq != 2 || l.Kind != "test" {
 		t.Fatalf("header = %+v", l.Header)
 	}
 	var b testBody
@@ -126,7 +127,7 @@ func TestParseRefuses(t *testing.T) {
 			t.Errorf("%s: Parse succeeded", tt.name)
 		}
 	}
-	_, err := Parse(sign(`{"v":2,"dev":"whatever","future":true}`))
+	_, err := Parse(sign(`{"v":` + fmt.Sprint(Version+1) + `,"dev":"whatever","future":true}`))
 	if !errors.Is(err, ErrNewer) {
 		t.Errorf("a newer version: %v, want ErrNewer", err)
 	}
@@ -172,5 +173,38 @@ func TestVerifyAZeroLine(t *testing.T) {
 	}
 	if _, err := CheckFrom([]byte("x\n"), Point{}); err == nil {
 		t.Fatal("CheckFrom the zero Point succeeded")
+	}
+}
+
+// A line is written in format version 1 unless it asks for a newer one this build reads; version 2 is read.
+func TestWriterVersions(t *testing.T) {
+	dev, key := testDevice(t)
+	w, _, err := Start(key, dev, "laptop", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		add  func() ([]byte, error)
+		want int
+	}{
+		{"Add", func() ([]byte, error) { return w.Add("test", nil, t0) }, Version1},
+		{"AddVersion 2", func() ([]byte, error) { return w.AddVersion(2, "test", nil, t0) }, 2},
+		{"AddVersion 1", func() ([]byte, error) { return w.AddVersion(1, "test", nil, t0) }, Version1},
+	}
+	for _, tt := range tests {
+		raw, err := tt.add()
+		if err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		l, err := Parse(raw)
+		if err != nil || l.V != tt.want {
+			t.Errorf("%s: version %d, %v; want %d", tt.name, l.V, err, tt.want)
+		}
+	}
+	for _, v := range []int{0, Version + 1} {
+		if _, err := w.AddVersion(v, "test", nil, t0); err == nil {
+			t.Errorf("AddVersion(%d) succeeded", v)
+		}
 	}
 }

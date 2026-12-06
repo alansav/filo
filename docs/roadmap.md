@@ -21,9 +21,9 @@ Kept in step with the headings: an item added, renamed or removed changes its li
   - [New features](#new-features)
     - [10. A summary for scheduled scans (V3, C2)](#10-a-summary-for-scheduled-scans-v3-c2)
     - [28. Setting up scheduled scans (V5, C2)](#28-setting-up-scheduled-scans-v5-c2)
+    - [55. Reviewing files in force (V4, C4)](#55-reviewing-files-in-force-v4-c4)
     - [17a. Suggested directory rules (V3, C5)](#17a-suggested-directory-rules-v3-c5)
     - [17b. File rules (V6, C5)](#17b-file-rules-v6-c5)
-    - [52. Searching by period (V5, C5)](#52-searching-by-period-v5-c5)
     - [18b. Project notes and packages, notes and tasks (V5, C9)](#18b-project-notes-and-packages-notes-and-tasks-v5-c9)
     - [29. Links in exports (V5, C3)](#29-links-in-exports-v5-c3)
     - [21. Script mode (V4, C7)](#21-script-mode-v4-c7)
@@ -31,6 +31,7 @@ Kept in step with the headings: an item added, renamed or removed changes its li
     - [46. Which device made each change (V4, C3)](#46-which-device-made-each-change-v4-c3)
     - [35. Forgetting deleted files (V6, C4)](#35-forgetting-deleted-files-v6-c4)
     - [15. Where the space goes (V5, C3)](#15-where-the-space-goes-v5-c3)
+    - [54. Files that change (V4, C3)](#54-files-that-change-v4-c3)
     - [7a. `filo scan --verify` (V5, C3)](#7a-filo-scan---verify-v5-c3)
     - [7b. Checking sidecar hash files (V3, C3)](#7b-checking-sidecar-hash-files-v3-c3)
     - [7c. Vital files and `filo export checksums -o FILE` (V4, C4)](#7c-vital-files-and-filo-export-checksums--o-file-v4-c4)
@@ -88,10 +89,7 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
-Picked on 2026-12-05; the other two are still to pick:
-
-1. **52. Searching by period:** needs a design session first (how a period is written, how a search is written, the
-   register's index for it, the find page's control).
+Picked on 2026-12-05: 47 and 52, both built; the next three are still to pick.
 
 ## Items
 
@@ -113,6 +111,13 @@ Perhaps with it, a finer split of exit codes.
 tested. Filo could print the unit files ready to install (`Persistent=true`, low CPU and I/O priority); by the
 direction above it does not install them itself.
 Several items lean on regular scans: 10, 27a, 9.
+
+#### 55. Reviewing files in force (V4, C4)
+Proposed by the person on 2026-12-06, with item 52: a file whose cover has no end (`2026-12-06..`, terms and
+conditions, a current policy schedule) stays correct only if the person notices when it is replaced, and nothing
+prompts them; `filo report` only counts such files (`design/covers.md`). A periodic "still current?" for them,
+oldest first: each confirmed (asked again later) or closed. Probably reuses the triggers' review pattern (a review
+period, due items counted in the report; `design/triggers.md`) rather than a new one.
 
 #### 17a. Suggested directory rules (V3, C5)
 Point out directories where most files already share one policy and offer the `filo rules add` that would cover the
@@ -141,13 +146,6 @@ it: they read the CSV, correct it, and `filo update` lists every rename and move
   export shows each row's missing keys, and `filo update` refuses a row that clears one. No prompting file by file: the
   CSV stays where the work is done. Directory rules could carry the same (`club-secretary/` gives `custodian:club`), one
   mechanism for both.
-
-#### 52. Searching by period (V5, C5)
-Split from item 49 (tag key definitions) on 2026-12-03, the person's idea: rather than a range search over two keys
-(`period_from<=2026-03-31`), a declared `period` type held in one tag, `period:2026-10-01-2026-10-31`, so a bill's
-period is one value and `filo find` and the find page can ask which files cover a date or overlap a range. Builds on the
-tag key definitions (a type is set with `filo tags set`). To plan when picked: the spelling of a period (two dates, a
-month `2026-10`, a year), how a search is written, the register's index for it, and the find page's control.
 
 #### 18b. Project notes and packages, notes and tasks (V5, C9)
 Pull a project's files together. By the direction above, Filo writes the list and a standard tool does the copying
@@ -212,6 +210,15 @@ named in the register, which outlives the retention that deleted it.
 #### 15. Where the space goes (V5, C3)
 A report section, or `filo find --sort size`, showing the largest directories and files and how much of it is past
 retention or in duplicates, so the person knows which directory to date first.
+
+#### 54. Files that change (V4, C3)
+Proposed by the person on 2026-12-06: which files change, and how often ("hot" files). Each scan already records a
+`changed` event (indexed by file), so it is a query and a view: a report section ("changed most in the last 90
+days"), a count in `filo info`, or `filo find --changed-since DATE`. Uses: a record that changes at all is
+suspicious (an accidental save, a sync tool overwriting it, corruption; with 7a); a file that changes often is a
+working file, better given a policy or a trigger than a date that keeps lapsing; backups (8). It counts scans that
+saw a change, not edits, and its wording must say so. No schema change; each device's own observation, so not
+shared.
 
 #### 7a. `filo scan --verify` (V5, C3)
 A scan re-hashes only files whose size, mtime, ctime or inode changed, so bytes that rot in place go unnoticed until

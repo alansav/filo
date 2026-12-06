@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/fsid"
 	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
@@ -167,6 +168,11 @@ func TestKeepNote(t *testing.T) {
 	waiting.Retention, waiting.KeepUntil = "2027-12-31", "2027-12-31"
 	if got := KeepNote(waiting); got != "until 2027-12-31" {
 		t.Errorf("KeepNote of a waiting copy with a date = %q, want until 2027-12-31", got)
+	}
+	var inForce store.Candidate
+	inForce.Retention, inForce.CoversFrom, inForce.CoversTo = "1y", "2026-12-06", covers.OpenEnd
+	if got := KeepNote(inForce); got != "in force" {
+		t.Errorf("KeepNote of a copy in force = %q, want in force", got)
 	}
 }
 

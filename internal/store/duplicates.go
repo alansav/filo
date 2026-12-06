@@ -73,7 +73,7 @@ func loadContents(ctx context.Context, q querier, hashes string, args ...any) ([
 		var ino int64
 		err := rows.Scan(&c.FileID, &c.RootID, &c.RootPath, &c.PathID, &c.Path, &c.Size, &c.MtimeNS, &c.CtimeNS,
 			&c.Hash, &ino, &c.FileDate, &c.Retention, &c.Policy, &c.PolicyValue, &c.KeepUntil, &c.ReviewedUTC, &c.ReviewedHash, &c.Unreadable,
-			&c.RecordSet, &r.always, &c.Trigger, &c.TriggerAfter, &c.TriggerFired)
+			&c.RecordSet, &r.always, &c.Trigger, &c.TriggerAfter, &c.TriggerFired, &c.CoversFrom, &c.CoversTo)
 		c.Kind = "file"
 		c.Ino = uint64(ino)
 		return r, err
@@ -81,7 +81,7 @@ func loadContents(ctx context.Context, q querier, hashes string, args ...any) ([
 		SELECT f.id, p.root_id, r.path, p.id, p.path, f.size, f.mtime_ns, f.ctime_ns, f.hash, coalesce(f.inode, 0),
 		       coalesce(f.file_date, ''), `+retentionColumns+`, coalesce(f.keep_until, ''),
 		       coalesce(f.reviewed_utc, ''), coalesce(f.reviewed_hash, ''), f.unreadable_since_scan IS NOT NULL,
-		       coalesce(dr.set_id, 0), ah.hash IS NOT NULL, `+triggerFields+`
+		       coalesce(dr.set_id, 0), ah.hash IS NOT NULL, `+triggerFields+`, `+coversFields+`
 		FROM paths p
 		JOIN files f ON f.id = p.file_id`+policyJoin+triggerJoin+`
 		JOIN roots r ON r.id = p.root_id
@@ -292,9 +292,16 @@ func LastsAtLeast(kept, other string) bool {
 // (other) that waits lasts until its retention's date, the latest it can end, or as long as forever with none; a kept
 // copy that waits lasts only as long as its retention says. When both wait for the same trigger and other's period
 // after it is no longer than kept's, the trigger ends them in step: only their retentions are compared, a blank one
-// lasting until the trigger.
+// lasting until the trigger. A copy in force (docs/design/covers.md, "Duplicates") has no known end either: to delete,
+// it lasts as forever; kept, only until the earliest its end can be (earliestEnd).
 func CopyLastsAtLeast(kept, other FileItem) bool {
 	k, o := kept.KeepUntil, other.KeepUntil
+	if kept.InForce() {
+		k = kept.earliestEnd()
+	}
+	if other.InForce() {
+		o = Forever
+	}
 	if !waitsForTrigger(other) {
 		return LastsAtLeast(k, o)
 	}
@@ -302,6 +309,20 @@ func CopyLastsAtLeast(kept, other FileItem) bool {
 		return LastsAtLeast(orForever(k), orForever(o))
 	}
 	return LastsAtLeast(k, orForever(o))
+}
+
+// earliestEnd is the earliest a file in force can end: its period counted from the later of its file_date and its
+// cover's start, as if the cover ended the day it began. "" if that cannot be worked out (it then lasts no time).
+func (f FileItem) earliestEnd() string {
+	value := f.Retention
+	if f.Policy != "" {
+		value = f.PolicyValue
+	}
+	keep, err := KeepUntil(max(f.FileDate, f.CoversFrom), value)
+	if err != nil {
+		return ""
+	}
+	return keep
 }
 
 // waitsForTrigger reports whether f has a trigger that has not fired.

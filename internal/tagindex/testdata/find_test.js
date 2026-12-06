@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const Find = require(path.join(__dirname, '..', 'assets', 'find.js'));
 
-// The data as Filo writes it: tags by key and value, files newest first with their tags' positions.
+// The data as Filo writes it: tags by key and value, files newest first with their tags' positions and, for some,
+// their cover (two days as stored, an open end as 9999-12-31, and the cover's shortest spelling).
 const data = {
   title: 'Files',
   browse: '.index/index.html',
@@ -18,10 +19,13 @@ const data = {
     { k: '', v: 'paid', p: '_/paid-6.html' }, // 5
   ],
   files: [
-    { n: 'gas-oct.pdf', d: 'received/2026/10', h: './received/2026/10/gas-oct.pdf', t: '2026-10-03', g: [0, 2, 4] },
+    { n: 'gas-oct.pdf', d: 'received/2026/10', h: './received/2026/10/gas-oct.pdf', t: '2026-10-03', g: [0, 2, 4],
+      c: { f: '2026-10-01', t: '2026-10-31', s: '2026-10' } },
     { n: 'edf-sep.pdf', d: 'received/2026/09', h: './received/2026/09/edf-sep.pdf', t: '2026-09-12', g: [1, 2, 5] },
-    { n: 'gas-sep.pdf', d: 'received/2026/09', h: './received/2026/09/gas-sep.pdf', t: '2026-09-02', g: [0, 2, 5] },
-    { n: 'Welcome Letter.pdf', d: 'received/2025', h: './received/2025/Welcome%20Letter.pdf', t: '2025-01-05', g: [0, 3] },
+    { n: 'gas-sep.pdf', d: 'received/2026/09', h: './received/2026/09/gas-sep.pdf', t: '2026-09-02', g: [0, 2, 5],
+      c: { f: '2026-09-01', t: '2026-09-30', s: '2026-09' } },
+    { n: 'Welcome Letter.pdf', d: 'received/2025', h: './received/2025/Welcome%20Letter.pdf', t: '2025-01-05', g: [0, 3],
+      c: { f: '2025-01-05', t: '9999-12-31', s: '2025-01-05..' } },
     { n: 'notes.txt', d: '', h: './notes.txt', t: '2024-06-30', g: [] },
   ],
   types: { sender: 'string', type: 'list' },
@@ -52,6 +56,55 @@ test('matches: values of one key match either way, keys and bare tags must all m
   for (const c of cases) {
     assert.deepEqual(names(Find.matches(model, state(c.s))), c.want, c.name);
   }
+});
+
+test('parseCover: the spelling of filo find --covers, an open end as Filo stores it, nothing guessed', () => {
+  const cases = {
+    '2026-10-03': '2026-10-03 2026-10-03',
+    '2026-10': '2026-10-01 2026-10-31',
+    '2026-02': '2026-02-01 2026-02-28',
+    '2028-02': '2028-02-01 2028-02-29',
+    '2026': '2026-01-01 2026-12-31',
+    ' 2026-04-06..2027-04-05 ': '2026-04-06 2027-04-05',
+    '2026-10..2026-12': '2026-10-01 2026-12-31',
+    '2026-03-20..': '2026-03-20 9999-12-31',
+    '..2026-12-06': '0001-01-01 2026-12-06',
+    '2026 .. 2027': '2026-01-01 2027-12-31',
+    '2026-10..2026-10': '2026-10-01 2026-10-31',
+    // Refused: nothing, no end at all, the end before the start, not a date, another spelling.
+    '': null, '  ': null, '..': null, '2026-12-31..2026-01-01': null, '2026-02-30': null, '2026-13': null,
+    '2026-00': null, '2026-10-00': null, '0999': null, '9999': null, '10/2026': null, '2026-10-01-2026-10-31': null,
+    '2026-1': null, '26': null, '2026..2027..2028': null, '２０２６': null, 'x..2026': null, '2026..x': null,
+  };
+  for (const [typed, want] of Object.entries(cases)) {
+    const c = Find.parseCover(typed);
+    assert.equal(c === null ? null : c.from + ' ' + c.to, want, JSON.stringify(typed));
+  }
+});
+
+test('matches by cover: files whose cover overlaps, open ends reaching as far as they go, never one with none', () => {
+  const cases = [
+    { covers: '2026-10', want: ['gas-oct.pdf', 'Welcome Letter.pdf'] },
+    { covers: '2026-09-30..2026-10-01', want: ['gas-oct.pdf', 'gas-sep.pdf', 'Welcome Letter.pdf'] },
+    { covers: '2025-01-04', want: [] },
+    { covers: '..2025-01-05', want: ['Welcome Letter.pdf'] },
+    { covers: '2026-08', want: ['Welcome Letter.pdf'] },
+  ];
+  for (const c of cases) {
+    assert.deepEqual(names(Find.matches(model, state({ covers: c.covers }))), c.want, c.covers);
+  }
+  assert.deepEqual(names(Find.matches(model, state({ covers: '2026', tags: [2] }))), ['gas-oct.pdf', 'gas-sep.pdf'],
+    'with a tag: both');
+  // The cover narrows the counts and the directories as a tag does.
+  const view = (fs) => fs.map((k) => k.key + ' ' + k.values.map((v) => v.label + '=' + v.count).join(','));
+  assert.deepEqual(view(Find.facets(model, state({ covers: '2026-10' }))), [
+    'sender sender:British Gas=2',
+    'type type:bill=1,type:letter=1',
+    ' urgent=1',
+  ]);
+  assert.deepEqual(Find.subdirs(model, state({ dir: 'received', covers: '2026-09' })).map((d) => d.dir + '=' + d.count),
+    ['received/2025=1', 'received/2026=1']);
+  assert.deepEqual(Find.suggest(model, state({ covers: '2026-10' }), 'edf', 8), [], 'EDF sent nothing covering October');
 });
 
 test('facets: counts narrow, other values of a selected key stay offered, selected tags are left out', () => {
@@ -137,6 +190,13 @@ test('the address: written and read back; unknown tags and directories ignored; 
   const hostile = Find.parseAddress(model, '#q=%3Cscript%3Ealert(1)%3C%2Fscript%3E');
   assert.equal(hostile.q, '<script>alert(1)</script>');
   assert.deepEqual(names(Find.matches(model, hostile)), []);
+  // A cover: written and read back as typed; one that does not read as a cover is ignored.
+  const covered = state({ tags: [2], covers: '2026-03..' });
+  assert.equal(Find.formatAddress(model, covered), '#tag=type%3Abill&covers=2026-03..');
+  assert.deepEqual(Find.parseAddress(model, '#tag=type%3Abill&covers=2026-03..'), covered);
+  assert.equal(Find.parseAddress(model, '#covers=%202026%20').covers, '2026', 'trimmed');
+  assert.equal(Find.parseAddress(model, '#covers=10%2F2026').covers, '');
+  assert.equal(Find.parseAddress(model, '#covers=..').covers, '');
 });
 
 test('previewKind: by extension, ignoring case; nothing for an unknown one, a hidden file or no extension', () => {
@@ -179,9 +239,9 @@ function fakeDOM(hash) {
     };
     return e;
   }
-  for (const id of ['q', 'suggest', 'chips', 'crumbs', 'subdirs', 'keys', 'none', 'results', 'more', 'counts',
+  for (const id of ['q', 'covers', 'covers-bad', 'suggest', 'chips', 'crumbs', 'subdirs', 'keys', 'none', 'results', 'more', 'counts',
     'find', 'data', 'preview', 'preview-name', 'preview-open', 'preview-close', 'preview-body']) {
-    byId.set(id, element(id === 'q' ? 'input' : 'div'));
+    byId.set(id, element(id === 'q' || id === 'covers' ? 'input' : 'div'));
   }
   byId.get('data').textContent = JSON.stringify(data);
   const classes = new Set();
@@ -293,4 +353,29 @@ test('the page: drawn from the data, and the box, a suggestion, a chip and the a
   $('q').fire('input');
   assert.equal($('counts').textContent, '0 of 5 files \u00b7 6 tags');
   assert.match($('suggest').all((e) => e.tagName === 'button')[0].text(), /sender:British Gas/);
+
+  // Covers: a WHEN that does not read as one says so and changes nothing; one that does becomes a chip, kept in the
+  // address, and the rows show each file's cover; removing the chip shows every file again.
+  dom.loc.hash = '';
+  dom.win.listeners.get('hashchange')();
+  $('covers').value = '10/2026';
+  $('covers').fire('change');
+  assert.equal($('covers-bad').hidden, false);
+  assert.equal(dom.loc.hash, '');
+  $('covers').value = ' 2026-10 ';
+  $('covers').fire('change');
+  assert.equal($('covers-bad').hidden, true);
+  assert.equal($('covers').value, '', 'the box is emptied: the cover is a chip');
+  assert.equal(dom.loc.hash, '#covers=2026-10');
+  assert.equal($('counts').textContent, '2 of 5 files \u00b7 6 tags');
+  assert.match($('chips').text(), /covers 2026-10/);
+  const shown = $('results').all((e) => e.className === 'covers').map((e) => e.textContent);
+  assert.deepEqual(shown, ['covers 2026-10', 'covers 2025-01-05..']);
+  $('chips').children[0].fire('click');
+  assert.equal(dom.loc.hash, '');
+  assert.equal($('counts').textContent, '5 files \u00b7 6 tags');
+  assert.equal($('results').all((e) => e.className === 'covers').length, 3, 'a row with no cover shows none');
+  dom.loc.hash = '#covers=2025';
+  dom.win.listeners.get('hashchange')();
+  assert.equal($('counts').textContent, '1 of 5 files \u00b7 6 tags', 'read from the address');
 });

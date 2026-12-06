@@ -1,6 +1,11 @@
 package retention
 
-import "testing"
+import (
+	"strings"
+	"testing"
+
+	"github.com/alansav/filo/internal/store"
+)
 
 func TestParseDate(t *testing.T) {
 	tests := []struct {
@@ -30,6 +35,42 @@ func TestParseDate(t *testing.T) {
 				t.Errorf("ParseDate(%q) = %q, %v; want %q, error %v", tc.in, got, err, tc.want, tc.wantErr)
 			}
 		})
+	}
+}
+
+// TestParseKeepUntil: the display-only keep_until cell reads back as exported, whatever case a spreadsheet gave it.
+func TestParseKeepUntil(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"", ""},
+		{"2027-03-14", "2027-03-14"},
+		{"FOREVER", store.Forever},
+		{"After prius-sold", store.KeepUntilAfter("prius-sold")},
+		{"in force", store.KeepUntilInForce},
+		{" In  Force ", store.KeepUntilInForce},
+	} {
+		if got, err := parseKeepUntil(tc.in); err != nil || got != tc.want {
+			t.Errorf("parseKeepUntil(%q) = %q, %v; want %q", tc.in, got, err, tc.want)
+		}
+	}
+	for _, in := range []string{"in", "forced", "in force now"} {
+		if got, err := parseKeepUntil(in); err == nil {
+			t.Errorf("parseKeepUntil(%q) = %q, want refused", in, got)
+		}
+	}
+}
+
+// TestParseCovers: a covers cell holding what a WHEN never does is refused with the spreadsheet hint; one refused for
+// its dates is not.
+func TestParseCovers(t *testing.T) {
+	for in, hint := range map[string]bool{"Oct-26": true, "10/3/2026": true, "Sep 2026": true,
+		"2026-12-31..2026-01-01": false, "2026-02-30": false, "..": false} {
+		_, err := parseCovers(in)
+		if err == nil || strings.Contains(err.Error(), formatHint) != hint {
+			t.Errorf("parseCovers(%q) = %v; want the hint: %v", in, err, hint)
+		}
+	}
+	if c, err := parseCovers(" 2026-10 "); err != nil || c.String() != "2026-10" {
+		t.Errorf("parseCovers(2026-10) = %v, %v", c, err)
 	}
 }
 

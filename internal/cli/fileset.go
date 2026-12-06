@@ -11,15 +11,17 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/locate"
 	"github.com/alansav/filo/internal/retention"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/view"
 )
 
-// fileSet is filo file set FILE... (docs/design/showing-and-setting.md): a file_date, a retention and a trigger
-// (docs/design/triggers.md) set by command, by the combined CSV's retention rules, all or nothing. It asks only when a stored value would be replaced (-y
-// answers yes; with no terminal nothing changes); --dry-run shows what it would do.
+// fileSet is filo file set FILE... (docs/design/showing-and-setting.md): a file_date, a retention, a trigger
+// (docs/design/triggers.md) and a cover (docs/design/covers.md) set by command, by the combined CSV's retention rules,
+// all or nothing. It asks only when a stored value would be replaced (-y answers yes; with no terminal nothing
+// changes); --dry-run shows what it would do.
 func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error {
 	fs := e.flags("file set")
 	db := dbFlag(fs, dbBefore)
@@ -29,6 +31,8 @@ func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error
 	noRetention := fs.Bool("no-retention", false, "")
 	trigger := fs.String("trigger", "", "")
 	noTrigger := fs.Bool("no-trigger", false, "")
+	cover := fs.String("covers", "", "")
+	noCovers := fs.Bool("no-covers", false, "")
 	dups := fs.String("duplicates", "", "")
 	dry := dryRunFlag(fs)
 	yes := yesFlag(fs)
@@ -38,7 +42,8 @@ func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error
 	}
 	e.dryRun = *dry
 	v, err := setValues(fs, setFlags{fileDate: *fileDate, noFileDate: *noFileDate, retention: *ret,
-		noRetention: *noRetention, trigger: *trigger, noTrigger: *noTrigger, dups: *dups})
+		noRetention: *noRetention, trigger: *trigger, noTrigger: *noTrigger, covers: *cover, noCovers: *noCovers,
+		dups: *dups})
 	if err != nil {
 		return err
 	}
@@ -111,7 +116,7 @@ func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error
 		return errReported
 	}
 
-	retFlags := v.SetFileDate || v.SetRetention || v.SetTrigger
+	retFlags := v.SetFileDate || v.SetRetention || v.SetTrigger || v.SetCovers
 	changed, dupChanged := res.Changed(), res.DupsChanged()
 	unchanged := len(res.Rows) - changed
 	facts := setFacts(v)
@@ -217,8 +222,8 @@ func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error
 
 // setFlags are filo file set's value flags as given.
 type setFlags struct {
-	fileDate, retention, trigger, dups string
-	noFileDate, noRetention, noTrigger bool
+	fileDate, retention, trigger, covers, dups   string
+	noFileDate, noRetention, noTrigger, noCovers bool
 }
 
 // setValues checks set's flags: at least one, no flag with its opposite, and each value as the CSV takes it.
@@ -234,11 +239,25 @@ func setValues(fs *flag.FlagSet, f setFlags) (store.SetValues, error) {
 		return v, usageError{"--retention and --no-retention cannot be given together"}
 	case given["trigger"] && f.noTrigger:
 		return v, usageError{"--trigger and --no-trigger cannot be given together"}
+	case given["covers"] && f.noCovers:
+		return v, usageError{"--covers and --no-covers cannot be given together"}
 	case !given["file-date"] && !noFileDate && !given["retention"] && !noRetention && !given["trigger"] &&
-		!f.noTrigger && !given["duplicates"]:
+		!f.noTrigger && !given["covers"] && !f.noCovers && !given["duplicates"]:
 		return v, usageError{"set needs --file-date DATE, --no-file-date, --retention R, --no-retention, " +
-			"--trigger CELL, --no-trigger or --duplicates always|records|counted"}
+			"--trigger CELL, --no-trigger, --covers WHEN, --no-covers or --duplicates always|records|counted"}
 	}
+	if given["covers"] {
+		c, err := covers.Parse(f.covers)
+		switch {
+		case err != nil:
+			return v, usageError{fmt.Sprintf("--covers: %v", err)}
+		case c.IsZero():
+			return v, usageError{"--covers needs the dates the file covers, such as 2026-10 or 2026-04-06..2027-04-05 " +
+				"(--no-covers clears it)"}
+		}
+		v.Covers = c
+	}
+	v.SetCovers = given["covers"] || f.noCovers
 	if given["trigger"] {
 		name, after, err := store.ParseTriggerCell(f.trigger)
 		switch {
@@ -338,6 +357,13 @@ func setFacts(v store.SetValues) []string {
 			facts = append(facts, "trigger removed")
 		} else {
 			facts = append(facts, "trigger "+store.TriggerCell(v.Trigger, v.TriggerAfter))
+		}
+	}
+	if v.SetCovers {
+		if v.Covers.IsZero() {
+			facts = append(facts, "covers cleared")
+		} else {
+			facts = append(facts, "covers "+v.Covers.String())
 		}
 	}
 	switch v.Duplicates {
@@ -472,6 +498,9 @@ func (e *env) setTable(v store.SetValues, rows []store.SetRow) {
 	if v.SetTrigger {
 		pair("trigger")
 	}
+	if v.SetCovers {
+		pair("covers")
+	}
 	pair("until")
 	list := make([]view.FileRow, len(rows))
 	for i, row := range rows {
@@ -485,6 +514,9 @@ func (e *env) setTable(v store.SetValues, rows []store.SetRow) {
 		}
 		if v.SetTrigger {
 			cells = append(cells, none(row.OldTrigger), none(row.Trigger))
+		}
+		if v.SetCovers {
+			cells = append(cells, none(row.OldCovers.String()), none(row.Covers.String()))
 		}
 		cells = append(cells, none(row.OldUntil), none(row.Until))
 		fr := view.FileRow{Root: row.RootPath, Rel: row.Path, Cells: cells}
@@ -502,7 +534,7 @@ func (e *env) setTable(v store.SetValues, rows []store.SetRow) {
 func (e *env) confirmSet(ctx context.Context, v store.SetValues, res store.SetResult, yes bool) (bool, error) {
 	r := e.view
 	rows := res.Rows
-	retFlags := v.SetFileDate || v.SetRetention || v.SetTrigger
+	retFlags := v.SetFileDate || v.SetRetention || v.SetTrigger || v.SetCovers
 	var replaced, first, already []store.SetRow
 	clears := 0
 	for _, row := range rows {

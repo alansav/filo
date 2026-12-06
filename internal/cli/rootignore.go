@@ -161,7 +161,7 @@ func overlapNotes(list []string, entry string) []view.Overlap {
 // ignoreView is what an ignore removes, for the output.
 func ignoreView(p store.IgnoreRemoval, notes []view.Overlap) view.Ignore {
 	g := view.Ignore{Root: p.Root.Path, Entry: p.Entry, Already: p.Already, Files: p.Files, Retentions: p.Retentions,
-		Tagged: p.Tagged, FileDates: p.FileDates, Rules: p.Rules, Duplicates: p.Duplicates, Notes: notes}
+		Tagged: p.Tagged, FileDates: p.FileDates, Covers: p.Covers, Rules: p.Rules, Duplicates: p.Duplicates, Notes: notes}
 	for _, t := range p.Tags {
 		g.Tags = append(g.Tags, view.TagFiles{Name: t.Tag.String(), Files: t.Files})
 	}

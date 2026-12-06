@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/dispose"
 	"github.com/alansav/filo/internal/report"
 	"github.com/alansav/filo/internal/retention"
@@ -339,7 +340,14 @@ func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c 
 	r := e.view
 	question := "new retention: a period from file_date " + c.FileDate + " (such as 7y), forever, YYYY-MM-DD, or a " +
 		"policy; blank to go back"
-	if c.FileDate == "" {
+	switch from := c.CoversTo; {
+	case from == covers.OpenEnd: // a period gives no date while the cover has no end: the file would be in force
+		question = "new retention: forever, YYYY-MM-DD, a policy, or a period (such as 7y) from the end of its " +
+			"cover " + c.Cover().String() + ", which has none yet; blank to go back"
+	case from != "" && from > c.FileDate:
+		question = "new retention: a period from the end of its cover " + c.Cover().String() + " (such as 7y), " +
+			"forever, YYYY-MM-DD, or a policy; blank to go back"
+	case c.FileDate == "":
 		question = "new retention: forever, YYYY-MM-DD or a policy (a period needs a file_date, which this file has " +
 			"not got); blank to go back"
 	}
@@ -355,12 +363,12 @@ func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c 
 			continue
 		}
 		if !store.IsPolicyRef(rt) {
-			if _, err := store.KeepUntil(c.FileDate, rt); err != nil {
+			if _, err := store.KeepUntilCovered(c.FileDate, c.CoversTo, rt); err != nil {
 				r.Result(view.Refused, errText(err))
 				continue
 			}
 		}
-		keep, err := s.SetRetention(ctx, c.FileID, rt, now())
+		set, err := s.SetRetention(ctx, c.FileID, rt, now())
 		var needs store.NeedsFileDateError
 		if errors.Is(err, store.ErrNoPolicy) || errors.As(err, &needs) {
 			// An unknown policy (this prompt does not create one), or a period policy with no file_date. Any other
@@ -371,8 +379,12 @@ func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c 
 		if err != nil {
 			return false, err
 		}
+		keep := set.KeepUntil
 		switch {
-		case keep == "" && store.IsPolicyRef(rt):
+		case set.InForce():
+			r.Result(view.Done, "in force: its cover has no end yet, so its "+set.Value+" counts from when it is "+
+				"closed")
+		case keep == "":
 			r.Result(view.Attention, "on policy "+rt+", which has no value yet: the file needs a retention until it "+
 				"gets one (filo retention set "+rt+" VALUE)")
 		case keep != store.Forever && keep <= today():

@@ -32,14 +32,15 @@
   would still be refused (a control character) is matched as that plain name, and `filo roots` lists it.
 - **`filo roots ignore ROOT ENTRY [-y] [--dry-run]`** adds an entry. ROOT must be a root. **The registered files the
   entry newly covers are removed from the register**, as `roots remove` forgets a root's files (what goes: the files'
-  rows and paths, their events, retentions, file dates, tags, export rows and review history; the directory rules on
-  or under a covered directory; the duplicates decisions about those files: records, and excluded directories under
-  a covered one). No file on disk is touched. Files an existing entry already covered were removed when that entry
-  was added, so only the new ones count.
-  - **It asks only when work would be lost**: a file with a retention, a tag, or a file date the person set (a file
-    date Filo derived comes back at the next scan, so it does not count); a directory rule; a duplicates decision; or
-    a synced directory this device would leave. Then a warning block comes first, with each line only when it has
-    something, the tags as the 3 with the most files and then how many more, and the question names the files:
+  rows and paths, their events, retentions, file dates, covers, tags, export rows and review history; the directory
+  rules on or under a covered directory; the duplicates decisions about those files: records, and excluded
+  directories under a covered one). No file on disk is touched. Files an existing entry already covered were removed
+  when that entry was added, so only the new ones count.
+  - **It asks only when work would be lost**: a file with a retention, a tag, a cover, or a file date the person set
+    (a file date Filo derived comes back at the next scan, so it does not count); a directory rule; a duplicates
+    decision; or a synced directory this device would leave. Then a warning block comes first, with each line only
+    when it has something, the tags as the 3 with the most files and then how many more, and the question names the
+    files:
 
     ```
     $ filo roots ignore ROOT Projects/old-vm (yes)
@@ -128,18 +129,18 @@
   touched**: it is a register change only, so it works on a root that is not mounted. DIR must be a root (a directory
   inside one is refused, naming the root it is in).
   - **What goes**: the root's row and its scans, its files' rows and paths, their events, retentions, file dates,
-    tags, export rows and review history, and the directory rules under it. **What stays**: the retention policies
-    and tag names (shared by every root; a policy left unused shows in `filo retention`, ready to remove), and the
-    duplicates decisions about contents (a content is not a root's).
+    covers, tags, export rows and review history, and the directory rules under it. **What stays**: the retention
+    policies and tag names (shared by every root; a policy left unused shows in `filo retention`, ready to remove),
+    and the duplicates decisions about contents (a content is not a root's).
   - **Synced directories inside it**: this device leaves each one, as `filo journal remove` does, and **writes no
     journal line**: forgetting a root here never removes a tag or a retention on another device. The journals and
     marks on disk are left alone.
   - **Refused while a tag index has pages inside it**: `filo indexes remove DIR` first, since only that command
     removes an index's pages (hard rules), and pages left behind would no longer be kept up to date.
   - **How it asks**: it shows what it will forget, in counts (files, rules, synced directories), and asks. When any
-    decision would be lost (a retention, a file date, a tag), a warning block comes first: what will be forgotten, in
-    counts, that it cannot be got back from Filo, and that the register as it was is kept as a snapshot, restoring
-    which is the only way back (`filo snapshots restore`, see
+    decision would be lost (a retention, a file date, a cover, a tag), a warning block comes first: what will be
+    forgotten, in counts, that it cannot be got back from Filo, and that the register as it was is kept as a
+    snapshot, restoring which is the only way back (`filo snapshots restore`, see
     [Register snapshots](register-snapshots.md)). The question names the number of decisions (`Forget ~/Old and its 687
     decisions? [y/N]`), and the warning is printed with `-y` too, so a log shows what was lost. A root with no decision
     gets the counts and the question only, so the warning keeps its weight. `--dry-run` shows it all and stops. The

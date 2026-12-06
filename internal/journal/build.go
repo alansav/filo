@@ -3,6 +3,7 @@ package journal
 import (
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/alansav/filo/internal/device"
@@ -50,12 +51,21 @@ func Resume(key ed25519.PrivateKey, last Line) (*Writer, error) {
 // Last is the last line made.
 func (w *Writer) Last() Line { return w.last }
 
-// Add makes the next line: kind, and body (a struct encoding as a JSON object, or nil).
+// Add makes the next line, in format Version1: kind, and body (a struct encoding as a JSON object, or nil).
 func (w *Writer) Add(kind string, body any, now time.Time) ([]byte, error) {
+	return w.AddVersion(Version1, kind, body, now)
+}
+
+// AddVersion makes the next line in format version v, which only a build reading v reads: for a line that a build
+// reading an older format must not skip.
+func (w *Writer) AddVersion(v int, kind string, body any, now time.Time) ([]byte, error) {
 	if kind == "" || kind == KindDevice {
 		return nil, errors.New("not a kind of line to add")
 	}
-	raw, err := Encode(w.key, Header{Dev: w.last.Dev, Seq: w.last.Seq + 1, Prev: w.last.Hash(),
+	if v < Version1 || v > Version {
+		return nil, fmt.Errorf("not a journal format this build writes: %d", v)
+	}
+	raw, err := Encode(w.key, Header{V: v, Dev: w.last.Dev, Seq: w.last.Seq + 1, Prev: w.last.Hash(),
 		Time: now.UTC().Format(timeFormat), Kind: kind}, body)
 	if err != nil {
 		return nil, err

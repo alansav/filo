@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/journal"
 	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/retention"
@@ -215,7 +216,9 @@ func matchShared(ctx context.Context, s *store.Store, sd store.SyncedDir, fid st
 // the decisions are applied (false: they wait for their content), and a problem for the person.
 func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur []store.Decision,
 	v store.FileValues, now time.Time, today string) (bool, next.Reason, error) {
-	retKeep := func(date, ret string) string {
+	// retKeep is the file's end with date, retention ret and cover c: a file in force (a period, and a cover with no
+	// end) has none yet, so it is the latest, as forever is.
+	retKeep := func(date, ret string, c covers.Cover) string {
 		if ret == "" {
 			return ""
 		}
@@ -226,7 +229,10 @@ func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur
 			}
 			ret = p.Value
 		}
-		u, err := store.KeepUntil(date, ret)
+		if c.Open() && store.IsPeriod(ret) {
+			return store.Forever
+		}
+		u, err := store.KeepUntilCovered(date, c.To, ret)
 		if err != nil {
 			return ""
 		}
@@ -235,7 +241,7 @@ func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur
 	keepUntil := func(k, value string) string {
 		switch k {
 		case keyDate:
-			return retKeep(value, v.Retention)
+			return retKeep(value, v.Retention, v.Covers)
 		case keyTrigger:
 			// The file's end with this cell: a waiting trigger (or one not here yet) ends nothing, so latest.
 			name, after, err := store.ParseTriggerCell(value)
@@ -246,9 +252,9 @@ func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur
 			if err != nil || t.Fired == "" {
 				return store.Forever
 			}
-			return store.WithTrigger(retKeep(v.FileDate, v.Retention), t.Fired, after)
+			return store.WithTrigger(retKeep(v.FileDate, v.Retention, v.Covers), t.Fired, after)
 		}
-		return retKeep(v.FileDate, value)
+		return retKeep(v.FileDate, value, v.Covers)
 	}
 	value, _ := effective(key, cur, keepUntil)
 	if strings.HasPrefix(key, keyTagPrefix) {
@@ -272,7 +278,7 @@ func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur
 		_, err := s.JournalTag(ctx, fileID, t, value != "", now)
 		return err == nil, next.Reason{}, err
 	}
-	// A date, a retention or a trigger cell: only on the content it was decided on.
+	// A date, a retention, a trigger cell or a cover: only on the content it was decided on.
 	matches := false
 	for _, d := range cur {
 		matches = matches || d.Hash == v.Hash
@@ -301,6 +307,15 @@ func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur
 			return true, next.Reason{}, nil // checked when read: not one
 		}
 		sv.Trigger, sv.TriggerAfter, sv.SetTrigger = name, after, true
+	case keyCovers:
+		if value == v.Covers.String() {
+			return true, next.Reason{}, nil
+		}
+		c, err := covers.Parse(value)
+		if value != "" && err != nil {
+			return true, next.Reason{}, nil // checked when read: not one
+		}
+		sv.Covers, sv.SetCovers = c, true
 	default:
 		return true, next.Reason{}, nil
 	}

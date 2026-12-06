@@ -211,3 +211,57 @@ func TestInfoTrigger(t *testing.T) {
 	out = filo(ExitOK, "", false, "info", in("backup/2022-01.pdf")).stdout
 	contains("fired", out, "trigger     1y after prius-sold   fired on 2026-03-01", "keep_until  2027-03-01")
 }
+
+// TestFileSetCovers is scenario D2: filo file set --covers sets a cover and works keep_until out from its end, with no
+// file_date needed; filo file get --covers prints it in its shortest spelling; filo info shows a covers line and says
+// where its keep_until came from; an open cover makes the file in force, counted by filo report; clearing a cover asks, and is refused where a
+// period counts from it alone.
+func TestFileSetCovers(t *testing.T) {
+	ct := newShowTest(t)
+	in, filo, contains := ct.in, ct.filo, ct.contains
+	water, gas, copyOf := in("bills/2025-03 Water.pdf"), in("bills/2022-01 British Gas.pdf"), in("backup/2022-01.pdf")
+
+	r := filo(ExitOK, "", false, "file", "set", water, "--retention", "1y", "--covers", "2026-12-14..2027-12-13")
+	contains("set", r.stdout, "covers 2026-12-14..2027-12-13")
+	if got := filo(ExitOK, "", false, "file", "get", water, "--covers").stdout; got != "2026-12-14..2027-12-13\n" {
+		t.Errorf("get --covers = %q", got)
+	}
+	contains("info", filo(ExitOK, "", false, "info", water).stdout, "covers      2026-12-14..2027-12-13",
+		"keep_until  2028-12-13 (1y after covers ends)")
+
+	// A whole month is shown as the month.
+	filo(ExitOK, "", false, "file", "set", water, "--covers", "2026-10-01..2026-10-31", "-y")
+	if got := filo(ExitOK, "", false, "file", "get", water, "--covers").stdout; got != "2026-10\n" {
+		t.Errorf("get --covers of a month = %q", got)
+	}
+	// The period counts from the cover alone: clearing it is refused, and nothing changes.
+	contains("clear refused", filo(ExitError, "", false, "file", "set", water, "--no-covers", "-y").stdout,
+		"retention 1y counts from its cover: with none it needs a file_date: add --file-date DATE")
+	// With a file_date, clearing asks: with no terminal nothing changes; -y clears it.
+	filo(ExitOK, "", false, "file", "set", water, "--file-date", "2026-11-02", "-y")
+	filo(ExitOK, "", false, "file", "set", water, "--no-covers")
+	if got := filo(ExitOK, "", false, "file", "get", water, "--covers").stdout; got != "2026-10\n" {
+		t.Errorf("after a clear with no terminal: %q", got)
+	}
+	filo(ExitOK, "", false, "file", "set", water, "--no-covers", "-y")
+	if got := filo(ExitOK, "", false, "file", "get", water, "--covers", "--keep-until").stdout; got !=
+		"covers\t\nkeep_until\t2027-11-02\n" { // piped: tab-separated
+		t.Errorf("after clearing: %q", got)
+	}
+
+	// An open cover: in force, everywhere a file's end is shown.
+	filo(ExitOK, "", false, "file", "set", copyOf, "--retention", "1y", "--covers", "2026-11..")
+	contains("in force", filo(ExitOK, "", false, "info", copyOf).stdout, "2022-01.pdf   in force, no end yet",
+		"status      in force: its cover has no end yet", "covers      2026-11..", "keep_until  in force")
+	if got := filo(ExitOK, "", false, "file", "get", copyOf, "--status").stdout; got != "in_force\n" {
+		t.Errorf("get --status = %q", got)
+	}
+	contains("a copy in force", filo(ExitOK, "", false, "info", gas).stdout, "backup/2022-01.pdf   in force")
+	contains("directory", filo(ExitOK, "", false, "info", in("backup")).stdout, "in force")
+	contains("report", filo(ExitOK, "", false, "report").stdout, "  - 1 in force, no end")
+
+	// Usage errors.
+	for _, args := range [][]string{{"--covers", "10/2026"}, {"--covers", "2026", "--no-covers"}, {"--covers", ""}} {
+		filo(ExitUsage, "", false, append([]string{"file", "set", water}, args...)...)
+	}
+}

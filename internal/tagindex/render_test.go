@@ -165,6 +165,20 @@ func TestRenderFindPage(t *testing.T) {
 	if want := map[string]string{"sender": "string", "type": "list"}; !maps.Equal(fd.Types, want) {
 		t.Errorf("types %v, want %v", fd.Types, want)
 	}
+	// A file's cover: its two days as stored, an open end too, and its shortest spelling; none for a file with none.
+	covered := map[string]string{}
+	for _, f := range fd.Files {
+		if f.C != nil {
+			covered[f.N+" "+f.D] = f.C.F + " " + f.C.T + " " + f.C.S
+		}
+	}
+	if want := map[string]string{"gas.pdf 2026/10": "2026-10-01 2026-10-31 2026-10",
+		"water.pdf ": "2026-04-06 9999-12-31 2026-04-06.."}; !maps.Equal(covered, want) {
+		t.Errorf("covers %v, want %v", covered, want)
+	}
+	if strings.Count(page, `"c":`) != 2 {
+		t.Errorf("a file with no cover has a \"c\" in the data")
+	}
 	for _, f := range fd.Files {
 		for _, g := range f.G {
 			if g < 0 || g >= len(fd.Tags) {

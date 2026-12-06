@@ -1755,3 +1755,49 @@ Built on branch `retention-trigger` on 2026-12-06, one slice per session, review
   the golden list; the reminders in report and dispose; auto-removal in dispose and duplicates apply; duplicates
   across copies with triggers; sharing (fields, the cell, removal, moves, each conflict's safe side) in `internal/share`
   and end to end over two registers sharing one directory. Tested on Linux only, and not on two real synced devices.
+
+## The dates a file covers: how item 52 was built
+
+Item 52 began as "Searching by period", a `period:` tag to find a bill by the month it is for. Designed with the
+person on 2026-12-06 as a field of the file instead, `covers`, since the dates a file covers also feed its retention:
+a period counts from the later of its `file_date` and the end of its cover (a policy schedule for 2026 kept 7 years
+is kept 7 years after 2026 ends, not after the day it arrived). A cover with no end (`2026-12-06..`, terms and
+conditions in force) makes a file *in force*: a period gives it no end until the cover is closed. Decided in the same
+session: the CSV's `keep_until` cell reads `in force`; a `covers` journal line is format version 2, so an older build
+stops rather than skip it and end a file too soon; in a conflict the later end wins, a cover beating none. C5 became
+C7. Two items came out of the discussion: 54 (files that change) and 55 (reviewing files in force).
+
+Built on branch `covers-dates` on 2026-12-06, one slice per session, reviewed once at the end (medium):
+
+- **Slice 1, the design**: `design/covers.md`, new, with its parts in `lifespan.md`, `retention-csv-columns.md`,
+  `showing-and-setting.md`, `finding-files.md`, `tag-index-pages.md`, `duplicates.md`, `scan-and-reconcile.md`,
+  `sharing.md` and `commands.md`; `design.md` corrected to name schema 27, as built.
+- **Slice 2, the parser and the store**: `internal/covers` (a WHEN read from a year, a month, a day, a range or an open
+  end, written back in its shortest spelling, and overlap); schema 28 (`files.covers_from` and `covers_to` with a
+  `CHECK`, `export_rows.covers`, `reviews.covers`; the upgrade only adds); every place a `keep_until` is worked out
+  counts the cover; status *in force*; the retention rule across copies with a copy in force.
+- **Slice 3, the cell**: `keep_until` reads `in force`; `filo file set --covers|--no-covers`, `filo file get
+  --covers`; the CSV's `covers` column after `file_date` (a CSV that lost it is refused); every review records the
+  cover; `filo info`'s covers line and words for *in force*; `filo dispose`'s retention question and reply; `filo
+  update`'s summary. Clearing the cover a period counts from, on a file with no `file_date`, is refused.
+- **Slice 4, finding**: `filo find --covers WHEN` and `--no-covers` (a file's hard links are one file: any link's
+  cover overlapping finds it, `--no-covers` only if none has one); the report's line of files in force.
+- **Slice 5, sharing**: journal format version 2 read, version 1 still written unless a line needs 2; a cover is a
+  file decision (a v1 `covers` line, or a spelling not the shortest, is refused); the safe side of a conflict of dates,
+  retentions or triggers counts the cover (before, a retention conflict on a file in force cleared it).
+- **Slice 6, the find page**: each file's cover in the page's data; a Covers box under Directory, a chip, `#covers=`,
+  the counts and suggestions narrowed by it, and the row's `covers 2026-10`. Then, decided by the person: `filo find`'s
+  terminal rows show a file's cover too; and a gap of item 47 found in slice 5, seeding a synced directory without
+  each file's trigger cell, fixed on this branch.
+- **Review findings**, fixed: the index on a file's cover served no query (`filo find` selects after reading its rows),
+  so it was dropped from schema 28 before release; the policy list counted files with a cover as needing a
+  `file_date`, and removing a policy cleared such a missing file's retention while keeping its `keep_until`; in a
+  journal conflict of dates no date won outright, which with a cover could end the file sooner; `filo roots remove`
+  and `roots ignore` did not count covers among the decisions they forget; `filo dispose` decided in the CLI whether a
+  new retention left a file in force (now `store.RetentionSet.InForce`).
+- **Tests**: `internal/covers` (every spelling, the shortest form, overlap); schema 28 and the upgrade; `keep_until`
+  and status with a cover, closed, open and closed later; copies; the cell in export, update, `file set` and dispose;
+  find in the store, `internal/find` and end to end with golden output; the report's count; sharing (the version, the
+  decision, each conflict's safe side, seeding) in `internal/share` and end to end over two registers sharing one
+  directory; the find page's script with `node --test`. Tested on Linux only; the find page not in a real browser
+  (only node's fake DOM), and its WHEN parser mirrors Go's by a parallel table of cases, not a shared test.

@@ -129,7 +129,8 @@
   -o FILE` and `filo duplicates apply FILE.csv [-y] [--dry-run]`: the duplicates CSV (see [Duplicates](duplicates.md)).
 - `filo info PATH... [-r] [--history] [--verify]`, `filo file set FILE... [flags]` and `filo file get
   FILE... --FIELD...`: see [Showing and setting a file's details](showing-and-setting.md).
-- `filo find [DIR] [--name PATTERN] [--tag TAG]... [--no-tag TAG]... [-0] [--no-scan] [--workers N]`: see [Finding
+- `filo find [DIR] [--name PATTERN] [--tag TAG]... [--no-tag TAG]... [--covers WHEN | --no-covers] [-0] [--no-scan]
+  [--workers N]`: see [Finding
   files](finding-files.md) and [Tags](tags.md).
 - `filo tag FILE... TAG...`, `filo untag FILE... TAG...`, `filo tags` and `filo tags rename OLD NEW [-y]
   [--dry-run]`; a key's definition: `filo tags info KEY:`, `filo tags set KEY: date|string|list|once|several`,

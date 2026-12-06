@@ -1,0 +1,33 @@
+$ filo find --covers 2026-10 --no-scan
+Found   2 files . 23 B . covering 2026-10 . <root>
+  - not scanned first: as of the last scan, <time>
+
+    modified     size
+    2026-10-14   11 B   house/gas safety certificate.pdf   covers 2026-10-14..
+    2026-10-03   12 B
+      received/2026/10/2026-10-03 British Gas Bill.pdf   covers 2026-10
+
+$ filo find --covers 2026-09-30..2026-10-01 --name '*bill*' --no-scan
+Found   2 files . 26 B . named *bill* . covering 2026-09-30..2026-10-01 . <root>
+  - not scanned first: as of the last scan, <time>
+
+    modified     size
+    2026-10-02   14 B
+      received/2026/09/2026-09-02 British Gas Bill.pdf   covers 2026-09
+    2026-10-03   12 B
+      received/2026/10/2026-10-03 British Gas Bill.pdf   covers 2026-10
+
+$ filo find --no-covers --no-scan
+Found   2 files . 5 B . covering no dates . <root>
+  - not scanned first: as of the last scan, <time>
+
+    modified     size
+    2026-10-21    0 B   notes/empty.txt
+    2026-10-20    5 B   notes/ideas.txt
+
+$ filo find --covers 2025 --no-scan
+Found   no files . covering 2025 . <root>
+  - not scanned first: as of the last scan, <time>
+
+Next: check the dates: a file is found when the dates it covers share a day with them; filo file set --covers gives a file its dates
+

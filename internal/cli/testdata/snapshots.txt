@@ -1,8 +1,8 @@
 $ filo snapshots
 Snapshots   3 snapshots . <work>/filo.db.snapshots
-  <time>   within the hour   snapshot   schema 27
-  <time>   within the hour   snapshot   schema 27
-  <time>   within the hour   snapshot   schema 27
+  <time>   within the hour   snapshot   schema 28
+  <time>   within the hour   snapshot   schema 28
+  <time>   within the hour   snapshot   schema 28
 
 $ filo snapshots restore <time>
 Restore   <time> . within the hour . snapshot

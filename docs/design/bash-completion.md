@@ -42,7 +42,7 @@ Agreed 2026-11-20, designed 2026-11-28 (roadmap 36). Tab completes Filo's comman
   `NAME` of `retention set`, `rename`, `remove` and `info` policy names; `NAME` of `triggers set`, `rename`,
   `remove` and `info`, and `--trigger CELL`, trigger names (the cell's plain `NAME` form); `DEVICE` the devices met in journals;
   `-o FILE` and `--db PATH` plain file names; nothing for `N`, `VALUE`, `DATE`, `DATE|PERIOD` (a value of
-  either kind), `TEXT`, `PERIOD`, `--name PATTERN`,
+  either kind), `TEXT`, `PERIOD`, `WHEN` (the dates a file covers), `--name PATTERN`,
   `retention add NAME`, `triggers add NAME` and `device name NAME` (a new value). Overrides: `roots add DIR` any directory; `roots set`
   and `remove DIR` the roots; `ROOT` of `roots ignore` and `include` the roots, then `ENTRY` the directories inside
   that root, relative to it, for `ignore`, and the root's ignore list for `include`; `update FILE` and `duplicates apply FILE` `.csv` files (offering synced directories

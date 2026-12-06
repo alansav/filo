@@ -157,6 +157,11 @@ on the person's phone opens the file).
     fast with thousands of files. The selection and the search are kept in the address (`#tag=type%3Abill&dir=
     received&q=gas`), so a search can be bookmarked; an address naming a tag the index no longer has ignores it.
     A "Browse by key" link opens `.NAME/index.html`.
+  - **Covers.** One "Covers" box, under "Directory", finds the files whose cover overlaps the day, month, year or
+    range entered, the same spelling and matching as `filo find --covers`; the choice is a chip (`covers 2026-03
+    ×`), kept in the address (`#covers=2026-03`), and narrows the counts. A row with a cover shows it after its
+    date (`covers 2026-10`). See
+    [The dates a file covers](covers.md); the page's data carries each file's two dates, the static pages are unchanged.
   - **Preview.** Selecting a result previews it, with "Open" to open the file itself: an image (`jpg`, `jpeg`,
     `png`, `gif`, `webp`, `heic`), a video or an audio file (`mp4`, `mov`, `webm`, `mp3`, `m4a`, `ogg`, `wav`) in
     the page; a text file (`txt`, `md`, `csv`) in a frame with every script switched off (`sandbox`), as is

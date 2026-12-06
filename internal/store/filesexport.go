@@ -68,7 +68,8 @@ func (s *Store) FilesItems(ctx context.Context, today string, f Filter) ([]Files
 
 // RecordFilesExport stores a combined export of items (made at now, written to path) and calls write with its ID.
 // Each row keeps the file's hash, the file_date (as filled in from the name, if it was), retention and keep_until it
-// was exported with (keep_until as the CSV shows it, KeepUntilCell), its trigger cell and its tags cell, so the update
+// was exported with (keep_until as the CSV shows it, KeepUntilCell), its trigger cell, its covers cell and its tags
+// cell, so the update
 // can tell an untouched cell in either half, and its name cell, so a changed one can ask for a rename. The export is
 // committed only if write succeeds.
 func (s *Store) RecordFilesExport(ctx context.Context, path string, now time.Time, items []FilesItem,
@@ -76,7 +77,7 @@ func (s *Store) RecordFilesExport(ctx context.Context, path string, now time.Tim
 	return s.recordExport(ctx, path, now, ExportFiles, func(tx *sql.Tx, id int64) error {
 		// path_id is the file's current path, so a rename can tell a file moved since the export.
 		stmt, err := tx.PrepareContext(ctx, `INSERT INTO export_rows (export_id, file_id, hash, file_date, retention,
-			keep_until, tags, name, trigger, path_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?,
+			keep_until, tags, name, trigger, covers, path_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
 			(SELECT id FROM paths WHERE file_id = ?2 AND valid_to_scan IS NULL))`)
 		if err != nil {
 			return err
@@ -85,7 +86,7 @@ func (s *Store) RecordFilesExport(ctx context.Context, path string, now time.Tim
 		for _, it := range items {
 			if _, err := stmt.ExecContext(ctx, id, it.FileID, nullString(it.Hash), nullString(it.FileDate),
 				nullString(it.Retention), nullString(it.KeepUntilCell()), JoinTags(it.Tags), nullString(it.NameCell),
-				nullString(TriggerCell(it.Trigger, it.TriggerAfter))); err != nil {
+				nullString(TriggerCell(it.Trigger, it.TriggerAfter)), nullString(it.Cover().String())); err != nil {
 				return err
 			}
 		}
@@ -106,11 +107,12 @@ type FilesRow struct {
 }
 
 // FilesPending is what the combined update asks about before it records anything: the retentions blank cells clear,
-// the triggers blank cells remove, the changes that remove a tag, the policies and triggers the rows name that do not
+// the triggers blank cells remove, the covers blank cells clear, the changes that remove a tag, the policies and triggers the rows name that do not
 // exist yet, and the renames.
 type FilesPending struct {
 	Clears          []Clear
 	TriggerRemovals []TriggerRemoval
+	CoverClears     []CoverClear
 	Removals        []TagChange
 	NewPolicies     []NewPolicy
 	NewTriggers     []NewPolicy // a trigger's name, and how many rows name it
@@ -142,8 +144,8 @@ func relDir(rel string) string {
 
 // Empty reports whether there is nothing to ask about.
 func (p FilesPending) Empty() bool {
-	return len(p.Clears)+len(p.TriggerRemovals)+len(p.Removals)+len(p.NewPolicies)+len(p.NewTriggers)+
-		len(p.Renames) == 0
+	return len(p.Clears)+len(p.TriggerRemovals)+len(p.CoverClears)+len(p.Removals)+len(p.NewPolicies)+
+		len(p.NewTriggers)+len(p.Renames) == 0
 }
 
 // FilesUpdateOptions are how a combined update runs: a dry run, its one question (nil declines, as with no
@@ -169,6 +171,8 @@ type FilesUpdateResult struct {
 	Cleared         int         // retentions cleared by a blank cell
 	TriggersSet     int         // files given a trigger, or another one
 	TriggersRemoved int         // triggers removed from files by a blank cell
+	CoversSet       int         // files given a cover, or another one
+	CoversCleared   int         // covers cleared by a blank cell
 	PoliciesCreated int         // new policies created
 	TriggersCreated int         // new triggers created
 	NowPast         []Past      // of Set: files whose keep_until is today or earlier
@@ -191,8 +195,8 @@ type filesRowCheck struct {
 // UpdateFiles checks each row of a combined CSV against the register with the rules of both a retention and a tags
 // update, and of a rename for a changed name cell, and records the ones that pass in one transaction
 // (docs/design/tags.md, "The combined CSV" and "Renaming a file by its name cell"). A row refused by any half is
-// refused whole, with each reason. If any row clears a retention, removes a trigger or a tag, names a new policy or
-// trigger, or renames a file,
+// refused whole, with each reason. If any row clears a retention or a cover, removes a trigger or a tag, names a new
+// policy or trigger, or renames a file,
 // Confirm is given all of them, once, before anything is written; unless it returns true nothing is recorded
 // (Declined). A dry run asks nothing and writes nothing. today is the local date (YYYY-MM-DD); detail names the source
 // for the history.
@@ -340,6 +344,14 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 					Path: c.path, Trigger: c.storedTrigger, KeepUntil: c.storedKeepUntil})
 			case c.trigChanged:
 				res.TriggersSet++
+			}
+			switch {
+			case c.clearCovers:
+				res.CoversCleared++
+				res.Pending.CoverClears = append(res.Pending.CoverClears, CoverClear{FileID: r.FileID, Path: c.path,
+					Covers: c.storedCovers.String(), KeepUntil: c.storedUntil})
+			case c.covChanged:
+				res.CoversSet++
 			}
 			if c.keepUntil != "" && c.keepUntil != Forever && c.keepUntil <= today {
 				res.NowPast = append(res.NowPast, Past{Path: c.path, Retention: c.retention,

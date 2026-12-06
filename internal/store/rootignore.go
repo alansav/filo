@@ -32,6 +32,7 @@ type IgnoreRemoval struct {
 	Files      int64       // the files whose last path it newly covers: present, missing or deleted by filo
 	Retentions int64       // of them, those with a retention or a policy set by hand or in the CSV, not by a rule
 	FileDates  int64       // of them, those with a file_date (only the person sets one)
+	Covers     int64       // of them, those with a cover (only the person sets one)
 	Tagged     int64       // of them, those with a tag
 	Tags       []TagCount  // their tags, the most files first
 	Rules      int64       // the directory rules on or under a directory it newly covers
@@ -41,10 +42,10 @@ type IgnoreRemoval struct {
 }
 
 // WorkLost reports whether the ignore would forget any of the person's work, and so must ask first: a retention, a
-// file date or a tag of a file not deleted by filo, a directory rule, a duplicates decision, or a synced directory
+// file date, a cover or a tag of a file not deleted by filo, a directory rule, a duplicates decision, or a synced directory
 // this device would leave.
 func (r IgnoreRemoval) WorkLost() bool {
-	return r.Retentions+r.FileDates+r.Tagged+r.Rules+r.Duplicates > 0 || len(r.Synced) > 0
+	return r.Retentions+r.FileDates+r.Covers+r.Tagged+r.Rules+r.Duplicates > 0 || len(r.Synced) > 0
 }
 
 // PreviewIgnore counts what adding entry to the ignore list of root rootID would forget. It writes nothing.
@@ -81,8 +82,8 @@ func (s *Store) AddIgnore(ctx context.Context, rootID int64, entry string, shown
 
 // moreWorkThan reports whether r would forget work that shown did not count: more of any kind of work.
 func (r IgnoreRemoval) moreWorkThan(shown IgnoreRemoval) bool {
-	return r.Retentions > shown.Retentions || r.FileDates > shown.FileDates || r.Tagged > shown.Tagged ||
-		r.Rules > shown.Rules || r.Duplicates > shown.Duplicates || len(r.Synced) > len(shown.Synced)
+	return r.Retentions > shown.Retentions || r.FileDates > shown.FileDates || r.Covers > shown.Covers ||
+		r.Tagged > shown.Tagged || r.Rules > shown.Rules || r.Duplicates > shown.Duplicates || len(r.Synced) > len(shown.Synced)
 }
 
 // ignore counts what adding entry to root rootID's ignore list forgets and, if apply, forgets it and adds the entry,
@@ -181,6 +182,8 @@ func (s *Store) ignore(ctx context.Context, rootID int64, entry string, apply bo
 			AND (retention IS NOT NULL OR policy_id IS NOT NULL) AND rule_id IS NULL`},
 		{&res.FileDates, `SELECT count(*) FROM files WHERE id IN ig_files AND deleted_utc IS NULL
 			AND file_date IS NOT NULL`},
+		{&res.Covers, `SELECT count(*) FROM files WHERE id IN ig_files AND deleted_utc IS NULL
+			AND covers_from IS NOT NULL`},
 		{&res.Tagged, `SELECT count(DISTINCT t.file_id) FROM tags t JOIN files f ON f.id = t.file_id
 			WHERE t.file_id IN ig_files AND f.deleted_utc IS NULL`},
 		{&res.Duplicates, `SELECT count(*) FROM duplicate_records WHERE file_id IN ig_files`},

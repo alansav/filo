@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/device"
 	"github.com/alansav/filo/internal/journal"
 	"github.com/alansav/filo/internal/retention"
@@ -19,13 +20,28 @@ const (
 	KindRetention = "retention" // a file's retention: its own, or the name of its policy
 	KindTag       = "tag"       // one tag on a file, added or removed
 	KindTrigger   = "trigger"   // a file's trigger cell: NAME or PERIOD after NAME ("": none)
+	KindCovers    = "covers"    // the dates a file covers, in their shortest spelling ("": none)
 )
+
+// coversVersion is the journal format a covers line is written in, and at least the one it must be read in: a build
+// reading only version 1 would skip it, and so count a period from file_date alone, an end sooner than the cover
+// allows; version 2 makes it stop reading that journal instead (docs/design/covers.md, Sharing).
+const coversVersion = 2
+
+// lineVersion is the journal format a line of kind is written in.
+func lineVersion(kind string) int {
+	if kind == KindCovers {
+		return coversVersion
+	}
+	return journal.Version1
+}
 
 // Keys of the things a file decision decides: one file's date, its retention, or one of its tags.
 const (
 	keyDate      = "date"
 	keyRetention = "retention"
 	keyTrigger   = "trigger"
+	keyCovers    = "covers"
 	keyTagPrefix = "tag:"
 )
 
@@ -51,7 +67,8 @@ type FileBody struct {
 
 // IsFileKind reports whether a line of kind is a file decision.
 func IsFileKind(kind string) bool {
-	return kind == KindDate || kind == KindRetention || kind == KindTag || kind == KindFact || kind == KindTrigger
+	return kind == KindDate || kind == KindRetention || kind == KindTag || kind == KindFact || kind == KindTrigger ||
+		kind == KindCovers
 }
 
 // tagKey is the key a tag's decisions share: its key and folded value, so one tag in any case is one thing decided.
@@ -104,6 +121,20 @@ func readDecision(id int64, l journal.Line) (store.Decision, []store.LineRef, er
 		if cell := store.TriggerCell(name, after); cell != b.Value {
 			return store.Decision{}, nil, fmt.Errorf("a trigger cell not as Filo writes it: %q", b.Value)
 		}
+	case KindCovers:
+		d.Key = keyCovers
+		if l.V < coversVersion {
+			return store.Decision{}, nil, fmt.Errorf("a covers line in format version %d, not %d", l.V, coversVersion)
+		}
+		if b.Value != "" {
+			c, err := covers.Parse(b.Value)
+			if err != nil {
+				return store.Decision{}, nil, err
+			}
+			if c.String() != b.Value {
+				return store.Decision{}, nil, fmt.Errorf("a cover not as Filo writes it: %q", b.Value)
+			}
+		}
 	case KindFact:
 		switch b.What {
 		case "place", "deleted":
@@ -143,11 +174,12 @@ func validHash(s string) bool {
 
 // effective is the value in effect for a key from its current decisions: the one value they share, or, in a
 // conflict, the safe one, which never makes a file deletable sooner (docs/design/sharing.md, Ordering and conflicts):
-// for a date or a retention, none wins (the file then needs a decision, and is never deletable), then the latest keep
-// until, forever latest of all; for a trigger cell, none wins (the file falls back to its retention, never sooner),
-// then the latest end, a waiting trigger's latest of all; for a tag, added wins over removed. keepUntil works a date,
-// a retention or a trigger cell out to the date the file would be kept until ("" when it cannot be: then none wins
-// too).
+// for a date or a retention, none wins (the file then needs a decision, and is never deletable), unless the file's
+// cover gives no date an end, then the latest keep until, forever latest of all; for a trigger cell, none wins (the file falls back to its retention, never sooner),
+// then the latest end, a waiting trigger's latest of all; for a cover, the one that ends latest, an open end latest
+// of all, and any cover wins over none (docs/design/covers.md, Sharing); for a tag, added wins over removed.
+// keepUntil works a date, a retention or a trigger cell out to the date the file would be kept until ("" when it
+// cannot be: then none wins too).
 func effective(key string, ds []store.Decision, keepUntil func(key, value string) string) (string, bool) {
 	if len(ds) == 0 {
 		return "", false
@@ -162,12 +194,21 @@ func effective(key string, ds []store.Decision, keepUntil func(key, value string
 	if !conflict {
 		return ds[0].Value, false
 	}
+	if key == keyCovers {
+		best, bestTo := "", ""
+		for _, d := range ds {
+			if c, err := covers.Parse(d.Value); err == nil && c.To > bestTo {
+				best, bestTo = d.Value, c.To // an open end is covers.OpenEnd, after any date
+			}
+		}
+		return best, true
+	}
 	if key == keyDate || key == keyRetention || key == keyTrigger {
 		best, bestUntil := "", ""
 		for i, d := range ds {
 			u := ""
-			if d.Value != "" {
-				u = keepUntil(key, d.Value)
+			if d.Value != "" || key == keyDate {
+				u = keepUntil(key, d.Value) // no date still has an end when the file's cover gives one
 			}
 			if u == "" {
 				return "", true

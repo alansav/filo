@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tags"
 )
@@ -22,16 +23,17 @@ import (
 // layout is the version of the pages' layout: it is part of the data's hash, so a Filo whose pages look different
 // writes them again even where the register has not changed. Raise it with any change to the templates or the
 // stylesheet.
-const layout = 3
+const layout = 4
 
 // BareDir is the directory of the bare tags' pages: a key has a letter, so no key's directory is named so.
 const BareDir = "_"
 
 // File is one file an index lists.
 type File struct {
-	Rel  string     // relative to the index's directory, '/'-separated
-	Date string     // YYYY-MM-DD: its file_date, else the day it was modified (UTC, so every device writes the same)
-	Tags []tags.Tag // in the order filo tags lists them
+	Rel   string       // relative to the index's directory, '/'-separated
+	Date  string       // YYYY-MM-DD: its file_date, else the day it was modified (UTC, so every device writes the same)
+	Cover covers.Cover // the dates it covers (docs/design/covers.md); the zero Cover for none
+	Tags  []tags.Tag   // in the order filo tags lists them
 }
 
 // Value is one tag and its files.
@@ -85,7 +87,7 @@ func Build(ix store.TagIndex, files []store.IndexFile, defs []store.TagKey) (Dat
 		if date == "" {
 			date = time.Unix(0, f.MtimeNS).UTC().Format(time.DateOnly)
 		}
-		d.Files = append(d.Files, File{Rel: rel, Date: date, Tags: f.Tags})
+		d.Files = append(d.Files, File{Rel: rel, Date: date, Cover: f.Cover, Tags: f.Tags})
 	}
 	slices.SortFunc(d.Files, func(a, b File) int {
 		if c := cmp.Compare(b.Date, a.Date); c != 0 {

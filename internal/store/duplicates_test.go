@@ -1,6 +1,10 @@
 package store
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/alansav/filo/internal/covers"
+)
 
 func TestLastsAtLeast(t *testing.T) {
 	tests := []struct {
@@ -32,6 +36,15 @@ func TestCopyLastsAtLeast(t *testing.T) {
 	}
 	dated := func(keep string) FileItem { return FileItem{KeepUntil: keep} }
 	fired := FileItem{KeepUntil: "2026-03-01", Trigger: "prius-sold", TriggerFired: "2026-03-01"}
+	// In force from 2026-12-01, kept 1y: it ends no sooner than 2027-12-01.
+	inForceDated := func(fileDate string) FileItem {
+		return FileItem{FileDate: fileDate, Retention: "1y", CoversFrom: "2026-12-01", CoversTo: covers.OpenEnd}
+	}
+	inForce := inForceDated("")
+	inForcePolicy := FileItem{Retention: "bills", Policy: "bills", PolicyValue: "2y", CoversFrom: "2026-12-01",
+		CoversTo: covers.OpenEnd}
+	firedInForce := inForce
+	firedInForce.KeepUntil, firedInForce.Trigger, firedInForce.TriggerFired = "2026-03-01", "prius-sold", "2026-03-01"
 	tests := []struct {
 		name        string
 		kept, other FileItem
@@ -51,6 +64,15 @@ func TestCopyLastsAtLeast(t *testing.T) {
 		{"another trigger", waits("", "lease-ends", ""), waits("", "prius-sold", ""), false},
 		{"a fired copy compares by its date", dated("2027-01-01"), fired, true},
 		{"no trigger", dated("2027-01-01"), dated("2028-01-01"), false},
+		{"delete a copy in force, keep a dated one", dated("2099-01-01"), inForce, false},
+		{"a copy in force lasts as forever", dated(Forever), inForce, true},
+		{"a kept copy in force lasts from its cover's start", inForce, dated("2027-12-01"), true},
+		{"... no further", inForce, dated("2027-12-02"), false},
+		{"... nor from a file_date before it", inForceDated("2026-06-01"), dated("2027-12-02"), false},
+		{"... from a file_date after it", inForceDated("2027-01-01"), dated("2028-01-01"), true},
+		{"... its policy's period", inForcePolicy, dated("2028-12-01"), true},
+		{"keep one in force, delete another", inForce, inForce, false},
+		{"a copy in force with a fired trigger compares by its date", dated("2027-01-01"), firedInForce, true},
 	}
 	for _, tt := range tests {
 		if got := CopyLastsAtLeast(tt.kept, tt.other); got != tt.want {

@@ -88,7 +88,7 @@ func (s *Store) showFile(ctx context.Context, id int64, today string) (Shown, er
 		       coalesce(f.unreadable_since_scan, 0), coalesce(`+scanTime("us")+`, ''),
 		       coalesce((SELECT b.command FROM reviews rv JOIN review_batches b ON b.id = rv.batch_id
 		                 WHERE rv.file_id = f.id ORDER BY rv.id DESC LIMIT 1), ''),
-		       coalesce(dr.set_id, 0), ah.hash IS NOT NULL, `+triggerFields+`
+		       coalesce(dr.set_id, 0), ah.hash IS NOT NULL, `+triggerFields+`, `+coversFields+`
 		FROM files f`+policyJoin+triggerJoin+`
 		LEFT JOIN rules ru ON ru.id = f.rule_id
 		LEFT JOIN scans fs ON fs.id = f.first_seen_scan
@@ -99,7 +99,7 @@ func (s *Store) showFile(ctx context.Context, id int64, today string) (Shown, er
 		&sh.LinkTarget, &sh.LinkBroken, &it.FileDate, &it.Retention, &it.Policy, &it.PolicyValue, &it.KeepUntil,
 		&it.ReviewedUTC, &sh.ReviewedHash, &it.RuleDated, &it.RuleID, &sh.RuleDir, &sh.RulePattern, &sh.DeletedUTC,
 		&sh.FirstSeenScan, &sh.FirstSeenUTC, &it.UnreadableSince, &it.UnreadableSinceUTC, &sh.ReviewedBy,
-		&sh.RecordSet, &sh.Always, &it.Trigger, &it.TriggerAfter, &it.TriggerFired)
+		&sh.RecordSet, &sh.Always, &it.Trigger, &it.TriggerAfter, &it.TriggerFired, &it.CoversFrom, &it.CoversTo)
 	if err != nil {
 		return Shown{}, fmt.Errorf("read file %d: %w", id, err)
 	}

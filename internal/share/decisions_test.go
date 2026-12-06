@@ -324,6 +324,9 @@ func TestEffective(t *testing.T) {
 		{"a tag added wins", "tag:x:y", []string{"", "x:Y"}, "x:Y", true},
 		{"the later trigger end", keyTrigger, []string{"2027-01-01", "2026-06-01"}, "2027-01-01", true},
 		{"no trigger wins", keyTrigger, []string{"2027-01-01", ""}, "", true},
+		{"the later cover end", keyCovers, []string{"2026-11", "2026-10"}, "2026-11", true},
+		{"an open end is latest", keyCovers, []string{"2027", "2026-12-06.."}, "2026-12-06..", true},
+		{"a cover wins over none", keyCovers, []string{"", "..2026-01"}, "..2026-01", true},
 	}
 	for _, tt := range tests {
 		got, conflict := effective(tt.key, ds(tt.values...), until)

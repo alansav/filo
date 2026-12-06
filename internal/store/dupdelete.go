@@ -54,7 +54,7 @@ func (s *Store) ExportedCopies(ctx context.Context, exportIDs []int64) (map[int6
 		err := rows.Scan(&r.export, &c.Group, &c.FileID, &c.RootID, &c.RootPath, &c.PathID, &c.Path, &c.PathOpen,
 			&c.Kind, &c.Size, &c.MtimeNS, &c.CtimeNS, &c.Hash, &ino, &c.FileDate, &c.Retention, &c.Policy, &c.PolicyValue, &c.KeepUntil,
 			&c.ReviewedHash, &c.Deleted, &c.Unreadable, &c.RecordSet, &c.Always, &otherRoot, &otherRel,
-			&c.Trigger, &c.TriggerAfter, &c.TriggerFired)
+			&c.Trigger, &c.TriggerAfter, &c.TriggerFired, &c.CoversFrom, &c.CoversTo)
 		c.Ino = uint64(ino)
 		if otherRoot != "" {
 			c.Other = next.Path{Root: otherRoot, Rel: otherRel}
@@ -67,7 +67,7 @@ func (s *Store) ExportedCopies(ctx context.Context, exportIDs []int64) (map[int6
 		       coalesce(f.keep_until, ''), coalesce(er.hash, ''), coalesce(f.deleted_utc, ''),
 		       f.unreadable_since_scan IS NOT NULL, coalesce(dr.set_id, 0), ah.hash IS NOT NULL,
 		       coalesce((SELECT r2.path `+other+`), ''), coalesce((SELECT p2.path `+other+`), ''),
-		       `+triggerFields+`
+		       `+triggerFields+`, `+coversFields+`
 		FROM export_rows er
 		JOIN exports e ON e.id = er.export_id
 		JOIN files f ON f.id = er.file_id`+policyJoin+triggerJoin+`

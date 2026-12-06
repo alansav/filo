@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/tags"
 )
 
@@ -30,7 +31,8 @@ func TestRemoveRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := e.s.SetFiles(e.ctx, []int64{k["a.pdf"].FileID}, SetValues{FileDate: "2024-01-31", SetFileDate: true,
-		Retention: "7y", SetRetention: true}, now, "2026-11-29", SetOptions{}); err != nil {
+		Retention: "7y", SetRetention: true, Covers: covers.Cover{From: "2024-01-01", To: "2024-01-31"},
+		SetCovers: true}, now, "2026-11-29", SetOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, _, err := e.s.AddRule(e.ctx, e.root.ID, "", "*.pdf", "bills", "2026-11-29", now); err != nil {
@@ -67,10 +69,10 @@ func TestRemoveRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Files != 2 || p.Retentions != 1 || p.FileDates != 1 || p.Tagged != 1 || p.Rules != 1 || p.Excluded != 1 ||
-		p.OutsideFiles != 1 || p.Decisions() != 3 {
+	if p.Files != 2 || p.Retentions != 1 || p.FileDates != 1 || p.Covers != 1 || p.Tagged != 1 || p.Rules != 1 ||
+		p.Excluded != 1 || p.OutsideFiles != 1 || p.Decisions() != 4 {
 		t.Errorf("preview = %+v, want 2 files (1 retention set by hand, not counting the rule's), 1 file date, "+
-			"1 tagged, 1 rule, 1 excluded, 1 outside", p)
+			"1 cover, 1 tagged, 1 rule, 1 excluded, 1 outside", p)
 	}
 	// What has been written to the journals so far: every tag change and review.
 	for _, key := range []string{metaPublishTags, metaPublishReviews} {

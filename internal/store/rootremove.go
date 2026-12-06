@@ -27,6 +27,7 @@ type RootRemoval struct {
 	Files        int64 // the files whose last path is in it, present, missing or deleted by filo
 	Retentions   int64 // of them, those with a retention or a policy set by hand or in the CSV, not by a rule
 	FileDates    int64 // of them, those with a file_date
+	Covers       int64 // of them, those with a cover
 	Tagged       int64 // of them, those with a tag
 	Rules        int64 // the directory rules under it
 	Synced       []SyncedDir
@@ -37,8 +38,8 @@ type RootRemoval struct {
 }
 
 // Decisions are the person's decisions the removal forgets: retentions set by hand or in the CSV (not those a
-// directory rule set, which the rules count), file dates and tagged files, of the files not deleted by filo.
-func (r RootRemoval) Decisions() int64 { return r.Retentions + r.FileDates + r.Tagged }
+// directory rule set, which the rules count), file dates, covers and tagged files, of the files not deleted by filo.
+func (r RootRemoval) Decisions() int64 { return r.Retentions + r.FileDates + r.Covers + r.Tagged }
 
 // forgetFiles selects the files of root ?1: those whose most recent path row is in it and that have no current path
 // in another root (a file with one there is that root's, and keeps its record).
@@ -73,6 +74,8 @@ func (s *Store) PreviewRootRemoval(ctx context.Context, rootID int64) (RootRemov
 			AND (retention IS NOT NULL OR policy_id IS NOT NULL) AND rule_id IS NULL`},
 		{&res.FileDates, `SELECT count(*) FROM files WHERE id IN (` + forgetFiles + `) AND deleted_utc IS NULL
 			AND file_date IS NOT NULL`},
+		{&res.Covers, `SELECT count(*) FROM files WHERE id IN (` + forgetFiles + `) AND deleted_utc IS NULL
+			AND covers_from IS NOT NULL`},
 		{&res.Tagged, `SELECT count(DISTINCT t.file_id) FROM tags t JOIN files f ON f.id = t.file_id
 			WHERE t.file_id IN (` + forgetFiles + `) AND f.deleted_utc IS NULL`},
 		{&res.Rules, `SELECT count(*) FROM rules WHERE root_id = ?1`},

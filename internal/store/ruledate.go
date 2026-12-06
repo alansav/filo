@@ -93,7 +93,7 @@ func dateByRules(ctx context.Context, tx *sql.Tx, rootID int64, scope string, on
 		case only == nil || only[res.Rule.ID]:
 			r := byID[res.Rule.ID]
 			it.Retention, it.Policy, it.PolicyValue = r.Policy, r.Policy, r.PolicyValue
-			it.KeepUntil, _ = KeepUntil(it.FileDate, r.PolicyValue) // a period with no file_date has none
+			it.KeepUntil, _ = KeepUntilCovered(it.FileDate, it.CoversTo, r.PolicyValue) // a period with no file_date has none
 			it.Status = classify(fileRow{item: it, reviewedAfter: afterScan,
 				reviewedHash: sql.NullString{String: it.Hash, Valid: it.Hash != ""}}, today)
 			it.ReviewedUTC, it.RuleDated = utc(now), true
@@ -173,9 +173,13 @@ func dateByRule(ctx context.Context, tx *sql.Tx, d RuleDated, batch, afterScan i
 	if err != nil {
 		return fmt.Errorf("date %s by a rule: %w", d.Path, err)
 	}
+	cover, err := fileCoversCell(ctx, tx, d.FileID)
+	if err != nil {
+		return fmt.Errorf("date %s by a rule: %w", d.Path, err)
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until, hash,
-		trigger) VALUES (?, ?, ?, ?, ?, ?, ?)`, batch, d.FileID, nullString(d.FileDate), d.Policy,
-		nullString(d.KeepUntil), hash, nullString(cell)); err != nil {
+		trigger, covers) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, batch, d.FileID, nullString(d.FileDate), d.Policy,
+		nullString(d.KeepUntil), hash, nullString(cell), nullString(cover)); err != nil {
 		return fmt.Errorf("date %s by a rule: %w", d.Path, err)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE files SET retention = NULL, policy_id = (SELECT policy_id FROM rules

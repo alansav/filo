@@ -68,12 +68,13 @@ func TestRenderRetention(t *testing.T) {
 		want []string
 	}{
 		{"nothing to decide", report.Report{Status: map[store.Status]int64{store.StatusKept: 3, store.StatusForever: 1,
-			store.StatusWaiting: 2}},
+			store.StatusInForce: 4, store.StatusWaiting: 2}},
 			[]string{
-				"Retention   6 files and symlinks",
+				"Retention   10 files and symlinks",
 				"  [ok] no file needs a retention",
 				"  - 3 kept until a later date",
 				"  - 1 kept forever",
+				"  - 4 in force, no end",
 				"  - 2 waiting for a trigger",
 			}},
 		{"undecided and expired", report.Report{

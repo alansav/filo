@@ -235,3 +235,42 @@ func TestFindTags(t *testing.T) {
 		ct.contains(strings.Join(tt.args, " "), filo(ExitUsage, "", false, tt.args...).stderr, tt.want)
 	}
 }
+
+// TestFindCovers: filo find --covers and --no-covers (docs/design/covers.md, scenarios C1 and C2): the files whose
+// cover shares a day with WHEN, open ends included; the files with none; with --name both must hold; nothing found
+// gives the Next line about the dates; a WHEN that does not parse, an empty one, and both flags are usage errors.
+func TestFindCovers(t *testing.T) {
+	ct := newFindTest(t)
+	filo, in := ct.filo, ct.in
+	sep, oct := in("received/2026/09/2026-09-02 British Gas Bill.pdf"), in("received/2026/10/2026-10-03 British Gas Bill.pdf")
+	filo(ExitOK, "", false, "file", "set", sep, "--covers", "2026-09")
+	filo(ExitOK, "", false, "file", "set", oct, "--covers", "2026-10")
+	filo(ExitOK, "", false, "file", "set", in("house/gas safety certificate.pdf"), "--covers", "2026-10-14..")
+	var out strings.Builder
+	step := func(title string, args ...string) {
+		t.Helper()
+		out.WriteString("$ filo " + title + "\n" + filo(ExitOK, "", true, args...).stdout + "\n")
+	}
+	step("find --covers 2026-10 --no-scan", "find", "--covers", "2026-10", "--no-scan")
+	step("find --covers 2026-09-30..2026-10-01 --name '*bill*' --no-scan", "find", "--covers",
+		"2026-09-30..2026-10-01", "--name", "*bill*", "--no-scan")
+	step("find --no-covers --no-scan", "find", "--no-covers", "--no-scan")
+	step("find --covers 2025 --no-scan", "find", "--covers", "2025", "--no-scan")
+	golden(t, "find-covers.txt", ct.root, regexp.MustCompile(`as of the last scan, \d{4}-\d\d-\d\d \d\d:\d\d`).
+		ReplaceAllString(out.String(), "as of the last scan, <time>"))
+
+	if got, want := filo(ExitOK, "", false, "find", "--covers", "2027").stdout,
+		in("house/gas safety certificate.pdf")+"\n"; got != want {
+		t.Errorf("piped, an open end: %q, want %q", got, want)
+	}
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"find", "--covers", "10/2026"}, `--covers: "10/2026" is not a cover: use a day 2026-10-03`},
+		{[]string{"find", "--covers", " "}, "--covers needs dates, such as 2026-03"},
+		{[]string{"find", "--covers", "2026", "--no-covers"}, "--covers and --no-covers cannot be given together"},
+	} {
+		ct.contains(strings.Join(tt.args, " "), filo(ExitUsage, "", false, tt.args...).stderr, tt.want)
+	}
+}

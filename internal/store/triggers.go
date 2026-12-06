@@ -90,26 +90,28 @@ func fileTriggerCell(ctx context.Context, q querier, fileID int64) (string, erro
 
 // workOutKeepUntil works out again the keep_until of the files that cond (a condition on alias f, files, with its
 // arguments) selects, not those filo deleted (their row is their history): from their retention (their own, or
-// their policy's value, counted from their file_date) and their trigger. It returns how many keep_until values it
+// their policy's value, counted from their file_date and their cover's end) and their trigger. It returns how many keep_until values it
 // changed.
 func workOutKeepUntil(ctx context.Context, tx *sql.Tx, cond string, args ...any) (int64, error) {
 	type row struct {
 		id                     int64
 		fileDate, value, keep  string
 		fired, after, trigName string
+		coversTo               string
 	}
 	rows, err := queryAll(ctx, tx, func(rows *sql.Rows) (row, error) {
 		var r row
-		err := rows.Scan(&r.id, &r.fileDate, &r.value, &r.keep, &r.trigName, &r.after, &r.fired)
+		err := rows.Scan(&r.id, &r.fileDate, &r.value, &r.keep, &r.trigName, &r.after, &r.fired, &r.coversTo)
 		return r, err
 	}, `SELECT f.id, coalesce(f.file_date, ''), coalesce(pol.value, f.retention, ''), coalesce(f.keep_until, ''),
-		`+triggerFields+` FROM files f`+policyJoin+triggerJoin+`WHERE f.deleted_utc IS NULL AND `+cond, args...)
+		`+triggerFields+`, coalesce(f.covers_to, '') FROM files f`+policyJoin+triggerJoin+`WHERE f.deleted_utc IS NULL AND `+cond, args...)
 	if err != nil {
 		return 0, err
 	}
 	var n int64
 	for _, r := range rows {
-		keep, _ := KeepUntil(r.fileDate, r.value) // a period with no file_date has none: it needs a file_date
+		// A period with no file_date or cover has none: it needs a file_date.
+		keep, _ := KeepUntilCovered(r.fileDate, r.coversTo, r.value)
 		keep = withTrigger(keep, r.fired, r.after)
 		if keep == r.keep {
 			continue
@@ -188,17 +190,24 @@ func ParseTriggerCell(s string) (name, after string, err error) {
 // shown in the combined CSV for display only.
 func KeepUntilAfter(name string) string { return "after " + name }
 
+// KeepUntilInForce is the keep_until cell of a file in force (status in force: a period and a cover with no end),
+// shown in the combined CSV for display only (docs/design/covers.md).
+const KeepUntilInForce = "in force"
+
 // KeepUntilCell is the file's keep_until as the combined CSV shows it: KeepUntilAfter its trigger while it is
-// waiting (FileItem.Waiting), its keep_until otherwise.
+// waiting (FileItem.Waiting), KeepUntilInForce while it is in force (FileItem.InForce), its keep_until otherwise.
 func (f FileItem) KeepUntilCell() string {
-	if f.Waiting() {
+	switch {
+	case f.Waiting():
 		return KeepUntilAfter(f.Trigger)
+	case f.InForce():
+		return KeepUntilInForce
 	}
 	return f.KeepUntil
 }
 
-// Until is a file's end as a trigger's lists show it: its keep_until cell (KeepUntilCell: a date, forever, or "after
-// NAME" while it waits for a trigger alone), or, with none, what it needs: StatusUndated (a retention) or
+// Until is a file's end as a trigger's lists show it: its keep_until cell (KeepUntilCell: a date, forever, "after
+// NAME" while it waits for a trigger alone, or "in force" while its cover has no end), or, with none, what it needs: StatusUndated (a retention) or
 // StatusNeedsFileDate (a file_date its policy counts from).
 type Until struct {
 	Cell  string
@@ -520,7 +529,7 @@ func (s *Store) previewTrigger(ctx context.Context, from, to Trigger, gone bool,
 		if it.Policy != "" {
 			value = it.PolicyValue
 		}
-		keep, _ := KeepUntil(it.FileDate, value) // a period with no file_date has none
+		keep, _ := KeepUntilCovered(it.FileDate, it.CoversTo, value) // a period with no file_date has none
 		if !gone {
 			keep = withTrigger(keep, to.Fired, it.TriggerAfter)
 		}
@@ -838,11 +847,16 @@ func (s *Store) RemoveTrigger(ctx context.Context, name string, now time.Time) (
 	return t.Files, s.commit(tx)
 }
 
-// reviewAsIs records a review row in batch for file id with its values as they are now, its trigger cell included.
+// reviewAsIs records a review row in batch for file id with its values as they are now, its trigger cell and its
+// cover included.
 func reviewAsIs(ctx context.Context, tx *sql.Tx, batch, id int64) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until, hash,
-		trigger) SELECT ?, f.id, f.file_date, coalesce(pol.name, f.retention), f.keep_until, f.hash, `+triggerCellSQL+`
-		FROM files f`+policyJoin+triggerJoin+`WHERE f.id = ?`, batch, id)
+	cover, err := fileCoversCell(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until, hash,
+		trigger, covers) SELECT ?, f.id, f.file_date, coalesce(pol.name, f.retention), f.keep_until, f.hash,
+		`+triggerCellSQL+`, ? FROM files f`+policyJoin+triggerJoin+`WHERE f.id = ?`, batch, nullString(cover), id)
 	return err
 }
 

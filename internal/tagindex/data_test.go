@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tags"
 )
@@ -29,16 +30,20 @@ func file(t *testing.T, rel, date string, mtime time.Time, ts ...string) store.I
 
 var bills = store.TagIndex{RootPath: "/home/u/Documents", Dir: "bills", Name: "index"}
 
-// sample is a small index: two senders, a bare tag, a file with no sender and one with no tag.
+// sample is a small index: two senders, a bare tag, a file with no sender and one with no tag; one file covers
+// October, one has a cover with no end.
 func sample(t *testing.T) []store.IndexFile {
 	may := time.Date(2026, 5, 1, 23, 30, 0, 0, time.UTC)
-	return []store.IndexFile{
+	fs := []store.IndexFile{
 		file(t, "bills/2026/09/gas.pdf", "2026-09-02", may, "urgent", "sender:British Gas", "type:bill"),
 		file(t, "bills/2026/10/gas.pdf", "2026-10-03", may, "sender:British Gas", "type:bill"),
 		file(t, "bills/water.pdf", "", may, "sender:Thames Water"),
 		file(t, "bills/note.txt", "", may, "type:note"),
 		file(t, "bills/scan.pdf", "2026-05-01", may),
 	}
+	fs[1].Cover = covers.Cover{From: "2026-10-01", To: "2026-10-31"}
+	fs[2].Cover = covers.Cover{From: "2026-04-06", To: covers.OpenEnd}
+	return fs
 }
 
 // describe writes the data as lines, for comparing.
@@ -46,7 +51,11 @@ func describe(d Data) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s %s\n", d.Name, d.Title)
 	for i, f := range d.Files {
-		fmt.Fprintf(&b, "file %d %s %s %d tags\n", i, f.Date, f.Rel, len(f.Tags))
+		fmt.Fprintf(&b, "file %d %s %s %d tags", i, f.Date, f.Rel, len(f.Tags))
+		if !f.Cover.IsZero() {
+			fmt.Fprintf(&b, " covers %s", f.Cover)
+		}
+		b.WriteString("\n")
 	}
 	for _, k := range append(d.Keys, d.Bare) {
 		fmt.Fprintf(&b, "key %q %s %q files %d none %v\n", k.Key, k.Dir, k.Type, k.Files, k.None)
@@ -71,11 +80,11 @@ func TestBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `index bills
-file 0 2026-10-03 2026/10/gas.pdf 2 tags
+file 0 2026-10-03 2026/10/gas.pdf 2 tags covers 2026-10
 file 1 2026-09-02 2026/09/gas.pdf 3 tags
 file 2 2026-05-01 note.txt 1 tags
 file 3 2026-05-01 scan.pdf 0 tags
-file 4 2026-05-01 water.pdf 1 tags
+file 4 2026-05-01 water.pdf 1 tags covers 2026-04-06..
 key "sender" sender "string" files 3 none [2 3]
   sender:British Gas sender/british-gas-` + PageName(tag(t, "sender:British Gas"))[12:20] + `.html [0 1]
   sender:Thames Water sender/thames-water-` + PageName(tag(t, "sender:Thames Water"))[13:21] + `.html [4]
@@ -117,7 +126,10 @@ func TestHash(t *testing.T) {
 	renamed.Name = "tags"
 	d4, _ := Build(renamed, sample(t), nil)
 	d5, _ := Build(bills, sample(t), sampleDefs) // a key's type changed
-	for _, d := range []Data{d3, d4, d5} {
+	closed := sample(t)
+	closed[2].Cover.To = "2026-12-06" // a cover's end typed
+	d6, _ := Build(bills, closed, nil)
+	for _, d := range []Data{d3, d4, d5, d6} {
 		if d.Hash() == d1.Hash() {
 			t.Errorf("a change keeps the hash: %s", describe(d))
 		}
