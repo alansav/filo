@@ -51,7 +51,7 @@ func TestCheckStops(t *testing.T) {
 		t.Fatal(err)
 	}
 	tamper := bytes.Replace(lines[2], []byte(`"n":3`), []byte(`"n":4`), 1)
-	newer, _ := Encode(okey, Header{V: 2, Dev: dev, Seq: 3, Prev: HashOf(lines[1]), Kind: "test"}, nil)
+	newer, _ := Encode(okey, Header{V: Version + 1, Dev: dev, Seq: 3, Prev: HashOf(lines[1]), Kind: "test"}, nil)
 	again, _ := Encode(okey, Header{Dev: dev, Seq: 3, Prev: HashOf(lines[1]), Kind: KindDevice}, nil)
 	tests := []struct {
 		name  string

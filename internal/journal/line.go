@@ -20,9 +20,14 @@ import (
 	"github.com/alansav/filo/internal/device"
 )
 
-// Version is the journal format this build writes and reads. A line of a newer version stops its journal there:
-// what follows is not understood, so nothing of it is applied.
-const Version = 1
+// Version is the newest journal format this build reads. A line of a newer version stops its journal there: what
+// follows is not understood, so nothing of it is applied.
+const Version = 2
+
+// Version1 is the format a line is written in unless what it records needs a newer one: version 2 is only for a line
+// that a build reading version 1 must not skip (a file's cover, docs/design/covers.md, Sharing), so a journal without
+// one is still read whole by such a build.
+const Version1 = 1
 
 // MaxLine is the longest line, in bytes, its newline not counted.
 const MaxLine = 64 << 10
@@ -80,7 +85,7 @@ func HashOf(raw []byte) string {
 // base64 signature of exactly those bytes. body must encode as a JSON object whose keys are not the header's.
 func Encode(key ed25519.PrivateKey, h Header, body any) ([]byte, error) {
 	if h.V == 0 {
-		h.V = Version
+		h.V = Version1
 	}
 	head, err := json.Marshal(h)
 	if err != nil {
