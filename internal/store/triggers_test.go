@@ -475,8 +475,16 @@ func TestTriggerNextAndFields(t *testing.T) {
 		tr.Review != "1m" || tr.NextReview != "2027-03-06" {
 		t.Errorf("fired: %+v", tr)
 	}
+	// Another device's next review moves it on and keeps the fire.
+	if _, err := e.s.JournalTriggerNext(e.ctx, "prius-sold", "2027-06-01", triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	if tr, _ = e.s.Trigger(e.ctx, "prius-sold"); tr.NextReview != "2027-06-01" || tr.Fired != "2026-12-01" {
+		t.Errorf("another device's next review: %+v", tr)
+	}
 	want := []string{"add prius-sold > 0", "next prius-sold 2026-12-01>2027-03-06 0",
-		"description prius-sold >when the DVLA confirms 0", "review prius-sold 3m>1m 0", "fired prius-sold >2026-12-01 0"}
+		"description prius-sold >when the DVLA confirms 0", "review prius-sold 3m>1m 0", "fired prius-sold >2026-12-01 0",
+		"next prius-sold 2027-03-06>2027-06-01 0"}
 	if h := e.triggerHistory(); !slices.Equal(h, want) {
 		t.Errorf("history:\n got %v\nwant %v", h, want)
 	}

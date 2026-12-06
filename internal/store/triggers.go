@@ -644,7 +644,14 @@ func (s *Store) SetTriggerReview(ctx context.Context, name, review string, now t
 	return s.setTriggerField(ctx, name, "review", p, now)
 }
 
-// setTriggerField sets column (description or review) to value, recorded as a change of that kind.
+// JournalTriggerNext sets the next review (YYYY-MM-DD) as another device decided it, and returns the trigger as it
+// was. Unlike SetTriggerNext it never takes a fire back: the device that did so shares that as its own setting.
+func (s *Store) JournalTriggerNext(ctx context.Context, name, next string, now time.Time) (Trigger, error) {
+	return s.setTriggerField(ctx, name, "next_review", next, now)
+}
+
+// setTriggerField sets column (description, review or next_review) to value, recorded as a change of that kind
+// (next for next_review).
 func (s *Store) setTriggerField(ctx context.Context, name, column, value string, now time.Time) (Trigger, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -655,9 +662,12 @@ func (s *Store) setTriggerField(ctx context.Context, name, column, value string,
 	if err != nil {
 		return Trigger{}, err
 	}
-	old := t.Description
-	if column == "review" {
+	old, kind := t.Description, column
+	switch column {
+	case "review":
 		old = t.Review
+	case "next_review":
+		old, kind = t.NextReview, "next"
 	}
 	if old == value {
 		return t, nil
@@ -666,7 +676,7 @@ func (s *Store) setTriggerField(ctx context.Context, name, column, value string,
 		utc(now), t.ID); err != nil {
 		return Trigger{}, fmt.Errorf("set trigger %s: %w", t.Name, err)
 	}
-	if err := recordTriggerChange(ctx, tx, column, t.Name, old, value, 0, now); err != nil {
+	if err := recordTriggerChange(ctx, tx, kind, t.Name, old, value, 0, now); err != nil {
 		return Trigger{}, err
 	}
 	return t, s.commit(tx)
