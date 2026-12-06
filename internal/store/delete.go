@@ -271,9 +271,13 @@ func (s *Store) SetRetention(ctx context.Context, fileID int64, retention string
 	if err != nil {
 		return "", err
 	}
+	cover, err := fileCoversCell(ctx, tx, fileID)
+	if err != nil {
+		return "", err
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until, hash,
-		trigger) VALUES (?, ?, ?, ?, ?, ?, ?)`, batch, fileID, nullString(fileDate), nullString(retention),
-		nullString(keep), hash, nullString(cell)); err != nil {
+		trigger, covers) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, batch, fileID, nullString(fileDate), nullString(retention),
+		nullString(keep), hash, nullString(cell), nullString(cover)); err != nil {
 		return "", fmt.Errorf("record retention: %w", err)
 	}
 	// A retention of its own takes the file off its policy, if it had one; a policy name puts it on that one.

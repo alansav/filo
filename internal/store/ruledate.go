@@ -173,9 +173,13 @@ func dateByRule(ctx context.Context, tx *sql.Tx, d RuleDated, batch, afterScan i
 	if err != nil {
 		return fmt.Errorf("date %s by a rule: %w", d.Path, err)
 	}
+	cover, err := fileCoversCell(ctx, tx, d.FileID)
+	if err != nil {
+		return fmt.Errorf("date %s by a rule: %w", d.Path, err)
+	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until, hash,
-		trigger) VALUES (?, ?, ?, ?, ?, ?, ?)`, batch, d.FileID, nullString(d.FileDate), d.Policy,
-		nullString(d.KeepUntil), hash, nullString(cell)); err != nil {
+		trigger, covers) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, batch, d.FileID, nullString(d.FileDate), d.Policy,
+		nullString(d.KeepUntil), hash, nullString(cell), nullString(cover)); err != nil {
 		return fmt.Errorf("date %s by a rule: %w", d.Path, err)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE files SET retention = NULL, policy_id = (SELECT policy_id FROM rules

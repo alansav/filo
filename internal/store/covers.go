@@ -1,6 +1,11 @@
 package store
 
-import "github.com/alansav/filo/internal/covers"
+import (
+	"context"
+	"fmt"
+
+	"github.com/alansav/filo/internal/covers"
+)
 
 // The dates a file covers (docs/design/covers.md): one range of dates per file, or none, stored as its first and last
 // day (files.covers_from and covers_to, an open end as covers.OpenStart or covers.OpenEnd). A retention period counts
@@ -22,6 +27,16 @@ func (f FileItem) InForce() bool {
 		value = f.PolicyValue
 	}
 	return f.CoversTo == covers.OpenEnd && IsPeriod(value) && f.KeepUntil == ""
+}
+
+// fileCoversCell is a file's cover in its shortest spelling, "" for none, as a review records it (reviews.covers).
+func fileCoversCell(ctx context.Context, q querier, fileID int64) (string, error) {
+	var c covers.Cover
+	if err := q.QueryRowContext(ctx, `SELECT `+coversFields+` FROM files f WHERE f.id = ?`, fileID).
+		Scan(&c.From, &c.To); err != nil {
+		return "", fmt.Errorf("read the cover of file %d: %w", fileID, err)
+	}
+	return c.String(), nil
 }
 
 // KeepUntilCovered is KeepUntil for a file with a cover whose last day is coversTo ("" for none): a period counts from

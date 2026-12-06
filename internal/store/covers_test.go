@@ -258,6 +258,36 @@ func TestRetentionsCountFromTheCover(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Every review records the cover as it is: one typed at filo dispose, and one recorded as the file stands.
+	for _, p := range []string{"dispose", "policy"} {
+		tx, err := e.s.db.BeginTx(e.ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		batch, err := newBatch(e.ctx, tx, coversNow, "set", "")
+		if err == nil {
+			err = reviewAsIs(e.ctx, tx, batch, k[p].FileID)
+		}
+		if err == nil {
+			err = tx.Commit()
+		}
+		if err != nil {
+			tx.Rollback()
+			t.Fatal(err)
+		}
+	}
+	for p, w := range map[string][]string{"dispose": {"2025-04-06..2026-04-05", "2025-04-06..2026-04-05"},
+		"policy": {"2026-10"}} {
+		got, err := queryAll(e.ctx, e.s.db, func(rows *sql.Rows) (string, error) {
+			var c sql.NullString
+			err := rows.Scan(&c)
+			return c.String, err
+		}, `SELECT covers FROM reviews WHERE file_id = ? ORDER BY id`, k[p].FileID)
+		if err != nil || strings.Join(got, " ") != strings.Join(w, " ") {
+			t.Errorf("%s: reviews' covers %q, %v; want %q", p, got, err, w)
+		}
+	}
+
 	want := map[string]string{"set": "2028-12-13", "dispose": "2032-04-05", "policy": "2033-11-02",
 		"update": "2027-01-31", "set-open": "", "closed": ""}
 	fs := e.files(coversToday)

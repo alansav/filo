@@ -847,11 +847,16 @@ func (s *Store) RemoveTrigger(ctx context.Context, name string, now time.Time) (
 	return t.Files, s.commit(tx)
 }
 
-// reviewAsIs records a review row in batch for file id with its values as they are now, its trigger cell included.
+// reviewAsIs records a review row in batch for file id with its values as they are now, its trigger cell and its
+// cover included.
 func reviewAsIs(ctx context.Context, tx *sql.Tx, batch, id int64) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until, hash,
-		trigger) SELECT ?, f.id, f.file_date, coalesce(pol.name, f.retention), f.keep_until, f.hash, `+triggerCellSQL+`
-		FROM files f`+policyJoin+triggerJoin+`WHERE f.id = ?`, batch, id)
+	cover, err := fileCoversCell(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until, hash,
+		trigger, covers) SELECT ?, f.id, f.file_date, coalesce(pol.name, f.retention), f.keep_until, f.hash,
+		`+triggerCellSQL+`, ? FROM files f`+policyJoin+triggerJoin+`WHERE f.id = ?`, batch, nullString(cover), id)
 	return err
 }
 
