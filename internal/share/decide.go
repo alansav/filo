@@ -18,12 +18,14 @@ const (
 	KindDate      = "date"      // a file's file_date
 	KindRetention = "retention" // a file's retention: its own, or the name of its policy
 	KindTag       = "tag"       // one tag on a file, added or removed
+	KindTrigger   = "trigger"   // a file's trigger cell: NAME or PERIOD after NAME ("": none)
 )
 
 // Keys of the things a file decision decides: one file's date, its retention, or one of its tags.
 const (
 	keyDate      = "date"
 	keyRetention = "retention"
+	keyTrigger   = "trigger"
 	keyTagPrefix = "tag:"
 )
 
@@ -49,7 +51,7 @@ type FileBody struct {
 
 // IsFileKind reports whether a line of kind is a file decision.
 func IsFileKind(kind string) bool {
-	return kind == KindDate || kind == KindRetention || kind == KindTag || kind == KindFact
+	return kind == KindDate || kind == KindRetention || kind == KindTag || kind == KindFact || kind == KindTrigger
 }
 
 // tagKey is the key a tag's decisions share: its key and folded value, so one tag in any case is one thing decided.
@@ -93,6 +95,15 @@ func readDecision(id int64, l journal.Line) (store.Decision, []store.LineRef, er
 				return store.Decision{}, nil, err
 			}
 		}
+	case KindTrigger:
+		d.Key = keyTrigger
+		name, after, err := store.ParseTriggerCell(b.Value)
+		if err != nil {
+			return store.Decision{}, nil, err
+		}
+		if cell := store.TriggerCell(name, after); cell != b.Value {
+			return store.Decision{}, nil, fmt.Errorf("a trigger cell not as Filo writes it: %q", b.Value)
+		}
 	case KindFact:
 		switch b.What {
 		case "place", "deleted":
@@ -133,8 +144,10 @@ func validHash(s string) bool {
 // effective is the value in effect for a key from its current decisions: the one value they share, or, in a
 // conflict, the safe one, which never makes a file deletable sooner (docs/design/sharing.md, Ordering and conflicts):
 // for a date or a retention, none wins (the file then needs a decision, and is never deletable), then the latest keep
-// until, forever latest of all; for a tag, added wins over removed. keepUntil works a date or a retention out to
-// the date the file would be kept until ("" when it cannot be: then none wins too).
+// until, forever latest of all; for a trigger cell, none wins (the file falls back to its retention, never sooner),
+// then the latest end, a waiting trigger's latest of all; for a tag, added wins over removed. keepUntil works a date,
+// a retention or a trigger cell out to the date the file would be kept until ("" when it cannot be: then none wins
+// too).
 func effective(key string, ds []store.Decision, keepUntil func(key, value string) string) (string, bool) {
 	if len(ds) == 0 {
 		return "", false
@@ -149,7 +162,7 @@ func effective(key string, ds []store.Decision, keepUntil func(key, value string
 	if !conflict {
 		return ds[0].Value, false
 	}
-	if key == keyDate || key == keyRetention {
+	if key == keyDate || key == keyRetention || key == keyTrigger {
 		best, bestUntil := "", ""
 		for i, d := range ds {
 			u := ""

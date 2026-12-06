@@ -129,7 +129,7 @@ func Publish(ctx context.Context, s *store.Store, now time.Time) ([]next.Reason,
 		}
 		p := places[e.FileID]
 		for _, kv := range []struct{ kind, key, value string }{
-			{KindDate, keyDate, e.FileDate}, {KindRetention, keyRetention, e.Retention},
+			{KindDate, keyDate, e.FileDate}, {KindRetention, keyRetention, e.Retention}, {KindTrigger, keyTrigger, e.Trigger},
 		} {
 			if err := pb.decide(ctx, s, e.FileID, p, kv.kind, kv.key, kv.value, "", e.Hash, now); err != nil {
 				return problems, err

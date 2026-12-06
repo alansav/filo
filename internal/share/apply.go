@@ -37,9 +37,9 @@ func fileDecisions(lines []journal.Line, syncedID int64, name func(dev string) s
 
 // applyDecisions applies the current decisions of synced directory sd not applied yet: for each file and thing
 // decided, the file is found (by its shared ID, or the first time by content and path: store.MatchFile, never a
-// guess) and given the value in effect, or the safe one in a conflict. A date or a retention applies only to the
-// content it was decided on: until that content is here, it waits (an expectation), and so does a decision whose
-// file is not found yet. Applied changes are recorded with command "journal", so they are never written to this
+// guess) and given the value in effect, or the safe one in a conflict. A date, a retention or a trigger cell applies
+// only to the content it was decided on: until that content is here, it waits (an expectation), and so does a
+// decision whose file is not found yet. Applied changes are recorded with command "journal", so they are never written to this
 // device's journal again. A decision about a file Filo deleted here is done with. It returns how many decisions wait
 // (their file not found yet, missing, or its content not the one decided on), and the problems met.
 func applyDecisions(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.Time) (int, []next.Reason, error) {
@@ -210,13 +210,7 @@ func matchShared(ctx context.Context, s *store.Store, sd store.SyncedDir, fid st
 // the decisions are applied (false: they wait for their content), and a problem for the person.
 func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur []store.Decision,
 	v store.FileValues, now time.Time, today string) (bool, next.Reason, error) {
-	keepUntil := func(k, value string) string {
-		date, ret := v.FileDate, v.Retention
-		if k == keyDate {
-			date = value
-		} else {
-			ret = value
-		}
+	retKeep := func(date, ret string) string {
 		if ret == "" {
 			return ""
 		}
@@ -232,6 +226,24 @@ func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur
 			return ""
 		}
 		return u
+	}
+	keepUntil := func(k, value string) string {
+		switch k {
+		case keyDate:
+			return retKeep(value, v.Retention)
+		case keyTrigger:
+			// The file's end with this cell: a waiting trigger (or one not here yet) ends nothing, so latest.
+			name, after, err := store.ParseTriggerCell(value)
+			if err != nil {
+				return ""
+			}
+			t, err := s.Trigger(ctx, name)
+			if err != nil || t.Fired == "" {
+				return store.Forever
+			}
+			return store.WithTrigger(retKeep(v.FileDate, v.Retention), t.Fired, after)
+		}
+		return retKeep(v.FileDate, value)
 	}
 	value, _ := effective(key, cur, keepUntil)
 	if strings.HasPrefix(key, keyTagPrefix) {
@@ -255,7 +267,7 @@ func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur
 		_, err := s.JournalTag(ctx, fileID, t, value != "", now)
 		return err == nil, next.Reason{}, err
 	}
-	// A date or a retention: only on the content it was decided on.
+	// A date, a retention or a trigger cell: only on the content it was decided on.
 	matches := false
 	for _, d := range cur {
 		matches = matches || d.Hash == v.Hash
@@ -275,6 +287,15 @@ func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur
 			return true, next.Reason{}, nil
 		}
 		sv.Retention, sv.SetRetention = value, true
+	case keyTrigger:
+		if value == v.Trigger {
+			return true, next.Reason{}, nil
+		}
+		name, after, err := store.ParseTriggerCell(value)
+		if err != nil {
+			return true, next.Reason{}, nil // checked when read: not one
+		}
+		sv.Trigger, sv.TriggerAfter, sv.SetTrigger = name, after, true
 	default:
 		return true, next.Reason{}, nil
 	}

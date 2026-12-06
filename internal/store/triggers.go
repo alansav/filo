@@ -49,6 +49,10 @@ func withTrigger(keep, fired, after string) string {
 	return keep
 }
 
+// WithTrigger is withTrigger for a keep_until worked out elsewhere: a conflict between two trigger cells shared by
+// devices compares the dates each would give (docs/design/triggers.md, Sharing).
+func WithTrigger(keep, fired, after string) string { return withTrigger(keep, fired, after) }
+
 // Waiting reports whether the file is kept by a waiting trigger alone (status waiting): its trigger has not fired and
 // its retention, its own or its policy's value, is blank or forever. A policy with no value yet is no decision, so
 // such a file is not waiting.
