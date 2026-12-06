@@ -19,10 +19,11 @@ import (
 func Match(pattern, name string) bool { return tags.Match(pattern, name) }
 
 // File is one file filo find lists: at the first of its paths that matched, with how many other paths it has (hard
-// links in the same root, store.FoundFile's Links), which are not listed, and its tags.
+// links in the same root, store.FoundFile's Links), which are not listed, its tags and its covers.
 type File struct {
 	store.FoundFile
-	Tags []tags.Tag
+	Tags   []tags.Tag
+	Covers []covers.Cover // its links' covers, each once, earliest first; none for a file with no cover
 }
 
 // Query is what filo find looks for: every condition must hold (docs/design/finding-files.md, docs/design/tags.md and
@@ -65,8 +66,8 @@ func (q Query) Matches(name string, ts []tags.Tag, cs []covers.Cover) bool {
 // modified time in the same root, as store.FindFiles counts them), are listed once, at the first whose name matches,
 // if any does. The register keeps each link as a file with tags of its own, so a file's tags are those of all its
 // links: tagging it through one link tags the file. Its covers are those of its links too: it is found by --covers if
-// one link's cover overlaps, and by --no-covers only if no link has one. A stale inode reused by a file of another
-// size or time is another file, listed too.
+// one link's cover overlaps, and by --no-covers only if no link has one; each is listed with the file. A stale inode
+// reused by a file of another size or time is another file, listed too.
 func Select(fs []store.FoundFile, q Query, tagsOf map[int64][]tags.Tag) []File {
 	type key struct{ root, ino, size, mtime int64 }
 	keyOf := func(f store.FoundFile) (key, bool) {
@@ -76,7 +77,7 @@ func Select(fs []store.FoundFile, q Query, tagsOf map[int64][]tags.Tag) []File {
 	linkCovers := map[key][]covers.Cover{}
 	for _, f := range fs {
 		if k, ok := keyOf(f); ok {
-			if !f.Cover.IsZero() {
+			if !f.Cover.IsZero() && !slices.Contains(linkCovers[k], f.Cover) {
 				linkCovers[k] = append(linkCovers[k], f.Cover)
 			}
 			for _, t := range tagsOf[f.FileID] {
@@ -89,6 +90,11 @@ func Select(fs []store.FoundFile, q Query, tagsOf map[int64][]tags.Tag) []File {
 	for _, ts := range linked {
 		slices.SortFunc(ts, func(a, b tags.Tag) int {
 			return cmp.Or(cmp.Compare(a.Key, b.Key), cmp.Compare(a.Folded(), b.Folded()))
+		})
+	}
+	for _, cs := range linkCovers {
+		slices.SortFunc(cs, func(a, b covers.Cover) int {
+			return cmp.Or(cmp.Compare(a.From, b.From), cmp.Compare(a.To, b.To))
 		})
 	}
 	listed := map[key]bool{}
@@ -112,7 +118,7 @@ func Select(fs []store.FoundFile, q Query, tagsOf map[int64][]tags.Tag) []File {
 			}
 			listed[k] = true
 		}
-		out = append(out, File{FoundFile: f, Tags: ts})
+		out = append(out, File{FoundFile: f, Tags: ts, Covers: cs})
 	}
 	return out
 }
