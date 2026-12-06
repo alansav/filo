@@ -13,9 +13,11 @@ import (
 )
 
 // Header is the combined CSV's columns up to its retention cells, in order (package filecsv adds tags). The update
-// finds columns by name, so a spreadsheet may reorder them or add its own; of these it reads id, export, file_date
-// and retention, and checks that keep_until (worked out by filo, for display) was left alone.
-var Header = []string{"id", "export", "directory", "name", "size", "modified", "file_date", "retention", "keep_until"}
+// finds columns by name, so a spreadsheet may reorder them or add its own; of these it reads id, export, file_date,
+// retention and trigger (docs/design/triggers.md), and checks that keep_until (worked out by filo, for display) was
+// left alone.
+var Header = []string{"id", "export", "directory", "name", "size", "modified", "file_date", "retention", "trigger",
+	"keep_until"}
 
 const dateLayout = store.DateLayout
 
@@ -75,12 +77,17 @@ func ParseRetention(s string) (string, error) {
 }
 
 // parseKeepUntil reads the display-only keep_until cell, so that a cell a spreadsheet merely reformatted compares
-// equal to what was exported: "" , forever (any case) or a date. A value that is none of these is refused with the
-// same hint as the other date columns.
+// equal to what was exported: "" , forever (any case), after NAME (any case, store.KeepUntilAfter) or a date. A value
+// that is none of these is refused with the same hint as the other date columns.
 func parseKeepUntil(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if strings.EqualFold(s, store.Forever) {
 		return store.Forever, nil
+	}
+	if f := strings.Fields(s); len(f) == 2 && strings.EqualFold(f[0], "after") {
+		if name, err := store.TriggerName(f[1]); err == nil {
+			return store.KeepUntilAfter(name), nil
+		}
 	}
 	return ParseDate(s)
 }
@@ -181,13 +188,18 @@ func isDigit(c byte) bool { return c >= '0' && c <= '9' }
 // Today is t's date in its location, as YYYY-MM-DD.
 func Today(t time.Time) string { return t.Format(dateLayout) }
 
-// ReadRow reads a row's retention cells, the file_date and keep_until ones if the sheet has them, for the file id of
-// export ex: the row, or why it is refused.
+// ReadRow reads a row's retention cells, the file_date, trigger and keep_until ones if the sheet has them, for the
+// file id of export ex: the row, or why it is refused.
 func ReadRow(sh *sheet.Sheet, row sheet.Row, id, ex int64) (store.RetentionRow, string) {
 	rr := store.RetentionRow{Line: row.Line, ExportID: ex, FileID: id}
 	var err error
 	if rr.Retention, err = ParseRetention(row.Get("retention")); err != nil {
 		return rr, fmt.Sprintf("retention %v", err)
+	}
+	if sh.Has("trigger") {
+		if rr.Trigger, rr.TriggerAfter, err = store.ParseTriggerCell(row.Get("trigger")); err != nil {
+			return rr, fmt.Sprintf("trigger %v", err)
+		}
 	}
 	if sh.Has("file_date") {
 		rr.HasFileDate = true

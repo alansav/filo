@@ -200,7 +200,7 @@ func TestDecisionsAreSharedThroughTheCommands(t *testing.T) {
 	a.contains("a's show of the conflict", out, "forever", "in conflict", "devices disagree")
 	csv := filepath.Join(a.work, "all.csv")
 	a.filo(0, "", false, "export", "-o", csv)
-	a.contains("a's export", string(mustRead(t, csv)), ",forever,forever,,retention\n")
+	a.contains("a's export", string(mustRead(t, csv)), ",forever,,forever,,retention\n")
 	out = a.filo(0, "", false, "report").stdout
 	a.contains("a's report", out, "1 decision in conflict")
 	// A new decision resolves it.
