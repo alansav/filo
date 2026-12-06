@@ -15,10 +15,13 @@ import (
 
 // SetValues is what filo file set gives (docs/design/showing-and-setting.md): each field whose flag is
 // given, with its new value, "" to clear it. Values are as checked: a date YYYY-MM-DD; a retention as
-// retention.ParseRetention returns it (a period, forever, a date, or a policy's name).
+// retention.ParseRetention returns it (a period, forever, a date, or a policy's name); a trigger cell as
+// ParseTriggerCell returns it, the trigger's name and the cell's period (docs/design/triggers.md).
 type SetValues struct {
 	FileDate, Retention       string
 	SetFileDate, SetRetention bool
+	Trigger, TriggerAfter     string
+	SetTrigger                bool
 	Duplicates                string // DupAlways, DupRecords or DupCounted; "" = not given
 }
 
@@ -37,6 +40,7 @@ type SetRow struct {
 	OldRetention, Retention      string // a policy's name, or the file's own retention; "" = none
 	OldPolicyValue, PolicyValue  string // when the retention is a policy: its value, "" for none yet
 	OldKeepUntil, KeepUntil      string
+	OldTrigger, Trigger          string // the trigger cell (TriggerCell); "" = none
 	RuleDir, RulePattern         string // the rule that set the old policy, which the new retention replaces
 	Unchanged, Replaces, Clears  bool   // nothing to do; a stored value replaced; the retention cleared
 	oldPolicy, policy, newPolicy bool   // the old and new retention are policies; the new one does not exist yet
@@ -46,6 +50,9 @@ type SetRow struct {
 	size                         int64
 	unreadable                   bool
 	triggerFired, triggerAfter   string // its trigger's fired date ("" = none or waiting) and the cell's period
+	triggerName                  string // its trigger, "" = none
+	triggerID                    int64  // its ID, 0 for none or a new one
+	newTrigger                   bool   // the trigger does not exist yet
 }
 
 // AbsPath is the row's file in full.
@@ -65,6 +72,9 @@ type SetResult struct {
 	// NewPolicies are the policies named that did not exist, by name: created with no value when the changes are
 	// written (so their files need a retention until they have one), or that would be.
 	NewPolicies []string
+	// NewTriggers are the triggers named that did not exist, by name: created waiting, with the defaults, when the
+	// changes are written, or that would be.
+	NewTriggers []string
 	Dups        []DupChange // with --duplicates: one per content named, ordered by its first path
 	Applied     bool        // the changes were written
 }
@@ -119,9 +129,9 @@ type SetOptions struct {
 	Command string
 }
 
-// SetFiles sets the file_date and the retention of the files, all or nothing, in one transaction, by the retention
-// CSV's rules: a period needs a file_date, keep_until is worked out again, and a policy that does not exist yet is
-// created with no value (without asking: the caller says so). A file not present,
+// SetFiles sets the file_date, the retention and the trigger of the files, all or nothing, in one transaction, by the
+// retention CSV's rules: a period needs a file_date, keep_until is worked out again, and a policy that does not exist
+// yet is created with no value, a trigger waiting with the defaults (without asking: the caller says so). A file not present,
 // or whose values cannot stand, refuses the whole run (every refusal is returned). Each change is recorded as a
 // review of a batch of command "set", on the file's current content; a retention given by hand replaces a rule's
 // policy, as the CSV's does. today (YYYY-MM-DD) decides which files are left past their retention.
@@ -134,13 +144,14 @@ func (s *Store) SetFiles(ctx context.Context, ids []int64, v SetValues, now time
 	}
 	defer tx.Rollback()
 	policies := policyCache{}
+	triggers := triggerCache{}
 	seen := map[int64]bool{}
 	for _, id := range ids {
 		if seen[id] {
 			continue
 		}
 		seen[id] = true
-		row, refusal, err := checkSet(ctx, tx, id, v, policies)
+		row, refusal, err := checkSet(ctx, tx, id, v, policies, triggers)
 		if err != nil {
 			return res, err
 		}
@@ -152,8 +163,11 @@ func (s *Store) SetFiles(ctx context.Context, ids []int64, v SetValues, now time
 		if row.newPolicy && !slices.Contains(res.NewPolicies, row.Retention) {
 			res.NewPolicies = append(res.NewPolicies, row.Retention)
 		}
+		if row.newTrigger && !slices.Contains(res.NewTriggers, row.triggerName) {
+			res.NewTriggers = append(res.NewTriggers, row.triggerName)
+		}
 		if !row.Unchanged && row.KeepUntil != "" && row.KeepUntil != Forever && row.KeepUntil <= today {
-			res.NowPast = append(res.NowPast, Past{Path: row.AbsPath(), Retention: row.Retention,
+			res.NowPast = append(res.NowPast, Past{Path: row.AbsPath(), Retention: row.Retention, Trigger: row.Trigger,
 				KeepUntil: row.KeepUntil})
 		}
 	}
@@ -164,6 +178,7 @@ func (s *Store) SetFiles(ctx context.Context, ids []int64, v SetValues, now time
 	})
 	slices.SortFunc(res.NowPast, func(a, b Past) int { return strings.Compare(a.Path, b.Path) })
 	slices.Sort(res.NewPolicies)
+	slices.Sort(res.NewTriggers)
 	if v.Duplicates != "" && len(res.Refusals) == 0 {
 		if err := checkDups(ctx, tx, v.Duplicates, &res); err != nil {
 			return res, err
@@ -199,6 +214,10 @@ func (s *Store) SetFiles(ctx context.Context, ids []int64, v SetValues, now time
 			return res, err
 		}
 	}
+	createdTriggers, err := createTriggers(ctx, tx, res.NewTriggers, today, now)
+	if err != nil {
+		return res, err
+	}
 	if err := applyDups(ctx, tx, res.Dups, now); err != nil {
 		return res, err
 	}
@@ -207,8 +226,8 @@ func (s *Store) SetFiles(ctx context.Context, ids []int64, v SetValues, now time
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until,
-			hash) VALUES (?, ?, ?, ?, ?, ?)`, batch, r.FileID, nullString(r.FileDate), nullString(r.Retention),
-			nullString(r.KeepUntil), r.hash); err != nil {
+			hash, trigger) VALUES (?, ?, ?, ?, ?, ?, ?)`, batch, r.FileID, nullString(r.FileDate), nullString(r.Retention),
+			nullString(r.KeepUntil), r.hash, nullString(r.Trigger)); err != nil {
 			return res, fmt.Errorf("record retention: %w", err)
 		}
 		// A file has a policy or a retention of its own, never both. The rule that set its policy stays only while
@@ -220,11 +239,15 @@ func (s *Store) SetFiles(ctx context.Context, ids []int64, v SetValues, now time
 				policy.Int64 = created[r.Retention]
 			}
 		}
+		trigger := nullInt(r.triggerID)
+		if r.newTrigger {
+			trigger = nullInt(createdTriggers[r.triggerName])
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE files SET file_date = ?, retention = ?, policy_id = ?,
 			keep_until = ?, reviewed_utc = ?, reviewed_after_scan = ?, reviewed_hash = ?,
-			rule_id = CASE WHEN policy_id IS ? THEN rule_id END WHERE id = ?`,
+			rule_id = CASE WHEN policy_id IS ? THEN rule_id END, trigger_id = ?, trigger_after = ? WHERE id = ?`,
 			nullString(r.FileDate), own, policy, nullString(r.KeepUntil), utc(now), nullInt(after), r.hash, policy,
-			r.FileID); err != nil {
+			trigger, nullString(r.triggerAfter), r.FileID); err != nil {
 			return res, fmt.Errorf("record retention: %w", err)
 		}
 	}
@@ -236,8 +259,8 @@ func (s *Store) SetFiles(ctx context.Context, ids []int64, v SetValues, now time
 }
 
 // checkSet works out one file's new values, or why they cannot be set.
-func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies policyCache) (SetRow, next.Reason,
-	error) {
+func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies policyCache,
+	triggers triggerCache) (SetRow, next.Reason, error) {
 	r := SetRow{FileID: id}
 	var deleted sql.NullString
 	var ruleID int64
@@ -247,7 +270,7 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 		       f.kind, f.size, f.unreadable_since_scan IS NOT NULL, `+triggerFields+`
 		FROM files f`+policyJoin+triggerJoin+` LEFT JOIN rules ru ON ru.id = f.rule_id WHERE f.id = ?`, id).
 		Scan(&r.hash, &r.OldFileDate, &r.OldRetention, new(string), &r.OldPolicyValue, &r.OldKeepUntil, &deleted,
-			&ruleID, &r.RuleDir, &r.RulePattern, &r.oldPolicy, &r.kind, &r.size, &r.unreadable, new(string),
+			&ruleID, &r.RuleDir, &r.RulePattern, &r.oldPolicy, &r.kind, &r.size, &r.unreadable, &r.triggerName,
 			&r.triggerAfter, &r.triggerFired)
 	if err != nil {
 		return r, next.Reason{}, fmt.Errorf("read file %d: %w", id, err)
@@ -290,6 +313,26 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 	if v.SetRetention {
 		r.Retention = v.Retention
 	}
+	r.OldTrigger = TriggerCell(r.triggerName, r.triggerAfter)
+	if r.triggerName != "" {
+		t, err := triggers.get(ctx, tx, r.triggerName)
+		if err != nil {
+			return r, next.Reason{}, err
+		}
+		r.triggerID = t.id
+	}
+	if v.SetTrigger && TriggerCell(v.Trigger, v.TriggerAfter) != r.OldTrigger {
+		r.triggerName, r.triggerAfter, r.triggerFired, r.triggerID = v.Trigger, v.TriggerAfter, "", 0
+		if v.Trigger != "" {
+			t, err := triggers.get(ctx, tx, v.Trigger)
+			if err != nil {
+				return r, next.Reason{}, err
+			}
+			// A trigger that does not exist yet is created waiting (SetResult.NewTriggers), as the CSV's is.
+			r.triggerID, r.triggerFired, r.newTrigger = t.id, t.fired, t.id == 0
+		}
+	}
+	r.Trigger = TriggerCell(r.triggerName, r.triggerAfter)
 	value := r.Retention
 	if r.policy = IsPolicyRef(r.Retention); r.policy {
 		p, err := policies.get(ctx, tx, r.Retention)
@@ -313,10 +356,10 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 		return r, next.Because("", err), nil
 	}
 	r.KeepUntil = withTrigger(r.KeepUntil, r.triggerFired, r.triggerAfter)
-	r.Unchanged = r.FileDate == r.OldFileDate && r.Retention == r.OldRetention
+	r.Unchanged = r.FileDate == r.OldFileDate && r.Retention == r.OldRetention && r.Trigger == r.OldTrigger
 	r.Clears = r.Retention == "" && r.OldRetention != ""
 	r.Replaces = (r.OldFileDate != "" && r.FileDate != r.OldFileDate) ||
-		(r.OldRetention != "" && r.Retention != r.OldRetention)
+		(r.OldRetention != "" && r.Retention != r.OldRetention) || (r.OldTrigger != "" && r.Trigger != r.OldTrigger)
 	if ruleID == 0 || !r.oldPolicy || r.Retention == r.OldRetention {
 		r.RuleDir, r.RulePattern = "", "" // no rule's policy is replaced
 	}

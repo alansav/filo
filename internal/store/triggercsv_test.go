@@ -249,3 +249,64 @@ func retentionOfFile(e *reviewEnv, id int64) string {
 	e.t.Helper()
 	return rawQueryString(e.t, e.db, `SELECT coalesce(retention, '') FROM files WHERE id = `+itoa(id))
 }
+
+// TestSetFilesTrigger is scenario F2's register side: filo file set --trigger sets the file's trigger and works its
+// keep_until out again, creating a trigger not there yet without asking; replacing or removing one asks.
+func TestSetFilesTrigger(t *testing.T) {
+	e, _, it := triggerCSVEnv(t)
+	asked := 0
+	set := func(path string, v SetValues, confirm bool) SetResult {
+		t.Helper()
+		res, err := e.s.SetFiles(e.ctx, []int64{it[path].FileID}, v, triggerNow.Add(2), triggerToday,
+			SetOptions{Confirm: func(SetResult) bool { asked++; return confirm }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+
+	// A first trigger: no question. A new one is created, waiting.
+	res := set("c", SetValues{Trigger: "car-sold", SetTrigger: true}, true)
+	if !res.Applied || asked != 0 || len(res.NewTriggers) != 1 || res.NewTriggers[0] != "car-sold" ||
+		res.Rows[0].Trigger != "car-sold" || res.Rows[0].OldTrigger != "" {
+		t.Errorf("first trigger: %+v (asked %d)", res, asked)
+	}
+	if c := e.fileTriggerCell(it["c"].FileID); c != "car-sold||" {
+		t.Errorf("c = %q", c)
+	}
+	if v := rawQueryString(t, e.db, `SELECT trigger FROM reviews WHERE file_id = `+itoa(it["c"].FileID)+
+		` ORDER BY id DESC LIMIT 1`); v != "car-sold" {
+		t.Errorf("review's trigger cell = %q", v)
+	}
+
+	// A fired trigger gives a date, and a past one is listed.
+	res = set("d", SetValues{Trigger: "terms", TriggerAfter: "1m", SetTrigger: true}, true)
+	if !res.Applied || len(res.NowPast) != 1 || res.NowPast[0].Trigger != "1m after terms" ||
+		res.NowPast[0].KeepUntil != "2026-04-01" {
+		t.Errorf("fired: %+v", res)
+	}
+
+	// The same cell again changes nothing; another retention keeps the trigger.
+	res = set("c", SetValues{Trigger: "car-sold", SetTrigger: true}, true)
+	if res.Changed() != 0 || asked != 0 {
+		t.Errorf("again: %+v (asked %d)", res, asked)
+	}
+	res = set("a", SetValues{Retention: "2031-01-01", SetRetention: true}, true)
+	if a := e.fileTriggerCell(it["a"].FileID); !res.Applied || a != "prius-sold||2031-01-01" {
+		t.Errorf("retention only: a = %q, %+v", a, res)
+	}
+
+	// Removing one asks; declined, nothing changes; confirmed, the file falls back to its retention.
+	asked = 0
+	res = set("b", SetValues{SetTrigger: true}, false)
+	if res.Applied || asked != 1 || !res.Rows[0].Replaces || res.Rows[0].OldTrigger != "1y after prius-sold" {
+		t.Errorf("declined: %+v (asked %d)", res, asked)
+	}
+	if b := e.fileTriggerCell(it["b"].FileID); b != "prius-sold|1y|" {
+		t.Errorf("declined but b = %q", b)
+	}
+	res = set("b", SetValues{SetTrigger: true}, true)
+	if b := e.fileTriggerCell(it["b"].FileID); !res.Applied || b != "||" {
+		t.Errorf("removed: b = %q, %+v", b, res)
+	}
+}
