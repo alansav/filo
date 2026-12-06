@@ -17,8 +17,8 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// fileSet is filo file set FILE... (docs/design/showing-and-setting.md): a file_date and a retention set by
-// command, by the combined CSV's retention rules, all or nothing. It asks only when a stored value would be replaced (-y
+// fileSet is filo file set FILE... (docs/design/showing-and-setting.md): a file_date, a retention and a trigger
+// (docs/design/triggers.md) set by command, by the combined CSV's retention rules, all or nothing. It asks only when a stored value would be replaced (-y
 // answers yes; with no terminal nothing changes); --dry-run shows what it would do.
 func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error {
 	fs := e.flags("file set")
@@ -27,6 +27,8 @@ func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error
 	noFileDate := fs.Bool("no-file-date", false, "")
 	ret := fs.String("retention", "", "")
 	noRetention := fs.Bool("no-retention", false, "")
+	trigger := fs.String("trigger", "", "")
+	noTrigger := fs.Bool("no-trigger", false, "")
 	dups := fs.String("duplicates", "", "")
 	dry := dryRunFlag(fs)
 	yes := yesFlag(fs)
@@ -35,7 +37,8 @@ func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error
 		return err
 	}
 	e.dryRun = *dry
-	v, err := setValues(fs, *fileDate, *noFileDate, *ret, *noRetention, *dups)
+	v, err := setValues(fs, setFlags{fileDate: *fileDate, noFileDate: *noFileDate, retention: *ret,
+		noRetention: *noRetention, trigger: *trigger, noTrigger: *noTrigger, dups: *dups})
 	if err != nil {
 		return err
 	}
@@ -108,7 +111,7 @@ func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error
 		return errReported
 	}
 
-	retFlags := v.SetFileDate || v.SetRetention
+	retFlags := v.SetFileDate || v.SetRetention || v.SetTrigger
 	changed, dupChanged := res.Changed(), res.DupsChanged()
 	unchanged := len(res.Rows) - changed
 	facts := setFacts(v)
@@ -173,6 +176,13 @@ func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error
 				"it has one")
 		}
 	}
+	for _, name := range res.NewTriggers {
+		if *dry {
+			r.Count(view.Attention, "trigger "+name+" would be created, waiting, with no description")
+		} else {
+			r.Count(view.Attention, "trigger "+name+" was created, waiting, with no description")
+		}
+	}
 	nowPast(r, roots, res.NowPast, *dry, 0) // every one: a command shows every file it affected, unlike the CSV update
 	switch {
 	case *dry:
@@ -195,21 +205,42 @@ func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error
 	return nil
 }
 
+// setFlags are filo file set's value flags as given.
+type setFlags struct {
+	fileDate, retention, trigger, dups string
+	noFileDate, noRetention, noTrigger bool
+}
+
 // setValues checks set's flags: at least one, no flag with its opposite, and each value as the CSV takes it.
-func setValues(fs *flag.FlagSet, fileDate string, noFileDate bool, ret string, noRetention bool,
-	dups string) (store.SetValues, error) {
+func setValues(fs *flag.FlagSet, f setFlags) (store.SetValues, error) {
 	given := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	fileDate, noFileDate, ret, noRetention, dups := f.fileDate, f.noFileDate, f.retention, f.noRetention, f.dups
 	var v store.SetValues
 	switch {
 	case given["file-date"] && noFileDate:
 		return v, usageError{"--file-date and --no-file-date cannot be given together"}
 	case given["retention"] && noRetention:
 		return v, usageError{"--retention and --no-retention cannot be given together"}
-	case !given["file-date"] && !noFileDate && !given["retention"] && !noRetention && !given["duplicates"]:
-		return v, usageError{"set needs --file-date DATE, --no-file-date, --retention R, --no-retention or " +
-			"--duplicates always|records|counted"}
+	case given["trigger"] && f.noTrigger:
+		return v, usageError{"--trigger and --no-trigger cannot be given together"}
+	case !given["file-date"] && !noFileDate && !given["retention"] && !noRetention && !given["trigger"] &&
+		!f.noTrigger && !given["duplicates"]:
+		return v, usageError{"set needs --file-date DATE, --no-file-date, --retention R, --no-retention, " +
+			"--trigger CELL, --no-trigger or --duplicates always|records|counted"}
 	}
+	if given["trigger"] {
+		name, after, err := store.ParseTriggerCell(f.trigger)
+		switch {
+		case err != nil:
+			return v, usageError{fmt.Sprintf("--trigger: %v", err)}
+		case name == "":
+			return v, usageError{"--trigger needs a trigger's name, or a period after it, such as 1y after " +
+				"prius-sold (--no-trigger removes it)"}
+		}
+		v.Trigger, v.TriggerAfter, v.SetTrigger = name, after, true
+	}
+	v.SetTrigger = v.SetTrigger || f.noTrigger
 	if given["duplicates"] {
 		switch d := strings.ToLower(strings.TrimSpace(dups)); d {
 		case store.DupAlways, store.DupRecords, store.DupCounted:
@@ -290,6 +321,13 @@ func setFacts(v store.SetValues) []string {
 			facts = append(facts, "retention cleared")
 		} else {
 			facts = append(facts, "retention "+v.Retention)
+		}
+	}
+	if v.SetTrigger {
+		if v.Trigger == "" {
+			facts = append(facts, "trigger removed")
+		} else {
+			facts = append(facts, "trigger "+store.TriggerCell(v.Trigger, v.TriggerAfter))
 		}
 	}
 	switch v.Duplicates {
@@ -421,6 +459,9 @@ func (e *env) setTable(v store.SetValues, rows []store.SetRow) {
 	if v.SetRetention {
 		pair("retention")
 	}
+	if v.SetTrigger {
+		pair("trigger")
+	}
 	pair("until")
 	list := make([]view.FileRow, len(rows))
 	for i, row := range rows {
@@ -431,6 +472,9 @@ func (e *env) setTable(v store.SetValues, rows []store.SetRow) {
 		if v.SetRetention {
 			cells = append(cells, retentionText(row.OldRetention, row.OldPolicyValue, store.IsPolicyRef(row.OldRetention)),
 				retentionText(row.Retention, row.PolicyValue, store.IsPolicyRef(row.Retention)))
+		}
+		if v.SetTrigger {
+			cells = append(cells, none(row.OldTrigger), none(row.Trigger))
 		}
 		cells = append(cells, none(row.OldKeepUntil), none(row.KeepUntil))
 		fr := view.FileRow{Root: row.RootPath, Rel: row.Path, Cells: cells}
@@ -448,7 +492,7 @@ func (e *env) setTable(v store.SetValues, rows []store.SetRow) {
 func (e *env) confirmSet(ctx context.Context, v store.SetValues, res store.SetResult, yes bool) (bool, error) {
 	r := e.view
 	rows := res.Rows
-	retFlags := v.SetFileDate || v.SetRetention
+	retFlags := v.SetFileDate || v.SetRetention || v.SetTrigger
 	var replaced, first, already []store.SetRow
 	clears := 0
 	for _, row := range rows {

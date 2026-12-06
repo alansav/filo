@@ -579,15 +579,19 @@ var commandHelps = map[string]commandHelp{
 			{
 				usage: []string{"filo file set FILE... [flags]"},
 				before: []string{
-					"Sets the file_date and the retention of each file, as the CSV from filo export does, for a few files at once: " +
+					"Sets the file_date, the retention and the trigger of each file, as the CSV from filo export does, for a few files at once: " +
 						"a retention is a period (7y, 18m, 6w, 30d, counted from file_date), forever, a date (YYYY-MM-DD) " +
-						"or a policy's name. Several flags can be given together. keep_until is worked out again.",
+						"or a policy's name; a trigger keeps the file until an event, or for a period after it (NAME or " +
+						"1y after NAME); once it has fired, the file ends at the earlier of that and its retention's date. " +
+						"Several flags can be given together. " +
+						"keep_until is worked out again.",
 					"All or nothing: if any file cannot be set (a period with no file_date, " +
 						"a file missing or not in the register), nothing changes and every refusal is listed. It asks " +
 						"only before replacing a value already stored, showing what each was and will be; a file given " +
 						"its first values is not asked about. A retention set here replaces a policy a directory rule set.",
 					"A policy name that is not a policy yet creates one with no value, and says so: its files need a " +
-						"retention until filo retention set NAME VALUE gives it one.",
+						"retention until filo retention set NAME VALUE gives it one. A trigger name that is not a " +
+						"trigger yet creates one, waiting, and says so.",
 					"--duplicates is about a content, not one file: always means it belongs everywhere, so none of its " +
 						"copies is ever a duplicate; records means the files named, two or more copies of it, are each a " +
 						"record with its own retention; counted undoes either (as filo duplicates include FILE does). " +
@@ -598,6 +602,8 @@ var commandHelps = map[string]commandHelp{
 					{Name: "--no-file-date", Text: "clear the file_date (refused where a period needs it)"},
 					{Name: "--retention R", Text: "a period, forever, a date or a policy's name"},
 					{Name: "--no-retention", Text: "clear the retention: the files need one again"},
+					{Name: "--trigger CELL", Text: "a trigger's name, or a period after it (1y after prius-sold)"},
+					{Name: "--no-trigger", Text: "remove the trigger: the files fall back to their retention"},
 					{Name: "--duplicates D", Text: "always, records or counted: a decision about the files' content"},
 					{Name: "--dry-run", Text: "show what would change, and change nothing"},
 					{Name: "-y, --yes", Text: "replace values without asking"},
@@ -620,9 +626,10 @@ var commandHelps = map[string]commandHelp{
 				flags: []view.Term{
 					{Name: "--file-date", Text: "the date a period counts from (YYYY-MM-DD)"},
 					{Name: "--retention", Text: "as typed (7y, forever, a date) or a policy's name"},
+					{Name: "--trigger", Text: "its trigger cell: a trigger's name, or a period after it"},
 					{Name: "--keep-until", Text: "the date it is kept until, or forever"},
-					{Name: "--status", Text: "kept, forever, expired, changed, undated, needs_file_date, possible_move, " +
-						"unreadable; missing or deleted for a file not present"},
+					{Name: "--status", Text: "kept, forever, waiting, expired, changed, undated, needs_file_date, " +
+						"possible_move, unreadable; missing or deleted for a file not present"},
 					{Name: "--duplicates", Text: "the content's decision: always, records or counted"},
 					{Name: "--size", Text: "in bytes"},
 					{Name: "--modified", Text: "its modification time, RFC 3339, local time"},

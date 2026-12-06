@@ -79,3 +79,32 @@ func TestNowPastTrigger(t *testing.T) {
 		}
 	}
 }
+
+// TestFileSetTrigger is scenario F2: filo file set --trigger sets a file's trigger, creating one not there yet
+// without asking; --no-trigger removes it, asked; filo file get --trigger prints the cell.
+func TestFileSetTrigger(t *testing.T) {
+	ct := newSetTest(t)
+	in, filo, contains := ct.in, ct.filo, ct.contains
+	taxi, coffee := in("receipts/taxi.pdf"), in("receipts/coffee.pdf")
+
+	filo(ExitUsage, "", false, "file", "set", taxi, "--trigger", "x", "--no-trigger")
+	contains("a period", filo(ExitUsage, "", false, "file", "set", taxi, "--trigger", "7y").stderr,
+		`"7y" is a period, not a trigger`)
+	contains("blank", filo(ExitUsage, "", false, "file", "set", taxi, "--trigger", " ").stderr,
+		"--no-trigger removes it")
+
+	r := filo(ExitOK, "", false, "file", "set", taxi, coffee, "--trigger", "1Y after Car-Sold")
+	contains("set", r.stdout, "trigger 1y after car-sold", "2 files changed",
+		"trigger car-sold was created, waiting, with no description")
+	contains("get one", filo(ExitOK, "", false, "file", "get", taxi, "--trigger").stdout, "1y after car-sold\n")
+	contains("get status", filo(ExitOK, "", false, "file", "get", taxi, "--status").stdout, "waiting\n")
+
+	// Another trigger replaces one: asked. Removing it is asked too; with no terminal nothing changes.
+	contains("replace, no terminal", filo(ExitOK, "", false, "file", "set", taxi, "--trigger", "car-sold").stdout,
+		"Nothing changed: there is no terminal to ask in")
+	r = filo(ExitOK, "y\n", true, "file", "set", taxi, "--no-trigger")
+	contains("removed", r.stdout, "trigger removed", "1y after car-sold   none", "Replace the values of 1 file?")
+	contains("get after removal", filo(ExitOK, "", false, "file", "get", taxi, "--trigger", "--status").stdout,
+		"trigger\t\n", "status\tundated\n")
+	contains("the other kept", filo(ExitOK, "", false, "file", "get", coffee, "--trigger").stdout, "1y after car-sold\n")
+}

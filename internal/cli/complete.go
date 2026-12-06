@@ -531,7 +531,7 @@ func flagSource(cmd, sub string, f complete.Flag) srcKind {
 	case cmd == "indexes" && f.Name == "--page" && sub != "add":
 		return srcIndexNames
 	case cmd == "indexes" && f.Name == "--page", f.Name == "--name" && f.Value == "PATTERN",
-		f.Value == "N", f.Value == "DATE":
+		f.Value == "N", f.Value == "DATE", f.Value == "CELL":
 		return srcNothing
 	}
 	return srcUnknown

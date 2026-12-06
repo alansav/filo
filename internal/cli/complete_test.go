@@ -96,8 +96,10 @@ func TestCompleteCommandsAndFlags(t *testing.T) {
 	wantCompletion(t, ct, "filo indexes r", "words", "remove ", "refresh ")
 	wantCompletion(t, ct, "filo roots add x --", "words", "--db ", "--include-hidden ", "--no-scan ", "--workers ")
 	wantCompletion(t, ct, "filo roots set x --", "words", "--db ", "--include-hidden ", "--skip-hidden ")
-	wantCompletion(t, ct, "filo file set x --no", "words", "--no-file-date ", "--no-retention ")
-	wantCompletion(t, ct, "filo file --db "+ct.db+" set x --no", "words", "--no-file-date ", "--no-retention ")
+	wantCompletion(t, ct, "filo file set x --no", "words", "--no-file-date ", "--no-retention ",
+		"--no-trigger ")
+	wantCompletion(t, ct, "filo file --db "+ct.db+" set x --no", "words", "--no-file-date ", "--no-retention ",
+		"--no-trigger ")
 	wantCompletion(t, ct, "filo file get x --s", "words", "--status ", "--size ", "--sha256 ")
 	wantCompletion(t, ct, "filo info x -", "words", "--db ", "-r ", "--recursive ", "--history ", "--verify ")
 	wantCompletion(t, ct, "filo completion ", "words", "bash ")
