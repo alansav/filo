@@ -109,9 +109,10 @@ them on 2026-12-05/06, topic by topic.
 - **Register (schema version 27)**:
   - `triggers`: id, name (lowercase, unique), description, review period, next review date, fired date (NULL while
     waiting), added and changed times.
-  - `trigger_changes`, like `policy_changes`: the trigger, the kind (`add`, `set`, `fired`, `next`, `rename`,
-    `remove`, `auto-removed`), old and new values, when, how many files changed, and the command (`journal` for a
-    change taken in from another device).
+  - `trigger_changes`, like `policy_changes`: the trigger, the kind (`add`, `description`, `review`, `fired`
+    (a fired date set, changed or taken back), `next`, `rename`, `move` (a merge), `remove`, `auto-removed`), old and
+    new values, when, how many files changed, and the command (`journal` for a change taken in from another
+    device).
   - `files.trigger_id` and `files.trigger_after` (the cell's period; NULL when the file ends when the trigger
     fires), indexed by trigger. `export_rows.trigger` and `reviews.trigger` keep the cell as typed.
   - `keep_until` stays stored and worked out, so the statuses and `filo dispose` read it as before: while the

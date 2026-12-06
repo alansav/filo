@@ -157,8 +157,9 @@ CREATE TABLE triggers (
 CREATE INDEX ix_files_trigger ON files(trigger_id);
 CREATE TABLE trigger_changes (          -- the history of triggers
     id INTEGER PRIMARY KEY,
-    kind TEXT NOT NULL,                 -- 'add', 'set' (description or review period), 'fired', 'next',
-                                        -- 'rename', 'move' (a merge), 'remove' or 'auto-removed'
+    kind TEXT NOT NULL,                 -- 'add', 'description', 'review', 'fired' (set, changed or taken
+                                        -- back: new_value NULL), 'next', 'rename', 'move' (a merge), 'remove'
+                                        -- or 'auto-removed'
     trigger TEXT NOT NULL,              -- its name at the time
     old_value TEXT, new_value TEXT,     -- the field's; for 'rename' and 'move', new_value is the trigger moved to
     files INTEGER NOT NULL DEFAULT 0,   -- how many files' keep_until the change changed

@@ -3,7 +3,11 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"slices"
+	"strings"
+	"time"
 )
 
 // Triggers (docs/design/triggers.md): a named event the person confirms has fired ("until the Prius is sold"). A file
@@ -97,4 +101,610 @@ func workOutKeepUntil(ctx context.Context, tx *sql.Tx, cond string, args ...any)
 		}
 	}
 	return n, nil
+}
+
+// DefaultReview is how often a trigger is reviewed while it waits, unless given.
+const DefaultReview = "3m"
+
+var (
+	// ErrTriggerName means a name that cannot be a trigger's.
+	ErrTriggerName = errors.New("a trigger name is letters, digits, - and _, starting with a letter, and not forever")
+	// ErrNoTrigger means there is no trigger of that name.
+	ErrNoTrigger = errors.New("no such trigger")
+	// ErrTriggerExists means a trigger of that name exists already.
+	ErrTriggerExists = errors.New("a trigger of that name exists already")
+)
+
+// TriggerName checks a typed trigger name and returns it as stored, in lower case, by a policy name's rules
+// (PolicyName): so a name is never mistaken for a period or a date.
+func TriggerName(s string) (string, error) {
+	n, err := PolicyName(s)
+	if err != nil {
+		return "", fmt.Errorf("%q: %w", s, ErrTriggerName)
+	}
+	return n, nil
+}
+
+// TriggerCell is a file's trigger cell as written: NAME, or PERIOD after NAME; "" for no trigger.
+func TriggerCell(name, after string) string {
+	if name == "" || after == "" {
+		return name
+	}
+	return after + " after " + name
+}
+
+// FiredDate reads the date a trigger fired as typed: today (any case) or a date YYYY-MM-DD, today or before (a
+// trigger cannot have fired in the future). today is YYYY-MM-DD.
+func FiredDate(s, today string) (string, error) {
+	s = strings.TrimSpace(s)
+	if strings.EqualFold(s, "today") {
+		return today, nil
+	}
+	t, err := time.Parse(DateLayout, s)
+	if err != nil || t.Format(DateLayout) != s {
+		return "", fmt.Errorf("%q is not a date: a fired date is YYYY-MM-DD or today", s)
+	}
+	if s > today {
+		return "", fmt.Errorf("%s is after today: a trigger fires on a day that has come", s)
+	}
+	return s, nil
+}
+
+// NextReview reads a next review as typed: a date YYYY-MM-DD, or a period counted from today (YYYY-MM-DD).
+func NextReview(s, today string) (string, error) {
+	s = strings.TrimSpace(s)
+	if p, ok := NormalPeriod(s); ok {
+		return KeepUntil(today, p)
+	}
+	t, err := time.Parse(DateLayout, s)
+	if err != nil || t.Format(DateLayout) != s {
+		return "", fmt.Errorf("%q is not a date or a period: a next review is YYYY-MM-DD, or a period such as 3m", s)
+	}
+	return s, nil
+}
+
+// ReviewPeriod reads how often to review a trigger as typed: a period, returned in its stored form.
+func ReviewPeriod(s string) (string, error) {
+	p, ok := NormalPeriod(strings.TrimSpace(s))
+	if !ok {
+		return "", fmt.Errorf("%q is not a period: a review period is such as 3m, 6w or 1y", s)
+	}
+	return p, nil
+}
+
+// Trigger is a trigger, with the present files using it.
+type Trigger struct {
+	ID          int64
+	Name        string
+	Description string
+	Review      string // how often to review it while it waits: a period
+	NextReview  string // YYYY-MM-DD
+	Fired       string // YYYY-MM-DD it fired; "" = waiting
+	Files       int64  // present files using it
+	ChangedUTC  string
+}
+
+// Due reports whether a waiting trigger is due for review on today (YYYY-MM-DD): from its next review on, until the
+// person answers. A fired trigger is never due.
+func (t Trigger) Due(today string) bool { return t.Fired == "" && t.NextReview <= today }
+
+const triggersQuery = `
+	SELECT trg.id, trg.name, trg.description, trg.review, trg.next_review, coalesce(trg.fired, ''), trg.changed_utc,
+	       (SELECT count(*) FROM files f WHERE f.trigger_id = trg.id AND f.deleted_utc IS NULL
+	          AND EXISTS (SELECT 1 FROM paths p WHERE p.file_id = f.id AND p.valid_to_scan IS NULL))
+	FROM triggers trg`
+
+func scanTrigger(rows *sql.Rows) (Trigger, error) {
+	var t Trigger
+	err := rows.Scan(&t.ID, &t.Name, &t.Description, &t.Review, &t.NextReview, &t.Fired, &t.ChangedUTC, &t.Files)
+	return t, err
+}
+
+// Triggers returns every trigger, by name.
+func (s *Store) Triggers(ctx context.Context) ([]Trigger, error) {
+	ts, err := queryAll(ctx, s.db, scanTrigger, triggersQuery+` ORDER BY trg.name`)
+	if err != nil {
+		return nil, fmt.Errorf("read triggers: %w", err)
+	}
+	return ts, nil
+}
+
+// Trigger returns the trigger of that name (any case), or ErrNoTrigger.
+func (s *Store) Trigger(ctx context.Context, name string) (Trigger, error) {
+	return readTrigger(ctx, s.db, name)
+}
+
+// readTrigger reads a trigger through q: the store, or the transaction that acts on it.
+func readTrigger(ctx context.Context, q querier, name string) (Trigger, error) {
+	n, err := TriggerName(name)
+	if err != nil {
+		return Trigger{}, err
+	}
+	ts, err := queryAll(ctx, q, scanTrigger, triggersQuery+` WHERE trg.name = ?`, n)
+	if err != nil {
+		return Trigger{}, fmt.Errorf("read trigger %s: %w", n, err)
+	}
+	if len(ts) == 0 {
+		return Trigger{}, fmt.Errorf("%s: %w", n, ErrNoTrigger)
+	}
+	return ts[0], nil
+}
+
+// TriggerFiles returns the present files using a trigger, with their status, ordered by root and path.
+func (s *Store) TriggerFiles(ctx context.Context, name, today string) ([]FileItem, error) {
+	t, err := s.Trigger(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	return s.Files(ctx, today, Filter{TriggerID: t.ID})
+}
+
+// NewTrigger is a trigger to add, as typed checked: its name, description, review period ("" = DefaultReview) and
+// next review (a date; "" = today plus the review period).
+type NewTrigger struct {
+	Name, Description, Review, NextReview string
+}
+
+// AddTrigger creates a waiting trigger. today is YYYY-MM-DD.
+func (s *Store) AddTrigger(ctx context.Context, nt NewTrigger, today string, now time.Time) (Trigger, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Trigger{}, err
+	}
+	defer tx.Rollback()
+	t, err := addTrigger(ctx, tx, nt, today, now)
+	if err != nil {
+		return Trigger{}, err
+	}
+	return t, s.commit(tx)
+}
+
+// addTrigger creates a waiting trigger in tx.
+func addTrigger(ctx context.Context, tx *sql.Tx, nt NewTrigger, today string, now time.Time) (Trigger, error) {
+	n, err := TriggerName(nt.Name)
+	if err != nil {
+		return Trigger{}, err
+	}
+	t := Trigger{Name: n, Description: strings.TrimSpace(nt.Description), Review: nt.Review,
+		NextReview: nt.NextReview}
+	if t.Review == "" {
+		t.Review = DefaultReview
+	}
+	if t.Review, err = ReviewPeriod(t.Review); err != nil {
+		return Trigger{}, err
+	}
+	if t.NextReview == "" {
+		t.NextReview, _ = KeepUntil(today, t.Review) // a stored period counts from a date
+	}
+	if t.NextReview, err = NextReview(t.NextReview, today); err != nil {
+		return Trigger{}, err
+	}
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM triggers WHERE name = ?`, n).Scan(&exists); err != nil {
+		return Trigger{}, fmt.Errorf("add trigger %s: %w", n, err)
+	}
+	if exists > 0 {
+		return Trigger{}, fmt.Errorf("%s: %w", n, ErrTriggerExists)
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO triggers (name, description, review, next_review, added_utc,
+		changed_utc) VALUES (?, ?, ?, ?, ?, ?)`, n, t.Description, t.Review, t.NextReview, utc(now), utc(now))
+	if err != nil {
+		return Trigger{}, fmt.Errorf("add trigger %s: %w", n, err)
+	}
+	if t.ID, err = res.LastInsertId(); err != nil {
+		return Trigger{}, err
+	}
+	t.ChangedUTC = utc(now)
+	return t, recordTriggerChange(ctx, tx, "add", n, "", "", 0, now)
+}
+
+func recordTriggerChange(ctx context.Context, tx *sql.Tx, kind, trigger, old, new string, files int64,
+	now time.Time) error {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO trigger_changes (kind, trigger, old_value, new_value, files,
+		changed_utc) VALUES (?, ?, ?, ?, ?, ?)`, kind, trigger, nullString(old), nullString(new), files,
+		utc(now)); err != nil {
+		return fmt.Errorf("record the change of trigger %s: %w", trigger, err)
+	}
+	return nil
+}
+
+// TriggerFile is a present file a change of trigger would give a new keep_until: KeepUntil is the new one.
+type TriggerFile struct {
+	FileItem
+	OldKeepUntil string
+}
+
+// TriggerPreview is what a change of trigger (firing it, changing or taking back its fired date, merging it into
+// another, removing it) would do to its present files, for the question before it (docs/design/triggers.md).
+type TriggerPreview struct {
+	From, To Trigger       // the trigger now, and as it would be (for a merge, the trigger merged into)
+	Files    int           // present files using it
+	Sooner   []TriggerFile // files whose end the change brings forward: a date where they had none, or an earlier one
+	Past     []TriggerFile // of those, files the change puts past their date that were not already
+	Later    []TriggerFile // files whose end the change puts back or takes away
+}
+
+// NeedsAsking reports whether the change moves any file's end.
+func (p TriggerPreview) NeedsAsking() bool { return len(p.Sooner) > 0 || len(p.Later) > 0 }
+
+// sooner reports whether keep_until b ends a file before a: a date where a is none or forever, or an earlier date.
+func sooner(a, b string) bool {
+	if b == "" || b == Forever {
+		return false
+	}
+	return a == "" || a == Forever || b < a
+}
+
+// previewTrigger works out the keep_until of from's present files under the trigger state to (fired date and, for a
+// removal, gone: no trigger at all). A TriggerFile's Status is left empty: only its date is worked out.
+func (s *Store) previewTrigger(ctx context.Context, from, to Trigger, gone bool, today string) (TriggerPreview,
+	error) {
+	out := TriggerPreview{From: from, To: to}
+	files, err := s.Files(ctx, today, Filter{TriggerID: from.ID})
+	if err != nil {
+		return out, err
+	}
+	past := func(k string) bool { return k != "" && k != Forever && k <= today }
+	for _, it := range files {
+		out.Files++
+		value := it.Retention
+		if it.Policy != "" {
+			value = it.PolicyValue
+		}
+		keep, _ := KeepUntil(it.FileDate, value) // a period with no file_date has none
+		if !gone {
+			keep = withTrigger(keep, to.Fired, it.TriggerAfter)
+		}
+		tf := TriggerFile{FileItem: it, OldKeepUntil: it.KeepUntil}
+		tf.KeepUntil, tf.Status = keep, ""
+		switch {
+		case sooner(it.KeepUntil, keep):
+			out.Sooner = append(out.Sooner, tf)
+			if past(keep) && !past(it.KeepUntil) {
+				out.Past = append(out.Past, tf)
+			}
+		case keep != it.KeepUntil:
+			out.Later = append(out.Later, tf)
+		}
+	}
+	return out, nil
+}
+
+// PreviewFire works out what firing the trigger on date (YYYY-MM-DD, as FiredDate checks it), or changing the date
+// it fired, would do to its files.
+func (s *Store) PreviewFire(ctx context.Context, name, date, today string) (TriggerPreview, error) {
+	t, err := s.Trigger(ctx, name)
+	if err != nil {
+		return TriggerPreview{}, err
+	}
+	to := t
+	to.Fired = date
+	return s.previewTrigger(ctx, t, to, false, today)
+}
+
+// PreviewNext works out what setting the next review would do: on a waiting trigger nothing to its files; on a fired
+// one, which it takes back to waiting (a fire recorded in error), its files lose the date the fire gave them.
+func (s *Store) PreviewNext(ctx context.Context, name, next, today string) (TriggerPreview, error) {
+	t, err := s.Trigger(ctx, name)
+	if err != nil {
+		return TriggerPreview{}, err
+	}
+	to := t
+	to.Fired, to.NextReview = "", next
+	return s.previewTrigger(ctx, t, to, false, today)
+}
+
+// PreviewMoveTrigger works out what moving the files of trigger from to trigger to would do: into a new name nothing
+// changes but the name; into an existing trigger the files take its state.
+func (s *Store) PreviewMoveTrigger(ctx context.Context, from, to, today string) (TriggerPreview, error) {
+	t, err := s.Trigger(ctx, from)
+	if err != nil {
+		return TriggerPreview{}, err
+	}
+	n, err := TriggerName(to)
+	if err != nil {
+		return TriggerPreview{}, err
+	}
+	target, err := s.Trigger(ctx, n)
+	switch {
+	case errors.Is(err, ErrNoTrigger):
+		target = t
+		target.ID, target.Name, target.Files = 0, n, 0
+	case err != nil:
+		return TriggerPreview{}, err
+	}
+	return s.previewTrigger(ctx, t, target, false, today)
+}
+
+// PreviewRemoveTrigger works out what removing the trigger would do: its files fall back to their retention.
+func (s *Store) PreviewRemoveTrigger(ctx context.Context, name, today string) (TriggerPreview, error) {
+	t, err := s.Trigger(ctx, name)
+	if err != nil {
+		return TriggerPreview{}, err
+	}
+	return s.previewTrigger(ctx, t, Trigger{}, true, today)
+}
+
+// workOutTrigger works out again the keep_until of every file using the trigger (present or missing; not those filo
+// deleted) and returns how many changed.
+func workOutTrigger(ctx context.Context, tx *sql.Tx, id int64) (int64, error) {
+	return workOutKeepUntil(ctx, tx, `f.trigger_id = ?`, id)
+}
+
+// FireTrigger records that the trigger fired on date (YYYY-MM-DD, as FiredDate checks it), or changes the date it
+// fired, and works its files out again. It returns how many present files use it, as PreviewFire counts them.
+func (s *Store) FireTrigger(ctx context.Context, name, date string, now time.Time) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	t, err := readTrigger(ctx, tx, name)
+	if err != nil {
+		return 0, err
+	}
+	if t.Fired == date {
+		return t.Files, nil
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE triggers SET fired = ?, changed_utc = ? WHERE id = ?`, date, utc(now),
+		t.ID); err != nil {
+		return 0, fmt.Errorf("fire trigger %s: %w", t.Name, err)
+	}
+	changed, err := workOutTrigger(ctx, tx, t.ID)
+	if err != nil {
+		return 0, fmt.Errorf("fire trigger %s: %w", t.Name, err)
+	}
+	if err := recordTriggerChange(ctx, tx, "fired", t.Name, t.Fired, date, changed, now); err != nil {
+		return 0, err
+	}
+	return t.Files, s.commit(tx)
+}
+
+// SetTriggerNext sets the next review (YYYY-MM-DD, as NextReview reads it): "not yet, ask me then". On a fired
+// trigger it takes the fire back, so the trigger waits again and its files are worked out again. It returns the
+// trigger as it was.
+func (s *Store) SetTriggerNext(ctx context.Context, name, next string, now time.Time) (Trigger, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Trigger{}, err
+	}
+	defer tx.Rollback()
+	t, err := readTrigger(ctx, tx, name)
+	if err != nil {
+		return Trigger{}, err
+	}
+	if t.NextReview == next && t.Fired == "" {
+		return t, nil
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE triggers SET next_review = ?, fired = NULL, changed_utc = ? WHERE id = ?`,
+		next, utc(now), t.ID); err != nil {
+		return Trigger{}, fmt.Errorf("set trigger %s: %w", t.Name, err)
+	}
+	if t.Fired != "" {
+		changed, err := workOutTrigger(ctx, tx, t.ID)
+		if err != nil {
+			return Trigger{}, fmt.Errorf("set trigger %s: %w", t.Name, err)
+		}
+		if err := recordTriggerChange(ctx, tx, "fired", t.Name, t.Fired, "", changed, now); err != nil {
+			return Trigger{}, err
+		}
+	}
+	if t.NextReview != next {
+		if err := recordTriggerChange(ctx, tx, "next", t.Name, t.NextReview, next, 0, now); err != nil {
+			return Trigger{}, err
+		}
+	}
+	return t, s.commit(tx)
+}
+
+// SetTriggerDescription changes the trigger's description, and returns the trigger as it was. Neither it nor the
+// review period changes a file's date.
+func (s *Store) SetTriggerDescription(ctx context.Context, name, description string, now time.Time) (Trigger,
+	error) {
+	return s.setTriggerField(ctx, name, "description", strings.TrimSpace(description), now)
+}
+
+// SetTriggerReview changes how often the trigger is reviewed (a period, as ReviewPeriod reads it), and returns the
+// trigger as it was. The next review stays as it is.
+func (s *Store) SetTriggerReview(ctx context.Context, name, review string, now time.Time) (Trigger, error) {
+	p, err := ReviewPeriod(review)
+	if err != nil {
+		return Trigger{}, err
+	}
+	return s.setTriggerField(ctx, name, "review", p, now)
+}
+
+// setTriggerField sets column (description or review) to value, recorded as a change of that kind.
+func (s *Store) setTriggerField(ctx context.Context, name, column, value string, now time.Time) (Trigger, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Trigger{}, err
+	}
+	defer tx.Rollback()
+	t, err := readTrigger(ctx, tx, name)
+	if err != nil {
+		return Trigger{}, err
+	}
+	old := t.Description
+	if column == "review" {
+		old = t.Review
+	}
+	if old == value {
+		return t, nil
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE triggers SET `+column+` = ?, changed_utc = ? WHERE id = ?`, value,
+		utc(now), t.ID); err != nil {
+		return Trigger{}, fmt.Errorf("set trigger %s: %w", t.Name, err)
+	}
+	if err := recordTriggerChange(ctx, tx, column, t.Name, old, value, 0, now); err != nil {
+		return Trigger{}, err
+	}
+	return t, s.commit(tx)
+}
+
+// MoveTrigger moves every file of trigger from to trigger to: into a new name it is a rename (everything goes with
+// it), into an existing trigger a merge (the files take its state, worked out again, and from stays, with no files,
+// as a merged policy does). Each file moved gets a review row with its new cell, so a CSV exported before is refused
+// for it, never moving it back. It returns how many present files moved, as PreviewMoveTrigger counts them.
+func (s *Store) MoveTrigger(ctx context.Context, from, to string, now time.Time) (int64, error) {
+	n, err := TriggerName(to)
+	if err != nil {
+		return 0, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	t, err := readTrigger(ctx, tx, from)
+	if err != nil {
+		return 0, err
+	}
+	target, err := readTrigger(ctx, tx, n)
+	if err != nil && !errors.Is(err, ErrNoTrigger) {
+		return 0, err
+	}
+	if target.ID == t.ID {
+		return 0, nil
+	}
+	moved, err := queryAll(ctx, tx, func(rows *sql.Rows) (int64, error) {
+		var id int64
+		err := rows.Scan(&id)
+		return id, err
+	}, `SELECT id FROM files WHERE trigger_id = ? AND deleted_utc IS NULL`, t.ID)
+	if err != nil {
+		return 0, fmt.Errorf("move trigger %s: %w", t.Name, err)
+	}
+	if target.ID == 0 { // a new name: a rename
+		if _, err := tx.ExecContext(ctx, `UPDATE triggers SET name = ?, changed_utc = ? WHERE id = ?`, n, utc(now),
+			t.ID); err != nil {
+			return 0, fmt.Errorf("rename trigger %s: %w", t.Name, err)
+		}
+		if err := recordTriggerChange(ctx, tx, "rename", t.Name, "", n, t.Files, now); err != nil {
+			return 0, err
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `UPDATE files SET trigger_id = ? WHERE trigger_id = ? AND deleted_utc IS NULL`,
+			target.ID, t.ID); err != nil {
+			return 0, fmt.Errorf("move trigger %s: %w", t.Name, err)
+		}
+		if _, err := workOutTrigger(ctx, tx, target.ID); err != nil {
+			return 0, fmt.Errorf("move trigger %s: %w", t.Name, err)
+		}
+		if err := recordTriggerChange(ctx, tx, "move", t.Name, "", target.Name, t.Files, now); err != nil {
+			return 0, err
+		}
+	}
+	if len(moved) > 0 {
+		batch, err := newBatch(ctx, tx, now, "triggers", "move "+t.Name+" to "+n)
+		if err != nil {
+			return 0, err
+		}
+		for _, id := range moved {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until,
+				hash, trigger) SELECT ?, f.id, f.file_date, coalesce(pol.name, f.retention), f.keep_until, f.hash,
+				CASE WHEN f.trigger_after IS NULL THEN ? ELSE f.trigger_after || ' after ' || ? END
+				FROM files f`+policyJoin+`WHERE f.id = ?`, batch, n, n, id); err != nil {
+				return 0, fmt.Errorf("move trigger %s: %w", t.Name, err)
+			}
+		}
+	}
+	return t.Files, s.commit(tx)
+}
+
+// RemoveTrigger removes a trigger, waiting or fired: every file using it forgets it, and the files present or
+// missing fall back to their retention (blank: undated again), worked out again. Files filo deleted forget it too,
+// keeping their keep_until, which is their history. It returns how many present files used it.
+func (s *Store) RemoveTrigger(ctx context.Context, name string, now time.Time) (int64, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	t, err := readTrigger(ctx, tx, name)
+	if err != nil {
+		return 0, err
+	}
+	changed, err := removeTrigger(ctx, tx, t)
+	if err != nil {
+		return 0, err
+	}
+	if err := recordTriggerChange(ctx, tx, "remove", t.Name, t.Fired, "", changed, now); err != nil {
+		return 0, err
+	}
+	return t.Files, s.commit(tx)
+}
+
+// removeTrigger takes the trigger off every file and deletes it, in tx, and returns how many keep_until values
+// changed.
+func removeTrigger(ctx context.Context, tx *sql.Tx, t Trigger) (int64, error) {
+	ids, err := queryAll(ctx, tx, func(rows *sql.Rows) (int64, error) {
+		var id int64
+		err := rows.Scan(&id)
+		return id, err
+	}, `SELECT id FROM files WHERE trigger_id = ? AND deleted_utc IS NULL`, t.ID)
+	if err != nil {
+		return 0, fmt.Errorf("remove trigger %s: %w", t.Name, err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE files SET trigger_id = NULL, trigger_after = NULL WHERE trigger_id = ?`,
+		t.ID); err != nil {
+		return 0, fmt.Errorf("remove trigger %s: %w", t.Name, err)
+	}
+	var changed int64
+	err = inBatches(ids, func(placeholders string, args []any) error {
+		n, err := workOutKeepUntil(ctx, tx, `f.id IN (`+placeholders+`)`, args...)
+		changed += n
+		return err
+	})
+	if err != nil {
+		return 0, fmt.Errorf("remove trigger %s: %w", t.Name, err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM triggers WHERE id = ?`, t.ID); err != nil {
+		return 0, fmt.Errorf("remove trigger %s: %w", t.Name, err)
+	}
+	return changed, nil
+}
+
+// RemoveSpentTriggers removes each fired trigger that one of the files a run deleted used, and that no present file
+// uses any more: its last file is gone (docs/design/triggers.md, "A fired trigger is removed when its last file
+// goes"). A waiting trigger stays, files or none. It returns the triggers removed, by name, as they were.
+func (s *Store) RemoveSpentTriggers(ctx context.Context, deleted []int64, now time.Time) ([]Trigger, error) {
+	if len(deleted) == 0 {
+		return nil, nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var spent []Trigger
+	seen := map[int64]bool{}
+	err = inBatches(deleted, func(placeholders string, args []any) error {
+		ts, err := queryAll(ctx, tx, scanTrigger, triggersQuery+` WHERE trg.fired IS NOT NULL AND trg.id IN
+			(SELECT trigger_id FROM files WHERE id IN (`+placeholders+`))`, args...)
+		for _, t := range ts {
+			if t.Files == 0 && !seen[t.ID] {
+				seen[t.ID] = true
+				spent = append(spent, t)
+			}
+		}
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the triggers of the files deleted: %w", err)
+	}
+	if len(spent) == 0 {
+		return nil, nil
+	}
+	slices.SortFunc(spent, func(a, b Trigger) int { return strings.Compare(a.Name, b.Name) })
+	for _, t := range spent {
+		changed, err := removeTrigger(ctx, tx, t)
+		if err != nil {
+			return nil, err
+		}
+		if err := recordTriggerChange(ctx, tx, "auto-removed", t.Name, t.Fired, "", changed, now); err != nil {
+			return nil, err
+		}
+	}
+	return spent, s.commit(tx)
 }

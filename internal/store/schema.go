@@ -306,8 +306,8 @@ var triggerColumns = []struct{ table, column, decl string }{
 // pointing at a trigger, and removing a trigger clears it) and files.trigger_after, the cell's period (NULL: the file
 // ends when the trigger fires). Its keep_until stays stored: the retention's date while the trigger waits, the earlier
 // of that and the fired date plus the period once it has fired. trigger_changes is the history, as policy_changes is
-// a policy's: kind 'add', 'set' (the description or review period), 'fired', 'next', 'rename', 'move' (a merge),
-// 'remove' or 'auto-removed', the trigger's name at the time, the field's old and new value, how many files' keep_until
+// a policy's: kind 'add', 'description', 'review', 'fired' (a fired date set, changed or taken back: new_value NULL),
+// 'next', 'rename', 'move' (a merge), 'remove' or 'auto-removed', the trigger's name at the time, the field's old and new value, how many files' keep_until
 // changed, and the command ('journal': another device's change applied here; NULL: a command here). IF NOT EXISTS lets
 // the upgrade tests replay it on a register created with them.
 const triggersSQL = `

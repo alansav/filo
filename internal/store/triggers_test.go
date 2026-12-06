@@ -1,6 +1,8 @@
 package store
 
 import (
+	"errors"
+	"maps"
 	"slices"
 	"strconv"
 	"testing"
@@ -220,5 +222,409 @@ func TestRetentionsTakeAFiredTrigger(t *testing.T) {
 	e.workOut("bills") // nothing changes when worked out again
 	if got := e.files(triggerToday)["policy"].KeepUntil; got != "2027-03-01" {
 		t.Errorf("policy worked out again: keep_until %s, want 2027-03-01", got)
+	}
+}
+
+// triggerHistory is the trigger changes, "kind trigger old>new files" each.
+func (e *reviewEnv) triggerHistory() []string {
+	e.t.Helper()
+	return rawStrings(e.t, e.db, `SELECT kind || ' ' || trigger || ' ' || coalesce(old_value, '') || '>' ||
+		coalesce(new_value, '') || ' ' || files FROM trigger_changes ORDER BY id`)
+}
+
+func (e *reviewEnv) addTrigger(nt NewTrigger) Trigger {
+	e.t.Helper()
+	tr, err := e.s.AddTrigger(e.ctx, nt, triggerToday, triggerNow)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return tr
+}
+
+// setOwn gives the file at path its own retention and file_date, through filo file set.
+func (e *reviewEnv) setOwn(path, fileDate, retention string) {
+	e.t.Helper()
+	res, err := e.s.SetFiles(e.ctx, []int64{e.known()[path].FileID}, SetValues{FileDate: fileDate, SetFileDate: true,
+		Retention: retention, SetRetention: true}, triggerNow, triggerToday,
+		SetOptions{Confirm: func(SetResult) bool { return true }})
+	if err != nil || !res.Applied {
+		e.t.Fatalf("set %s: %+v, %v", path, res, err)
+	}
+}
+
+func TestTriggerInputs(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fn   func(string) (string, error)
+		in   string
+		want string // "" = refused
+	}{
+		{"name", TriggerName, "Prius-Sold", "prius-sold"},
+		{"name a period", TriggerName, "7y", ""},
+		{"name forever", TriggerName, "forever", ""},
+		{"name with a space", TriggerName, "prius sold", ""},
+		{"fired today", func(s string) (string, error) { return FiredDate(s, triggerToday) }, "Today", triggerToday},
+		{"fired a past date", func(s string) (string, error) { return FiredDate(s, triggerToday) }, "2026-03-01",
+			"2026-03-01"},
+		{"fired in the future", func(s string) (string, error) { return FiredDate(s, triggerToday) }, "2026-12-07", ""},
+		{"fired not a date", func(s string) (string, error) { return FiredDate(s, triggerToday) }, "2026-02-30", ""},
+		{"next a period", func(s string) (string, error) { return NextReview(s, triggerToday) }, "3M", "2027-03-06"},
+		{"next a date", func(s string) (string, error) { return NextReview(s, triggerToday) }, "2027-01-15",
+			"2027-01-15"},
+		{"next neither", func(s string) (string, error) { return NextReview(s, triggerToday) }, "soon", ""},
+		{"review", ReviewPeriod, "06W", "6w"},
+		{"review a date", ReviewPeriod, "2027-01-01", ""},
+	} {
+		got, err := tc.fn(tc.in)
+		if (err == nil) != (tc.want != "") || got != tc.want {
+			t.Errorf("%s: %q gives %q, %v; want %q", tc.name, tc.in, got, err, tc.want)
+		}
+	}
+	if c := TriggerCell("prius-sold", "1y"); c != "1y after prius-sold" {
+		t.Errorf("cell = %q", c)
+	}
+	if c := TriggerCell("prius-sold", ""); c != "prius-sold" {
+		t.Errorf("cell = %q", c)
+	}
+}
+
+// TestAddTrigger is scenario A3, and the defaults: review every 3m, next review today plus the review period, or the
+// date or period given.
+func TestAddTrigger(t *testing.T) {
+	e := newReviewEnv(t)
+	got := e.addTrigger(NewTrigger{Name: "Prius-Sold", Description: " when the DVLA confirms "})
+	if got.Name != "prius-sold" || got.Review != "3m" || got.NextReview != "2027-03-06" || got.Fired != "" ||
+		got.Description != "when the DVLA confirms" {
+		t.Errorf("defaults: %+v", got)
+	}
+	if got := e.addTrigger(NewTrigger{Name: "terms", Review: "1y"}); got.NextReview != "2027-12-06" {
+		t.Errorf("review 1y: next %s", got.NextReview)
+	}
+	if got := e.addTrigger(NewTrigger{Name: "lease", NextReview: "2w"}); got.NextReview != "2026-12-20" ||
+		got.Review != "3m" {
+		t.Errorf("next 2w: %+v", got)
+	}
+	if got := e.addTrigger(NewTrigger{Name: "house", NextReview: "2027-06-01"}); got.NextReview != "2027-06-01" {
+		t.Errorf("next a date: %+v", got)
+	}
+	for _, tc := range []struct {
+		nt   NewTrigger
+		want error
+	}{
+		{NewTrigger{Name: "PRIUS-SOLD"}, ErrTriggerExists},
+		{NewTrigger{Name: "7y"}, ErrTriggerName},
+	} {
+		if _, err := e.s.AddTrigger(e.ctx, tc.nt, triggerToday, triggerNow); !errors.Is(err, tc.want) {
+			t.Errorf("add %q: %v, want %v", tc.nt.Name, err, tc.want)
+		}
+	}
+	if _, err := e.s.AddTrigger(e.ctx, NewTrigger{Name: "x", Review: "soon"}, triggerToday, triggerNow); err == nil {
+		t.Error("a review that is not a period was taken")
+	}
+	ts, err := e.s.Triggers(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tr := range ts {
+		names = append(names, tr.Name)
+	}
+	if want := []string{"house", "lease", "prius-sold", "terms"}; !slices.Equal(names, want) {
+		t.Errorf("triggers %v, want %v", names, want)
+	}
+	if _, err := e.s.Trigger(e.ctx, "nope"); !errors.Is(err, ErrNoTrigger) {
+		t.Errorf("no such trigger: %v", err)
+	}
+	if h := e.triggerHistory(); len(h) != 4 || h[0] != "add prius-sold > 0" {
+		t.Errorf("history %v", h)
+	}
+}
+
+// TestFireTrigger is scenarios C1 to C3: firing works every file out again, the earlier of its retention's date and
+// the trigger's; a date long past puts files past their date at once; changing the date works them out again, and
+// --next takes the fire back.
+func TestFireTrigger(t *testing.T) {
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("blank", "h1"), f("later", "h2"), f("earlier", "h3"), f("forever", "h4"),
+		f("plus1y", "h5"), f("other", "h6")}})
+	e.addTrigger(NewTrigger{Name: "prius-sold"})
+	e.setOwn("later", "", "2030-01-01")
+	e.setOwn("earlier", "", "2026-12-31")
+	e.setOwn("forever", "", Forever)
+	for _, p := range []string{"blank", "later", "earlier", "forever"} {
+		e.onTrigger(p, "prius-sold", "", "")
+	}
+	e.onTrigger("plus1y", "prius-sold", "1y", "")
+	if tr, _ := e.s.Trigger(e.ctx, "prius-sold"); tr.Files != 5 {
+		t.Errorf("files %d, want 5", tr.Files)
+	}
+	keeps := func() map[string]string {
+		m := map[string]string{}
+		for p, it := range e.files(triggerToday) {
+			m[p] = it.KeepUntil + " " + string(it.Status)
+		}
+		return m
+	}
+	paths := func(fs []TriggerFile) []string {
+		var out []string
+		for _, f := range fs {
+			out = append(out, f.Path+" "+f.OldKeepUntil+">"+f.KeepUntil)
+		}
+		slices.Sort(out)
+		return out
+	}
+
+	p, err := e.s.PreviewFire(e.ctx, "prius-sold", "2026-11-01", triggerToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"blank >2026-11-01", "earlier 2026-12-31>2026-11-01", "forever forever>2026-11-01",
+		"later 2030-01-01>2026-11-01", "plus1y >2027-11-01"}; !slices.Equal(paths(p.Sooner), want) ||
+		p.Files != 5 || len(p.Later) != 0 || !p.NeedsAsking() {
+		t.Errorf("preview fire: sooner %v, later %v, files %d", paths(p.Sooner), paths(p.Later), p.Files)
+	}
+	if want := []string{"blank >2026-11-01", "earlier 2026-12-31>2026-11-01", "forever forever>2026-11-01",
+		"later 2030-01-01>2026-11-01"}; !slices.Equal(paths(p.Past), want) {
+		t.Errorf("preview fire: past %v", paths(p.Past))
+	}
+	if n, err := e.s.FireTrigger(e.ctx, "prius-sold", "2026-11-01", triggerNow); err != nil || n != 5 {
+		t.Fatalf("fire: %d, %v", n, err)
+	}
+	want := map[string]string{"blank": "2026-11-01 changed", "later": "2026-11-01 expired",
+		"earlier": "2026-11-01 expired", "forever": "2026-11-01 expired", "plus1y": "2027-11-01 kept",
+		"other": " undated"}
+	// blank had no retention set, so no content was decided on: changed, as any date set without a hash
+	if got := keeps(); !maps.Equal(got, want) {
+		t.Errorf("after the fire:\n got %v\nwant %v", got, want)
+	}
+
+	// Change the date: later, so earlier's own date comes first again.
+	p, err = e.s.PreviewFire(e.ctx, "prius-sold", "2026-12-01", triggerToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Sooner) != 0 || len(p.Later) != 5 {
+		t.Errorf("preview a later date: sooner %v, later %v", paths(p.Sooner), paths(p.Later))
+	}
+	if _, err := e.s.FireTrigger(e.ctx, "prius-sold", "2026-12-01", triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	if got := keeps(); got["earlier"] != "2026-12-01 expired" || got["plus1y"] != "2027-12-01 kept" {
+		t.Errorf("after the date changed: %v", got)
+	}
+
+	// Take the fire back with --next: the files lose the date it gave them.
+	p, err = e.s.PreviewNext(e.ctx, "prius-sold", "2027-03-06", triggerToday)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"blank 2026-12-01>", "earlier 2026-12-01>2026-12-31", "forever 2026-12-01>forever",
+		"later 2026-12-01>2030-01-01", "plus1y 2027-12-01>"}; !slices.Equal(paths(p.Later), want) || len(p.Sooner) != 0 {
+		t.Errorf("preview un-fire: later %v, sooner %v", paths(p.Later), paths(p.Sooner))
+	}
+	old, err := e.s.SetTriggerNext(e.ctx, "prius-sold", "2027-03-06", triggerNow)
+	if err != nil || old.Fired != "2026-12-01" {
+		t.Fatalf("un-fire: %+v, %v", old, err)
+	}
+	want = map[string]string{"blank": " waiting", "later": "2030-01-01 kept", "earlier": "2026-12-31 kept",
+		"forever": "forever waiting", "plus1y": " waiting", "other": " undated"}
+	if got := keeps(); !maps.Equal(got, want) {
+		t.Errorf("after the un-fire:\n got %v\nwant %v", got, want)
+	}
+	h := e.triggerHistory()
+	if want := []string{"add prius-sold > 0", "fired prius-sold >2026-11-01 5", "fired prius-sold 2026-11-01>2026-12-01 5",
+		"fired prius-sold 2026-12-01> 5"}; !slices.Equal(h, want) { // the next review was already 2027-03-06
+		t.Errorf("history:\n got %v\nwant %v", h, want)
+	}
+}
+
+// TestTriggerNextAndFields is scenario D1 and the plain fields: a waiting trigger is due from its next review until
+// answered; --next moves it on and changes no file; the description and review period are recorded old to new.
+func TestTriggerNextAndFields(t *testing.T) {
+	e := newReviewEnv(t)
+	e.addTrigger(NewTrigger{Name: "prius-sold", NextReview: "2026-12-01"})
+	tr, _ := e.s.Trigger(e.ctx, "prius-sold")
+	if !tr.Due(triggerToday) || !tr.Due("2026-12-01") || tr.Due("2026-11-30") {
+		t.Errorf("due: %+v", tr)
+	}
+	next, _ := NextReview(tr.Review, triggerToday)
+	if _, err := e.s.SetTriggerNext(e.ctx, "prius-sold", next, triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	if tr, _ = e.s.Trigger(e.ctx, "prius-sold"); tr.NextReview != "2027-03-06" || tr.Due(triggerToday) {
+		t.Errorf("after --next 3m: %+v", tr)
+	}
+	if old, err := e.s.SetTriggerDescription(e.ctx, "prius-sold", "when the DVLA confirms", triggerNow); err != nil ||
+		old.Description != "" {
+		t.Fatalf("description: %+v, %v", old, err)
+	}
+	if old, err := e.s.SetTriggerReview(e.ctx, "prius-sold", "1M", triggerNow); err != nil || old.Review != "3m" {
+		t.Fatalf("review: %+v, %v", old, err)
+	}
+	if _, err := e.s.SetTriggerReview(e.ctx, "prius-sold", "monthly", triggerNow); err == nil {
+		t.Error("a review that is not a period was taken")
+	}
+	if _, err := e.s.FireTrigger(e.ctx, "prius-sold", "2026-12-01", triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	if tr, _ = e.s.Trigger(e.ctx, "prius-sold"); tr.Due("2030-01-01") || tr.Description != "when the DVLA confirms" ||
+		tr.Review != "1m" || tr.NextReview != "2027-03-06" {
+		t.Errorf("fired: %+v", tr)
+	}
+	want := []string{"add prius-sold > 0", "next prius-sold 2026-12-01>2027-03-06 0",
+		"description prius-sold >when the DVLA confirms 0", "review prius-sold 3m>1m 0", "fired prius-sold >2026-12-01 0"}
+	if h := e.triggerHistory(); !slices.Equal(h, want) {
+		t.Errorf("history:\n got %v\nwant %v", h, want)
+	}
+}
+
+// TestMoveTrigger is scenario E1: into a new name a rename, the files keeping their dates; into an existing trigger
+// a merge, the files taking its state, worked out again, with a review row each.
+func TestMoveTrigger(t *testing.T) {
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("a", "h1"), f("b", "h2")}})
+	e.addTrigger(NewTrigger{Name: "prius-sodl"})
+	e.addTrigger(NewTrigger{Name: "prius-sold"})
+	e.onTrigger("a", "prius-sodl", "1y", "")
+	if _, err := e.s.FireTrigger(e.ctx, "prius-sold", "2026-03-01", triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	e.onTrigger("b", "prius-sold", "", "")
+
+	p, err := e.s.PreviewMoveTrigger(e.ctx, "prius-sodl", "car-gone", triggerToday)
+	if err != nil || p.NeedsAsking() || p.To.Name != "car-gone" || p.Files != 1 {
+		t.Errorf("preview rename: %+v, %v", p, err)
+	}
+	if n, err := e.s.MoveTrigger(e.ctx, "prius-sodl", "Car-Gone", triggerNow); err != nil || n != 1 {
+		t.Fatalf("rename: %d, %v", n, err)
+	}
+	if it := e.files(triggerToday)["a"]; it.Trigger != "car-gone" || it.TriggerAfter != "1y" ||
+		it.Status != StatusWaiting {
+		t.Errorf("renamed: %+v", it)
+	}
+
+	p, err = e.s.PreviewMoveTrigger(e.ctx, "car-gone", "prius-sold", triggerToday)
+	if err != nil || len(p.Sooner) != 1 || p.Sooner[0].KeepUntil != "2027-03-01" {
+		t.Errorf("preview merge: %+v, %v", p, err)
+	}
+	if _, err := e.s.MoveTrigger(e.ctx, "car-gone", "prius-sold", triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	if it := e.files(triggerToday)["a"]; it.Trigger != "prius-sold" || it.TriggerAfter != "1y" ||
+		it.KeepUntil != "2027-03-01" || it.Status != StatusKept {
+		t.Errorf("merged: %+v", it)
+	}
+	if tr, err := e.s.Trigger(e.ctx, "car-gone"); err != nil || tr.Files != 0 {
+		t.Errorf("merged from: %+v, %v", tr, err)
+	}
+	cells := rawStrings(t, e.db, `SELECT rv.trigger FROM reviews rv JOIN review_batches b ON b.id = rv.batch_id
+		WHERE b.command = 'triggers' ORDER BY rv.id`)
+	if want := []string{"1y after car-gone", "1y after prius-sold"}; !slices.Equal(cells, want) {
+		t.Errorf("review cells %v, want %v", cells, want)
+	}
+	if _, err := e.s.MoveTrigger(e.ctx, "prius-sold", "7y", triggerNow); !errors.Is(err, ErrTriggerName) {
+		t.Errorf("move to a bad name: %v", err)
+	}
+}
+
+// TestRemoveTrigger is scenario E2: removing a waiting or a fired trigger in use, the files fall back to their
+// retention (blank: undated again); a missing file forgets it too.
+func TestRemoveTrigger(t *testing.T) {
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("blank", "h1"), f("dated", "h2"), f("w", "h3"), f("gone", "h4")}})
+	e.setOwn("dated", "", "2030-01-01")
+	e.addTrigger(NewTrigger{Name: "prius-sold"})
+	e.addTrigger(NewTrigger{Name: "lease"})
+	for _, p := range []string{"blank", "dated", "gone"} {
+		e.onTrigger(p, "prius-sold", "", "")
+	}
+	e.onTrigger("w", "lease", "", "")
+	if _, err := e.s.FireTrigger(e.ctx, "prius-sold", "2026-03-01", triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	gone := e.known()["gone"]
+	e.apply(Changes{Close: []int64{gone.PathID}})
+
+	p, err := e.s.PreviewRemoveTrigger(e.ctx, "prius-sold", triggerToday)
+	if err != nil || len(p.Later) != 2 || p.Files != 2 {
+		t.Errorf("preview remove: %+v, %v", p, err)
+	}
+	if n, err := e.s.RemoveTrigger(e.ctx, "prius-sold", triggerNow); err != nil || n != 2 {
+		t.Fatalf("remove: %d, %v", n, err)
+	}
+	if n, err := e.s.RemoveTrigger(e.ctx, "lease", triggerNow); err != nil || n != 1 {
+		t.Fatalf("remove waiting: %d, %v", n, err)
+	}
+	fs := e.files(triggerToday)
+	for p, want := range map[string]string{"blank": " undated", "dated": "2030-01-01 kept", "w": " undated"} {
+		if got := fs[p].KeepUntil + " " + string(fs[p].Status); got != want || fs[p].Trigger != "" {
+			t.Errorf("%s: %s, trigger %q; want %s and none", p, got, fs[p].Trigger, want)
+		}
+	}
+	if got := rawQueryString(t, e.db, `SELECT coalesce(trigger_id, 'none') || ' ' || coalesce(keep_until, 'none')
+		FROM files WHERE id = `+strconv.FormatInt(gone.FileID, 10)); got != "none none" {
+		t.Errorf("the missing file: %s, want no trigger and no date", got)
+	}
+	if ts, _ := e.s.Triggers(e.ctx); len(ts) != 0 {
+		t.Errorf("triggers left: %+v", ts)
+	}
+	if h := e.triggerHistory(); !slices.Equal(h[len(h)-2:], []string{"remove prius-sold 2026-03-01> 3",
+		"remove lease > 0"}) {
+		t.Errorf("history %v", h)
+	}
+}
+
+// TestRemoveSpentTriggers is scenario E3: a run that deleted the last present file of a fired trigger removes it;
+// a fired trigger with a file left, and a waiting one with none, stay.
+func TestRemoveSpentTriggers(t *testing.T) {
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("a", "h1"), f("b", "h2"), f("c", "h3"), f("d", "h4")}})
+	for _, n := range []string{"prius-sold", "house-sold", "lease"} {
+		e.addTrigger(NewTrigger{Name: n})
+	}
+	e.onTrigger("a", "prius-sold", "", "")
+	e.onTrigger("b", "house-sold", "", "")
+	e.onTrigger("c", "house-sold", "", "")
+	e.onTrigger("d", "lease", "", "")
+	for _, n := range []string{"prius-sold", "house-sold"} {
+		if _, err := e.s.FireTrigger(e.ctx, n, "2026-03-01", triggerNow); err != nil {
+			t.Fatal(err)
+		}
+	}
+	k := e.known()
+	var deleted []int64
+	for _, p := range []string{"a", "b", "d"} {
+		deleted = append(deleted, k[p].FileID)
+	}
+	if _, err := e.s.db.Exec(`UPDATE files SET deleted_utc = 'x' WHERE id IN (?, ?, ?)`, deleted[0], deleted[1],
+		deleted[2]); err != nil {
+		t.Fatal(err)
+	}
+	e.apply(Changes{Close: []int64{k["a"].PathID, k["b"].PathID, k["d"].PathID}})
+
+	spent, err := e.s.RemoveSpentTriggers(e.ctx, deleted, triggerNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(spent) != 1 || spent[0].Name != "prius-sold" || spent[0].Fired != "2026-03-01" {
+		t.Errorf("removed %+v, want prius-sold", spent)
+	}
+	var names []string
+	ts, _ := e.s.Triggers(e.ctx)
+	for _, tr := range ts {
+		names = append(names, tr.Name)
+	}
+	if want := []string{"house-sold", "lease"}; !slices.Equal(names, want) {
+		t.Errorf("left %v, want %v", names, want)
+	}
+	if got := rawQueryString(t, e.db, `SELECT coalesce(trigger_id, 'none') || ' ' || keep_until FROM files
+		WHERE id = `+strconv.FormatInt(k["a"].FileID, 10)); got != "none 2026-03-01" {
+		t.Errorf("the deleted file: %s, want no trigger, its date kept", got)
+	}
+	if h := e.triggerHistory(); h[len(h)-1] != "auto-removed prius-sold 2026-03-01> 0" {
+		t.Errorf("history %v", h)
+	}
+	if spent, err := e.s.RemoveSpentTriggers(e.ctx, nil, triggerNow); err != nil || spent != nil {
+		t.Errorf("nothing deleted: %v, %v", spent, err)
 	}
 }

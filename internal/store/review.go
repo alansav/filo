@@ -87,7 +87,9 @@ type Filter struct {
 	RootID   int64  // 0 = every root
 	Scope    string // relative to the root, '/' separators; "" = the whole root
 	PolicyID int64  // only the files on this retention policy; 0 = any
-	FileID   int64  // only this file; 0 = any
+	// TriggerID: only the files using this trigger; 0 = any
+	TriggerID int64
+	FileID    int64 // only this file; 0 = any
 	// Ruleless: only the files a directory rule may give a policy, before their status: no retention, no policy,
 	// never given one by a rule. What a scan's rules look at, so they classify only those.
 	Ruleless bool
@@ -99,6 +101,9 @@ func (f Filter) scopeSQL() (string, []any) {
 	cond, args := "", []any(nil)
 	if f.PolicyID != 0 {
 		cond, args = " AND f.policy_id = ?", []any{f.PolicyID}
+	}
+	if f.TriggerID != 0 {
+		cond, args = cond+" AND f.trigger_id = ?", append(args, f.TriggerID)
 	}
 	if f.Ruleless {
 		cond += " AND f.retention IS NULL AND f.policy_id IS NULL AND f.rule_dated_utc IS NULL"
