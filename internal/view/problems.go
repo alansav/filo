@@ -7,7 +7,7 @@ type Problem struct {
 	Line      int    // the CSV line, 0 = none
 	Group     int    // the CSV group, 0 = none
 	Root, Rel string // the file, if any
-	Reason    string
+	Reason    Reason
 	Failed    bool // a failure (✗), not a skip: shown as Refused whatever the list's marker
 }
 
@@ -27,7 +27,7 @@ func (r *Renderer) Problems(title string, m Mark, ps []Problem) {
 	byReason := map[string]int{} // problems from CSV lines, by reason
 	for _, p := range ps {
 		if p.Line > 0 {
-			byReason[p.Reason]++
+			byReason[p.Reason.key()]++
 		}
 	}
 	hasLine, hasGroup := false, false
@@ -37,19 +37,19 @@ func (r *Renderer) Problems(title string, m Mark, ps []Problem) {
 	}
 	done := map[string]bool{}
 	for _, p := range ps {
-		if n := byReason[p.Reason]; p.Line > 0 && n > collapseAt {
-			if done[p.Reason] {
+		if n := byReason[p.Reason.key()]; p.Line > 0 && n > collapseAt {
+			if done[p.Reason.key()] {
 				continue
 			}
-			done[p.Reason] = true
+			done[p.Reason.key()] = true
 			lo, hi := p.Line, p.Line
 			for _, q := range ps {
-				if q.Reason == p.Reason && q.Line > 0 {
+				if q.Reason.key() == p.Reason.key() && q.Line > 0 {
 					lo, hi = min(lo, q.Line), max(hi, q.Line)
 				}
 			}
 			where := "lines " + strconv.Itoa(lo) + "-" + strconv.Itoa(hi) + "   " + strconv.Itoa(n) + " rows"
-			r.write(spaces(2), r.mark(m), plain(" "+where+"   "+r.shorten(p.Reason)))
+			r.write(append([]span{spaces(2), r.mark(m), plain(" " + where + "   ")}, r.reason(p.Reason)...)...)
 			continue
 		}
 		pm := m
@@ -74,7 +74,7 @@ func (r *Renderer) Problems(title string, m Mark, ps []Problem) {
 		if p.Root != "" || p.Rel != "" {
 			spans = append(spans, name(r.Path(p.Root, p.Rel)), plain(": "))
 		}
-		spans = append(spans, plain(r.shorten(p.Reason)))
+		spans = append(spans, r.reason(p.Reason)...)
 		r.write(spans...)
 	}
 }

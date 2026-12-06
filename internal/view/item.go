@@ -33,13 +33,20 @@ func (r *Renderer) ItemPath(word, root, rel, note string) {
 
 // ResultFile writes what was done with a file under an item: "        ✓ deleted b/contract.pdf", or with a reason
 // after the file. The file is shown as a name (a trailing space as \x20).
-func (r *Renderer) ResultFile(m Mark, what, root, rel, reason string) {
+func (r *Renderer) ResultFile(m Mark, what, root, rel string, reason Reason) {
 	spans := []span{spaces(8), r.mark(m), plain(" " + what + " "), name(r.Path(root, rel))}
-	if reason != "" {
-		spans = append(spans, plain(": "+r.shorten(reason)))
+	if !reason.empty() {
+		spans = append(spans, plain(": "))
+		spans = append(spans, r.reason(reason)...)
 	}
 	r.write(spans...)
 }
 
 // Result writes what was done with an item, under its choices: "        ✓ deleted".
 func (r *Renderer) Result(m Mark, text string) { r.write(spaces(8), r.mark(m), plain(" "+text)) }
+
+// ResultWhy writes what was done with an item and why: "        ! not deleted: a directory on its path changed (a)",
+// each path in the reason shown as lists show paths.
+func (r *Renderer) ResultWhy(m Mark, text string, why Reason) {
+	r.write(append([]span{spaces(8), r.mark(m), plain(" " + text + ": ")}, r.reason(why)...)...)
+}

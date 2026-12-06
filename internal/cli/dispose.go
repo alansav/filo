@@ -133,8 +133,9 @@ func (e *env) dispose(ctx context.Context, dbBefore string, args []string) error
 	run := s.BeginDeleteRun(now())
 	d := dispose.New(run, now)
 	type skipped struct {
-		root, rel, reason string
-		failed            bool // could not be read or deleted: a failure, not a skip
+		root, rel string
+		reason    view.Reason
+		failed    bool // could not be read or deleted: a failure, not a skip
 	}
 	var (
 		deleted, renewed, left int
@@ -185,7 +186,7 @@ files:
 			deleted++
 			freed += fileBytes(c)
 		} else if err == nil {
-			skips = append(skips, skipped{c.RootPath, c.Path, says(o.Reason), o.Failed})
+			skips = append(skips, skipped{c.RootPath, c.Path, reasonOf(o.Reason), o.Failed})
 			failed = failed || o.Failed
 		}
 		if selecting && err == nil {
@@ -193,9 +194,9 @@ files:
 			case o.Deleted:
 				r.Result(view.Done, "deleted")
 			case o.Failed:
-				r.Result(view.Refused, "not deleted: "+says(o.Reason))
+				r.ResultWhy(view.Refused, "not deleted", reasonOf(o.Reason))
 			default:
-				r.Result(view.Attention, "not deleted: "+says(o.Reason))
+				r.ResultWhy(view.Attention, "not deleted", reasonOf(o.Reason))
 			}
 		}
 		if err != nil {
@@ -230,7 +231,7 @@ files:
 	if len(problems) > 0 {
 		ps := make([]view.Problem, len(problems))
 		for i, p := range problems {
-			ps[i] = view.Problem{Reason: errText(p), Failed: true}
+			ps[i] = view.Problem{Reason: reasonOf(p), Failed: true}
 		}
 		r.Blank()
 		r.Problems(fmt.Sprintf("Directories not removed: %s", view.Count(int64(len(problems)))), view.Attention, ps)

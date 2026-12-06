@@ -253,7 +253,7 @@ func realDirs(root, rel string) (why next.Reason, ok bool) {
 		if err != nil {
 			return next.Reason{}, false
 		}
-		if why := notRealDir(dir, fi); why != (next.Reason{}) {
+		if why := notRealDir(root, dir, onPath, fi); why != (next.Reason{}) {
 			return why, true
 		}
 	}
@@ -278,7 +278,7 @@ type dirAt struct {
 func (h *heldDir) stillAt() bool {
 	for _, d := range h.chain {
 		fi, err := os.Lstat(d.path)
-		if err != nil || notRealDir(d.path, fi) != (next.Reason{}) || !os.SameFile(fi, d.fi) {
+		if err != nil || notRealDir("", d.path, onPath, fi) != (next.Reason{}) || !os.SameFile(fi, d.fi) {
 			return false
 		}
 	}
@@ -295,7 +295,7 @@ func openDir(root, rel string) (*heldDir, next.Reason, error) {
 	if err != nil {
 		return nil, next.Reason{}, err
 	}
-	if why := notRealDir(root, fi); why != (next.Reason{}) {
+	if why := notRealDir(root, root, onPath, fi); why != (next.Reason{}) {
 		return nil, why, nil
 	}
 	dir, err := os.OpenRoot(root)
@@ -304,14 +304,14 @@ func openDir(root, rel string) (*heldDir, next.Reason, error) {
 	}
 	if got, err := dir.Stat("."); err != nil || !os.SameFile(fi, got) {
 		dir.Close()
-		return nil, next.With("a directory on its path changed ("+root+")", next.Scan, ""), err
+		return nil, next.WithPaths("a directory on its path changed (%p)", next.Scan, "", at(root, root)), err
 	}
 	chain := []dirAt{{root, fi}}
 	parts := strings.Split(rel, string(filepath.Separator))
 	path := root
 	for _, part := range parts[:len(parts)-1] {
 		path = filepath.Join(path, part)
-		sub, fi, why, err := openSub(dir, part, path)
+		sub, fi, why, err := openSub(dir, root, part, path)
 		dir.Close()
 		if why != (next.Reason{}) || err != nil {
 			return nil, why, err
@@ -322,14 +322,14 @@ func openDir(root, rel string) (*heldDir, next.Reason, error) {
 	return &heldDir{Root: dir, name: parts[len(parts)-1], chain: chain}, next.Reason{}, nil
 }
 
-// openSub opens the directory name in parent (path is its absolute path, for messages) if it is a real directory,
-// and the one lstat saw (returned with it).
-func openSub(parent *os.Root, name, path string) (*os.Root, fs.FileInfo, next.Reason, error) {
+// openSub opens the directory name in parent (path is its absolute path, in root, for messages) if it is a real
+// directory, and the one lstat saw (returned with it).
+func openSub(parent *os.Root, root, name, path string) (*os.Root, fs.FileInfo, next.Reason, error) {
 	fi, err := parent.Lstat(name)
 	if err != nil {
 		return nil, nil, next.Reason{}, err
 	}
-	if why := notRealDir(path, fi); why != (next.Reason{}) {
+	if why := notRealDir(root, path, onPath, fi); why != (next.Reason{}) {
 		return nil, nil, why, nil
 	}
 	sub, err := parent.OpenRoot(name)
@@ -338,21 +338,41 @@ func openSub(parent *os.Root, name, path string) (*os.Root, fs.FileInfo, next.Re
 	}
 	if got, err := sub.Stat("."); err != nil || !os.SameFile(fi, got) {
 		sub.Close()
-		return nil, nil, next.With("a directory on its path changed ("+path+")", next.Scan, ""), err
+		return nil, nil, next.WithPaths("a directory on its path changed (%p)", next.Scan, "", at(root, path)), err
 	}
 	return sub, fi, next.Reason{}, nil
 }
 
-// notRealDir says why the directory at path, as lstat saw it (fi), is not a real directory, or "".
-func notRealDir(path string, fi fs.FileInfo) next.Reason {
+// onPath and onNewPath are which path a directory that is not a real directory is on, in its reason: the file's, or
+// the one a move takes it to.
+const (
+	onPath    = "a directory on its path"
+	onNewPath = "a directory on the new path"
+)
+
+// notRealDir says why the directory at path (absolute, in root), as lstat saw it (fi), is not a real directory, or
+// no reason; where is onPath or onNewPath. A symlink's target is a path in no root: shown whole, as it is written.
+func notRealDir(root, path, where string, fi fs.FileInfo) next.Reason {
 	switch {
 	case fi.Mode()&fs.ModeSymlink != 0:
 		target, _ := os.Readlink(path)
-		return next.With("a directory on its path is now a symlink ("+path+" to "+target+")", next.Scan, "")
+		return next.WithPaths("%s is now a symlink (%p to %p)", next.Scan, "", where, at(root, path), next.Path{Rel: target})
 	case !fi.IsDir():
-		return next.With("a directory on its path is no longer a directory ("+path+")", next.Scan, "")
+		return next.WithPaths("%s is no longer a directory (%p)", next.Scan, "", where, at(root, path))
 	}
 	return next.Reason{}
+}
+
+// at is the absolute path abs as a path in a reason: relative to root if it is in it, else whole.
+func at(root, abs string) next.Path {
+	if root == "" {
+		return next.Path{Rel: abs}
+	}
+	rel, err := filepath.Rel(root, abs)
+	if err != nil || !inside(abs, root) && rel != "." {
+		return next.Path{Rel: abs}
+	}
+	return next.Path{Root: root, Rel: filepath.ToSlash(rel)}
 }
 
 func (d *Disposer) unreadable(ctx context.Context, c store.Candidate, err error) (Outcome, error) {
@@ -387,12 +407,12 @@ func sameIno(a, b uint64) bool { return a == 0 || b == 0 || a == b }
 // PruneDirs removes the directories this run emptied: a directory a file was deleted from, if it now has no entries at
 // all (hidden ones included), then each parent that removal emptied, stopping below the root. A directory that was
 // already empty, or that the run deleted nothing from, is never touched. It returns the directories removed, deepest
-// first, and any directory that looked empty but could not be removed.
-func (d *Disposer) PruneDirs() (removed []string, problems []error) { return pruneDirs(d.dirs) }
+// first, and why each directory that looked empty could not be removed (the directory as a path in its root).
+func (d *Disposer) PruneDirs() (removed []string, problems []next.Reason) { return pruneDirs(d.dirs) }
 
 // pruneDirs removes each directory of dirs (each mapped to its root) that has no entries at all, then each parent
 // that removal emptied, stopping below the root (see PruneDirs).
-func pruneDirs(dirs map[string]string) (removed []string, problems []error) {
+func pruneDirs(dirs map[string]string) (removed []string, problems []next.Reason) {
 	byDepth := map[int][]string{}
 	root := map[string]string{}
 	maxDepth := 0
@@ -414,8 +434,8 @@ func pruneDirs(dirs map[string]string) (removed []string, problems []error) {
 			if err := pruneDir(root[dir], dir); err != nil {
 				// Something appeared in it, or it cannot be removed: either way it stays.
 				if !errors.Is(err, errKept) && !errors.Is(err, fs.ErrExist) && !isNotEmpty(err) {
-					problems = append(problems,
-						fmt.Errorf("could not remove the empty directory %s: %s", dir, store.ErrDetail(err)))
+					problems = append(problems, next.WithPaths("could not remove the empty directory %p: %s", next.None,
+						"", at(root[dir], dir), store.ErrDetail(err)))
 				}
 				continue
 			}
@@ -449,7 +469,7 @@ func pruneDir(root, dir string) error {
 	}
 	defer parent.Close()
 	name := parent.name
-	sub, _, why, err := openSub(parent.Root, name, dir)
+	sub, _, why, err := openSub(parent.Root, root, name, dir)
 	if why != (next.Reason{}) || err != nil {
 		return errKept
 	}
@@ -545,7 +565,8 @@ func CheckKept(ctx context.Context, c store.Candidate) (*Kept, next.Reason, erro
 // still looks at the kept copy again: still a real file at its path, with the inode, size and modification time it
 // had when it was read.
 func (k *Kept) still() (next.Reason, bool) {
-	gone := next.With("the copy kept, "+k.path+", changed while this one was being checked", next.Scan, "")
+	gone := next.WithPaths("the copy kept, %p, changed while this one was being checked", next.Scan, "",
+		next.Path{Root: k.c.RootPath, Rel: k.c.Path})
 	if why, ok := realDirs(k.c.RootPath, filepath.FromSlash(k.c.Path)); !ok || why != (next.Reason{}) {
 		return gone, false
 	}

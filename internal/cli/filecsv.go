@@ -337,7 +337,7 @@ func (e *env) makeRenames(ctx context.Context, s *store.Store, rs []store.Rename
 func notMovedProblems(roots []string, ns []dispose.NotMoved) []view.Problem {
 	var ps []view.Problem
 	for _, n := range ns {
-		p := view.Problem{Reason: says(n.Reason)}
+		p := view.Problem{Reason: reasonOf(n.Reason)}
 		p.Root, p.Rel = view.SplitRoot(roots, n.AbsPath())
 		ps = append(ps, p)
 	}

@@ -153,7 +153,7 @@ func (l *moveLook) makeDirs() ([]string, error) {
 			return made, err
 		}
 		made = append(made, p)
-		sub, fi, why, err := openSub(l.dst.Root, name, p)
+		sub, fi, why, err := openSub(l.dst.Root, l.rn.RootPath, name, p)
 		if why != (next.Reason{}) {
 			err = why.Err()
 		}
@@ -313,9 +313,8 @@ func (l *moveLook) openDst() (Outcome, bool) {
 				dst.Close()
 				return Outcome{Reason: next.Text("could not be moved: " + store.ErrDetail(err)), Failed: true}, false
 			}
-			if why := notRealDir(p, fi); why != (next.Reason{}) {
+			if why := notRealDir(root, p, onNewPath, fi); why != (next.Reason{}) {
 				dst.Close()
-				why.Text = strings.Replace(why.Text, "a directory on its path", "a directory on the new path", 1)
 				return skip(why), false
 			}
 			if devOf(fi) != devOf(rootFi) {
@@ -327,7 +326,7 @@ func (l *moveLook) openDst() (Outcome, bool) {
 				return Outcome{Reason: next.Text(fmt.Sprintf("the directory %s is named %s on disk, and this filesystem ignores "+
 					"case; give the directory as it is named", name, onDisk)), Failed: true}, false
 			}
-			sub, fi, why, err := openSub(dst.Root, name, p)
+			sub, fi, why, err := openSub(dst.Root, root, name, p)
 			dst.Close()
 			if why != (next.Reason{}) || err != nil {
 				return Outcome{Reason: next.Text("could not be moved: a directory on the new path changed"), Failed: true}, false

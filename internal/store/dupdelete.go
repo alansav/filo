@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/alansav/filo/internal/next"
 )
 
 // ExportedCopy is one copy of a duplicates export as it was exported (its group, path and content), with its state
@@ -16,12 +18,12 @@ type ExportedCopy struct {
 	// check at the moment of deleting re-hashes against.
 	Candidate
 	Group      int64
-	Deleted    string // when filo deleted it, "" if it did not
-	PathOpen   bool   // the exported path is still the file's current path in the register
-	OtherPath  string // another current path of the file, absolute, "" if none: a scan saw it move
-	Unreadable bool   // the last scan could not read it
-	RecordSet  int64  // the set of records it is one of, on its current content; 0 for none
-	Always     bool   // its current content is always
+	Deleted    string    // when filo deleted it, "" if it did not
+	PathOpen   bool      // the exported path is still the file's current path in the register
+	Other      next.Path // another current path of the file, none (Root "") if none: a scan saw it move
+	Unreadable bool      // the last scan could not read it
+	RecordSet  int64     // the set of records it is one of, on its current content; 0 for none
+	Always     bool      // its current content is always
 }
 
 // ExportedCopies returns, for each of the given exports that is a duplicates export, its copies ordered by group and
@@ -54,7 +56,7 @@ func (s *Store) ExportedCopies(ctx context.Context, exportIDs []int64) (map[int6
 			&c.ReviewedHash, &c.Deleted, &c.Unreadable, &c.RecordSet, &c.Always, &otherRoot, &otherRel)
 		c.Ino = uint64(ino)
 		if otherRoot != "" {
-			c.OtherPath = absPath(otherRoot, otherRel)
+			c.Other = next.Path{Root: otherRoot, Rel: otherRel}
 		}
 		return r, err
 	}, `
