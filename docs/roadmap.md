@@ -168,16 +168,8 @@ than in Filo. (Holds were dropped on 2026-11-12: a file that must be kept gets a
 A large item: broken down into smaller ones when it is picked.
 
 #### 29. Links in exports (V5, C3)
-A `link` column after `name` in every export that lists files (the combined CSV and the duplicates CSV), always on,
-with no flag (a column not wanted is easy to delete): one click in the spreadsheet opens the file, which makes
-filling in the rows, and checking copies, easier. The cell is `=HYPERLINK("file://…";"open")`: the path
-percent-encoded, so a file name (untrusted) cannot end the string, and the label a fixed word, never the name.
-Display only: `update` never reads it, and a spreadsheet saving it back as text, or the column deleted, is fine.
-The paths are this device's, which is right: a CSV is read back only on the device that exported it. Agreed on
-2026-12-06, and checked in Calc that day: the link works only when "Evaluate formulas" is ticked in the Text Import
-dialog (otherwise the cell shows the formula as text, which is harmless); Ctrl+click then opens the file without a
-question; `;` and `,` both work as the separator (`;` is kept: Calc's own, whatever the locale); a percent-encoded
-`"` in the path works; and a display cell escaped by `sheet.Cell` (`'=1+1`) stays text with the option ticked.
+A `link` column after `name` in every export that lists files, opening the file in one click. Being built on
+`export-links`: the design is in [Retention CSV columns](design/retention-csv-columns.md).
 
 #### 21. Script mode (V4, C7)
 For the cautious: instead of acting, Filo writes a script that does it, for the person to read and run (`filo dispose

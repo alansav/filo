@@ -209,7 +209,7 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   deleted`.
 - **The combined CSV** (decided 2026-11-27): `filo export [DIR] -o FILE [--no-scan] [--workers N]`, with no word
   after `export`, writes every column a person edits in one CSV, so a tag seen while dating files, or a date seen
-  while tagging, is set in the same pass: `id, export, directory, name, size, modified, file_date, retention,
+  while tagging, is set in the same pass: `id, export, directory, name, link, size, modified, file_date, retention,
   trigger, keep_until, tags` (`trigger`: see [Triggers](triggers.md)). A scan of DIR (or every root) first, every present file (see [Lifespan](lifespan.md)), the `!` mark
   on a `file_date` read from the name, the formula guard, `-o` asked about if it exists. The export is recorded as kind
   `files`; each row keeps the hash, `file_date`, `retention`, the trigger cell, `keep_until` and the tags cell as exported (no schema
