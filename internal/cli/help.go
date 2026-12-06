@@ -436,6 +436,10 @@ var commandHelps = map[string]commandHelp{
 				"(for a typo), its files taking NEW's state and OLD removed. remove takes the trigger off its " +
 				"files, which fall back to their retention (a blank one needs a retention again): how a trigger " +
 				"that will never happen is called off. Both ask first.",
+			"In a synced directory (filo journal), a trigger its files use is shared with the other devices, as " +
+				"a file's trigger is: fired, taken back, renamed or removed on one device, it is on all of them, " +
+				"their other files included (removed only where no file uses it). Where they disagree on its " +
+				"description or review period, each keeps its own, and info shows both.",
 		},
 		flags: []view.Term{
 			{Name: "--waiting", Text: "list: the waiting triggers, due or not"},

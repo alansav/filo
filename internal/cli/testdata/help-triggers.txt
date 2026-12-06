@@ -34,6 +34,12 @@ filo triggers info NAME
   retention (a blank one needs a retention again): how a trigger that will never
   happen is called off. Both ask first.
 
+  In a synced directory (filo journal), a trigger its files use is shared with
+  the other devices, as a file's trigger is: fired, taken back, renamed or
+  removed on one device, it is on all of them, their other files included
+  (removed only where no file uses it). Where they disagree on its description
+  or review period, each keeps its own, and info shows both.
+
 Flags
   --waiting                list: the waiting triggers, due or not
   --due                    list: the waiting triggers due for review
