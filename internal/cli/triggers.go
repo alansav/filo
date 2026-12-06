@@ -5,7 +5,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -330,12 +329,13 @@ func (e *env) triggerAdd(ctx context.Context, s *store.Store, nt store.NewTrigge
 	return nil
 }
 
-// triggerUntil words a file's keep_until under its trigger: after NAME while it waits with no date of its own.
-func triggerUntil(f store.FileItem) string {
-	switch k := f.KeepUntilCell(); {
-	case k != "":
-		return k
-	case f.NeedsFileDate():
+// untilWord words a file's end in a trigger's lists: its keep_until cell (after NAME while it waits with no date of
+// its own), or what it needs.
+func untilWord(u store.Until) string {
+	switch {
+	case u.Cell != "":
+		return u.Cell
+	case u.Needs == store.StatusNeedsFileDate:
 		return "needs a file_date"
 	default:
 		return "needs a retention"
@@ -356,7 +356,7 @@ func (e *env) triggerInfo(ctx context.Context, s *store.Store, name, today strin
 	for _, f := range files {
 		roots = append(roots, f.RootPath)
 		rows = append(rows, view.FileRow{Root: f.RootPath, Rel: f.Path,
-			Cells: []string{store.TriggerCell(f.Trigger, f.TriggerAfter), f.Retention, triggerUntil(f)}})
+			Cells: []string{store.TriggerCell(f.Trigger, f.TriggerAfter), f.Retention, untilWord(f.Until())}})
 	}
 	r := e.view
 	state, _ := triggerState(t)
@@ -460,22 +460,20 @@ func (e *env) triggerSet(ctx context.Context, s *store.Store, name string, c tri
 	return nil
 }
 
-// triggerRows are the files of a preview as file rows: their trigger cell, their keep_until before and after.
-func triggerRows(fs []store.TriggerFile, after func(store.TriggerFile) string) []view.FileRow {
+// triggerRows are the files of a preview as file rows: their trigger cell, their end before and after.
+func triggerRows(fs []store.TriggerFile) []view.FileRow {
 	rows := make([]view.FileRow, len(fs))
 	for i, f := range fs {
-		was := f.FileItem
-		was.KeepUntil = f.OldKeepUntil
 		rows[i] = view.FileRow{Root: f.RootPath, Rel: f.Path, Cells: []string{store.TriggerCell(f.Trigger,
-			f.TriggerAfter), triggerUntil(was), after(f)}}
+			f.TriggerAfter), untilWord(f.Before), untilWord(f.After)}}
 	}
 	return rows
 }
 
 // showTriggerPreview writes the files a change of trigger gives a new end, each list cut to max entries (0: all):
-// those it puts past their date, the others it brings forward, and those it puts back or takes a date from. after
-// words a file's new keep_until. It reports whether a list was cut, so the question offers l.
-func (e *env) showTriggerPreview(p store.TriggerPreview, after func(store.TriggerFile) string, max int) (cut bool) {
+// those it puts past their date, the others it brings forward, and those it puts back or takes a date from. It
+// reports whether a list was cut, so the question offers l.
+func (e *env) showTriggerPreview(p store.TriggerPreview, max int) (cut bool) {
 	r := e.view
 	cols := []view.Column{{Header: "trigger"}, {Header: "was"}, {Header: "until"}}
 	list := func(m view.Mark, text string, fs []store.TriggerFile) {
@@ -484,19 +482,10 @@ func (e *env) showTriggerPreview(p store.TriggerPreview, after func(store.Trigge
 		}
 		r.Blank()
 		r.Note(m, text)
-		r.Files(view.FileList{Columns: cols, Rows: triggerRows(fs, after), Max: max, More: "files", MoreOne: "file"})
+		r.Files(view.FileList{Columns: cols, Rows: triggerRows(fs), Max: max, More: "files", MoreOne: "file"})
 		cut = cut || (max > 0 && len(fs) > max)
 	}
-	past := map[int64]bool{}
-	for _, f := range p.Past {
-		past[f.FileID] = true
-	}
-	var sooner []store.TriggerFile
-	for _, f := range p.Sooner {
-		if !past[f.FileID] {
-			sooner = append(sooner, f)
-		}
-	}
+	sooner := p.SoonerNotPast()
 	list(view.Attention, view.Plural(int64(len(p.Past)), "file would be past its", "files would be past their")+
 		" retention:", p.Past)
 	list(view.Neutral, view.Plural(int64(len(sooner)), "file would end sooner:", "files would end sooner:"),
@@ -507,15 +496,15 @@ func (e *env) showTriggerPreview(p store.TriggerPreview, after func(store.Trigge
 }
 
 // askTriggerChange shows what a change of trigger would do and asks question, offering l when a list was cut.
-func (e *env) askTriggerChange(ctx context.Context, p store.TriggerPreview, after func(store.TriggerFile) string,
-	question string, yes bool) (bool, error) {
+func (e *env) askTriggerChange(ctx context.Context, p store.TriggerPreview, question string, yes bool) (bool,
+	error) {
 	var relist func()
 	max := e.view.Overview()
 	if e.dryRun { // no question follows to offer l: the whole list
 		max = 0
 	}
-	if e.showTriggerPreview(p, after, max) {
-		relist = func() { e.showTriggerPreview(p, after, 0); e.view.Blank() }
+	if e.showTriggerPreview(p, max) {
+		relist = func() { e.showTriggerPreview(p, 0); e.view.Blank() }
 	}
 	return e.confirmChange(ctx, question, yes, relist)
 }
@@ -529,20 +518,6 @@ func triggerPreviewRoots(p store.TriggerPreview) []string {
 		}
 	}
 	return roots
-}
-
-// untilAfter words a file's new keep_until (the preview's) after a change that leaves it the trigger to, or none
-// when gone: after NAME while to waits and the file has no date of its own, needs a retention when it has none at all.
-func untilAfter(to store.Trigger, gone bool) func(store.TriggerFile) string {
-	return func(f store.TriggerFile) string {
-		it := f.FileItem
-		if gone {
-			it.Trigger, it.TriggerAfter = "", ""
-		} else {
-			it.Trigger, it.TriggerFired = to.Name, to.Fired
-		}
-		return triggerUntil(it)
-	}
 }
 
 // pastFacts are the facts of a change's outcome about the files it put past their retention.
@@ -577,7 +552,7 @@ func (e *env) triggerFire(ctx context.Context, s *store.Store, name, date string
 	}
 	if p.NeedsAsking() {
 		r.Heading(verb+" "+t.Name, view.Where{Roots: triggerPreviewRoots(p)}, what, files)
-		ok, err := e.askTriggerChange(ctx, p, untilAfter(p.To, false), question+"?", yes)
+		ok, err := e.askTriggerChange(ctx, p, question+"?", yes)
 		if err != nil || !ok {
 			return err
 		}
@@ -632,7 +607,7 @@ func (e *env) triggerNext(ctx context.Context, s *store.Store, name, next string
 	files := view.Plural(int64(p.Files), "file", "files")
 	r.Heading("Take back "+t.Name, view.Where{Roots: triggerPreviewRoots(p)}, "fired on "+t.Fired+" -> waiting",
 		files)
-	ok, err := e.askTriggerChange(ctx, p, untilAfter(p.To, false),
+	ok, err := e.askTriggerChange(ctx, p,
 		fmt.Sprintf("Take back %s's fire on %s, for %s, and review it on %s?", t.Name, t.Fired, files, next), yes)
 	if err != nil || !ok {
 		return err
@@ -687,7 +662,7 @@ func (e *env) triggerRename(ctx context.Context, s *store.Store, from, to string
 	} else {
 		r.Heading("Move "+p.From.Name, view.Where{Roots: triggerPreviewRoots(p)},
 			"to "+p.To.Name+" ("+stateWord(p.To)+")", files)
-		ok, err = e.askTriggerChange(ctx, p, untilAfter(p.To, false), fmt.Sprintf("Move %s from %s to %s (%s), "+
+		ok, err = e.askTriggerChange(ctx, p, fmt.Sprintf("Move %s from %s to %s (%s), "+
 			"removing %s?", files, p.From.Name, p.To.Name, stateWord(p.To), p.From.Name), yes)
 	}
 	if err != nil || !ok {
@@ -709,31 +684,6 @@ func (e *env) triggerRename(ctx context.Context, s *store.Store, from, to string
 	return nil
 }
 
-// removeRows are the files a trigger's removal leaves to their retention: each file using it, with its keep_until
-// before and after (the preview's, for those it changes). It returns how many would need a retention again.
-func removeRows(files []store.FileItem, p store.TriggerPreview) ([]view.FileRow, int) {
-	changed := map[int64]store.TriggerFile{}
-	for _, f := range append(slices.Clone(p.Sooner), p.Later...) {
-		changed[f.FileID] = f
-	}
-	all := make([]store.TriggerFile, len(files))
-	for i, f := range files {
-		tf, ok := changed[f.FileID]
-		if !ok {
-			tf = store.TriggerFile{FileItem: f, OldKeepUntil: f.KeepUntil}
-		}
-		all[i] = tf
-	}
-	after := untilAfter(store.Trigger{}, true)
-	needs := 0
-	for _, f := range all {
-		if after(f) == "needs a retention" {
-			needs++
-		}
-	}
-	return triggerRows(all, after), needs
-}
-
 func (e *env) triggerRemove(ctx context.Context, s *store.Store, name string, yes bool, today string) error {
 	p, err := s.PreviewRemoveTrigger(ctx, name, today)
 	if err != nil {
@@ -743,13 +693,9 @@ func (e *env) triggerRemove(ctx context.Context, s *store.Store, name string, ye
 	t := p.From
 	files := view.Plural(int64(p.Files), "file", "files")
 	if p.Files > 0 {
-		fs, err := s.TriggerFiles(ctx, t.Name, today)
-		if err != nil {
-			return err
-		}
-		rows, needs := removeRows(fs, p)
+		rows, needs := triggerRows(p.All), p.NeedRetention
 		var roots []string
-		for _, f := range fs {
+		for _, f := range p.All {
 			roots = append(roots, f.RootPath)
 		}
 		r.Heading("Remove "+t.Name, view.Where{Roots: roots}, stateWord(t), files)

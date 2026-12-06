@@ -197,6 +197,25 @@ func (f FileItem) KeepUntilCell() string {
 	return f.KeepUntil
 }
 
+// Until is a file's end as a trigger's lists show it: its keep_until cell (KeepUntilCell: a date, forever, or "after
+// NAME" while it waits for a trigger alone), or, with none, what it needs: StatusUndated (a retention) or
+// StatusNeedsFileDate (a file_date its policy counts from).
+type Until struct {
+	Cell  string
+	Needs Status
+}
+
+// Until is the file's end as it stands.
+func (f FileItem) Until() Until {
+	switch k := f.KeepUntilCell(); {
+	case k != "":
+		return Until{Cell: k}
+	case f.NeedsFileDate():
+		return Until{Needs: StatusNeedsFileDate}
+	}
+	return Until{Needs: StatusUndated}
+}
+
 // triggerRef is a trigger as an update or filo file set reads it: its ID (0 for one that does not exist yet) and the
 // date it fired ("" while it waits).
 type triggerRef struct {
@@ -441,7 +460,8 @@ func recordTriggerChange(ctx context.Context, tx *sql.Tx, kind, trigger, old, ne
 // TriggerFile is a present file a change of trigger would give a new keep_until: KeepUntil is the new one.
 type TriggerFile struct {
 	FileItem
-	OldKeepUntil string
+	OldKeepUntil  string
+	Before, After Until // its end before the change and after it (the trigger it is left, or none)
 }
 
 // TriggerPreview is what a change of trigger (firing it, changing or taking back its fired date, merging it into
@@ -449,9 +469,28 @@ type TriggerFile struct {
 type TriggerPreview struct {
 	From, To Trigger       // the trigger now, and as it would be (for a merge, the trigger merged into)
 	Files    int           // present files using it
+	All      []TriggerFile // every one of them, ordered by root and path
 	Sooner   []TriggerFile // files whose end the change brings forward: a date where they had none, or an earlier one
 	Past     []TriggerFile // of those, files the change puts past their date that were not already
 	Later    []TriggerFile // files whose end the change puts back or takes away
+	// NeedRetention is how many files would be left with no end and no retention to give one (After.Needs
+	// StatusUndated): a removal's files with a blank retention.
+	NeedRetention int
+}
+
+// SoonerNotPast is the files the change brings forward without putting them past their date: Sooner less Past.
+func (p TriggerPreview) SoonerNotPast() []TriggerFile {
+	past := map[int64]bool{}
+	for _, f := range p.Past {
+		past[f.FileID] = true
+	}
+	var out []TriggerFile
+	for _, f := range p.Sooner {
+		if !past[f.FileID] {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // NeedsAsking reports whether the change moves any file's end.
@@ -485,8 +524,19 @@ func (s *Store) previewTrigger(ctx context.Context, from, to Trigger, gone bool,
 		if !gone {
 			keep = withTrigger(keep, to.Fired, it.TriggerAfter)
 		}
-		tf := TriggerFile{FileItem: it, OldKeepUntil: it.KeepUntil}
+		after := it
+		after.KeepUntil = keep
+		if gone {
+			after.Trigger, after.TriggerAfter, after.TriggerFired = "", "", ""
+		} else {
+			after.Trigger, after.TriggerFired = to.Name, to.Fired
+		}
+		tf := TriggerFile{FileItem: it, OldKeepUntil: it.KeepUntil, Before: it.Until(), After: after.Until()}
 		tf.KeepUntil, tf.Status = keep, ""
+		out.All = append(out.All, tf)
+		if tf.After.Needs == StatusUndated {
+			out.NeedRetention++
+		}
 		switch {
 		case sooner(it.KeepUntil, keep):
 			out.Sooner = append(out.Sooner, tf)

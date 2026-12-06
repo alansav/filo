@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -398,6 +399,18 @@ func TestFireTrigger(t *testing.T) {
 		"later 2030-01-01>2026-11-01"}; !slices.Equal(paths(p.Past), want) {
 		t.Errorf("preview fire: past %v", paths(p.Past))
 	}
+	if got := paths(p.SoonerNotPast()); !slices.Equal(got, []string{"plus1y >2027-11-01"}) {
+		t.Errorf("preview fire: sooner, not past %v", got)
+	}
+	var ends []string
+	for _, f := range p.All {
+		ends = append(ends, fmt.Sprintf("%s %s%s>%s%s", f.Path, f.Before.Cell, f.Before.Needs, f.After.Cell, f.After.Needs))
+	}
+	if want := []string{"blank after prius-sold>2026-11-01", "earlier 2026-12-31>2026-11-01",
+		"forever after prius-sold>2026-11-01", "later 2030-01-01>2026-11-01",
+		"plus1y after prius-sold>2027-11-01"}; !slices.Equal(ends, want) || p.NeedRetention != 0 {
+		t.Errorf("preview fire: ends %q, need a retention %d", ends, p.NeedRetention)
+	}
 	if n, err := e.s.FireTrigger(e.ctx, "prius-sold", "2026-11-01", triggerNow); err != nil || n != 5 {
 		t.Fatalf("fire: %d, %v", n, err)
 	}
@@ -577,6 +590,14 @@ func TestRemoveTrigger(t *testing.T) {
 	p, err := e.s.PreviewRemoveTrigger(e.ctx, "prius-sold", triggerToday)
 	if err != nil || len(p.Later) != 2 || p.Files != 2 {
 		t.Errorf("preview remove: %+v, %v", p, err)
+	}
+	var ends []string
+	for _, f := range p.All {
+		ends = append(ends, fmt.Sprintf("%s %s>%s%s", f.Path, f.Before.Cell, f.After.Cell, f.After.Needs))
+	}
+	if want := []string{"blank 2026-03-01>" + string(StatusUndated), "dated 2026-03-01>2030-01-01"}; !slices.Equal(ends,
+		want) || p.NeedRetention != 1 {
+		t.Errorf("preview remove: ends %q, need a retention %d; want %q, 1", ends, p.NeedRetention, want)
 	}
 	if n, err := e.s.RemoveTrigger(e.ctx, "prius-sold", triggerNow); err != nil || n != 2 {
 		t.Fatalf("remove: %d, %v", n, err)
