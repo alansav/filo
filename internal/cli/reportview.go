@@ -199,7 +199,8 @@ func renderRetention(v *view.Renderer, r report.Report) {
 	}
 	if total == 0 {
 		v.Section("Retention", "none")
-		renderPolicies(v, r) // a policy can need attention before any file uses it
+		renderPolicies(v, r) // a policy or a trigger can need attention before any file uses it
+		renderTriggers(v, r)
 		return
 	}
 	v.Section("Retention", view.Plural(total, "file or symlink", "files and symlinks"))
@@ -273,6 +274,7 @@ func renderRetention(v *view.Renderer, r report.Report) {
 			report.Size(d.Bytes), last))
 	}
 	renderPolicies(v, r)
+	renderTriggers(v, r)
 }
 
 // tieWhy says why tied files got no policy, for the scan and the report alike: "two rules match it equally",
@@ -298,6 +300,22 @@ func renderPolicies(v *view.Renderer, r report.Report) {
 		line, mark = line+", "+view.Plural(r.PolicyAttn, "needs attention", "need attention"), view.Attention
 	}
 	v.Count(mark, line+" (filo retention)")
+}
+
+// renderTriggers writes the triggers line, when there are triggers: how many, and how many are due for review
+// (marked so when some are, with what to answer; docs/design/triggers.md, "Reviewing a waiting trigger").
+func renderTriggers(v *view.Renderer, r report.Report) {
+	if r.Triggers == 0 {
+		return
+	}
+	line, mark := view.Plural(r.Triggers, "trigger", "triggers"), view.Neutral
+	if n := int64(len(r.TriggersDue)); n > 0 {
+		line, mark = line+", "+view.Count(n)+" due for review", view.Attention
+	}
+	v.Count(mark, line+" (filo triggers)")
+	if len(r.TriggersDue) > 0 {
+		v.Detail(4, dueTriggersNext(r.TriggersDue))
+	}
 }
 
 // renderSnapshots shows the register's copies, and warns when they are missing or behind, which is how a failing

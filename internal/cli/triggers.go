@@ -208,6 +208,16 @@ func dueNext(t store.Trigger) string {
 		"filo triggers set " + t.Name + " --next " + t.Review
 }
 
+// dueTriggersNext is the Next line for the triggers due for review: one's own (dueNext), or for several, where to
+// see them and the two answers.
+func dueTriggersNext(due []store.Trigger) string {
+	if len(due) == 1 {
+		return dueNext(due[0])
+	}
+	return "Next: filo triggers --due; for each, filo triggers set NAME --fired DATE, or if not yet, " +
+		"filo triggers set NAME --next PERIOD"
+}
+
 func (e *env) triggerList(ctx context.Context, s *store.Store, f store.TriggerFilter, today string) error {
 	all, err := s.Triggers(ctx)
 	if err != nil {
