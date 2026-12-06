@@ -7,7 +7,7 @@
   // ---- The logic: plain functions over the data, tested with node --test (testdata/find_test.js). ----
 
   // prepare turns the page's data into the model the other functions use: each file with its name and directory in
-  // lower case for the search, each tag with its key, value, label (key:value, or the value of a bare tag) and its
+  // lower case for the search and its cover (its first and last day and how it is shown, or null), each tag with its key, value, label (key:value, or the value of a bare tag) and its
   // label in lower case for the suggestions and the address, and each key's type (its definition's, if it has one).
   function prepare(data) {
     const tags = data.tags.map(function (t, i) {
@@ -17,15 +17,96 @@
     const files = data.files.map(function (f, i) {
       return {
         id: i, name: f.n, dir: f.d, href: f.h, date: f.t, tags: f.g,
+        cover: f.c ? { from: f.c.f, to: f.c.t, shown: f.c.s } : null,
         lowerName: f.n.toLowerCase(), lowerDir: f.d.toLowerCase(),
       };
     });
     return { title: data.title, browse: data.browse, tags: tags, files: files, types: data.types };
   }
 
-  // emptyState is no tag, no directory and no search.
+  // emptyState is no tag, no directory, no search and no cover (covers: the WHEN chosen, as typed, or '').
   function emptyState() {
-    return { tags: [], dir: '', q: '' };
+    return { tags: [], dir: '', q: '', covers: '' };
+  }
+
+  // The dates a file covers (docs/design/covers.md), read as filo find --covers reads them (internal/covers): a day
+  // 2026-10-03, a month 2026-10 or a year 2026, or two of them joined by .., either end left open but not both. An
+  // open end is the day Filo stores for one, so an overlap is plain comparisons of YYYY-MM-DD.
+  const OPEN_START = '0001-01-01';
+  const OPEN_END = '9999-12-31';
+
+  function pad(n, width) {
+    return String(n).padStart(width, '0');
+  }
+
+  // span reads one day, month or year as its first and last day, or null. A year is 1000 to 9998, so no date read is
+  // ever an open end's.
+  function span(s) {
+    const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(s);
+    if (!m) {
+      return null;
+    }
+    const y = Number(m[1]);
+    if (y < 1000 || y > 9998) {
+      return null;
+    }
+    const ymd = function (mo, d) { return pad(y, 4) + '-' + pad(mo, 2) + '-' + pad(d, 2); };
+    const days = function (mo) { return new Date(Date.UTC(y, mo, 0)).getUTCDate(); };
+    if (m[2] === undefined) {
+      return { from: ymd(1, 1), to: ymd(12, 31) };
+    }
+    const mo = Number(m[2]);
+    if (mo < 1 || mo > 12) {
+      return null;
+    }
+    if (m[3] === undefined) {
+      return { from: ymd(mo, 1), to: ymd(mo, days(mo)) };
+    }
+    const d = Number(m[3]);
+    if (d < 1 || d > days(mo)) {
+      return null;
+    }
+    return { from: ymd(mo, d), to: ymd(mo, d) };
+  }
+
+  // parseCover reads a typed WHEN as { from, to }, or null for anything that is not one: nothing typed, a range
+  // with no end at all, one that ends before it starts, or a date in another spelling (nothing is guessed).
+  function parseCover(text) {
+    const s = text.trim();
+    const dots = s.indexOf('..');
+    if (dots < 0) {
+      return s === '' ? null : span(s);
+    }
+    const start = s.slice(0, dots).trim();
+    const end = s.slice(dots + 2).trim();
+    if (start === '' && end === '') {
+      return null;
+    }
+    const c = { from: OPEN_START, to: OPEN_END };
+    if (start !== '') {
+      const a = span(start);
+      if (!a) {
+        return null;
+      }
+      c.from = a.from;
+    }
+    if (end !== '') {
+      const b = span(end);
+      if (!b) {
+        return null;
+      }
+      c.to = b.to;
+    }
+    return c.from <= c.to ? c : null;
+  }
+
+  // covered reports whether file's cover shares at least one day with c (from parseCover), open ends reaching as far
+  // as they go; with no c, every file is. A file with no cover never matches one.
+  function covered(file, c) {
+    if (!c) {
+      return true;
+    }
+    return file.cover !== null && file.cover.from <= c.to && c.from <= file.cover.to;
   }
 
   // groups are the selected tags as the conditions a file must meet: one group per key, whose values match either
@@ -86,8 +167,9 @@
   function matches(model, state) {
     const gs = groups(model, state);
     const ws = words(state.q);
+    const c = parseCover(state.covers);
     return model.files.filter(function (f) {
-      return inDir(f, state.dir) && searched(f, ws) && meets(f, gs);
+      return inDir(f, state.dir) && searched(f, ws) && covered(f, c) && meets(f, gs);
     });
   }
 
@@ -98,7 +180,8 @@
   function facets(model, state) {
     const gs = groups(model, state);
     const ws = words(state.q);
-    const base = model.files.filter(function (f) { return inDir(f, state.dir) && searched(f, ws); });
+    const c = parseCover(state.covers);
+    const base = model.files.filter(function (f) { return inDir(f, state.dir) && searched(f, ws) && covered(f, c); });
     const counts = new Map();
     for (const f of base) {
       const own = new Map(); // key -> whether the file meets the groups skipping that key
@@ -182,15 +265,17 @@
     return out.slice(0, limit);
   }
 
-  // subdirs are the directories directly under the state's directory holding files the tags and search select,
-  // with how many, by name.
+  // subdirs are the directories directly under the state's directory holding files the tags, search and cover
+  // select, with how many, by name.
   function subdirs(model, state) {
     const gs = groups(model, state);
     const ws = words(state.q);
+    const c = parseCover(state.covers);
     const prefix = state.dir === '' ? '' : state.dir + '/';
     const counts = new Map();
     for (const f of model.files) {
-      if (f.dir === state.dir || !f.dir.startsWith(prefix) || f.dir === '' || !searched(f, ws) || !meets(f, gs)) {
+      if (f.dir === state.dir || !f.dir.startsWith(prefix) || f.dir === '' || !searched(f, ws) || !covered(f, c) ||
+        !meets(f, gs)) {
         continue;
       }
       const name = f.dir.slice(prefix.length).split('/')[0];
@@ -201,9 +286,9 @@
     });
   }
 
-  // parseAddress reads the state from the page address's fragment (#tag=type%3Abill&dir=received&q=gas). It is only
-  // compared with the data: a tag the index does not have (ignoring case) is ignored, and so is a directory no file
-  // is in.
+  // parseAddress reads the state from the page address's fragment (#tag=type%3Abill&dir=received&q=gas&covers=2026-03).
+  // It is only compared with the data: a tag the index does not have (ignoring case) is ignored, and so is a
+  // directory no file is in, and a cover that does not read as one.
   function parseAddress(model, hash) {
     const state = emptyState();
     const params = new URLSearchParams(hash.replace(/^#/, ''));
@@ -219,6 +304,10 @@
       state.dir = dir;
     }
     state.q = params.get('q') || '';
+    const when = (params.get('covers') || '').trim();
+    if (parseCover(when)) {
+      state.covers = when;
+    }
     return state;
   }
 
@@ -233,6 +322,9 @@
     }
     if (state.q !== '') {
       params.set('q', state.q);
+    }
+    if (state.covers !== '') {
+      params.set('covers', state.covers);
     }
     const s = params.toString();
     return s === '' ? '' : '#' + s;
@@ -257,8 +349,9 @@
   }
 
   const Find = {
-    prepare: prepare, emptyState: emptyState, matches: matches, facets: facets, suggest: suggest,
-    searchable: searchable, keyValues: keyValues, subdirs: subdirs, parseAddress: parseAddress, formatAddress: formatAddress, previewKind: previewKind,
+    prepare: prepare, emptyState: emptyState, parseCover: parseCover, matches: matches, facets: facets,
+    suggest: suggest, searchable: searchable, keyValues: keyValues, subdirs: subdirs, parseAddress: parseAddress,
+    formatAddress: formatAddress, previewKind: previewKind,
   };
 
   if (typeof module === 'object' && module.exports) {
@@ -290,6 +383,7 @@
     const model = prepare(JSON.parse(document.getElementById('data').textContent));
     const $ = function (id) { return document.getElementById(id); };
     const box = $('q');
+    const coversBox = $('covers');
     let state = parseAddress(model, location.hash);
     let shown = PAGE;
     let written = location.hash;
@@ -336,7 +430,7 @@
       list.replaceChildren();
       // The tags are suggested among the files the rest of the selection gives, not only those whose names hold
       // the typed text: that text is what the tag is being looked for by.
-      const unsearched = { tags: state.tags, dir: state.dir, q: '' };
+      const unsearched = { tags: state.tags, dir: state.dir, q: '', covers: state.covers };
       const found = document.activeElement === box ? suggest(model, unsearched, box.value, 8) : [];
       for (const v of found) {
         const li = el('li');
@@ -371,6 +465,13 @@
         b.type = 'button';
         b.setAttribute('aria-label', 'Remove the directory ' + state.dir);
         b.addEventListener('click', function () { update(function () { state.dir = ''; }); });
+        chips.appendChild(b);
+      }
+      if (state.covers !== '') {
+        const b = el('button', 'chip', 'covers ' + state.covers);
+        b.type = 'button';
+        b.setAttribute('aria-label', 'Remove covers ' + state.covers);
+        b.addEventListener('click', function () { update(function () { state.covers = ''; }); });
         chips.appendChild(b);
       }
     }
@@ -521,6 +622,9 @@
         meta.appendChild(el('span', 'dir', f.dir));
       }
       meta.appendChild(el('span', 'date', f.date));
+      if (f.cover !== null) {
+        meta.appendChild(el('span', 'covers', 'covers ' + f.cover.shown));
+      }
       li.appendChild(meta);
       const others = f.tags.filter(function (id) { return !state.tags.includes(id); });
       if (others.length > 0) {
@@ -564,6 +668,17 @@
       }
     });
     box.addEventListener('input', function () { update(function () { state.q = box.value; }); });
+    // A cover is chosen when it is entered (Enter, or leaving the box), not at each key: 2026-1 on its way to 2026-10
+    // is no cover. One that does not read as one says how to spell it and changes nothing.
+    coversBox.addEventListener('change', function () {
+      const when = coversBox.value.trim();
+      const ok = when === '' || parseCover(when) !== null;
+      $('covers-bad').hidden = ok;
+      if (ok && when !== '') {
+        coversBox.value = '';
+        update(function () { state.covers = when; });
+      }
+    });
     box.addEventListener('focus', drawSuggest);
     box.addEventListener('blur', drawSuggest);
     $('more').addEventListener('click', function () {

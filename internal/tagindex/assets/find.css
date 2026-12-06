@@ -73,6 +73,7 @@ details summary .count { margin-left: 0.5rem; }
 .key-search { margin-bottom: 0.5rem; }
 .keys details:last-child, .dirs { border-bottom: 1px solid var(--line); }
 .dirs { margin-top: 0.75rem; }
+.dirs + .dirs { margin-top: 0; border-top: 0; } /* Covers, under Directory */
 .crumbs { color: var(--muted); font-size: 0.9rem; }
 .crumbs button { min-height: 44px; color: var(--link); }
 .crumbs .sep { padding: 0 0.25rem; }
