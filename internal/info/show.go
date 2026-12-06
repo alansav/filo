@@ -60,7 +60,7 @@ type File struct {
 
 // Shared is one decision in effect about a file, from a device sharing its synced directory.
 type Shared struct {
-	What     string // "file_date", "retention", or "tag" and the tag
+	What     string // "file_date", "retention", "trigger", "covers", or "tag"
 	Value    string // "" = none (cleared), or the tag removed
 	Device   string // the device's name
 	Decided  string // when, as its line says (RFC 3339)

@@ -3,6 +3,7 @@ package cli
 import (
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // TestFilesCSVCovers: the combined CSV's covers column through filo export and filo update (docs/design/covers.md,
@@ -40,4 +41,31 @@ func TestFilesCSVCovers(t *testing.T) {
 	if got := filo(ExitOK, "", false, "file", "get", ct.in("notes/ideas.txt"), "--covers").stdout; got != "\n" {
 		t.Errorf("after clearing: %q", got)
 	}
+}
+
+// TestCoversSharedThroughTheCommands is scenario E1 through the commands (docs/design/covers.md, Sharing): a cover set
+// on one device reaches the other; two covers on one file take the later end, are marked covers in the CSV's
+// conflict column, counted by filo report, and shown both ways by filo info.
+func TestCoversSharedThroughTheCommands(t *testing.T) {
+	setNow(t, time.Date(2026, 12, 6, 12, 0, 0, 0, time.Local))
+	a, b := syncedPair(t, map[string]string{"bills/oct.pdf": "oct", "policy.pdf": "p"})
+	a.filo(ExitOK, "", false, "file", "set", a.in("Sync/bills/oct.pdf"), "--covers", "2026-10")
+	copyFilo(t, a, b, "Sync")
+	b.filo(ExitOK, "", false, "scan")
+	b.contains("b's cover", b.filo(ExitOK, "", false, "file", "get", b.in("Sync/bills/oct.pdf"), "--covers").stdout,
+		"2026-10")
+
+	a.filo(ExitOK, "", false, "file", "set", a.in("Sync/policy.pdf"), "--covers", "2026-12-14..2027-12-13")
+	b.filo(ExitOK, "", false, "file", "set", b.in("Sync/policy.pdf"), "--covers", "2026-12-14..")
+	copyFilo(t, a, b, "Sync")
+	copyFilo(t, b, a, "Sync")
+	a.filo(ExitOK, "", false, "scan")
+	a.contains("a's cover", a.filo(ExitOK, "", false, "file", "get", a.in("Sync/policy.pdf"), "--covers").stdout,
+		"2026-12-14..")
+	csv := filepath.Join(a.work, "all.csv")
+	a.filo(ExitOK, "", false, "export", "-o", csv)
+	a.contains("a's export", string(mustRead(t, csv)), ",policy.pdf,", ",covers\n")
+	a.contains("a's report", a.filo(ExitOK, "", false, "report").stdout, "1 decision in conflict")
+	a.contains("a's info", a.filo(ExitOK, "", false, "info", a.in("Sync/policy.pdf")).stdout,
+		"devices disagree", "2026-12-14..2027-12-13", "2026-12-14..", "in conflict")
 }
