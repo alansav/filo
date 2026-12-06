@@ -38,6 +38,11 @@ Retention
                            as a car sold, and those due for review
   triggers add NAME [flags]
                            create a trigger, waiting until it fires
+  triggers set NAME --fired DATE
+                           record that it fired: its files get their end, after
+                           asking
+  triggers set NAME --next DATE|PERIOD
+                           not yet: review it again then
   triggers info NAME       show a trigger and list its files
   rules [DIR]              list the directory rules, at DIR and below
   rules add --directory DIR [--name PATTERN] --retention POLICY

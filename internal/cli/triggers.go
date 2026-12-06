@@ -19,16 +19,21 @@ func (e *env) triggers(ctx context.Context, dbBefore string, args []string) erro
 	fl := e.flags("triggers")
 	db := dbFlag(fl, dbBefore)
 	var filter store.TriggerFilter
-	var description, review, next string
+	var description, review, next, fired string
+	yes, dry := new(bool), new(bool)
 	switch sub {
 	case "":
 		fl.BoolVar(&filter.Waiting, "waiting", false, "")
 		fl.BoolVar(&filter.Due, "due", false, "")
 		fl.BoolVar(&filter.Fired, "fired", false, "")
-	case "add":
+	case "add", "set":
 		fl.StringVar(&description, "description", "", "")
 		fl.StringVar(&review, "review", "", "")
 		fl.StringVar(&next, "next", "", "")
+		if sub == "set" {
+			fl.StringVar(&fired, "fired", "", "")
+			yes, dry = yesFlag(fl), dryRunFlag(fl)
+		}
 	}
 	pos, err := e.parse(fl, "triggers", rest)
 	if err != nil {
@@ -36,7 +41,8 @@ func (e *env) triggers(ctx context.Context, dbBefore string, args []string) erro
 	}
 	given := map[string]bool{}
 	fl.Visit(func(f *flag.Flag) { given[f.Name] = true })
-	want := map[string]int{"": 0, "add": 1, "info": 1}
+	e.dryRun = *dry
+	want := map[string]int{"": 0, "add": 1, "set": 1, "info": 1}
 	n, known := want[sub]
 	switch {
 	case !known:
@@ -46,8 +52,15 @@ func (e *env) triggers(ctx context.Context, dbBefore string, args []string) erro
 	}
 	today := today()
 	var nt store.NewTrigger
-	if sub == "add" {
+	var change triggerChange
+	switch sub {
+	case "add":
 		if nt, err = newTrigger(pos[0], description, review, next, given, today); err != nil {
+			return err
+		}
+	case "set":
+		values := map[string]string{"fired": fired, "next": next, "description": description, "review": review}
+		if change, err = setChange(values, given, today); err != nil {
 			return err
 		}
 	}
@@ -59,6 +72,8 @@ func (e *env) triggers(ctx context.Context, dbBefore string, args []string) erro
 	switch sub {
 	case "add":
 		return e.triggerAdd(ctx, s, nt, today)
+	case "set":
+		return e.triggerSet(ctx, s, pos[0], change, *yes, today)
 	case "info":
 		return e.triggerInfo(ctx, s, pos[0], today)
 	}
@@ -86,6 +101,42 @@ func triggersSub(args []string) (string, []string) {
 // triggerValueFlags are the flags of filo triggers that take their value as the next argument. --fired is not one:
 // on the list it takes none, and set's comes after set.
 var triggerValueFlags = map[string]bool{"db": true, "description": true, "review": true, "next": true}
+
+// triggerChange is what filo triggers set changes: one field, and its new value as stored.
+type triggerChange struct {
+	field string // fired, next, description or review
+	value string
+}
+
+// setChange reads the one change filo triggers set is given, checked: a fired date, a next review, a description
+// or a review period.
+func setChange(values map[string]string, given map[string]bool, today string) (triggerChange, error) {
+	var c triggerChange
+	for _, f := range []string{"fired", "next", "description", "review"} {
+		if !given[f] {
+			continue
+		}
+		if c.field != "" {
+			return c, usageError{"--" + c.field + " and --" + f + " cannot be given together: one change at a time"}
+		}
+		c.field, c.value = f, values[f]
+	}
+	var err error
+	switch c.field {
+	case "":
+		return c, usageError{"triggers set needs --fired DATE, --next DATE|PERIOD, --description TEXT or " +
+			"--review PERIOD"}
+	case "fired":
+		c.value, err = store.FiredDate(c.value, today)
+	case "next":
+		c.value, err = store.NextReview(c.value, today)
+	case "review":
+		c.value, err = store.ReviewPeriod(c.value)
+	case "description":
+		c.value = strings.TrimSpace(c.value)
+	}
+	return c, err
+}
 
 // newTrigger checks a trigger to add as typed: its name, and the review period and next review given.
 func newTrigger(name, description, review, next string, given map[string]bool, today string) (store.NewTrigger,
@@ -292,5 +343,235 @@ func (e *env) triggerInfo(ctx context.Context, s *store.Store, name, today strin
 	default:
 		r.Next("Next: filo triggers set " + t.Name + " --fired DATE when it happens")
 	}
+	return nil
+}
+
+// noneWord is a trigger's field as shown, "none" when blank.
+func noneWord(v string) string {
+	if v == "" {
+		return "none"
+	}
+	return v
+}
+
+func (e *env) triggerSet(ctx context.Context, s *store.Store, name string, c triggerChange, yes bool,
+	today string) error {
+	switch c.field {
+	case "fired":
+		return e.triggerFire(ctx, s, name, c.value, yes, today)
+	case "next":
+		return e.triggerNext(ctx, s, name, c.value, yes, today)
+	}
+	t, err := s.Trigger(ctx, name)
+	if err != nil {
+		return err
+	}
+	old := t.Description
+	if c.field == "review" {
+		old = t.Review
+	}
+	r := e.view
+	if old == c.value {
+		r.Outcome("Unchanged", t.Name+"'s "+c.field+" is "+noneWord(c.value)+" already")
+		return nil
+	}
+	change := c.field + ": " + noneWord(old) + " -> " + noneWord(c.value)
+	if e.dryRun {
+		r.Heading("Change "+t.Name, view.Where{}, change)
+		r.Blank()
+		r.Next("Dry run: nothing changed.")
+		return nil
+	}
+	if c.field == "review" {
+		_, err = s.SetTriggerReview(ctx, t.Name, c.value, now())
+	} else {
+		_, err = s.SetTriggerDescription(ctx, t.Name, c.value, now())
+	}
+	if err != nil {
+		return err
+	}
+	r.Outcome("Done", t.Name, change)
+	return nil
+}
+
+// triggerRows are the files of a preview as file rows: their trigger cell, their keep_until before and after.
+func triggerRows(fs []store.TriggerFile, after func(store.TriggerFile) string) []view.FileRow {
+	rows := make([]view.FileRow, len(fs))
+	for i, f := range fs {
+		was := f.FileItem
+		was.KeepUntil = f.OldKeepUntil
+		rows[i] = view.FileRow{Root: f.RootPath, Rel: f.Path, Cells: []string{store.TriggerCell(f.Trigger,
+			f.TriggerAfter), triggerUntil(was), after(f)}}
+	}
+	return rows
+}
+
+// showTriggerPreview writes the files a change of trigger gives a new end, each list cut to max entries (0: all):
+// those it puts past their date, the others it brings forward, and those it puts back or takes a date from. after
+// words a file's new keep_until. It reports whether a list was cut, so the question offers l.
+func (e *env) showTriggerPreview(p store.TriggerPreview, after func(store.TriggerFile) string, max int) (cut bool) {
+	r := e.view
+	cols := []view.Column{{Header: "trigger"}, {Header: "was"}, {Header: "until"}}
+	list := func(m view.Mark, text string, fs []store.TriggerFile) {
+		if len(fs) == 0 {
+			return
+		}
+		r.Blank()
+		r.Note(m, text)
+		r.Files(view.FileList{Columns: cols, Rows: triggerRows(fs, after), Max: max, More: "files", MoreOne: "file"})
+		cut = cut || (max > 0 && len(fs) > max)
+	}
+	past := map[int64]bool{}
+	for _, f := range p.Past {
+		past[f.FileID] = true
+	}
+	var sooner []store.TriggerFile
+	for _, f := range p.Sooner {
+		if !past[f.FileID] {
+			sooner = append(sooner, f)
+		}
+	}
+	list(view.Attention, view.Plural(int64(len(p.Past)), "file would be past its", "files would be past their")+
+		" retention:", p.Past)
+	list(view.Neutral, view.Plural(int64(len(sooner)), "file would end sooner:", "files would end sooner:"),
+		sooner)
+	list(view.Neutral, view.Plural(int64(len(p.Later)), "file would end later, or not by this trigger:",
+		"files would end later, or not by this trigger:"), p.Later)
+	return cut
+}
+
+// askTriggerChange shows what a change of trigger would do and asks question, offering l when a list was cut.
+func (e *env) askTriggerChange(ctx context.Context, p store.TriggerPreview, after func(store.TriggerFile) string,
+	question string, yes bool) (bool, error) {
+	var relist func()
+	max := e.view.Overview()
+	if e.dryRun { // no question follows to offer l: the whole list
+		max = 0
+	}
+	if e.showTriggerPreview(p, after, max) {
+		relist = func() { e.showTriggerPreview(p, after, 0); e.view.Blank() }
+	}
+	return e.confirmChange(ctx, question, yes, relist)
+}
+
+// triggerPreviewRoots are the roots of the files a preview lists, so the heading names them and paths show relative.
+func triggerPreviewRoots(p store.TriggerPreview) []string {
+	var roots []string
+	for _, fs := range [][]store.TriggerFile{p.Sooner, p.Later} {
+		for _, f := range fs {
+			roots = append(roots, f.RootPath)
+		}
+	}
+	return roots
+}
+
+// untilAfter words a file's new keep_until (the preview's) after a change that leaves it the trigger to, or none
+// when gone: after NAME while to waits and the file has no date of its own, needs a retention when it has none at all.
+func untilAfter(to store.Trigger, gone bool) func(store.TriggerFile) string {
+	return func(f store.TriggerFile) string {
+		it := f.FileItem
+		if gone {
+			it.Trigger, it.TriggerAfter = "", ""
+		} else {
+			it.Trigger, it.TriggerFired = to.Name, to.Fired
+		}
+		return triggerUntil(it)
+	}
+}
+
+// pastFacts are the facts of a change's outcome about the files it put past their retention.
+func pastFacts(p store.TriggerPreview) []string {
+	if len(p.Past) == 0 {
+		return nil
+	}
+	return []string{view.Count(int64(len(p.Past))) + " past " + pluralWord(len(p.Past), "its", "their") +
+		" retention"}
+}
+
+func (e *env) triggerFire(ctx context.Context, s *store.Store, name, date string, yes bool, today string) error {
+	p, err := s.PreviewFire(ctx, name, date, today)
+	if err != nil {
+		return err
+	}
+	r := e.view
+	t := p.From
+	if t.Fired == date {
+		r.Outcome("Unchanged", t.Name+" fired on "+date+" already")
+		return nil
+	}
+	files := view.Plural(int64(p.Files), "file", "files")
+	verb, what, question := "Fire", "on "+date, fmt.Sprintf("Fire %s on %s, for %s", t.Name, date, files)
+	if t.Fired != "" {
+		verb, what = "Change", "fired on "+t.Fired+" -> "+date
+		question = fmt.Sprintf("Change the date %s fired to %s, for %s", t.Name, date, files)
+	}
+	if len(p.Past) > 0 {
+		question += fmt.Sprintf(", putting %s past %s retention", view.Count(int64(len(p.Past))),
+			pluralWord(len(p.Past), "its", "their"))
+	}
+	if p.NeedsAsking() {
+		r.Heading(verb+" "+t.Name, view.Where{Roots: triggerPreviewRoots(p)}, what, files)
+		ok, err := e.askTriggerChange(ctx, p, untilAfter(p.To, false), question+"?", yes)
+		if err != nil || !ok {
+			return err
+		}
+	} else if e.dryRun {
+		r.Heading(verb+" "+t.Name, view.Where{}, what, files)
+		r.Blank()
+		r.Next("Dry run: nothing changed.")
+		return nil
+	}
+	if _, err := s.FireTrigger(ctx, t.Name, date, now()); err != nil {
+		return err
+	}
+	facts := append([]string{t.Name + " fired on " + date,
+		view.Plural(int64(len(p.Sooner)+len(p.Later)), "file", "files") + " with a new date"}, pastFacts(p)...)
+	r.Outcome("Done", facts...)
+	if len(p.Past) > 0 {
+		r.Blank()
+		r.Next("Nothing has been deleted. Next: filo dispose")
+	}
+	return nil
+}
+
+func (e *env) triggerNext(ctx context.Context, s *store.Store, name, next string, yes bool, today string) error {
+	p, err := s.PreviewNext(ctx, name, next, today)
+	if err != nil {
+		return err
+	}
+	r := e.view
+	t := p.From
+	if t.Fired == "" { // not yet: only the next review moves, so nothing is asked
+		if t.NextReview == next {
+			r.Outcome("Unchanged", t.Name+"'s next review is "+next+" already")
+			return nil
+		}
+		change := "next review: " + t.NextReview + " -> " + next
+		if e.dryRun {
+			r.Heading("Change "+t.Name, view.Where{}, change)
+			r.Blank()
+			r.Next("Dry run: nothing changed.")
+			return nil
+		}
+		if _, err := s.SetTriggerNext(ctx, t.Name, next, now()); err != nil {
+			return err
+		}
+		r.Outcome("Done", t.Name, change)
+		return nil
+	}
+	// A fired trigger waits again: the fire was recorded in error.
+	files := view.Plural(int64(p.Files), "file", "files")
+	r.Heading("Take back "+t.Name, view.Where{Roots: triggerPreviewRoots(p)}, "fired on "+t.Fired+" -> waiting",
+		files)
+	ok, err := e.askTriggerChange(ctx, p, untilAfter(p.To, false),
+		fmt.Sprintf("Take back %s's fire on %s, for %s, and review it on %s?", t.Name, t.Fired, files, next), yes)
+	if err != nil || !ok {
+		return err
+	}
+	if _, err := s.SetTriggerNext(ctx, t.Name, next, now()); err != nil {
+		return err
+	}
+	r.Outcome("Done", t.Name+" is waiting again", "next review "+next,
+		view.Plural(int64(len(p.Sooner)+len(p.Later)), "file", "files")+" with a new date")
 	return nil
 }

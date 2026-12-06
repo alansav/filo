@@ -1,6 +1,10 @@
 filo triggers [--waiting] [--due] [--fired]
 filo triggers add NAME [--description TEXT] [--review PERIOD]
           [--next DATE|PERIOD]
+filo triggers set NAME --fired DATE [-y] [--dry-run]
+filo triggers set NAME --next DATE|PERIOD [-y] [--dry-run]
+filo triggers set NAME --description TEXT
+filo triggers set NAME --review PERIOD
 filo triggers info NAME
 
   A trigger is an event a file is kept until, such as prius-sold: typed in the
@@ -16,14 +20,24 @@ filo triggers info NAME
   together, any of them). add creates one, waiting; info shows one and lists its
   files.
 
+  set --fired records that it happened, on a date (today, or one before): every
+  file using it is worked out again, and it asks first if any would get an
+  earlier end, listing them. set --next is "not yet, ask me then": on a waiting
+  trigger it only moves the next review; on a fired one it takes the fire back,
+  after asking. set --description and --review change those, and no file's date.
+
 Flags
   --waiting                list: the waiting triggers, due or not
   --due                    list: the waiting triggers due for review
   --fired                  list: the fired triggers, with the files left to
                            dispose of
-  --description TEXT       add: what it waits for (when the DVLA confirms the
-                           Prius is sold)
-  --review PERIOD          add: how often to review it while it waits (default
-                           3m)
+  --description TEXT       add and set: what it waits for (when the DVLA
+                           confirms the Prius is sold)
+  --review PERIOD          add and set: how often to review it while it waits
+                           (default 3m)
   --next DATE|PERIOD       add: its first review, a date or a period from today
-                           (default: the review period from today)
+                           (default: the review period from today); set: its
+                           next review
+  --fired DATE             set: the date it happened, YYYY-MM-DD or today
+  -y, --yes                set: go ahead without asking
+  --dry-run                set: show what would change, and change nothing

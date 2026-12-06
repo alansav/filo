@@ -28,3 +28,35 @@ Trigger prius-sold   waiting . 3 files . <root>
 
 Next: has prius-sold happened? filo triggers set prius-sold --fired DATE, or if not yet, filo triggers set prius-sold --next 3m
 
+$ filo triggers set prius-sold --fired 2026-03-01
+
+Fire prius-sold   on 2026-03-01 . 3 files . <root>
+
+[!] 2 files would be past their retention:
+    trigger      was                until
+    prius-sold   2033-01-15         2026-03-01   car/insurance.pdf
+    prius-sold   after prius-sold   2026-03-01   car/v5c.pdf
+
+- 1 file would end sooner:
+    trigger               was                until
+    1y after prius-sold   after prius-sold   2027-03-01   car/service.pdf
+
+Fire prius-sold on 2026-03-01, for 3 files, putting 2 past their retention? [y/N] 
+Done   prius-sold fired on 2026-03-01 . 3 files with a new date . 2 past their retention
+
+Nothing has been deleted. Next: filo dispose
+
+$ filo triggers set terms-v2 --description new terms and conditions published
+
+Done   terms-v2 . description: none -> new terms and conditions published
+
+$ filo triggers
+
+Triggers   3 . 1 needs attention
+
+  lease-ends   waiting   review on 2027-12-06   0 files   [!] no description
+  prius-sold   fired     on 2026-03-01          3 files
+  terms-v2     waiting   review on 2027-03-06   0 files
+
+Next: filo triggers set lease-ends --description TEXT, to say what it waits for
+

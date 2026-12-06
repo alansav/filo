@@ -47,6 +47,8 @@ var overview = struct {
 			{Name: "triggers [--waiting] [--due] [--fired]",
 				Text: "list the triggers: events files are kept until, such as a car sold, and those due for review"},
 			{Name: "triggers add NAME [flags]", Text: "create a trigger, waiting until it fires"},
+			{Name: "triggers set NAME --fired DATE", Text: "record that it fired: its files get their end, after asking"},
+			{Name: "triggers set NAME --next DATE|PERIOD", Text: "not yet: review it again then"},
 			{Name: "triggers info NAME", Text: "show a trigger and list its files"},
 			{Name: "rules [DIR]", Text: "list the directory rules, at DIR and below"},
 			{Name: "rules add --directory DIR [--name PATTERN] --retention POLICY",
@@ -403,6 +405,10 @@ var commandHelps = map[string]commandHelp{
 			"filo triggers [--waiting] [--due] [--fired]",
 			"filo triggers add NAME [--description TEXT] [--review PERIOD]",
 			"          [--next DATE|PERIOD]",
+			"filo triggers set NAME --fired DATE [-y] [--dry-run]",
+			"filo triggers set NAME --next DATE|PERIOD [-y] [--dry-run]",
+			"filo triggers set NAME --description TEXT",
+			"filo triggers set NAME --review PERIOD",
 			"filo triggers info NAME",
 		},
 		before: []string{
@@ -415,15 +421,23 @@ var commandHelps = map[string]commandHelp{
 				"triggers lists them, flagging the due ones and those with no description; --waiting, --due and " +
 				"--fired list only those (given together, any of them). add creates one, waiting; info shows one " +
 				"and lists its files.",
+			"set --fired records that it happened, on a date (today, or one before): every file using it is " +
+				"worked out again, and it asks first if any would get an earlier end, listing them. set --next is " +
+				"\"not yet, ask me then\": on a waiting trigger it only moves the next review; on a fired one it " +
+				"takes the fire back, after asking. set --description and --review change those, and no file's date.",
 		},
 		flags: []view.Term{
 			{Name: "--waiting", Text: "list: the waiting triggers, due or not"},
 			{Name: "--due", Text: "list: the waiting triggers due for review"},
 			{Name: "--fired", Text: "list: the fired triggers, with the files left to dispose of"},
-			{Name: "--description TEXT", Text: "add: what it waits for (when the DVLA confirms the Prius is sold)"},
-			{Name: "--review PERIOD", Text: "add: how often to review it while it waits (default 3m)"},
+			{Name: "--description TEXT", Text: "add and set: what it waits for (when the DVLA confirms the Prius is sold)"},
+			{Name: "--review PERIOD", Text: "add and set: how often to review it while it waits (default 3m)"},
 			{Name: "--next DATE|PERIOD",
-				Text: "add: its first review, a date or a period from today (default: the review period from today)"},
+				Text: "add: its first review, a date or a period from today (default: the review period from today); " +
+					"set: its next review"},
+			{Name: "--fired DATE", Text: "set: the date it happened, YYYY-MM-DD or today"},
+			{Name: "-y, --yes", Text: "set: go ahead without asking"},
+			{Name: "--dry-run", Text: "set: show what would change, and change nothing"},
 		},
 	},
 	"find": {
