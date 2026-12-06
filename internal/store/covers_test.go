@@ -188,6 +188,19 @@ func TestCoversStatus(t *testing.T) {
 	if c := fs["open"].Cover(); c.String() != "2026-12-06.." || !c.Open() {
 		t.Errorf("open: cover %q", c)
 	}
+	// In the combined CSV and a trigger's lists, a file in force reads "in force"; any other its keep_until.
+	for _, n := range names {
+		cell := want[n].keep
+		if want[n].status == StatusInForce {
+			cell = KeepUntilInForce
+		}
+		if got := fs[n].KeepUntilCell(); got != cell {
+			t.Errorf("%s: keep_until cell %q, want %q", n, got, cell)
+		}
+		if got := fs[n].Until(); cell != "" && got.Cell != cell {
+			t.Errorf("%s: until %+v, want %q", n, got, cell)
+		}
+	}
 }
 
 // workOut works out again the keep_until of the files cond selects, in one transaction.

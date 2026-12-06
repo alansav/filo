@@ -1,6 +1,10 @@
 package retention
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/alansav/filo/internal/store"
+)
 
 func TestParseDate(t *testing.T) {
 	tests := []struct {
@@ -30,6 +34,27 @@ func TestParseDate(t *testing.T) {
 				t.Errorf("ParseDate(%q) = %q, %v; want %q, error %v", tc.in, got, err, tc.want, tc.wantErr)
 			}
 		})
+	}
+}
+
+// TestParseKeepUntil: the display-only keep_until cell reads back as exported, whatever case a spreadsheet gave it.
+func TestParseKeepUntil(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"", ""},
+		{"2027-03-14", "2027-03-14"},
+		{"FOREVER", store.Forever},
+		{"After prius-sold", store.KeepUntilAfter("prius-sold")},
+		{"in force", store.KeepUntilInForce},
+		{" In  Force ", store.KeepUntilInForce},
+	} {
+		if got, err := parseKeepUntil(tc.in); err != nil || got != tc.want {
+			t.Errorf("parseKeepUntil(%q) = %q, %v; want %q", tc.in, got, err, tc.want)
+		}
+	}
+	for _, in := range []string{"in", "forced", "in force now"} {
+		if got, err := parseKeepUntil(in); err == nil {
+			t.Errorf("parseKeepUntil(%q) = %q, want refused", in, got)
+		}
 	}
 }
 

@@ -317,7 +317,8 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 		r.Retention = v.Retention
 	}
 	r.OldTrigger = TriggerCell(r.triggerName, r.triggerAfter)
-	r.OldUntil = untilCell(r.OldRetention, r.oldPolicy, r.OldPolicyValue, r.OldKeepUntil, r.triggerName, r.triggerFired)
+	r.OldUntil = untilCell(r.OldRetention, r.oldPolicy, r.OldPolicyValue, r.OldKeepUntil, r.triggerName, r.triggerFired,
+		r.coversTo)
 	if r.triggerName != "" {
 		t, err := triggers.get(ctx, tx, r.triggerName)
 		if err != nil {
@@ -360,7 +361,7 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 		return r, next.Because("", err), nil
 	}
 	r.KeepUntil = withTrigger(r.KeepUntil, r.triggerFired, r.triggerAfter)
-	r.Until = untilCell(r.Retention, r.policy, r.PolicyValue, r.KeepUntil, r.triggerName, r.triggerFired)
+	r.Until = untilCell(r.Retention, r.policy, r.PolicyValue, r.KeepUntil, r.triggerName, r.triggerFired, r.coversTo)
 	r.Unchanged = r.FileDate == r.OldFileDate && r.Retention == r.OldRetention && r.Trigger == r.OldTrigger
 	r.Clears = r.Retention == "" && r.OldRetention != ""
 	r.Replaces = (r.OldFileDate != "" && r.FileDate != r.OldFileDate) ||
@@ -372,10 +373,11 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 }
 
 // untilCell is a keep_until as the combined CSV shows it, from a file's retention (a policy's name when policy, with
-// its value), keep_until and trigger: after NAME while the trigger keeps it (FileItem.KeepUntilCell).
-func untilCell(retention string, policy bool, policyValue, keepUntil, trigger, fired string) string {
+// its value), keep_until, trigger and its cover's last day: after NAME while the trigger keeps it, in force while the
+// cover has no end (FileItem.KeepUntilCell).
+func untilCell(retention string, policy bool, policyValue, keepUntil, trigger, fired, coversTo string) string {
 	it := FileItem{Retention: retention, PolicyValue: policyValue, KeepUntil: keepUntil, Trigger: trigger,
-		TriggerFired: fired}
+		TriggerFired: fired, CoversTo: coversTo}
 	if policy {
 		it.Policy = retention
 	}
