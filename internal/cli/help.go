@@ -459,11 +459,12 @@ var commandHelps = map[string]commandHelp{
 		},
 	},
 	"find": {
-		usage: []string{"filo find [DIR] [--name PATTERN] [--tag TAG]... [--no-tag TAG]... [-0]",
-			"          [--no-scan] [--workers N]"},
+		usage: []string{"filo find [DIR] [--name PATTERN] [--tag TAG]... [--no-tag TAG]...",
+			"          [--covers WHEN | --no-covers] [-0] [--no-scan] [--workers N]"},
 		before: []string{
 			"Lists the files under DIR, a directory inside a root, or under every root, whose name matches " +
-				"PATTERN and whose tags match every --tag and no --no-tag; with neither, every file. Scans first, " +
+				"PATTERN, whose tags match every --tag and no --no-tag, and whose dates overlap --covers; with " +
+				"none of them, every file. Scans first, " +
 				"so a file saved since the last scan is found. " +
 				"Lists the files present now: not missing files, files deleted by filo or symlinks. A file with " +
 				"hard links is listed once.",
@@ -479,6 +480,9 @@ var commandHelps = map[string]commandHelp{
 				"characters, and case is ignored"},
 			{Name: "--no-tag TAG", Text: "a tag the file lacks (repeatable): --no-tag sender: lists the files with " +
 				"no sender"},
+			{Name: "--covers WHEN", Text: "the dates the file covers share a day with WHEN: 2026-03-15 finds what " +
+				"was in force that day, 2026-03 anything for March, 2026-04-06..2027-04-05 a range (filo help file)"},
+			{Name: "--no-covers", Text: "the file covers no dates: the files still to give theirs"},
 			{Name: "-0, --null", Text: "piped only: the paths as they are, each ended by a NUL, for xargs -0"},
 			{Name: "--no-scan", Text: "skip the scan: list from the register as it is"},
 			{Name: "--workers N", Text: "for the scan: files hashed in parallel, 1-64 (default 4; use 1 on a spinning disk)"},
