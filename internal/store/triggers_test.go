@@ -75,7 +75,7 @@ var triggerNow = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 const triggerToday = "2026-12-06"
 
 // onTrigger gives the file at path the trigger (created waiting if it does not exist) with the cell's period (""
-// for none), as the CSV will (slice 3); fired, if given, fires the trigger. Its keep_until is not worked out again.
+// for none), as the CSV does; fired, if given, fires the trigger. Its keep_until is not worked out again.
 func (e *reviewEnv) onTrigger(path, name, after, fired string) {
 	e.t.Helper()
 	if _, err := e.s.db.Exec(`INSERT OR IGNORE INTO triggers (name, review, next_review, added_utc, changed_utc)

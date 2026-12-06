@@ -68,14 +68,15 @@ func (s *Store) FilesItems(ctx context.Context, today string, f Filter) ([]Files
 
 // RecordFilesExport stores a combined export of items (made at now, written to path) and calls write with its ID.
 // Each row keeps the file's hash, the file_date (as filled in from the name, if it was), retention and keep_until it
-// was exported with, and its tags cell, so the update can tell an untouched cell in either half, and its name cell,
-// so a changed one can ask for a rename. The export is committed only if write succeeds.
+// was exported with (keep_until as the CSV shows it, KeepUntilCell), its trigger cell and its tags cell, so the update
+// can tell an untouched cell in either half, and its name cell, so a changed one can ask for a rename. The export is
+// committed only if write succeeds.
 func (s *Store) RecordFilesExport(ctx context.Context, path string, now time.Time, items []FilesItem,
 	write func(exportID int64) error) (int64, error) {
 	return s.recordExport(ctx, path, now, ExportFiles, func(tx *sql.Tx, id int64) error {
 		// path_id is the file's current path, so a rename can tell a file moved since the export.
 		stmt, err := tx.PrepareContext(ctx, `INSERT INTO export_rows (export_id, file_id, hash, file_date, retention,
-			keep_until, tags, name, path_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?,
+			keep_until, tags, name, trigger, path_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?,
 			(SELECT id FROM paths WHERE file_id = ?2 AND valid_to_scan IS NULL))`)
 		if err != nil {
 			return err
@@ -83,7 +84,8 @@ func (s *Store) RecordFilesExport(ctx context.Context, path string, now time.Tim
 		defer stmt.Close()
 		for _, it := range items {
 			if _, err := stmt.ExecContext(ctx, id, it.FileID, nullString(it.Hash), nullString(it.FileDate),
-				nullString(it.Retention), nullString(it.KeepUntil), JoinTags(it.Tags), nullString(it.NameCell)); err != nil {
+				nullString(it.Retention), nullString(it.KeepUntilCell()), JoinTags(it.Tags), nullString(it.NameCell),
+				nullString(TriggerCell(it.Trigger, it.TriggerAfter))); err != nil {
 				return err
 			}
 		}
@@ -104,12 +106,15 @@ type FilesRow struct {
 }
 
 // FilesPending is what the combined update asks about before it records anything: the retentions blank cells clear,
-// the changes that remove a tag, the policies the rows name that do not exist yet, and the renames.
+// the triggers blank cells remove, the changes that remove a tag, the policies and triggers the rows name that do not
+// exist yet, and the renames.
 type FilesPending struct {
-	Clears      []Clear
-	Removals    []TagChange
-	NewPolicies []NewPolicy
-	Renames     []Rename
+	Clears          []Clear
+	TriggerRemovals []TriggerRemoval
+	Removals        []TagChange
+	NewPolicies     []NewPolicy
+	NewTriggers     []NewPolicy // a trigger's name, and how many rows name it
+	Renames         []Rename
 }
 
 // Rename is a file a row asks to rename or move within its root: the file as the register knows it, the directory it
@@ -137,7 +142,8 @@ func relDir(rel string) string {
 
 // Empty reports whether there is nothing to ask about.
 func (p FilesPending) Empty() bool {
-	return len(p.Clears)+len(p.Removals)+len(p.NewPolicies)+len(p.Renames) == 0
+	return len(p.Clears)+len(p.TriggerRemovals)+len(p.Removals)+len(p.NewPolicies)+len(p.NewTriggers)+
+		len(p.Renames) == 0
 }
 
 // FilesUpdateOptions are how a combined update runs: a dry run, its one question (nil declines, as with no
@@ -161,7 +167,10 @@ type FilesUpdateResult struct {
 	Set             int         // files whose file_date or retention changed, clears not included
 	NoValue         int         // of Set: files put on a policy with no value yet
 	Cleared         int         // retentions cleared by a blank cell
+	TriggersSet     int         // files given a trigger, or another one
+	TriggersRemoved int         // triggers removed from files by a blank cell
 	PoliciesCreated int         // new policies created
+	TriggersCreated int         // new triggers created
 	NowPast         []Past      // of Set: files whose keep_until is today or earlier
 	TagsChanged     []TagChange // the files whose tags changed
 	Unchanged       int         // rows with nothing to change in either half
@@ -182,7 +191,8 @@ type filesRowCheck struct {
 // UpdateFiles checks each row of a combined CSV against the register with the rules of both a retention and a tags
 // update, and of a rename for a changed name cell, and records the ones that pass in one transaction
 // (docs/design/tags.md, "The combined CSV" and "Renaming a file by its name cell"). A row refused by any half is
-// refused whole, with each reason. If any row clears a retention, removes a tag, names a new policy or renames a file,
+// refused whole, with each reason. If any row clears a retention, removes a trigger or a tag, names a new policy or
+// trigger, or renames a file,
 // Confirm is given all of them, once, before anything is written; unless it returns true nothing is recorded
 // (Declined). A dry run asks nothing and writes nothing. today is the local date (YYYY-MM-DD); detail names the source
 // for the history.
@@ -209,6 +219,7 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 	q := newStmtCache(tx)
 	exports := map[int64]exportInfo{}
 	policies := policyCache{}
+	triggers := triggerCache{}
 	spelled := map[string]tags.Tag{}
 	defs, err := keyDefs(ctx, tx)
 	if err != nil {
@@ -226,7 +237,7 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 		}
 		rc := &filesRowCheck{r: r, ex: ex}
 		checks = append(checks, rc)
-		if rc.c, err = checkRow(ctx, tx, r.RetentionRow, ex, policies); err != nil {
+		if rc.c, err = checkRow(ctx, tx, r.RetentionRow, ex, policies, triggers); err != nil {
 			return res, err
 		}
 		rc.reasons = append(rc.reasons, rc.c.refusal)
@@ -284,7 +295,7 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 		}
 	}
 
-	var sets, clears []retentionChange
+	var apply []retentionChange
 	var tagChanges []TagChange
 	for _, rc := range checks {
 		r, c, ch := rc.r, rc.c, rc.ch
@@ -309,19 +320,30 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 			res.Unchanged++
 			continue
 		}
-		switch {
-		case c.unchanged:
-		case c.clear:
-			clears = append(clears, retentionChange{r: r.RetentionRow, c: c, afterScan: rc.ex.afterScan})
-			res.Pending.Clears = append(res.Pending.Clears, Clear{FileID: r.FileID, Path: c.path,
-				Retention: c.storedRetention, KeepUntil: c.storedKeepUntil})
-		default:
-			sets = append(sets, retentionChange{r: r.RetentionRow, c: c, afterScan: rc.ex.afterScan})
-			if c.keepUntil != "" && c.keepUntil != Forever && c.keepUntil <= today {
-				res.NowPast = append(res.NowPast, Past{Path: c.path, Retention: c.retention, KeepUntil: c.keepUntil})
+		if !c.unchanged {
+			apply = append(apply, retentionChange{r: r.RetentionRow, c: c, afterScan: rc.ex.afterScan})
+			switch {
+			case c.clear:
+				res.Cleared++
+				res.Pending.Clears = append(res.Pending.Clears, Clear{FileID: r.FileID, Path: c.path,
+					Retention: c.storedRetention, KeepUntil: c.storedKeepUntil})
+			case c.retChanged:
+				res.Set++
+				if c.policy && c.keepUntil == "" {
+					res.NoValue++
+				}
 			}
-			if c.policy && c.keepUntil == "" {
-				res.NoValue++
+			switch {
+			case c.clearTrigger:
+				res.TriggersRemoved++
+				res.Pending.TriggerRemovals = append(res.Pending.TriggerRemovals, TriggerRemoval{FileID: r.FileID,
+					Path: c.path, Trigger: c.storedTrigger, KeepUntil: c.storedKeepUntil})
+			case c.trigChanged:
+				res.TriggersSet++
+			}
+			if c.keepUntil != "" && c.keepUntil != Forever && c.keepUntil <= today {
+				res.NowPast = append(res.NowPast, Past{Path: c.path, Retention: c.retention,
+					Trigger: TriggerCell(c.trigger, c.triggerAfter), KeepUntil: c.keepUntil})
 			}
 		}
 		if tagsChange {
@@ -334,16 +356,24 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 			res.Pending.Renames = append(res.Pending.Renames, *rc.rename)
 		}
 	}
-	newRows := map[string]int{}
-	for _, a := range sets {
+	newRows, newTriggerRows := map[string]int{}, map[string]int{}
+	for _, a := range apply {
 		if a.c.newPolicy {
 			newRows[a.c.retention]++
+		}
+		if a.c.newTrigger {
+			newTriggerRows[a.c.trigger]++
 		}
 	}
 	for name, n := range newRows {
 		res.Pending.NewPolicies = append(res.Pending.NewPolicies, NewPolicy{Name: name, Rows: n})
 	}
-	slices.SortFunc(res.Pending.NewPolicies, func(a, b NewPolicy) int { return strings.Compare(a.Name, b.Name) })
+	for name, n := range newTriggerRows {
+		res.Pending.NewTriggers = append(res.Pending.NewTriggers, NewPolicy{Name: name, Rows: n})
+	}
+	byName := func(a, b NewPolicy) int { return strings.Compare(a.Name, b.Name) }
+	slices.SortFunc(res.Pending.NewPolicies, byName)
+	slices.SortFunc(res.Pending.NewTriggers, byName)
 	// The symlinks each rename or move would break, read in this transaction (the question is asked inside it).
 	if len(res.Pending.Renames) > 0 {
 		targets := make([]string, len(res.Pending.Renames))
@@ -358,14 +388,14 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 			res.Pending.Renames[i].Symlinks = links[targets[i]]
 		}
 	}
-	res.Set, res.Cleared, res.TagsChanged = len(sets), len(clears), tagChanges
+	res.TagsChanged = tagChanges
 	if opt.DryRun {
 		return res, nil
 	}
 	if !res.Pending.Empty() && (opt.Confirm == nil || !opt.Confirm(res.Pending)) {
 		return FilesUpdateResult{Pending: res.Pending, Declined: true, Refusals: res.Refusals}, nil
 	}
-	if len(sets)+len(clears)+len(tagChanges) == 0 {
+	if len(apply)+len(tagChanges) == 0 {
 		return res, nil // renames only: the caller makes them
 	}
 	created, err := createPolicies(ctx, tx, res.Pending.NewPolicies, now)
@@ -373,8 +403,17 @@ func (s *Store) UpdateFiles(ctx context.Context, rows []FilesRow, now time.Time,
 		return res, err
 	}
 	res.PoliciesCreated = len(created)
-	if apply := append(sets, clears...); len(apply) > 0 {
-		if err := applyRetentions(ctx, tx, apply, created, now, detail); err != nil {
+	names := make([]string, len(res.Pending.NewTriggers))
+	for i, t := range res.Pending.NewTriggers {
+		names[i] = t.Name
+	}
+	createdTriggers, err := createTriggers(ctx, tx, names, today, now)
+	if err != nil {
+		return res, err
+	}
+	res.TriggersCreated = len(createdTriggers)
+	if len(apply) > 0 {
+		if err := applyRetentions(ctx, tx, apply, created, createdTriggers, now, detail); err != nil {
 			return res, err
 		}
 	}

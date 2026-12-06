@@ -133,6 +133,90 @@ func TriggerCell(name, after string) string {
 	return after + " after " + name
 }
 
+// ParseTriggerCell reads a trigger cell as typed (docs/design/triggers.md, "The trigger cell"): NAME, or PERIOD after
+// NAME (after in any case), returned as stored: the trigger's name in lower case and the period without leading
+// zeros ("" when there is none). A blank cell gives "", "". The name may be one that is not a trigger yet.
+func ParseTriggerCell(s string) (name, after string, err error) {
+	f := strings.Fields(s)
+	switch {
+	case len(f) == 0:
+		return "", "", nil
+	case len(f) == 1 && IsPeriod(f[0]):
+		return "", "", fmt.Errorf("%q is a period, not a trigger: write PERIOD after NAME, such as %s after "+
+			"prius-sold", strings.TrimSpace(s), f[0])
+	case len(f) == 1:
+		if name, err = TriggerName(f[0]); err != nil {
+			return "", "", err
+		}
+		return name, "", nil
+	case len(f) == 3 && strings.EqualFold(f[1], "after"):
+		p, ok := NormalPeriod(f[0])
+		if !ok {
+			return "", "", fmt.Errorf("%q is not a period: the cell is PERIOD after NAME, such as 1y after prius-sold",
+				f[0])
+		}
+		if name, err = TriggerName(f[2]); err != nil {
+			return "", "", err
+		}
+		return name, p, nil
+	}
+	return "", "", fmt.Errorf("%q is not a trigger cell: write a trigger's name, or a period after it, such as "+
+		"1y after prius-sold", strings.TrimSpace(s))
+}
+
+// KeepUntilAfter is the keep_until cell of a file kept by a waiting trigger alone (status waiting): "after NAME",
+// shown in the combined CSV for display only.
+func KeepUntilAfter(name string) string { return "after " + name }
+
+// KeepUntilCell is the file's keep_until as the combined CSV shows it: KeepUntilAfter its trigger while it is
+// waiting (FileItem.Waiting), its keep_until otherwise.
+func (f FileItem) KeepUntilCell() string {
+	if f.Waiting() {
+		return KeepUntilAfter(f.Trigger)
+	}
+	return f.KeepUntil
+}
+
+// triggerRef is a trigger as an update or filo file set reads it: its ID (0 for one that does not exist yet) and the
+// date it fired ("" while it waits).
+type triggerRef struct {
+	id    int64
+	fired string
+}
+
+// triggerCache reads each trigger once in a transaction.
+type triggerCache map[string]triggerRef
+
+func (tc triggerCache) get(ctx context.Context, tx *sql.Tx, name string) (triggerRef, error) {
+	if t, ok := tc[name]; ok {
+		return t, nil
+	}
+	var t triggerRef
+	var fired sql.NullString
+	err := tx.QueryRowContext(ctx, `SELECT id, fired FROM triggers WHERE name = ?`, name).Scan(&t.id, &fired)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return t, fmt.Errorf("read trigger %s: %w", name, err)
+	}
+	t.fired = fired.String
+	tc[name] = t
+	return t, nil
+}
+
+// createTriggers creates the triggers named that do not exist yet, waiting, with the defaults (docs/design/
+// triggers.md: a CSV or filo file set naming a new one), and returns each one's ID by name.
+func createTriggers(ctx context.Context, tx *sql.Tx, names []string, today string, now time.Time) (map[string]int64,
+	error) {
+	created := map[string]int64{}
+	for _, n := range names {
+		t, err := addTrigger(ctx, tx, NewTrigger{Name: n}, today, now)
+		if err != nil {
+			return nil, err
+		}
+		created[n] = t.ID
+	}
+	return created, nil
+}
+
 // FiredDate reads the date a trigger fired as typed: today (any case) or a date YYYY-MM-DD, today or before (a
 // trigger cannot have fired in the future). today is YYYY-MM-DD.
 func FiredDate(s, today string) (string, error) {
