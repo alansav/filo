@@ -71,7 +71,7 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   path history, inodes, scans, events, exports, snapshots, review history). Only decisions about files inside the
   synced directory are written, and a journal's decisions apply only to files inside that same synced directory,
   so a hash match can never reach a copy elsewhere.
-  - File decisions: a file's date; its retention or policy; each tag added or removed; and what any rule decides
+  - File decisions: a file's date; its retention or policy; its trigger; each tag added or removed; and what any rule decides
     for each file (both devices deciding the same merges).
   - Rules whose directory is inside the synced directory, relative to its top. A rule on a directory above it is
     shown, and the person is asked, per rule, to copy it to the synced directory's top, move it there, or leave it:
@@ -103,6 +103,12 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
   - Policies, by a shared ID (so a rename is a change of name, not a new policy), with their global effect: a
     policy changed on one device changes it everywhere, its unsynced files included; changing one says where else
     it applies. Removing one is shared, and happens on a device only where nothing uses it.
+  - Triggers (see [Triggers](triggers.md), "Sharing"; item 47), as a policy: by a shared ID, every field (the next
+    review too), with their global effect, fired on one device fired everywhere; written to a journal only once a
+    file in its synced directory uses one. A file's trigger cell is a file decision, matched by hash as a retention
+    is. A conflict takes the later end: fired against waiting is waiting, two fired dates the later, two next
+    reviews the earlier; `trigger` in the CSV's `conflict` column. A build before item 47 skips these lines, which
+    is safe, since a trigger only brings an end forward.
   - Duplicates: a content always kept as separate copies, when a copy is inside (global, like a policy); members of
     sets of records inside; excluded directories inside, and one above it as "the whole synced directory is
     excluded".

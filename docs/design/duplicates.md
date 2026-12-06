@@ -41,7 +41,7 @@ rules, the listing before the question and the check at the moment of deleting b
   group's copies, also those outside DIR (the copy to keep may live elsewhere), so exports of different directories
   can overlap. One row per copy, groups numbered in order of their first path. Same CSV rules as the combined CSV
   (byte order mark, formula guard, `-o` required, mode 0600, an existing file replaced only after asking). Columns: `id, export, group, copies,
-  directory, name, size, modified, file_date, retention, keep_until, action`. `copies` is the group's size, so a
+  directory, name, size, modified, file_date, retention, trigger, keep_until, action`. `copies` is the group's size, so a
   filtered view shows when copies are hidden. The retention columns are display only. `export_rows` records each
   row's hash, group and path. **A scan first**, of every root, not only DIR, since a group's copies can be anywhere;
   `--no-scan` skips it (see [Lifespan](lifespan.md), "A scan first"). The `action` cell is blank, except `keep` on a
@@ -86,7 +86,9 @@ rules, the listing before the question and the check at the moment of deleting b
   nothing, so such copies stay duplicates (hiding them would hide a safe saving). Filo never changes a retention to
   make a group pass. (Considered on 2026-11-16: allowing it with a warning; rejected, since it would let a decision
   cut a retention short.) It also means a kept copy that reaches its own date needs no rule: it outlasts every copy
-  deleted, so by then every copy's retention has passed.
+  deleted, so by then every copy's retention has passed. A copy with a waiting trigger is compared as
+  [Triggers](triggers.md), "Duplicates", says: its end is not known, so it counts as late as it can be when it is
+  deleted, and as early as its retention when it is kept, unless both copies wait for the same trigger.
 - **`filo duplicates apply FILE.csv [-y] [--dry-run]`** (`--dry-run`: the checks and the overview, then nothing deleted or recorded), in order:
   1. Read the CSV: a CSV from the first design (a `delete` column) is refused ("this CSV is from an older export;
      export again"); a combined CSV is refused; one exported on another device is refused (see [Lifespan](lifespan.md),

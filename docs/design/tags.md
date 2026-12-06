@@ -210,9 +210,9 @@ so files can be found by tag; a project is a tag (`project:house sale`).
 - **The combined CSV** (decided 2026-11-27): `filo export [DIR] -o FILE [--no-scan] [--workers N]`, with no word
   after `export`, writes every column a person edits in one CSV, so a tag seen while dating files, or a date seen
   while tagging, is set in the same pass: `id, export, directory, name, size, modified, file_date, retention,
-  keep_until, tags`. A scan of DIR (or every root) first, every present file (see [Lifespan](lifespan.md)), the `!` mark
+  trigger, keep_until, tags` (`trigger`: see [Triggers](triggers.md)). A scan of DIR (or every root) first, every present file (see [Lifespan](lifespan.md)), the `!` mark
   on a `file_date` read from the name, the formula guard, `-o` asked about if it exists. The export is recorded as kind
-  `files`; each row keeps the hash, `file_date`, `retention`, `keep_until` and the tags cell as exported (no schema
+  `files`; each row keeps the hash, `file_date`, `retention`, the trigger cell, `keep_until` and the tags cell as exported (no schema
   change: `exports.kind` is text). It replaced the retention CSV (`filo export retention`) and the tags CSV (`filo
   export tags`), each with half its columns, which were removed on 2026-11-27 (roadmap 40) once it had been used.
   - **The `tags` cell** holds the file's tags, separated by `; `, in the order `filo tags` lists them. **The cell
@@ -233,11 +233,11 @@ so files can be found by tag; a project is a tag (`project:house sale`).
     keep_until left alone, the file unchanged since the export, a newer decision not overwritten), the tags half as
     above. **A row refused by either half is refused whole**, with each reason, so a file never ends up half updated;
     the other rows still apply. A file listed twice (even under two exports) is refused every time it appears. A row
-    from another kind of export is refused. A CSV whose rows name `files` exports but which has lost its `retention` or
-    its `tags` column (deleted or renamed in the spreadsheet) is refused as a whole, naming the column, since a lost
+    from another kind of export is refused. A CSV whose rows name `files` exports but which has lost its `retention`, its
+    `trigger` or its `tags` column (deleted or renamed in the spreadsheet) is refused as a whole, naming the column, since a lost
     `tags` column would otherwise read as every tag removed.
-  - **One question, before anything is written.** If any row clears a stored retention, removes a tag, or names a
-    policy that does not exist yet, the update first lists them (the first ones of each, `l` lists all) and asks
+  - **One question, before anything is written.** If any row clears a stored retention, removes a tag or a trigger, or
+    names a policy or a trigger that does not exist yet, the update first lists them (the first ones of each, `l` lists all) and asks
     once, `Apply the update? Nothing is recorded otherwise. [y/N/l]`, since an emptied column (a spreadsheet that
     lost it on a save) would clear or remove everything at once. Yes records every row that was not refused,
     in one transaction. **No, end of input, Ctrl-C, or no terminal: nothing is recorded**, not even the rows that

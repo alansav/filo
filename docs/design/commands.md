@@ -3,15 +3,16 @@
   be guessed from another's. No themed names.
   - **At most two words**: `filo COMMAND` or `filo GROUP VERB`, then the arguments. The commands used every day are
     one word and at the top level (`scan`, `export`, `update`, `find`, `dispose`, `info`, `tag`); what is set up once
-    or changed rarely sits in a group (`roots`, `retention`, `rules`, `duplicates`, `file`, `tags`, `indexes`,
-    `journal`, `device`, `snapshots`).
+    or changed rarely sits in a group (`roots`, `retention`, `triggers`, `rules`, `duplicates`, `file`, `tags`,
+    `indexes`, `journal`, `device`, `snapshots`).
   - **A group's bare name lists** what it holds (`filo roots`, `filo retention`, `filo journal`); its verbs are the
     same everywhere: `add`, `set`, `remove`, `info` (the details of one), `rename`, `move`, `copy`; a verb that is
     undone has its pair (`tag` and `untag`, `trust` and `untrust`). `OLD NEW` names what is renamed, moved or copied.
   - **The names say what they act on.** `dispose` (not `delete`, which could mean Filo or its register) disposes of
     the files whose retention has run out: the records-management word for the end of a retention, and the name of
     `internal/dispose`; a later way of disposing of files joins it. `retention` (not `policies`, a word other kinds of
-    policy could later want) holds the retention policies. `info` tells about any path, a file or a directory;
+    policy could later want) holds the retention policies; `triggers` (not part of `retention`: a file has a trigger
+    beside its retention, not as one) holds the events a file is kept until. `info` tells about any path, a file or a directory;
     `file set` and `file get` work on one detail of a file. `journal` (not `synced`, which suggested Filo syncs, nor
     `share`, which suggested a file share) is what Filo sets up in a synced directory. `duplicates export` and
     `duplicates apply` keep the duplicates CSV inside its group; `apply`, since it records `keep` and `always` as
@@ -22,7 +23,7 @@
 - **Consistent flags** (2026-11-29):
   - **Every command that asks takes `-y`/`--yes` and `--dry-run`**: `--dry-run` shows what the question would show,
     then changes nothing, and needs no terminal, so a script can look first. They are `update`, `dispose`,
-    `duplicates apply`, `roots remove`, `retention set` and `rename`, `file set`, `tags rename` (when it merges),
+    `duplicates apply`, `roots remove`, `retention set` and `rename`, `triggers set`, `rename` and `remove`, `file set`, `tags rename` (when it merges),
     `indexes remove`, `journal add`, `remove`, `trust`, `untrust`, `retire` and `restore`, `device new`, and
     `snapshots restore`. A
     command that only adds, filling a blank rather than replacing anything, does not ask; of those, `rules add`,
@@ -36,7 +37,7 @@
     `duplicates export`, `indexes refresh`); where every root makes no sense, DIR is required (`indexes add` and
     `remove`, decided 2026-11-29: they used the current directory, so a run from the wrong place put pages there).
   - `filo help` lists the commands by area, in the order they are used: Register (with `snapshots`), The spreadsheet,
-    Retention, Duplicates, Files and tags, Finding (`find` and `indexes`), Synced directories, Shell (`completion`,
+    Retention (with `triggers`), Duplicates, Files and tags, Finding (`find` and `indexes`), Synced directories, Shell (`completion`,
     `help`, `version`); related verbs of a group
     share a line (`retention set|rename|remove|info NAME …`), and `filo help COMMAND` gives each in full.
 - **A new command or subcommand follows these rules** (2026-11-29, so the commands stay one experience as they
@@ -45,8 +46,8 @@
   1. **Its name** is a plain word that says what it acts on, never a themed or clever one, and never a word that
      could be read as acting on Filo itself (`delete`) or as something Filo does not do (`sync`).
   2. **Its place**: used every day, one word at the top level; set up once or changed rarely, a verb in the group of
-     what it acts on (`roots`, `retention`, `rules`, `duplicates`, `file`, `tags`, `indexes`, `journal`, `device`,
-     `snapshots`),
+     what it acts on (`roots`, `retention`, `triggers`, `rules`, `duplicates`, `file`, `tags`, `indexes`, `journal`,
+     `device`, `snapshots`),
      or a new group of its own when nothing fits. Never more than two words before the arguments. One exception:
      `version` is at the top level although it is not used every day, since it is the name every tool uses and it
      acts on nothing a group holds (see [Version and releases](releases.md)).
@@ -93,9 +94,11 @@
   directory. The CSV export guards against spreadsheet formulas separately.
 - **Prompts only in a terminal** (2026-11-12, replacing "no interactive prompts"). A command asks only where a person
   should look first: `filo dispose`, `filo duplicates apply` and `filo indexes remove` before removing anything;
-  `filo roots remove` before forgetting a root, and `filo roots ignore` before removing files that hold work; `filo update` before clearing retentions, removing tags, creating
-  policies, or renaming or moving files; `filo file set` before replacing a stored value; `filo retention set` and
-  `rename` before putting files past their retention or leaving them without a `file_date` to count from; `filo tags
+  `filo roots remove` before forgetting a root, and `filo roots ignore` before removing files that hold work; `filo update` before clearing retentions, removing tags or triggers,
+  creating policies or triggers, or renaming or moving files; `filo file set` before replacing a stored value; `filo retention set` and
+  `rename` before putting files past their retention or leaving them without a `file_date` to count from; `filo
+  triggers set` before firing a trigger, changing its fired date or un-firing it, and `rename` (a merge) and
+  `remove`; `filo tags
   rename` before merging two tags; the `journal` commands and `device new` before changing whom this register
   trusts; `filo snapshots restore` before putting a snapshot back as the register; and any command before replacing
   an existing `-o` file. Declining, or having no terminal
@@ -116,7 +119,8 @@
   [Lifespan](lifespan.md), "A scan first"), with `--workers` as for `filo scan` (refused with `--no-scan`). `update`
   tells the kind from the CSV's header, and refuses a duplicates CSV, which `filo duplicates apply` carries out.
 - `filo retention [NAME]`, `add`, `set`, `rename`, `remove`, `info`: see [Named retention
-  policies](named-retention-policies.md). `filo rules [DIR]`, `add`, `set`, `remove`, `move`, `copy`: see [Directory
+  policies](named-retention-policies.md). `filo triggers`, `add`, `set`, `rename`, `remove`, `info`: see
+  [Triggers](triggers.md). `filo rules [DIR]`, `add`, `set`, `remove`, `move`, `copy`: see [Directory
   rules](directory-rules.md).
 - `filo dispose [DIR] [-y] [--dry-run]`: lists the files past their keep-until date and deletes the ones chosen (see
   [Disposal](disposal.md)).

@@ -61,8 +61,9 @@ the tool for many). Replaces "Later b, setting dates in place".
   `--recursive` is given, with one line per subdirectory and its count. A directory's decisions are its rules and
   its exclusion, which have their commands already; `set` does not take a directory (a rule also covers files that
   arrive later; two ways of doing it would blur which one set a file's retention).
-- **`filo file set FILE... [--file-date DATE | --no-file-date] [--retention R | --no-retention] [--duplicates
-  always|records|counted]`.** Several flags at once, in any order. A contradiction (`--file-date` with
+- **`filo file set FILE... [--file-date DATE | --no-file-date] [--retention R | --no-retention] [--trigger CELL |
+  --no-trigger] [--duplicates always|records|counted]`.** (`--trigger` takes a trigger cell, `NAME` or `PERIOD after
+  NAME`; see [Triggers](triggers.md).) Several flags at once, in any order. A contradiction (`--file-date` with
   `--no-file-date`) or no flag at all is refused before anything is checked. All or nothing: if any file is
   refused, nothing is written and every refusal is listed. The combined CSV's retention rules apply unchanged: a
   period needs a `file_date` (stored, or given in the same command), so `--no-file-date` on a file whose retention is a period is
@@ -241,7 +242,7 @@ the tool for many). Replaces "Later b, setting dates in place".
     - these copies no longer count as duplicates; filo file set FILE --duplicates counted undoes it
   ```
 - **`filo file get`, the agreed output** (2026-11-20). Read-only, for scripts and quick checks. Fields are
-  `set`'s plus the read-only ones (`--file-date`, `--retention`, `--keep-until`, `--status`, `--duplicates`, `--size`,
+  `set`'s plus the read-only ones (`--file-date`, `--retention`, `--trigger`, `--keep-until`, `--status`, `--duplicates`, `--size`,
   `--modified`, `--sha256`, `--root`, `--first-seen`), printed in the order given; no `--all` (that is `show`). A
   field with no value prints as empty, never "none" (a policy may be named `none`; a script tests for empty).
   - One file, one field: the bare value, terminal or piped (`filo file get tax.pdf --retention` prints `7y`).
