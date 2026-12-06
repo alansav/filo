@@ -142,8 +142,8 @@ func TestTagKeyDisagreement(t *testing.T) {
 func TestOnceKeyGivenTwoValuesOnTwoDevices(t *testing.T) {
 	ctx := context.Background()
 	a, b := pair(t, map[string]string{"x.pdf": "x"})
-	a.tag("x.pdf", "sender:EDF", t0)
-	b.tag("x.pdf", "sender:Engie", t0)
+	a.tag("x.pdf", "sender:ZAP", t0)
+	b.tag("x.pdf", "sender:Volta", t0)
 	a.publish(t0)
 	b.publish(t0)
 	syncFilo(t, a, b)
@@ -151,18 +151,18 @@ func TestOnceKeyGivenTwoValuesOnTwoDevices(t *testing.T) {
 	for _, n := range []*node{a, b} {
 		dr := n.imp(t0.Add(time.Minute))
 		conf, _ := n.s.ConflictedFiles(ctx)
-		if got := strings.Join(n.tags("x.pdf"), " "); got != "sender:EDF sender:Engie" || dr.Conflicts != 1 ||
+		if got := strings.Join(n.tags("x.pdf"), " "); got != "sender:Volta sender:ZAP" || dr.Conflicts != 1 ||
 			strings.Join(conf[n.file("x.pdf")], " ") != "tag:sender" {
 			t.Fatalf("%s: tags %q, %d conflicts, %v", n.name, got, dr.Conflicts, conf)
 		}
 	}
-	s, _ := tags.ParseSearch("sender:engie")
+	s, _ := tags.ParseSearch("sender:volta")
 	if _, err := a.s.UntagFiles(ctx, []int64{a.file("x.pdf")}, []tags.Search{s}, t0.Add(2*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	a.publish(t0.Add(2 * time.Minute))
 	syncFilo(t, a, b)
-	if dr := b.imp(t0.Add(3 * time.Minute)); dr.Conflicts != 0 || strings.Join(b.tags("x.pdf"), " ") != "sender:EDF" {
+	if dr := b.imp(t0.Add(3 * time.Minute)); dr.Conflicts != 0 || strings.Join(b.tags("x.pdf"), " ") != "sender:ZAP" {
 		t.Fatalf("b after a removed one: %v, %d conflicts", b.tags("x.pdf"), dr.Conflicts)
 	}
 }

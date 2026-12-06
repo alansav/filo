@@ -13,7 +13,7 @@ import (
 func TestFilesCSVCovers(t *testing.T) {
 	ct := newTagTest(t)
 	filo, work := ct.filo, ct.work
-	const sep, oct = "2026-09-02 British Gas Bill.pdf", "2026-10-03 British Gas Bill.pdf"
+	const sep, oct = "2026-09-02 Acme Energy Bill.pdf", "2026-10-03 Acme Energy Bill.pdf"
 	csvPath := filepath.Join(work, "all.csv")
 	filo(ExitOK, "", false, "export", "-o", csvPath, "--no-scan")
 	editCSV(t, csvPath, accepting(setCells("covers", map[string]string{"ideas.txt": "2026-10-01..2026-10-31",

@@ -80,7 +80,7 @@ Files and tags
                            print fields of files, for scripts: --retention,
                            --keep-until …
   tag|untag FILE... TAG...
-                           give files tags, such as sender:British Gas or
+                           give files tags, such as sender:Acme Energy or
                            urgent, or remove them
   tags                     list the tags in use, with how many files have each
   tags info KEY:           show a key's definition, its values and those that do

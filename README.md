@@ -107,7 +107,7 @@ filo roots add ~/Documents              # register a directory and scan it
 filo report                             # what is there, and what needs a decision
 filo export ~/Documents -o ~/docs.csv   # every file, with its retention and tags, as CSV
 # open docs.csv in a spreadsheet: fill in retention (7y, forever, 2030-12-31, or a policy name such as bills),
-# add tags (sender:British Gas; type:bill), or change a name or directory to rename or move a file; save as CSV
+# add tags (sender:Acme Energy; type:bill), or change a name or directory to rename or move a file; save as CSV
 filo update ~/docs.csv                  # apply what you changed (it lists what it would clear, create, rename
                                         # or move, and asks)
 filo dispose                            # list the files past their retention, and delete the ones you choose
@@ -133,7 +133,7 @@ Filo's commands come in a few groups, each with its help page:
   you mark which copy to keep, and `filo duplicates apply FILE` carries it out, checking each copy again first.
 - **Files and tags** (`filo help info`, `file`, `tag`, `tags`): `filo info PATH` shows everything Filo holds about
   a file or directory; `filo file set` and `filo file get` change or print one detail; tags such as
-  `sender:British Gas` or `urgent` are given with `filo tag` and removed with `filo untag`.
+  `sender:Acme Energy` or `urgent` are given with `filo tag` and removed with `filo untag`.
 - **Finding** (`filo help find`, `indexes`): `filo find` lists files by name or tag; `filo indexes add DIR` writes
   HTML pages to browse a directory's files by tag and directory, kept up to date, which open in any browser,
   phones included.

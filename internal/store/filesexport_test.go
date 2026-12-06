@@ -131,7 +131,7 @@ func TestUpdateFiles(t *testing.T) {
 		res, err := e.s.UpdateFiles(e.ctx, []FilesRow{
 			row(2, id, it["a"], "2020-05-01", "10y", "type:bill"), // untouched
 			row(3, id, it["b"], "", "2030-01-01", "urgent"),       // both halves
-			row(4, id, it["c"], "", "", "sender:British Gas"),     // tags only
+			row(4, id, it["c"], "", "", "sender:Acme Energy"),     // tags only
 			row(5, id, it["link"], "", "forever", ""),             // retention only, a symlink
 		}, now, today, "f.csv", FilesUpdateOptions{Confirm: func(FilesPending) bool { asked = true; return true }})
 		if err != nil {
@@ -142,7 +142,7 @@ func TestUpdateFiles(t *testing.T) {
 			t.Errorf("result %+v, asked %v", res, asked)
 		}
 		if retentionOf(e, it["b"].FileID) != "2030-01-01" || e.tagList(it["b"].FileID) != "urgent" ||
-			e.tagList(it["c"].FileID) != "sender:British Gas" || retentionOf(e, it["link"].FileID) != "forever" {
+			e.tagList(it["c"].FileID) != "sender:Acme Energy" || retentionOf(e, it["link"].FileID) != "forever" {
 			t.Errorf("b %q %q, c %q, link %q", retentionOf(e, it["b"].FileID), e.tagList(it["b"].FileID),
 				e.tagList(it["c"].FileID), retentionOf(e, it["link"].FileID))
 		}

@@ -22,9 +22,9 @@ func TestIndexesGolden(t *testing.T) {
 		out.WriteString("$ filo " + title + "\n" + r.stdout + "\n")
 		return r
 	}
-	sep, oct := in("received/2026/09/2026-09-02 British Gas Bill.pdf"), in("received/2026/10/2026-10-03 British Gas Bill.pdf")
+	sep, oct := in("received/2026/09/2026-09-02 Acme Energy Bill.pdf"), in("received/2026/10/2026-10-03 Acme Energy Bill.pdf")
 	step(ExitOK, "", "indexes (none yet)", "indexes")
-	filo(ExitOK, "", false, "tag", sep, oct, "sender:British Gas", "type:bill")
+	filo(ExitOK, "", false, "tag", sep, oct, "sender:Acme Energy", "type:bill")
 	step(ExitOK, "", "indexes add received", "indexes", "add", in("received"))
 	step(ExitOK, "", "indexes add . --page tags (the root)", "indexes", "add", root, "--page", "tags")
 	step(ExitOK, "", "indexes", "indexes")
@@ -106,7 +106,7 @@ func TestIndexPagesFollowChanges(t *testing.T) {
 	if strings.Contains(page("received/index.html"), "sender") {
 		t.Fatal("a sender on the page before any file has one")
 	}
-	r := filo(ExitOK, "", false, "tag", in("received/2026/09/2026-09-02 British Gas Bill.pdf"), "sender:British Gas")
+	r := filo(ExitOK, "", false, "tag", in("received/2026/09/2026-09-02 Acme Energy Bill.pdf"), "sender:Acme Energy")
 	if r.stderr != "" {
 		t.Errorf("tag wrote to stderr: %s", r.stderr)
 	}
@@ -137,7 +137,7 @@ func TestIndexPagesFollowChanges(t *testing.T) {
 	if err := os.RemoveAll(in("received/.index")); err != nil {
 		t.Fatal(err)
 	}
-	filo(ExitOK, "", false, "untag", in("received/2026/09/2026-09-02 British Gas Bill.pdf"), "sender:")
+	filo(ExitOK, "", false, "untag", in("received/2026/09/2026-09-02 Acme Energy Bill.pdf"), "sender:")
 	if !ct.exists("received/.index/style.css") || ct.exists("received/.index/sender") {
 		t.Error("the pages were not written again after their directory went")
 	}

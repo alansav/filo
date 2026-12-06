@@ -39,36 +39,36 @@ func TestRenderFile(t *testing.T) {
 		return tm.Add(12 * time.Hour).UTC().Format(time.RFC3339)
 	}
 	kept := info.File{Shown: store.Shown{
-		FileItem: store.FileItem{RootPath: "/home/u/Documents", Path: "bills/2022-01 British Gas.pdf", Kind: "file",
+		FileItem: store.FileItem{RootPath: "/home/u/Documents", Path: "bills/2022-01 Acme Energy.pdf", Kind: "file",
 			Size: 188416, MtimeNS: mtime, Hash: "3f9a", FileDate: "2022-01-31", Retention: "bills", Policy: "bills",
 			PolicyValue: "7y", KeepUntil: "2029-01-31", ReviewedUTC: at("2026-11-14"), RuleID: 4,
 			Status: store.StatusKept},
 		Present: true, FirstSeenScan: 3, FirstSeenUTC: at("2026-11-12"), ReviewedHash: "3f9a", ReviewedBy: "update",
 		RuleDir: "bills", RulePattern: "*", LastScanUTC: at("2026-11-20"), CopiesInGroups: true,
 		Paths: []store.ShownPath{
-			{RootPath: "/home/u/Documents", Path: "bills/2022-01 British Gas.pdf", FromScan: 12, FromUTC: at("2026-11-13")},
-			{RootPath: "/home/u/Documents", Path: "inbox/british-gas.pdf", FromScan: 3, ToScan: 12,
+			{RootPath: "/home/u/Documents", Path: "bills/2022-01 Acme Energy.pdf", FromScan: 12, FromUTC: at("2026-11-13")},
+			{RootPath: "/home/u/Documents", Path: "inbox/acme-energy.pdf", FromScan: 3, ToScan: 12,
 				FromUTC: at("2026-11-12"), ToUTC: at("2026-11-13")},
-			{RootPath: "/home/u/Downloads", Path: "british-gas.pdf", FromScan: 2, ToScan: 3,
+			{RootPath: "/home/u/Downloads", Path: "acme-energy.pdf", FromScan: 2, ToScan: 3,
 				FromUTC: at("2026-11-11"), ToUTC: at("2026-11-12")},
 		},
 		Copies: []store.DupCopy{{Candidate: store.Candidate{FileItem: store.FileItem{RootPath: "/home/u/Backup",
 			Path: "bills/2022-01.pdf", KeepUntil: "2029-01-31"}}}},
-		Tags: []tags.Tag{{Key: "sender", Value: "British Gas"}, {Key: "type", Value: "bill"}},
+		Tags: []tags.Tag{{Key: "sender", Value: "Acme Energy"}, {Key: "type", Value: "bill"}},
 	}, Verify: info.VerifyMatches}
 
 	var b bytes.Buffer
 	v := view.New(view.Options{Out: &b, Home: "/home/u"})
 	renderFile(v, kept, 1, 2, "2026-11-20", false)
-	want := `[1/2] 2022-01 British Gas.pdf   kept until 2029-01-31 . 184 KiB . ~/Documents/bills
+	want := `[1/2] 2022-01 Acme Energy.pdf   kept until 2029-01-31 . 184 KiB . ~/Documents/bills
   File
-    path        ~/Documents/bills/2022-01 British Gas.pdf
+    path        ~/Documents/bills/2022-01 Acme Energy.pdf
     root        ~/Documents
     size        184 KiB
     modified    2022-02-03 09:14   unchanged since the last scan (2026-11-20)
     sha256      3f9a   content matches the register (read now)
     first seen  2026-11-12 (scan #3)
-    moved from  ~/Documents/inbox/british-gas.pdf   2026-11-12 to 2026-11-13   ... 1 more: --history
+    moved from  ~/Documents/inbox/acme-energy.pdf   2026-11-12 to 2026-11-13   ... 1 more: --history
   Retention
     status      kept
     retention   bills (7y), a policy set by rule bills/*
@@ -76,7 +76,7 @@ func TestRenderFile(t *testing.T) {
     keep_until  2029-01-31   in 2 years 2 months
     reviewed    2026-11-14, by filo update, on this content
   Tags   2 tags
-    sender:British Gas
+    sender:Acme Energy
     type:bill
   Copies   1 other file with the same content . counted as a duplicate
     ~/Backup/bills/2022-01.pdf   until 2029-01-31
@@ -88,9 +88,9 @@ func TestRenderFile(t *testing.T) {
 	b.Reset()
 	renderFile(v, kept, 1, 1, "2026-11-20", true)
 	if got := b.String(); !strings.Contains(got, `  Paths   3 paths, newest first
-    ~/Documents/bills/2022-01 British Gas.pdf   2026-11-13 to now
-    ~/Documents/inbox/british-gas.pdf   2026-11-12 to 2026-11-13
-    ~/Downloads/british-gas.pdf   2026-11-11 to 2026-11-12
+    ~/Documents/bills/2022-01 Acme Energy.pdf   2026-11-13 to now
+    ~/Documents/inbox/acme-energy.pdf   2026-11-12 to 2026-11-13
+    ~/Downloads/acme-energy.pdf   2026-11-11 to 2026-11-12
 `) || strings.Contains(got, "moved from") || strings.HasPrefix(got, "[") {
 		t.Errorf("history:\n%s", got)
 	}
@@ -102,9 +102,9 @@ func TestRenderFile(t *testing.T) {
 		info.DiskChanged, info.VerifyNotAsked
 	b.Reset()
 	renderFile(v, undated, 1, 1, "2026-11-20", false)
-	for _, w := range []string{"2022-01 British Gas.pdf   [!] needs a retention . 184 KiB",
+	for _, w := range []string{"2022-01 Acme Energy.pdf   [!] needs a retention . 184 KiB",
 		"modified    2022-02-03 09:14   [!] changed on disk since the last scan: run filo scan",
-		"status      [!] undated: no retention", "retention   none", "  Tags   2 tags\n    sender:British Gas\n"} {
+		"status      [!] undated: no retention", "retention   none", "  Tags   2 tags\n    sender:Acme Energy\n"} {
 		if !strings.Contains(b.String(), w) {
 			t.Errorf("undated lacks %q:\n%s", w, b.String())
 		}
@@ -139,7 +139,7 @@ func TestRenderFile(t *testing.T) {
 	deleted.Present, deleted.Status, deleted.DeletedUTC, deleted.GoneScan = false, "", at("2026-11-16"), 20
 	b.Reset()
 	renderFile(v, deleted, 1, 1, "2026-11-20", false)
-	for _, w := range []string{"2022-01 British Gas.pdf   deleted by filo on 2026-11-16 . 184 KiB",
+	for _, w := range []string{"2022-01 Acme Energy.pdf   deleted by filo on 2026-11-16 . 184 KiB",
 		"  Tags   2 tags . as when it was deleted\n",
 		"status      deleted by filo", "keep_until  2029-01-31\n", "modified    2022-02-03 09:14\n"} {
 		if !strings.Contains(b.String(), w) {
@@ -165,13 +165,13 @@ func TestRenderShared(t *testing.T) {
 		Shared: []info.Shared{
 			{What: "retention", Value: "1y", Device: "laptop", Decided: "2026-11-20T10:00:00Z", Conflict: true},
 			{What: "retention", Value: "10y", Device: "desktop", Decided: "2026-11-20T11:00:00Z", Conflict: true},
-			{What: "tag sender:EDF", Value: "", Device: "laptop", Decided: "2026-11-21T10:00:00Z"},
+			{What: "tag sender:ZAP", Value: "", Device: "laptop", Decided: "2026-11-21T10:00:00Z"},
 		}}
 	var b bytes.Buffer
 	renderFile(view.New(view.Options{Out: &b, Home: "/home/u"}), f, 1, 1, "2026-11-28", false)
 	out := b.String()
 	for _, want := range []string{"Shared   3 decisions . devices disagree: the safe side applies until a new decision",
-		"retention       1y", "from laptop, ", "[!] in conflict", "tag sender:EDF  removed"} {
+		"retention       1y", "from laptop, ", "[!] in conflict", "tag sender:ZAP  removed"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lacks %q:\n%s", want, out)
 		}

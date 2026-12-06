@@ -39,7 +39,7 @@ type File struct {
 // Value is one tag and its files.
 type Value struct {
 	Tag   tags.Tag
-	Page  string // its page, relative to the pages directory: "sender/british-gas-1a2b3c4d.html"
+	Page  string // its page, relative to the pages directory: "sender/acme-energy-1a2b3c4d.html"
 	Files []int  // positions in Data.Files
 }
 

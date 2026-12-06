@@ -35,9 +35,9 @@ var bills = store.TagIndex{RootPath: "/home/u/Documents", Dir: "bills", Name: "i
 func sample(t *testing.T) []store.IndexFile {
 	may := time.Date(2026, 5, 1, 23, 30, 0, 0, time.UTC)
 	fs := []store.IndexFile{
-		file(t, "bills/2026/09/gas.pdf", "2026-09-02", may, "urgent", "sender:British Gas", "type:bill"),
-		file(t, "bills/2026/10/gas.pdf", "2026-10-03", may, "sender:British Gas", "type:bill"),
-		file(t, "bills/water.pdf", "", may, "sender:Thames Water"),
+		file(t, "bills/2026/09/gas.pdf", "2026-09-02", may, "urgent", "sender:Acme Energy", "type:bill"),
+		file(t, "bills/2026/10/gas.pdf", "2026-10-03", may, "sender:Acme Energy", "type:bill"),
+		file(t, "bills/water.pdf", "", may, "sender:Riverside Water"),
 		file(t, "bills/note.txt", "", may, "type:note"),
 		file(t, "bills/scan.pdf", "2026-05-01", may),
 	}
@@ -86,8 +86,8 @@ file 2 2026-05-01 note.txt 1 tags
 file 3 2026-05-01 scan.pdf 0 tags
 file 4 2026-05-01 water.pdf 1 tags covers 2026-04-06..
 key "sender" sender "string" files 3 none [2 3]
-  sender:British Gas sender/british-gas-` + PageName(tag(t, "sender:British Gas"))[12:20] + `.html [0 1]
-  sender:Thames Water sender/thames-water-` + PageName(tag(t, "sender:Thames Water"))[13:21] + `.html [4]
+  sender:Acme Energy sender/acme-energy-` + PageName(tag(t, "sender:Acme Energy"))[12:20] + `.html [0 1]
+  sender:Riverside Water sender/riverside-water-` + PageName(tag(t, "sender:Riverside Water"))[16:24] + `.html [4]
 key "type" type "list" files 3 none [3 4]
   type:bill type/bill-` + PageName(tag(t, "type:bill"))[5:13] + `.html [0 1]
   type:note type/note-` + PageName(tag(t, "type:note"))[5:13] + `.html [2]
@@ -138,9 +138,9 @@ func TestHash(t *testing.T) {
 
 func TestPageName(t *testing.T) {
 	for _, c := range []struct{ tag, slug string }{
-		{"sender:British Gas", "british-gas-"},
-		{"sender:British-Gas", "british-gas-"},
-		{"sender:  British -- Gas!", "british-gas-"},
+		{"sender:Acme Energy", "acme-energy-"},
+		{"sender:Acme-Energy", "acme-energy-"},
+		{"sender:  Acme -- Energy!", "acme-energy-"},
 		{"sender:Café", "caf-"},
 		{"sender:東京ガス", ""},
 		{"sender:" + strings.Repeat("ab ", 30), strings.Repeat("ab-", 13) + "a-"},
@@ -153,14 +153,14 @@ func TestPageName(t *testing.T) {
 			t.Errorf("PageName(%s) = %s, want %s + 8 hex digits", c.tag, got, c.slug)
 		}
 	}
-	a, b := PageName(tag(t, "sender:British Gas")), PageName(tag(t, "sender:British-Gas"))
+	a, b := PageName(tag(t, "sender:Acme Energy")), PageName(tag(t, "sender:Acme-Energy"))
 	if a == b {
 		t.Errorf("two tags with one slug share a page: %s", a)
 	}
-	if c := PageName(tag(t, "sender:BRITISH GAS")); c != a {
+	if c := PageName(tag(t, "sender:ACME ENERGY")); c != a {
 		t.Errorf("a tag's page changes with its case: %s, %s", a, c)
 	}
-	if k := PageName(tag(t, "from:British Gas")); k == a {
+	if k := PageName(tag(t, "from:Acme Energy")); k == a {
 		t.Errorf("one value under two keys has one page name: %s", k)
 	}
 }

@@ -23,7 +23,7 @@ func TestRenderFind(t *testing.T) {
 	locked.Unreadable, locked.Links = true, 1
 	old := file(archive, "tax/2018 return.pdf", 500, 5)
 	tagged := bill
-	tagged.Tags = []tags.Tag{{Key: "sender", Value: "British Gas"}, {Key: "type", Value: "bill"}}
+	tagged.Tags = []tags.Tag{{Key: "sender", Value: "Acme Energy"}, {Key: "type", Value: "bill"}}
 	lockedTagged := locked // a bare tag that reads like a note
 	lockedTagged.Tags = []tags.Tag{{Value: "could not be read"}}
 	coveredTagged := tagged
@@ -77,7 +77,7 @@ func TestRenderFind(t *testing.T) {
 				"Found   2 files . 186 KiB . tagged sender:*gas* . ~/Documents\n" +
 				"\n" +
 				"    modified        size\n" +
-				"    2026-10-03   184 KiB   received/2026/10/gas bill.pdf   sender:British Gas; type:bill\n" +
+				"    2026-10-03   184 KiB   received/2026/10/gas bill.pdf   sender:Acme Energy; type:bill\n" +
 				"    2026-10-04   2.0 KiB   house/gas safety.pdf   could not be read; and 1 hard link, the same file\n"},
 		{"tags and filo's notes", []find.File{lockedTagged}, "", "", view.Where{Roots: []string{docs}}, "", "" +
 			"Found   1 file . 2.0 KiB . ~/Documents\n" +
@@ -90,7 +90,7 @@ func TestRenderFind(t *testing.T) {
 				"Found   2 files . 186 KiB . ~/Documents\n" +
 				"\n" +
 				"    modified        size\n" +
-				"    2026-10-03   184 KiB   received/2026/10/gas bill.pdf   sender:British Gas; type:bill   " +
+				"    2026-10-03   184 KiB   received/2026/10/gas bill.pdf   sender:Acme Energy; type:bill   " +
 				"(covers 2026-10)\n" +
 				"    2026-10-04   2.0 KiB   house/gas safety.pdf   covers 2026-10, 2026-12-14..; could not be read; " +
 				"and 1 hard link, the same file\n"},

@@ -19,9 +19,9 @@ func newFindTest(t *testing.T) *cliTest {
 		rel, content string
 		day          int
 	}{
-		{"received/2026/10/2026-10-03 British Gas Bill.pdf", "october bill", 3},
-		{"received/2026/09/2026-09-02 British Gas Bill.pdf", "september bill", 2},
-		{"house/gas safety certificate.pdf", "certificate", 14},
+		{"received/2026/10/2026-10-03 Acme Energy Bill.pdf", "october bill", 3},
+		{"received/2026/09/2026-09-02 Acme Energy Bill.pdf", "september bill", 2},
+		{"house/energy performance certificate.pdf", "certificate", 14},
 		{"notes/ideas.txt", "ideas", 20},
 		{"notes/empty.txt", "", 21},
 	}
@@ -49,7 +49,7 @@ func TestFindGolden(t *testing.T) {
 		t.Helper()
 		out.WriteString("$ filo " + title + "\n" + filo(ExitOK, "", true, args...).stdout + "\n")
 	}
-	step("find --name '*gas*'", "find", "--name", "*gas*")
+	step("find --name '*energy*'", "find", "--name", "*energy*")
 	step("find received", "find", in("received"))
 	step("find --name '*gaz*'", "find", "--name", "*gaz*")
 	step("find notes --no-scan", "find", in("notes"), "--no-scan")
@@ -87,10 +87,10 @@ func TestFindPiped(t *testing.T) {
 			t.Errorf("%s:\ngot  %q\nwant %q", what, got, want)
 		}
 	}
-	check("--name, piped", filo(ExitOK, "", false, "find", "--name", "*GAS*").stdout, ""+
-		in("house/gas safety certificate.pdf")+"\n"+
-		in("received/2026/09/2026-09-02 British Gas Bill.pdf")+"\n"+
-		in("received/2026/10/2026-10-03 British Gas Bill.pdf")+"\n")
+	check("--name, piped", filo(ExitOK, "", false, "find", "--name", "*ENERGY*").stdout, ""+
+		in("house/energy performance certificate.pdf")+"\n"+
+		in("received/2026/09/2026-09-02 Acme Energy Bill.pdf")+"\n"+
+		in("received/2026/10/2026-10-03 Acme Energy Bill.pdf")+"\n")
 	check("no --name: every file, not the symlink", filo(ExitOK, "", false, "find", in("notes")).stdout,
 		in("notes/empty.txt")+"\n"+in("notes/ideas.txt")+"\n")
 	check("nothing found", filo(ExitOK, "", false, "find", "--name", "*gaz*").stdout, "")
@@ -173,7 +173,7 @@ func TestFindRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	r = filo(ExitOK, "", true, "find", in("received"))
-	contains("gone directory", r.stdout, "  - 3 missing", "missing   received/2026/10/2026-10-03 British Gas Bill.pdf",
+	contains("gone directory", r.stdout, "  - 3 missing", "missing   received/2026/10/2026-10-03 Acme Energy Bill.pdf",
 		"Found   no files . "+ct.root+", under received/")
 
 	// A root that cannot be scanned: nothing listed, exit 1, with --no-scan as the way on.
@@ -185,18 +185,18 @@ func TestFindRefusals(t *testing.T) {
 	if err := os.Remove(second); err != nil {
 		t.Fatal(err)
 	}
-	r = filo(ExitError, "", false, "find", "--name", "*gas*")
+	r = filo(ExitError, "", false, "find", "--name", "*energy*")
 	if r.stdout != "" {
 		t.Errorf("piped, a failed scan listed:\n%s", r.stdout)
 	}
 	contains("failed root", r.stderr, "could not be scanned", "nothing listed: a root could not be scanned", "--no-scan")
-	r = filo(ExitError, "", true, "find", "--name", "*gas*")
+	r = filo(ExitError, "", true, "find", "--name", "*energy*")
 	contains("failed root, terminal", r.stdout, "not scanned: ")
 	if strings.Contains(r.stdout, "Found") {
 		t.Errorf("a failed scan listed:\n%s", r.stdout)
 	}
-	contains("failed root, --no-scan", filo(ExitOK, "", false, "find", "--name", "*safety*", "--no-scan").stdout,
-		in("house/gas safety certificate.pdf"))
+	contains("failed root, --no-scan", filo(ExitOK, "", false, "find", "--name", "*performance*", "--no-scan").stdout,
+		in("house/energy performance certificate.pdf"))
 }
 
 // TestFindTags: filo find --tag and --no-tag (docs/design/tags.md, "Finding by tag"): in a terminal each file's
@@ -204,19 +204,19 @@ func TestFindRefusals(t *testing.T) {
 func TestFindTags(t *testing.T) {
 	ct := newFindTest(t)
 	filo, in := ct.filo, ct.in
-	sep, oct := in("received/2026/09/2026-09-02 British Gas Bill.pdf"), in("received/2026/10/2026-10-03 British Gas Bill.pdf")
-	filo(ExitOK, "", false, "tag", sep, oct, "sender:British Gas", "type:bill")
+	sep, oct := in("received/2026/09/2026-09-02 Acme Energy Bill.pdf"), in("received/2026/10/2026-10-03 Acme Energy Bill.pdf")
+	filo(ExitOK, "", false, "tag", sep, oct, "sender:Acme Energy", "type:bill")
 	filo(ExitOK, "", false, "tag", oct, "urgent")
-	filo(ExitOK, "", false, "tag", in("house/gas safety certificate.pdf"), "project:house")
+	filo(ExitOK, "", false, "tag", in("house/energy performance certificate.pdf"), "project:house")
 	var out strings.Builder
 	step := func(title string, args ...string) {
 		t.Helper()
 		out.WriteString("$ filo " + title + "\n" + filo(ExitOK, "", true, args...).stdout + "\n")
 	}
-	step("find --tag 'sender:british gas' --no-scan", "find", "--tag", "sender:british gas", "--no-scan")
+	step("find --tag 'sender:acme energy' --no-scan", "find", "--tag", "sender:acme energy", "--no-scan")
 	step("find --tag type: --no-tag urgent --no-scan", "find", "--tag", "type:", "--no-tag", "urgent", "--no-scan")
 	step("find --no-tag sender: --no-scan", "find", "--no-tag", "sender:", "--no-scan")
-	step("find --name '*gas*' --tag 'project:*' --no-scan", "find", "--name", "*gas*", "--tag", "project:*",
+	step("find --name '*energy*' --tag 'project:*' --no-scan", "find", "--name", "*energy*", "--tag", "project:*",
 		"--no-scan")
 	step("find --tag type:invoice --no-scan", "find", "--tag", "type:invoice", "--no-scan")
 	golden(t, "find-tags.txt", ct.root, regexp.MustCompile(`as of the last scan, \d{4}-\d\d-\d\d \d\d:\d\d`).
@@ -242,10 +242,10 @@ func TestFindTags(t *testing.T) {
 func TestFindCovers(t *testing.T) {
 	ct := newFindTest(t)
 	filo, in := ct.filo, ct.in
-	sep, oct := in("received/2026/09/2026-09-02 British Gas Bill.pdf"), in("received/2026/10/2026-10-03 British Gas Bill.pdf")
+	sep, oct := in("received/2026/09/2026-09-02 Acme Energy Bill.pdf"), in("received/2026/10/2026-10-03 Acme Energy Bill.pdf")
 	filo(ExitOK, "", false, "file", "set", sep, "--covers", "2026-09")
 	filo(ExitOK, "", false, "file", "set", oct, "--covers", "2026-10")
-	filo(ExitOK, "", false, "file", "set", in("house/gas safety certificate.pdf"), "--covers", "2026-10-14..")
+	filo(ExitOK, "", false, "file", "set", in("house/energy performance certificate.pdf"), "--covers", "2026-10-14..")
 	var out strings.Builder
 	step := func(title string, args ...string) {
 		t.Helper()
@@ -260,7 +260,7 @@ func TestFindCovers(t *testing.T) {
 		ReplaceAllString(out.String(), "as of the last scan, <time>"))
 
 	if got, want := filo(ExitOK, "", false, "find", "--covers", "2027").stdout,
-		in("house/gas safety certificate.pdf")+"\n"; got != want {
+		in("house/energy performance certificate.pdf")+"\n"; got != want {
 		t.Errorf("piped, an open end: %q, want %q", got, want)
 	}
 	for _, tt := range []struct {

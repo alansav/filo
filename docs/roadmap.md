@@ -74,8 +74,8 @@ and getting rid of it safely when its time comes. The register is how it does th
 
 ### The goal: finding files by tags, not by directories
 Agreed 2026-11-19/20 (the "virtual file system" of commit f3b092a; not a file system, see above). Received files
-land in one simple, stable structure (`received/YYYY/MM/YYYY-MM-DD British Gas Bill for October 2026.pdf`, 17b). The
-person tags files in Filo (`sender:British Gas`, `type:bill`, `project:house sale`) and finds them by tag rather
+land in one simple, stable structure (`received/YYYY/MM/YYYY-MM-DD Acme Energy Bill for October 2026.pdf`, 17b). The
+person tags files in Filo (`sender:Acme Energy`, `type:bill`, `project:house sale`) and finds them by tag rather
 than by a directory tree, from the command line or through a list piped to standard tools. A project is a tag, and
 Filo can write a markdown note linking to its files. Tagging happens on any device: after a first pass that tags
 everything, the routine is to drop a file in the inbox, tag it, and move it to `received/YYYY/MM/`. **Everything
@@ -128,10 +128,10 @@ rest. A suggestion only, never applied on its own. Worth less since records are 
 (`00-records/YYYY/MM/`), where a directory no longer says what kind of file it holds.
 
 #### 17b. File rules (V6, C5)
-Rules on file names rather than directories: a rule matches a name pattern (`BritishGas-*-YYYYMMDD.pdf` in
-`00-inbox`) and pre-fills the export with what it proposes: the `name` (`YYYY-MM-DD British Gas Bill Period.pdf`),
+Rules on file names rather than directories: a rule matches a name pattern (`AcmeEnergy-*-YYYYMMDD.pdf` in
+`00-inbox`) and pre-fills the export with what it proposes: the `name` (`YYYY-MM-DD Acme Energy Bill Period.pdf`),
 the `directory` (`00-records/YYYY/MM`), the `file_date`, the retention and tags (also from the deferred improvements:
-rules that tag by name pattern, `*British Gas*` gives `sender:British Gas`). Nothing moves before the person has seen
+rules that tag by name pattern, `*Acme Energy*` gives `sender:Acme Energy`). Nothing moves before the person has seen
 it: they read the CSV, correct it, and `filo update` lists every rename and move and asks, as today. Absorbs 34
 (received documents, from 2026-11-19), whose convention it serves:
 - **Inbox.** One directory where everything received lands. Each file is renamed `YYYY-MM-DD sender
@@ -143,7 +143,7 @@ it: they read the CSV, correct it, and `filo update` lists every rename and move
 - **Inbox ageing.** A report line for files in the inbox longer than N days, from `first_seen_scan`, so the inbox
   does not become a new pile. Needs a root setting that marks a directory as an inbox.
 - **Default and required attributes** (added 2026-12-01; builds on the tag key definitions, `design/tags.md`). A rule
-  names `key:value` tags with a default value (`sender:British Gas`), pre-filled in the export for the person to
+  names `key:value` tags with a default value (`sender:Acme Energy`), pre-filled in the export for the person to
   correct, or keys a file must have (`period_from`, `period_to`). A missing required value is a reminder, never a
   blocker, as "new, needs a date" is: the report counts the files that lack one ("12 files need `period_from`"), the
   export shows each row's missing keys, and `filo update` refuses a row that clears one. No prompting file by file: the

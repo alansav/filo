@@ -4,7 +4,7 @@ import "testing"
 
 func TestRenames(t *testing.T) {
 	rows := []RenameRow{
-		{Root: "/home/u/Documents", Dir: "received/2026/10", Old: "Britsh Gas bill.pdf", New: "British Gas bill.pdf",
+		{Root: "/home/u/Documents", Dir: "received/2026/10", Old: "Acme Enrgy bill.pdf", New: "Acme Energy bill.pdf",
 			Symlinks: []string{"/home/u/Desktop/bill"}},
 		{Root: "/home/u/Documents", Dir: "received/2026/10", Old: "notes.txt ", New: "notes.txt",
 			Note: "only spaces changed"},
@@ -20,7 +20,7 @@ func TestRenames(t *testing.T) {
 	}{
 		{"piped", 0, 0, "" +
 			"    received/2026/10/\n" +
-			"      Britsh Gas bill.pdf  ->  British Gas bill.pdf\n" +
+			"      Acme Enrgy bill.pdf  ->  Acme Energy bill.pdf\n" +
 			"        -> the symlink ~/Desktop/bill points here and would break\n" +
 			"      \"notes.txt \"         ->  notes.txt   (only spaces changed)\n" +
 			"    ./\n" +
@@ -31,13 +31,13 @@ func TestRenames(t *testing.T) {
 			"      evil\\x1b[2K.txt      ->  fine.txt\n"},
 		{"cut", 0, 1, "" +
 			"    received/2026/10/\n" +
-			"      Britsh Gas bill.pdf  ->  British Gas bill.pdf\n" +
+			"      Acme Enrgy bill.pdf  ->  Acme Energy bill.pdf\n" +
 			"        -> the symlink ~/Desktop/bill points here and would break\n" +
 			"    ... 4 more files\n"},
 		{"narrow", 40, 1, "" +
 			"    received/2026/10/\n" +
-			"      Britsh Gas bill.pdf\n" +
-			"        ->  British Gas bill.pdf\n" +
+			"      Acme Enrgy bill.pdf\n" +
+			"        ->  Acme Energy bill.pdf\n" +
 			"        -> the symlink ~/Desktop/bill points here and would break\n" +
 			"    ... 4 more files\n"},
 	} {

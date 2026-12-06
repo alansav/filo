@@ -49,7 +49,7 @@ func TestMigrateFromV24DeducesEachKey(t *testing.T) {
 		`INSERT INTO files (id, kind, size, mtime_ns, first_seen_scan) VALUES (1, 'file', 1, 0, 1), (2, 'file', 1, 0, 1)`,
 		`INSERT INTO files (id, kind, size, mtime_ns, first_seen_scan, deleted_utc) VALUES (3, 'file', 1, 0, 1, 'x')`,
 		tag(1, "paid", "2026-01-31"), tag(2, "paid", "2025-12-01"),
-		tag(1, "sender", "British Gas"), tag(2, "sender", "EDF"),
+		tag(1, "sender", "Acme Energy"), tag(2, "sender", "ZAP"),
 		tag(1, "due", "2026-01-01"), tag(2, "due", "soon"),
 		tag(1, "project", "a"), tag(1, "project", "b"), tag(2, "project", "a"),
 		tag(1, "ref", "2026-02-01"), tag(3, "ref", "abc"), // the deleted file's value is not counted
@@ -128,7 +128,7 @@ func TestTagWritesDeduceNewKeys(t *testing.T) {
 	t.Run("filo tag", func(t *testing.T) {
 		e, k := setup(t)
 		a, b := k["a"].FileID, k["b"].FileID
-		tagFiles(e, []int64{a, b}, "paid:2026-01-31", "sender:EDF", "urgent")
+		tagFiles(e, []int64{a, b}, "paid:2026-01-31", "sender:ZAP", "urgent")
 		tagFiles(e, []int64{a}, "project:x", "project:y", "due:2026-01-01", "due:soon")
 		check(e, "due string several; paid date; project string several; sender string")
 		tagFiles(e, []int64{k["c"].FileID}, "paid:later") // a key with a definition keeps it
@@ -172,14 +172,14 @@ func TestTagWritesDeduceNewKeys(t *testing.T) {
 		nf := f("d", "hd")
 		nf.Tags = []tags.Tag{mustTag(t, "paid:2026-01-31")}
 		e.apply(Changes{New: []NewFile{nf}})
-		if _, err := e.s.JournalTag(e.ctx, k["a"].FileID, mustTag(t, "sender:EDF"), true, tagNow); err != nil {
+		if _, err := e.s.JournalTag(e.ctx, k["a"].FileID, mustTag(t, "sender:ZAP"), true, tagNow); err != nil {
 			t.Fatal(err)
 		}
 		id, _ := e.filesExport("2026-11-27", tagNow)
 		e.updateTags([]TagRow{{Line: 2, ExportID: id, FileID: k["b"].FileID, Tags: cell(t, "kind:a; kind:b")}}, false,
 			nil)
 		check(e, "kind string several; paid date; sender string")
-		if _, err := e.s.JournalTag(e.ctx, k["a"].FileID, mustTag(t, "sender:EDF"), false, tagNow); err != nil {
+		if _, err := e.s.JournalTag(e.ctx, k["a"].FileID, mustTag(t, "sender:ZAP"), false, tagNow); err != nil {
 			t.Fatal(err)
 		}
 		id, _ = e.filesExport("2026-11-27", tagNow) // b's tags changed since the first
@@ -250,14 +250,14 @@ func TestTagWritesCheckDefinitions(t *testing.T) {
 		e.apply(Changes{New: []NewFile{f("a", "ha"), f("b", "hb")}})
 		k := e.known()
 		a, b := k["a"].FileID, k["b"].FileID
-		for id, ts := range map[int64]string{a: "paid:2026-01-31; sender:EDF; ref:x", b: "paid:2026-02-01; ref:y"} {
+		for id, ts := range map[int64]string{a: "paid:2026-01-31; sender:ZAP; ref:x", b: "paid:2026-02-01; ref:y"} {
 			if _, err := e.s.TagFiles(e.ctx, []int64{id}, cell(t, ts), tagNow); err != nil {
 				t.Fatal(err)
 			}
 		}
 		return e, a, b
 	}
-	const before = "paid:2026-01-31 |, paid:2026-02-01 |, ref:x |, ref:y |, sender:EDF |"
+	const before = "paid:2026-01-31 |, paid:2026-02-01 |, ref:x |, ref:y |, sender:ZAP |"
 	unchanged := func(e *reviewEnv) {
 		e.t.Helper()
 		if got, _ := e.tagLines(); got != before {
@@ -273,7 +273,7 @@ func TestTagWritesCheckDefinitions(t *testing.T) {
 		}
 		want := []Misfit{{Why: "paid:soon is not a date (YYYY-MM-DD)"},
 			{FileID: a, Why: "paid: is once per file and the file has paid:2026-01-31"},
-			{FileID: a, Why: "sender: is once per file and the file has sender:EDF"},
+			{FileID: a, Why: "sender: is once per file and the file has sender:ZAP"},
 			{FileID: b, Why: "paid: is once per file and the file has paid:2026-02-01"}}
 		if fmt.Sprint(misfitsOf(t, e, res.Misfits)) != fmt.Sprint(want) || len(res.Changed) != 0 {
 			t.Errorf("TagFiles = %+v, want misfits %v and no change", res, want)
@@ -287,14 +287,14 @@ func TestTagWritesCheckDefinitions(t *testing.T) {
 
 	t.Run("checked before a new file is registered", func(t *testing.T) {
 		e, a, _ := setup(t)
-		got, err := e.s.CheckTags(e.ctx, []int64{a, 0}, cell(t, "paid:soon; sender:Bank; sender:Engie"))
+		got, err := e.s.CheckTags(e.ctx, []int64{a, 0}, cell(t, "paid:soon; sender:Bank; sender:Volta"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		want := []Misfit{{Why: "paid:soon is not a date (YYYY-MM-DD)"},
 			{FileID: a, Why: "paid: is once per file and the file has paid:2026-01-31"},
-			{FileID: a, Why: "sender: is once per file and the file has sender:EDF"},
-			{Why: "sender: is once per file, not both sender:Bank and sender:Engie"}}
+			{FileID: a, Why: "sender: is once per file and the file has sender:ZAP"},
+			{Why: "sender: is once per file, not both sender:Bank and sender:Volta"}}
 		if fmt.Sprint(misfitsOf(t, e, got)) != fmt.Sprint(want) {
 			t.Errorf("CheckTags = %v, want %v", misfitsOf(t, e, got), want)
 		}
@@ -311,7 +311,7 @@ func TestTagWritesCheckDefinitions(t *testing.T) {
 		if err != nil || len(res.Misfits) > 0 || !res.Changed[a] {
 			t.Fatalf("TagNewFiles = %+v, %v", res, err)
 		}
-		if got, _ := e.tagLines(); !strings.Contains(got, "sender:Bank |, sender:EDF |") {
+		if got, _ := e.tagLines(); !strings.Contains(got, "sender:Bank |, sender:ZAP |") {
 			t.Errorf("tags = %q, want both senders", got)
 		}
 	})
@@ -320,14 +320,14 @@ func TestTagWritesCheckDefinitions(t *testing.T) {
 		e, a, b := setup(t)
 		id, _ := e.filesExport("2026-11-27", tagNow)
 		res := e.updateTags([]TagRow{
-			{Line: 2, ExportID: id, FileID: a, Tags: cell(t, "paid:31/01/2026; sender:EDF; sender:Bank; ref:x")},
+			{Line: 2, ExportID: id, FileID: a, Tags: cell(t, "paid:31/01/2026; sender:ZAP; sender:Bank; ref:x")},
 			{Line: 3, ExportID: id, FileID: b, Tags: cell(t, "paid:2026-03-01; ref:y")}, // a once key's value replaced
 		}, false, func(FilesPending) bool { return true })
 		if len(res.Refusals) != 1 || res.Refusals[0].Line != 2 || res.Refusals[0].Reason.Text !=
-			"paid:31/01/2026 is not a date (YYYY-MM-DD); sender: is once per file and the file has sender:EDF" {
+			"paid:31/01/2026 is not a date (YYYY-MM-DD); sender: is once per file and the file has sender:ZAP" {
 			t.Errorf("refusals = %+v", res.Refusals)
 		}
-		if got, _ := e.tagLines(); got != "paid:2026-01-31 |, paid:2026-03-01 |, ref:x |, ref:y |, sender:EDF |" {
+		if got, _ := e.tagLines(); got != "paid:2026-01-31 |, paid:2026-03-01 |, ref:x |, ref:y |, sender:ZAP |" {
 			t.Errorf("tags = %q", got)
 		}
 	})
@@ -352,7 +352,7 @@ func TestTagWritesCheckDefinitions(t *testing.T) {
 				{FileID: a, Why: "paid: is once per file and the file has paid:2026-01-31"},
 				{Why: "paid:y is not a date (YYYY-MM-DD)"},
 				{FileID: e.known()["b"].FileID, Why: "paid: is once per file and the file has paid:2026-02-01"}}},
-			{"ref:x", "sender:Bank", []Misfit{{FileID: a, Why: "sender: is once per file and the file has sender:EDF"}}},
+			{"ref:x", "sender:Bank", []Misfit{{FileID: a, Why: "sender: is once per file and the file has sender:ZAP"}}},
 		} {
 			if res := rename(tt.from, tt.to); fmt.Sprint(misfitsOf(t, e, res.Misfits)) != fmt.Sprint(tt.want) || res.Applied {
 				t.Errorf("rename %s to %s = %+v, want misfits %v", tt.from, tt.to, res, tt.want)

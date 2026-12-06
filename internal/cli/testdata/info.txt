@@ -1,8 +1,8 @@
-$ filo info <root>/bills/2022-01 British Gas.pdf <root>/bills/2025-03 Water.pdf <root>/notes.txt
+$ filo info <root>/bills/2022-01 Acme Energy.pdf <root>/bills/2025-03 Water.pdf <root>/notes.txt
 
-[1/3] 2022-01 British Gas.pdf   kept until 2029-01-31 . 8 B . <root>/bills
+[1/3] 2022-01 Acme Energy.pdf   kept until 2029-01-31 . 8 B . <root>/bills
   File
-    path        <root>/bills/2022-01 British Gas.pdf
+    path        <root>/bills/2022-01 Acme Energy.pdf
     root        <root>
     size        8 B
     modified    <time>   unchanged since the last scan (<today>)

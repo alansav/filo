@@ -48,7 +48,7 @@ func TestTagSummary(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tag("a", "type:bill", "sender:British Gas")
+	tag("a", "type:bill", "sender:Acme Energy")
 	tag("b", "Type:Bill", "urgent")
 	tag("gone", "project:x")
 	tag("del", "project:old", "urgent")
@@ -57,7 +57,7 @@ func TestTagSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, sum := e.tagLines()
-	if want := "urgent |, project:x |, sender:British Gas |, type:bill ||"; got != want {
+	if want := "urgent |, project:x |, sender:Acme Energy |, type:bill ||"; got != want {
 		t.Errorf("tags = %q, want %q", got, want)
 	}
 	if sum.Tagged != 3 || sum.Untagged != 2 { // a, b, gone (missing); c and plain
@@ -89,32 +89,32 @@ func TestRenameTag(t *testing.T) {
 		err       error
 		otherwise string // the error's text, when not one of ours
 	}{
-		{"a typo in the value", "sender:british gaz", "sender:British Gas", "sender:British Gas |||, type:bill ||",
+		{"a typo in the value", "sender:acme enrgy", "sender:Acme Energy", "sender:Acme Energy |||, type:bill ||",
 			1, 0, 0, 2, nil, ""},
-		{"into a tag the files have, merging", "type:bill", "sender:British Gas",
-			"sender:British Gas ||, sender:british gaz |", 2, 2, 0, 2, nil, ""},
-		{"only the case", "type:bill", "type:Bill", "sender:British Gas ||, sender:british gaz |, type:Bill ||",
+		{"into a tag the files have, merging", "type:bill", "sender:Acme Energy",
+			"sender:Acme Energy ||, sender:acme enrgy |", 2, 2, 0, 2, nil, ""},
+		{"only the case", "type:bill", "type:Bill", "sender:Acme Energy ||, sender:acme enrgy |, type:Bill ||",
 			2, 0, 0, 0, nil, ""},
-		{"a key", "type:", "kind:", "kind:bill ||, sender:British Gas ||, sender:british gaz |", 2, 0, 0, 0, nil, ""},
+		{"a key", "type:", "kind:", "kind:bill ||, sender:Acme Energy ||, sender:acme enrgy |", 2, 0, 0, 0, nil, ""},
 		{"a key into one in use, merging", "sender:", "type:",
-			"type:bill ||, type:British Gas ||, type:british gaz |", 3, 0, 0, 2, nil, ""},
-		{"a bare tag to a keyed one", "type:bill", "bill", "bill ||, sender:British Gas ||, sender:british gaz |",
+			"type:Acme Energy ||, type:acme enrgy |, type:bill ||", 3, 0, 0, 2, nil, ""},
+		{"a bare tag to a keyed one", "type:bill", "bill", "bill ||, sender:Acme Energy ||, sender:acme enrgy |",
 			2, 0, 0, 0, nil, ""},
 		{"nothing has it", "type:invoice", "type:bill", "", 0, 0, 0, 0, ErrNoSuchTag, ""},
 		{"no key has it", "colour:", "color:", "", 0, 0, 0, 0, ErrNoSuchTag, ""},
-		{"the same tag", "type:bill", "type:bill", "sender:British Gas ||, sender:british gaz |, type:bill ||",
+		{"the same tag", "type:bill", "type:bill", "sender:Acme Energy ||, sender:acme enrgy |, type:bill ||",
 			0, 0, 0, 0, nil, ""},
 		{"a key and a tag", "type:", "kind:bill", "", 0, 0, 0, 0, nil, "give both as key:"},
-		{"respelling a file that had the new tag in another spelling", "sender:british gaz", "sender:BRITISH GAS",
-			"sender:BRITISH GAS |||, type:bill ||", 1, 0, 2, 2, nil, ""},
+		{"respelling a file that had the new tag in another spelling", "sender:acme enrgy", "sender:ACME ENERGY",
+			"sender:ACME ENERGY |||, type:bill ||", 1, 0, 2, 2, nil, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			e := newReviewEnv(t)
 			e.apply(Changes{New: []NewFile{f("a", "ha"), f("b", "hb"), f("c", "hc")}})
 			k := e.known()
-			for rel, ts := range map[string][]string{"a": {"sender:British Gas", "type:bill"},
-				"b": {"sender:British Gas", "type:bill"}, "c": {"sender:british gaz"}} {
+			for rel, ts := range map[string][]string{"a": {"sender:Acme Energy", "type:bill"},
+				"b": {"sender:Acme Energy", "type:bill"}, "c": {"sender:acme enrgy"}} {
 				var add []tags.Tag
 				for _, s := range ts {
 					add = append(add, mustTag(t, s))

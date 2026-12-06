@@ -15,7 +15,7 @@ func TestGuardCell(t *testing.T) {
 		tags []tags.Tag
 		cell string
 	}{
-		{[]tags.Tag{{Key: "sender", Value: "British Gas"}, {Key: "type", Value: "bill"}}, "sender:British Gas; type:bill"},
+		{[]tags.Tag{{Key: "sender", Value: "Acme Energy"}, {Key: "type", Value: "bill"}}, "sender:Acme Energy; type:bill"},
 		{[]tags.Tag{{Value: "-draft"}}, "'-draft"},
 		{[]tags.Tag{{Value: "'-quoted"}}, "''-quoted"},
 		{nil, ""},

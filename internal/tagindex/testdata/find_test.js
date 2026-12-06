@@ -11,8 +11,8 @@ const data = {
   title: 'Files',
   browse: '.index/index.html',
   tags: [
-    { k: 'sender', v: 'British Gas', p: 'sender/british-gas-1.html' }, // 0
-    { k: 'sender', v: 'EDF', p: 'sender/edf-2.html' }, // 1
+    { k: 'sender', v: 'Acme Energy', p: 'sender/acme-energy-1.html' }, // 0
+    { k: 'sender', v: 'ZAP', p: 'sender/zap-2.html' }, // 1
     { k: 'type', v: 'bill', p: 'type/bill-3.html' }, // 2
     { k: 'type', v: 'letter', p: 'type/letter-4.html' }, // 3
     { k: '', v: 'urgent', p: '_/urgent-5.html' }, // 4
@@ -21,7 +21,7 @@ const data = {
   files: [
     { n: 'gas-oct.pdf', d: 'received/2026/10', h: './received/2026/10/gas-oct.pdf', t: '2026-10-03', g: [0, 2, 4],
       c: { f: '2026-10-01', t: '2026-10-31', s: '2026-10' } },
-    { n: 'edf-sep.pdf', d: 'received/2026/09', h: './received/2026/09/edf-sep.pdf', t: '2026-09-12', g: [1, 2, 5] },
+    { n: 'zap-sep.pdf', d: 'received/2026/09', h: './received/2026/09/zap-sep.pdf', t: '2026-09-12', g: [1, 2, 5] },
     { n: 'gas-sep.pdf', d: 'received/2026/09', h: './received/2026/09/gas-sep.pdf', t: '2026-09-02', g: [0, 2, 5],
       c: { f: '2026-09-01', t: '2026-09-30', s: '2026-09' } },
     { n: 'Welcome Letter.pdf', d: 'received/2025', h: './received/2025/Welcome%20Letter.pdf', t: '2025-01-05', g: [0, 3],
@@ -37,19 +37,19 @@ const state = (s) => Object.assign(Find.emptyState(), s);
 test('matches: values of one key match either way, keys and bare tags must all match', () => {
   const cases = [
     { name: 'nothing selected: every file, newest first', s: {},
-      want: ['gas-oct.pdf', 'edf-sep.pdf', 'gas-sep.pdf', 'Welcome Letter.pdf', 'notes.txt'] },
-    { name: 'one tag', s: { tags: [1] }, want: ['edf-sep.pdf'] },
+      want: ['gas-oct.pdf', 'zap-sep.pdf', 'gas-sep.pdf', 'Welcome Letter.pdf', 'notes.txt'] },
+    { name: 'one tag', s: { tags: [1] }, want: ['zap-sep.pdf'] },
     { name: 'two values of one key: either', s: { tags: [0, 1] },
-      want: ['gas-oct.pdf', 'edf-sep.pdf', 'gas-sep.pdf', 'Welcome Letter.pdf'] },
+      want: ['gas-oct.pdf', 'zap-sep.pdf', 'gas-sep.pdf', 'Welcome Letter.pdf'] },
     { name: 'two keys: both', s: { tags: [0, 3] }, want: ['Welcome Letter.pdf'] },
-    { name: 'either sender, and a bill', s: { tags: [0, 1, 2] }, want: ['gas-oct.pdf', 'edf-sep.pdf', 'gas-sep.pdf'] },
+    { name: 'either sender, and a bill', s: { tags: [0, 1, 2] }, want: ['gas-oct.pdf', 'zap-sep.pdf', 'gas-sep.pdf'] },
     { name: 'two bare tags: both', s: { tags: [4, 5] }, want: [] },
     { name: 'a bare tag and a key', s: { tags: [5, 0] }, want: ['gas-sep.pdf'] },
     { name: 'a directory and those under it', s: { dir: 'received/2026' },
-      want: ['gas-oct.pdf', 'edf-sep.pdf', 'gas-sep.pdf'] },
+      want: ['gas-oct.pdf', 'zap-sep.pdf', 'gas-sep.pdf'] },
     { name: 'a directory is not a prefix of a name', s: { dir: 'received/202' }, want: [] },
     { name: 'search on the name, ignoring case', s: { q: 'WELCOME' }, want: ['Welcome Letter.pdf'] },
-    { name: 'search on the directory', s: { q: '2026/09' }, want: ['edf-sep.pdf', 'gas-sep.pdf'] },
+    { name: 'search on the directory', s: { q: '2026/09' }, want: ['zap-sep.pdf', 'gas-sep.pdf'] },
     { name: 'every word must match', s: { q: 'gas  sep' }, want: ['gas-sep.pdf'] },
     { name: 'all together', s: { tags: [0], dir: 'received', q: 'gas' }, want: ['gas-oct.pdf', 'gas-sep.pdf'] },
   ];
@@ -98,46 +98,46 @@ test('matches by cover: files whose cover overlaps, open ends reaching as far as
   // The cover narrows the counts and the directories as a tag does.
   const view = (fs) => fs.map((k) => k.key + ' ' + k.values.map((v) => v.label + '=' + v.count).join(','));
   assert.deepEqual(view(Find.facets(model, state({ covers: '2026-10' }))), [
-    'sender sender:British Gas=2',
+    'sender sender:Acme Energy=2',
     'type type:bill=1,type:letter=1',
     ' urgent=1',
   ]);
   assert.deepEqual(Find.subdirs(model, state({ dir: 'received', covers: '2026-09' })).map((d) => d.dir + '=' + d.count),
     ['received/2025=1', 'received/2026=1']);
-  assert.deepEqual(Find.suggest(model, state({ covers: '2026-10' }), 'edf', 8), [], 'EDF sent nothing covering October');
+  assert.deepEqual(Find.suggest(model, state({ covers: '2026-10' }), 'zap', 8), [], 'ZAP sent nothing covering October');
 });
 
 test('facets: counts narrow, other values of a selected key stay offered, selected tags are left out', () => {
   const view = (fs) => fs.map((k) => k.key + ' ' + k.values.map((v) => v.label + '=' + v.count).join(','));
   assert.deepEqual(view(Find.facets(model, state({}))), [
-    'sender sender:British Gas=3,sender:EDF=1',
+    'sender sender:Acme Energy=3,sender:ZAP=1',
     'type type:bill=3,type:letter=1',
     ' paid=2,urgent=1',
   ]);
-  // sender:EDF selected: EDF is a chip; British Gas still offered (counted as if no sender were chosen); the other
-  // keys counted among EDF's files.
+  // sender:ZAP selected: ZAP is a chip; Acme Energy still offered (counted as if no sender were chosen); the other
+  // keys counted among ZAP's files.
   assert.deepEqual(view(Find.facets(model, state({ tags: [1] }))), [
-    'sender sender:British Gas=3',
+    'sender sender:Acme Energy=3',
     'type type:bill=1',
     ' paid=1',
   ]);
   // A search narrows the counts too; a key with nothing left is left out.
   assert.deepEqual(view(Find.facets(model, state({ q: 'welcome' }))), [
-    'sender sender:British Gas=1',
+    'sender sender:Acme Energy=1',
     'type type:letter=1',
   ]);
 });
 
 test('suggest: labels holding the text, among what is offered, most files first, at most the limit', () => {
   const labels = (vs) => vs.map((v) => v.label);
-  assert.deepEqual(labels(Find.suggest(model, state({}), 'gas', 8)), ['sender:British Gas']);
+  assert.deepEqual(labels(Find.suggest(model, state({}), 'energy', 8)), ['sender:Acme Energy']);
   // The key is part of the label: typing a key lists its values.
-  assert.deepEqual(labels(Find.suggest(model, state({}), 'SENDER', 8)), ['sender:British Gas', 'sender:EDF']);
+  assert.deepEqual(labels(Find.suggest(model, state({}), 'SENDER', 8)), ['sender:Acme Energy', 'sender:ZAP']);
   assert.deepEqual(labels(Find.suggest(model, state({}), 'E', 8)),
-    ['sender:British Gas', 'type:bill', 'sender:EDF', 'type:letter', 'urgent']);
-  assert.deepEqual(labels(Find.suggest(model, state({}), 'e', 1)), ['sender:British Gas']);
+    ['sender:Acme Energy', 'type:bill', 'sender:ZAP', 'type:letter', 'urgent']);
+  assert.deepEqual(labels(Find.suggest(model, state({}), 'e', 1)), ['sender:Acme Energy']);
   assert.deepEqual(labels(Find.suggest(model, state({}), '  ', 8)), []);
-  assert.deepEqual(labels(Find.suggest(model, state({ tags: [1] }), 'letter', 8)), [], 'EDF sent no letter');
+  assert.deepEqual(labels(Find.suggest(model, state({ tags: [1] }), 'letter', 8)), [], 'ZAP sent no letter');
   assert.deepEqual(labels(Find.suggest(model, state({ tags: [3] }), 'bill', 8)), ['type:bill'],
     'another value of a selected key is still offered');
 });
@@ -149,7 +149,7 @@ test('searchable and keyValues: a date or string key is searched for its values,
   assert.equal(Find.searchable(model, 'toString'), false, 'a key with no type, named as an object property');
   const sender = Find.facets(model, state({})).find((k) => k.key === 'sender');
   assert.deepEqual(Find.keyValues(model, sender, '', 20), [], 'nothing before something is typed');
-  assert.deepEqual(Find.keyValues(model, sender, ' GAS ', 20).map((v) => v.value), ['British Gas']);
+  assert.deepEqual(Find.keyValues(model, sender, ' ENERGY ', 20).map((v) => v.value), ['Acme Energy']);
   const dated = Find.prepare({
     title: 'Files', browse: '', types: { received: 'date' },
     tags: [
@@ -179,7 +179,7 @@ test('subdirs: the directories directly under the chosen one holding selected fi
 test('the address: written and read back; unknown tags and directories ignored; read only as text', () => {
   const s = state({ tags: [0, 2], dir: 'received/2026', q: 'gas & co' });
   const hash = Find.formatAddress(model, s);
-  assert.equal(hash, '#tag=sender%3ABritish+Gas&tag=type%3Abill&dir=received%2F2026&q=gas+%26+co');
+  assert.equal(hash, '#tag=sender%3AAcme+Energy&tag=type%3Abill&dir=received%2F2026&q=gas+%26+co');
   assert.deepEqual(Find.parseAddress(model, hash), s);
   assert.equal(Find.formatAddress(model, Find.emptyState()), '');
   assert.deepEqual(Find.parseAddress(model, ''), Find.emptyState());
@@ -275,21 +275,21 @@ test('the page: drawn from the data, and the box, a suggestion, a chip and the a
   assert.match($('chips').text(), /type: bill/);
   // Typing in the box searches and suggests.
   $('q').focus();
-  $('q').value = 'edf';
+  $('q').value = 'zap';
   $('q').fire('input');
   assert.equal($('counts').textContent, '1 of 5 files \u00b7 6 tags');
-  assert.equal(dom.loc.hash, '#tag=type%3Abill&q=edf');
+  assert.equal(dom.loc.hash, '#tag=type%3Abill&q=zap');
   const suggested = $('suggest').all((e) => e.tagName === 'button');
   assert.equal($('suggest').hidden, false);
-  assert.match(suggested[0].text(), /sender:EDF/);
+  assert.match(suggested[0].text(), /sender:ZAP/);
   // Tapping the suggestion adds the tag and clears the box.
   suggested[0].fire('click');
   assert.equal($('q').value, '');
   assert.equal($('counts').textContent, '1 of 5 files \u00b7 6 tags');
-  assert.equal(dom.loc.hash, '#tag=type%3Abill&tag=sender%3AEDF');
+  assert.equal(dom.loc.hash, '#tag=type%3Abill&tag=sender%3AZAP');
   // Removing a chip; going into a directory.
   $('chips').children[0].fire('click');
-  assert.equal(dom.loc.hash, '#tag=sender%3AEDF');
+  assert.equal(dom.loc.hash, '#tag=sender%3AZAP');
   $('subdirs').all((e) => e.tagName === 'button')[0].fire('click');
   assert.match(dom.loc.hash, /dir=received/);
   // A string key opens to a search box offering its values as the person types; a list key to its values.
@@ -304,15 +304,15 @@ test('the page: drawn from the data, and the box, a suggestion, a chip and the a
   senderBox.value = 'xyz';
   senderBox.fire('input');
   assert.equal(details[0].all((e) => e.className === 'empty')[0].hidden, false, 'says no value holds it');
-  senderBox.value = 'edf';
+  senderBox.value = 'zap';
   senderBox.fire('input');
   const offered = details[0].all((e) => e.tagName === 'button');
   assert.equal(offered.length, 1);
-  assert.match(offered[0].text(), /EDF/);
+  assert.match(offered[0].text(), /ZAP/);
   offered[0].fire('click');
-  assert.match(dom.loc.hash, /tag=sender%3AEDF/, 'the value offered is added');
+  assert.match(dom.loc.hash, /tag=sender%3AZAP/, 'the value offered is added');
   const again = $('keys').all((e) => e.tagName === 'details')[0].all((e) => e.tagName === 'input')[0];
-  assert.equal(again.value, 'edf', 'the typed text is kept when the page is drawn again');
+  assert.equal(again.value, 'zap', 'the typed text is kept when the page is drawn again');
 
   // A result's name previews it: a PDF in the browser's PDF viewer, a .txt in a frame with scripts off; one the
   // browser cannot show says so; Open links to the file; Close (or Escape) empties the pane.
@@ -345,14 +345,14 @@ test('the page: drawn from the data, and the box, a suggestion, a chip and the a
   dom.win.listeners.get('hashchange')();
   assert.equal($('counts').textContent, '1 of 5 files \u00b7 6 tags');
   assert.equal($('q').value, 'welcome');
-  // A tag no file name holds is still suggested: typing 'british' finds sender:British Gas, though no name holds it.
+  // A tag no file name holds is still suggested: typing 'acme' finds sender:Acme Energy, though no name holds it.
   dom.loc.hash = '';
   dom.win.listeners.get('hashchange')();
   $('q').focus();
-  $('q').value = 'british';
+  $('q').value = 'acme';
   $('q').fire('input');
   assert.equal($('counts').textContent, '0 of 5 files \u00b7 6 tags');
-  assert.match($('suggest').all((e) => e.tagName === 'button')[0].text(), /sender:British Gas/);
+  assert.match($('suggest').all((e) => e.tagName === 'button')[0].text(), /sender:Acme Energy/);
 
   // Covers: a WHEN that does not read as one says so and changes nothing; one that does becomes a chip, kept in the
   // address, and the rows show each file's cover; removing the chip shows every file again.

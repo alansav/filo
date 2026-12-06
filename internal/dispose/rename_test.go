@@ -56,24 +56,24 @@ func TestRename(t *testing.T) {
 		failed bool
 		want   string // a word the reason holds
 	}{
-		{name: "renamed", to: "British Gas bill.pdf", done: true},
-		{name: "case only", to: "Britsh gas bill.pdf", done: true},
-		{name: "a space removed", to: "Britsh Gas bill.pdf ", done: true},
+		{name: "renamed", to: "Acme Energy bill.pdf", done: true},
+		{name: "case only", to: "Acme enrgy bill.pdf", done: true},
+		{name: "a space removed", to: "Acme Enrgy bill.pdf ", done: true},
 		{name: "a name taken on disk", to: "taken.pdf", want: "already exists",
 			setup: func(t *testing.T, root string) { write(t, filepath.Join(root, "d", "taken.pdf"), "other") }},
 		{name: "edited since the last scan", to: "x.pdf", want: "changed since the last scan",
 			setup: func(t *testing.T, root string) {
-				write(t, filepath.Join(root, "d", "Britsh Gas bill.pdf"), "longer content")
+				write(t, filepath.Join(root, "d", "Acme Enrgy bill.pdf"), "longer content")
 			}},
 		{name: "gone", to: "x.pdf", want: "changed since the last scan",
 			setup: func(t *testing.T, root string) {
-				if err := os.Remove(filepath.Join(root, "d", "Britsh Gas bill.pdf")); err != nil {
+				if err := os.Remove(filepath.Join(root, "d", "Acme Enrgy bill.pdf")); err != nil {
 					t.Fatal(err)
 				}
 			}},
 		{name: "replaced by a new file of the same size", to: "x.pdf", want: "changed since the last scan",
 			setup: func(t *testing.T, root string) {
-				p := filepath.Join(root, "d", "Britsh Gas bill.pdf")
+				p := filepath.Join(root, "d", "Acme Enrgy bill.pdf")
 				fi, _ := os.Lstat(p)
 				write(t, p+".new", "bill")
 				if err := os.Chtimes(p+".new", fi.ModTime(), fi.ModTime()); err != nil {
@@ -96,8 +96,8 @@ func TestRename(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := canonicalTemp(t)
-			write(t, filepath.Join(root, "d", "Britsh Gas bill.pdf"), "bill")
-			c := candidate(t, root, filepath.Join("d", "Britsh Gas bill.pdf"))
+			write(t, filepath.Join(root, "d", "Acme Enrgy bill.pdf"), "bill")
+			c := candidate(t, root, filepath.Join("d", "Acme Enrgy bill.pdf"))
 			if tc.setup != nil {
 				tc.setup(t, root)
 			}
@@ -122,7 +122,7 @@ func TestRename(t *testing.T) {
 			if len(entries) != 1 {
 				t.Errorf("directory holds %d entries, want the one file under its new name", len(entries))
 			}
-			if len(rec.names) != 1 || rec.names[0] != "d/Britsh Gas bill.pdf -> d/"+tc.to {
+			if len(rec.names) != 1 || rec.names[0] != "d/Acme Enrgy bill.pdf -> d/"+tc.to {
 				t.Errorf("recorded %v", rec.names)
 			}
 		})

@@ -96,28 +96,28 @@ func TestTagFiles(t *testing.T) {
 	a, b, c := k["a"].FileID, k["b"].FileID, k["c"].FileID
 
 	res, err := e.s.TagFiles(e.ctx, []int64{a, b},
-		[]tags.Tag{mustTag(t, "sender:British Gas"), mustTag(t, "type:bill"), mustTag(t, "TYPE:Bill")}, tagNow)
+		[]tags.Tag{mustTag(t, "sender:Acme Energy"), mustTag(t, "type:bill"), mustTag(t, "TYPE:Bill")}, tagNow)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(res.Changed) != 2 || len(res.Respelled) != 1 || res.Respelled[0].Spelled.Value != "bill" {
 		t.Errorf("first tagging: %+v", res) // TYPE:Bill is type:bill, typed first
 	}
-	if got := e.tagList(a); got != "sender:British Gas; type:bill" {
+	if got := e.tagList(a); got != "sender:Acme Energy; type:bill" {
 		t.Errorf("a's tags = %q", got)
 	}
 
 	t.Run("the first spelling is the tag's", func(t *testing.T) {
-		res, err := e.s.TagFiles(e.ctx, []int64{c}, []tags.Tag{mustTag(t, "sender:british gas"), mustTag(t, "urgent")},
+		res, err := e.s.TagFiles(e.ctx, []int64{c}, []tags.Tag{mustTag(t, "sender:acme energy"), mustTag(t, "urgent")},
 			tagNow)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := e.tagList(c); got != "urgent; sender:British Gas" {
+		if got := e.tagList(c); got != "urgent; sender:Acme Energy" {
 			t.Errorf("c's tags = %q", got)
 		}
-		if len(res.Respelled) != 1 || res.Respelled[0].Typed.Value != "british gas" ||
-			res.Respelled[0].Spelled.Value != "British Gas" {
+		if len(res.Respelled) != 1 || res.Respelled[0].Typed.Value != "acme energy" ||
+			res.Respelled[0].Spelled.Value != "Acme Energy" {
 			t.Errorf("Respelled = %+v", res.Respelled)
 		}
 	})
@@ -131,7 +131,7 @@ func TestTagFiles(t *testing.T) {
 		if e.s.changed {
 			t.Error("a tagging that changed nothing was noted as a change")
 		}
-		if got := e.tagList(a); got != "sender:British Gas; type:bill" {
+		if got := e.tagList(a); got != "sender:Acme Energy; type:bill" {
 			t.Errorf("a's tags = %q", got)
 		}
 	})
@@ -141,7 +141,7 @@ func TestTagFiles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := e.tagList(c); got != "urgent; kind:Gas; sender:British Gas" {
+		if got := e.tagList(c); got != "urgent; kind:Gas; sender:Acme Energy" {
 			t.Errorf("c's tags = %q", got)
 		}
 		if len(res.Respelled) != 1 || res.Respelled[0].Typed.Value != "GAS" || res.Respelled[0].Spelled.Value != "Gas" {
@@ -163,7 +163,7 @@ func TestTagFiles(t *testing.T) {
 		if err != nil || len(res.Respelled) != 0 {
 			t.Errorf("tagging after a delete: %+v, %v", res, err)
 		}
-		if got := e.tagList(b); got != "project:OLD; sender:British Gas; type:bill" {
+		if got := e.tagList(b); got != "project:OLD; sender:Acme Energy; type:bill" {
 			t.Errorf("b's tags = %q", got)
 		}
 	})
@@ -177,15 +177,15 @@ func TestTagFiles(t *testing.T) {
 				t.Errorf("UntagFiles(%v) succeeded", ids)
 			}
 		}
-		if got := e.tagList(b); got != "project:OLD; sender:British Gas; type:bill" {
+		if got := e.tagList(b); got != "project:OLD; sender:Acme Energy; type:bill" {
 			t.Errorf("b's tags = %q after a refusal", got)
 		}
 	})
 
 	want := []string{
-		"add tag sender:British Gas " + strconv.FormatInt(a, 10), "add tag type:bill " + strconv.FormatInt(a, 10),
-		"add tag sender:British Gas " + strconv.FormatInt(b, 10), "add tag type:bill " + strconv.FormatInt(b, 10),
-		"add tag sender:British Gas " + strconv.FormatInt(c, 10), "add tag urgent " + strconv.FormatInt(c, 10),
+		"add tag sender:Acme Energy " + strconv.FormatInt(a, 10), "add tag type:bill " + strconv.FormatInt(a, 10),
+		"add tag sender:Acme Energy " + strconv.FormatInt(b, 10), "add tag type:bill " + strconv.FormatInt(b, 10),
+		"add tag sender:Acme Energy " + strconv.FormatInt(c, 10), "add tag urgent " + strconv.FormatInt(c, 10),
 		"add tag kind:Gas " + strconv.FormatInt(c, 10), "remove untag kind:Gas " + strconv.FormatInt(c, 10),
 		"add tag project:Old " + strconv.FormatInt(a, 10), "add tag project:OLD " + strconv.FormatInt(b, 10),
 	}

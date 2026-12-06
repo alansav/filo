@@ -18,8 +18,8 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   - A key is lower case whatever is typed, has no spaces, holds only letters, digits, `-` and `_`, and at least one
     letter. A value may hold spaces: trimmed at the ends, a run of spaces (or tabs) is one space. It keeps the case
     first typed, and matches ignoring case (Unicode case folding, as `--name` does).
-  - **The spelling first typed is the tag's**, for every file: once a file has `sender:British Gas`, tagging
-    another with `sender:british gas` gives it `sender:British Gas`, and `filo tag` says so. `filo tags rename`
+  - **The spelling first typed is the tag's**, for every file: once a file has `sender:Acme Energy`, tagging
+    another with `sender:acme energy` gives it `sender:Acme Energy`, and `filo tag` says so. `filo tags rename`
     changes it, the case alone included.
   - A tag cannot hold `;` (the CSV's separator) or `*` (the one wildcard in a search, as in `filo find --name`),
     nor a control character; `filo tag` refuses them and says why. `?` and `[` are ordinary characters.
@@ -28,7 +28,7 @@ so files can be found by tag; a project is a tag (`project:house sale`).
 
   | typed | key | value |
   |---|---|---|
-  | `Sender: British  Gas ` | `sender` | `British Gas` |
+  | `Sender: Acme  Energy ` | `sender` | `Acme Energy` |
   | `project:trip: Paris 2027` | `project` | `trip: Paris 2027` |
   | `10:30 call` | (bare) | `10:30 call` |
   | `re: invoice` | `re` | `invoice` (odd but logical) |
@@ -48,17 +48,17 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   and left alone.
 
   ```
-  $ filo tag SEP OCT 'sender:British Gas' type:bill
-  Tagged   2 files . sender:British Gas . type:bill . <root>
+  $ filo tag SEP OCT 'sender:Acme Energy' type:bill
+  Tagged   2 files . sender:Acme Energy . type:bill . <root>
 
-      received/2026/09/2026-09-02 British Gas Bill.pdf   sender:British Gas; type:bill
-      received/2026/10/2026-10-03 British Gas Bill.pdf   sender:British Gas; type:bill
+      received/2026/09/2026-09-02 Acme Energy Bill.pdf   sender:Acme Energy; type:bill
+      received/2026/10/2026-10-03 Acme Energy Bill.pdf   sender:Acme Energy; type:bill
 
-  $ filo tag NOTE 'sender:british gas' urgent
-  Tagged   1 file . sender:British Gas . urgent . <root>
+  $ filo tag NOTE 'sender:acme energy' urgent
+  Tagged   1 file . sender:Acme Energy . urgent . <root>
 
-      notes/ideas.txt   urgent; sender:British Gas
-    - sender:british gas is written sender:British Gas, as first typed (filo tags rename changes it)
+      notes/ideas.txt   urgent; sender:Acme Energy
+    - sender:acme energy is written sender:Acme Energy, as first typed (filo tags rename changes it)
   ```
 
   Each file is listed with all its tags afterwards, and the heading counts the files left alone (`1 had them
@@ -93,9 +93,9 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   retention` is. No tag at all: `Tags   none · 12 untagged`, and `Next: filo tag FILE... TAG...
   tags files`.
 - **`filo tags rename OLD NEW`**, across every file that has OLD, which fixes a typo in the key or the value, or
-  changes only the case (`british gas` to `British Gas`). OLD matches ignoring case, never with `*`. `OLD` and `NEW`
+  changes only the case (`acme energy` to `Acme Energy`). OLD matches ignoring case, never with `*`. `OLD` and `NEW`
   may both be `key:`, renaming the key of every value it has (the same key twice is a usage error). A file that has
-  NEW already keeps one: the two merge, and the output counts them (`2 files had sender:British Gas already`; for a
+  NEW already keeps one: the two merge, and the output counts them (`2 files had sender:Acme Energy already`; for a
   key, `had the same value under sender: already`). NEW is spelled as typed on every file that has it, so a file
   that had it in another spelling is respelled, and counted apart (`2 other files respelled`). OLD that no file has is an error ("no file
   has the tag X (filo tags lists them)"). **A merge asks first** (decided 2026-11-29): when NEW is a tag some file
@@ -105,8 +105,8 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   file has goes ahead and says what it did.
 
   ```
-  $ filo tags rename 'sender:british gas' 'sender:British Gas'
-  Done   renamed sender:british gas to sender:British Gas . 2 files
+  $ filo tags rename 'sender:acme energy' 'sender:Acme Energy'
+  Done   renamed sender:acme energy to sender:Acme Energy . 2 files
   ```
 
   A rename that changes nothing (`urgent` to `urgent`) says `Unchanged   urgent is spelled so already`.
@@ -129,7 +129,7 @@ so files can be found by tag; a project is a tag (`project:house sale`).
     stays with no file (`0 files`) until removed.
   - **Refused where typed.** A value that does not fit its key's definition (`paid:31/01/2026 is not a date
     (YYYY-MM-DD)`, `status:closed is not one of status:'s values: open, waiting`, `sender: is once per file and the
-    file has sender:EDF`) is refused with why, by every command where the person types tags: `filo tag` checks every
+    file has sender:ZAP`) is refused with why, by every command where the person types tags: `filo tag` checks every
     value first and changes nothing if any fails, listing every problem (before it registers a file new to the
     register, so a refusal leaves the register as it was: what was typed for such a file is checked against the
     definitions alone, and two values of a once key typed together are refused; its copies' tags are not checked,
@@ -140,7 +140,7 @@ so files can be found by tag; a project is a tag (`project:house sale`).
     key, and a key renamed to a key no file has takes its definition with it. Any value of an unknown key is
     accepted. **A value that arrives untyped is kept, never dropped**: one taken from the journal, or from copies by
     a new file; it is reported as not fitting by `filo tags` and `filo tags info`, for the person to fix (and by
-    `filo tag`, for a file it registered: `! sender: is once per file and the file has sender:EDF, sender:Engie`,
+    `filo tag`, for a file it registered: `! sender: is once per file and the file has sender:ZAP, sender:Volta`,
     with the file's path).
   - **`filo tags`** shows each date, string and unknown key as one line (its type, `several` if so, how many values
     and files, a date key's first and last value, and for unknown why), a list key value by value with its allowed
@@ -200,7 +200,7 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   with `--name` too). A search is `key:value`, where `*` in the value matches any run of characters; `key:` (any
   value of the key; `--no-tag sender:` lists the files with no sender); or a bare value, which finds bare tags only
   (`*` allowed). Values match ignoring case; the key is lower-cased as when tagging. The heading names the search
-  (`tagged sender:British Gas`, `not tagged type:`). In a terminal, a file's tags follow its path, and Filo's own
+  (`tagged sender:Acme Energy`, `not tagged type:`). In a terminal, a file's tags follow its path, and Filo's own
   notes come after them in brackets, so no tag reads as one (`could not be read`); piped and with `-0`, the list is
   paths only, as before. A file with hard links is one file to `find` (see [Finding files](finding-files.md)), and the
   register keeps each link as a file of its own, each with its own tags: `find` takes the tags of all its links
@@ -269,7 +269,7 @@ so files can be found by tag; a project is a tag (`project:house sale`).
 
     | `name` cell, edited | Result |
     |---|---|
-    | `Britsh Gas bill.pdf` → `British Gas bill.pdf`; `bill.pdf` → `Bill.pdf` | renamed |
+    | `Acme Enrgy bill.pdf` → `Acme Energy bill.pdf`; `bill.pdf` → `Bill.pdf` | renamed |
     | `notes.txt ` → `notes.txt` (a space at the start or end added or removed) | renamed, noted in the summary |
     | a name holding `/`, or empty, `.` or `..` | refused: one name in the same directory |
     | `.notes` → `notes`, or `.bashrc.bak` → `.bashrc.old` (a hidden file, in a root that includes hidden files) | refused: a hidden file is never renamed or moved |

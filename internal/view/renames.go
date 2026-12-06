@@ -20,7 +20,7 @@ type RenameList struct {
 }
 
 // Renames writes each directory (relative to the heading's root, or in full) and under it each rename, old and new
-// name side by side: `Britsh bill.pdf  ->  British bill.pdf`. A name that starts or ends with a space is shown in
+// name side by side: `Acem bill.pdf  ->  Acme bill.pdf`. A name that starts or ends with a space is shown in
 // double quotes, a quote in it as \", so the space can be seen; the note follows in brackets, and each symlink that
 // would break on a line of its own. A row that does not fit the terminal's width shows its new name on a line of
 // its own.

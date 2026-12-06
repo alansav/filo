@@ -20,7 +20,7 @@ func TestRenderDir(t *testing.T) {
 		return store.DirEntry{FileItem: store.FileItem{RootPath: "/home/u/Documents", Path: rel, Size: size,
 			Status: st, KeepUntil: keep}, Present: true}
 	}
-	copies := file("bills/2022-01 British Gas.pdf", 188416, store.StatusKept, "2029-01-31")
+	copies := file("bills/2022-01 Acme Energy.pdf", 188416, store.StatusKept, "2029-01-31")
 	copies.Dup = store.DupCopies
 	record := file("bills/terms.pdf", 5120, store.StatusForever, "forever")
 	record.Dup = store.DupRecord
@@ -61,7 +61,7 @@ func TestRenderDir(t *testing.T) {
     scans/    1 file . 1.0 KiB   [!] 1 needs a decision
   Files   4
     2019-04 Council Tax.pdf   88.0 KiB   [!] expired 2026-11-01
-    2022-01 British Gas.pdf    184 KiB   kept until 2029-01-31 . has copies
+    2022-01 Acme Energy.pdf    184 KiB   kept until 2029-01-31 . has copies
     2024-12 Gas.pdf           90.0 KiB   [!] missing since 2026-11-18
     terms.pdf                  5.0 KiB   forever . a separate record
 `
@@ -82,7 +82,7 @@ func TestRenderDir(t *testing.T) {
     ~/Documents         *.pdf       documents (no value yet)
   bills/   4 files . [!] 2 need a decision
     2019-04 Council Tax.pdf   88.0 KiB   [!] expired 2026-11-01
-    2022-01 British Gas.pdf    184 KiB   kept until 2029-01-31 . has copies
+    2022-01 Acme Energy.pdf    184 KiB   kept until 2029-01-31 . has copies
     2024-12 Gas.pdf           90.0 KiB   [!] missing since 2026-11-18
     terms.pdf                  5.0 KiB   forever . a separate record
   bills/2023/   2 files . [!] 1 needs a decision

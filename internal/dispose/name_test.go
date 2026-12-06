@@ -12,7 +12,7 @@ func TestCheckName(t *testing.T) {
 		includeHidden bool
 		want          string // "" = allowed; otherwise a word the reason holds
 	}{
-		{"Britsh Gas bill.pdf", "British Gas bill.pdf", false, ""},
+		{"Acme Enrgy bill.pdf", "Acme Energy bill.pdf", false, ""},
 		{"bill.pdf", "Bill.pdf", false, ""},
 		{"notes.txt ", "notes.txt", false, ""},
 		{"report .pdf", "report.pdf", false, ""},

@@ -32,8 +32,8 @@ func edits(es ...func(map[string]string)) func(map[string]string) {
 func TestFilesCSVGolden(t *testing.T) {
 	ct := newTagTest(t)
 	filo, in, work := ct.filo, ct.in, ct.work
-	sep, oct := in("received/2026/09/2026-09-02 British Gas Bill.pdf"), in("received/2026/10/2026-10-03 British Gas Bill.pdf")
-	filo(ExitOK, "", false, "tag", sep, oct, "sender:British Gas", "type:bill")
+	sep, oct := in("received/2026/09/2026-09-02 Acme Energy Bill.pdf"), in("received/2026/10/2026-10-03 Acme Energy Bill.pdf")
+	filo(ExitOK, "", false, "tag", sep, oct, "sender:Acme Energy", "type:bill")
 	var out strings.Builder
 	step := func(title, stdin string, code int, args ...string) {
 		t.Helper()
@@ -43,11 +43,11 @@ func TestFilesCSVGolden(t *testing.T) {
 	step("export -o all.csv --no-scan", "", ExitOK, "export", "-o", csvPath, "--no-scan")
 	ct.contains("CSV", string(mustRead(t, csvPath)),
 		"id,export,directory,name,size,modified,file_date,covers,retention,trigger,keep_until,tags,conflict\n",
-		",2026-09-02 British Gas Bill.pdf,14,", ",!2026-09-02,,,,,sender:British Gas; type:bill,\n")
+		",2026-09-02 Acme Energy Bill.pdf,14,", ",!2026-09-02,,,,,sender:Acme Energy; type:bill,\n")
 	editCSV(t, csvPath, accepting(edits(
-		setRetention(map[string]string{"2026-09-02 British Gas Bill.pdf": "7y", "2026-10-03 British Gas Bill.pdf": "7y",
+		setRetention(map[string]string{"2026-09-02 Acme Energy Bill.pdf": "7y", "2026-10-03 Acme Energy Bill.pdf": "7y",
 			"ideas.txt": "forever"}),
-		setTags(map[string]string{"2026-10-03 British Gas Bill.pdf": "sender:British Gas; type:bill; urgent",
+		setTags(map[string]string{"2026-10-03 Acme Energy Bill.pdf": "sender:Acme Energy; type:bill; urgent",
 			"ideas.txt": "project:house"}))))
 	step("update all.csv (no question)", "", ExitOK, "update", csvPath)
 
@@ -56,8 +56,8 @@ func TestFilesCSVGolden(t *testing.T) {
 	filo(ExitOK, "", false, "export", "-o", again, "--no-scan")
 	editCSV(t, again, edits(
 		setRetention(map[string]string{"ideas.txt": ""}),
-		setTags(map[string]string{"2026-09-02 British Gas Bill.pdf": "sender:British Gas",
-			"2026-10-03 British Gas Bill.pdf": "sender:British Gas; type:bill; urgent; paid"})))
+		setTags(map[string]string{"2026-09-02 Acme Energy Bill.pdf": "sender:Acme Energy",
+			"2026-10-03 Acme Energy Bill.pdf": "sender:Acme Energy; type:bill; urgent; paid"})))
 	step("update again.csv --dry-run", "", ExitOK, "update", again, "--dry-run")
 	step("update again.csv (yes)", "y\n", ExitOK, "update", again)
 	step("update again.csv (again: nothing to change)", "", ExitOK, "update", again)
@@ -67,8 +67,8 @@ func TestFilesCSVGolden(t *testing.T) {
 	filo(ExitOK, "", false, "export", "-o", third, "--no-scan")
 	filo(ExitOK, "", false, "tag", in("notes/ideas.txt"), "later")
 	editCSV(t, third, edits(
-		setRetention(map[string]string{"2026-09-02 British Gas Bill.pdf": "bills"}),
-		setTags(map[string]string{"2026-10-03 British Gas Bill.pdf": "", "ideas.txt": "urgent"})))
+		setRetention(map[string]string{"2026-09-02 Acme Energy Bill.pdf": "bills"}),
+		setTags(map[string]string{"2026-10-03 Acme Energy Bill.pdf": "", "ideas.txt": "urgent"})))
 	step("update third.csv (refused row, declined)", "n\n", ExitError, "update", third)
 	got := strings.ReplaceAll(out.String(), work, "<work>")
 	got = regexp.MustCompile(`as of the last scan, \d{4}-\d\d-\d\d \d\d:\d\d`).ReplaceAllString(got,
@@ -128,8 +128,8 @@ func TestFilesCSVKinds(t *testing.T) {
 
 	// Every row refused for its cells: still a combined CSV, and the reasons are its own.
 	write(data)
-	editCSV(t, csvPath, setTags(map[string]string{"ideas.txt": "a*b", "2026-09-02 British Gas Bill.pdf": "a*b",
-		"2026-10-03 British Gas Bill.pdf": "a*b"}))
+	editCSV(t, csvPath, setTags(map[string]string{"ideas.txt": "a*b", "2026-09-02 Acme Energy Bill.pdf": "a*b",
+		"2026-10-03 Acme Energy Bill.pdf": "a*b"}))
 	ct.contains("all refused", filo(ExitError, "", false, "update", csvPath, "-y").stdout, "Update   all.csv",
 		`tags "a*b": a tag cannot hold "*"`)
 
@@ -158,7 +158,7 @@ func TestFilesUpdateInterruptedAtPrompt(t *testing.T) {
 	csvPath := filepath.Join(ct.work, "all.csv")
 	ct.filo(ExitOK, "", false, "export", "-o", csvPath, "--no-scan")
 	editCSV(t, csvPath, edits(setTags(map[string]string{"ideas.txt": ""}),
-		accepting(setRetention(map[string]string{"2026-09-02 British Gas Bill.pdf": "7y"}))))
+		accepting(setRetention(map[string]string{"2026-09-02 Acme Energy Bill.pdf": "7y"}))))
 
 	pr, pw := io.Pipe()
 	defer pw.Close()
@@ -227,7 +227,7 @@ func TestRenameGolden(t *testing.T) {
 	editCSV(t, again, setNames(map[string]string{
 		"2023 return.pdf":                 "other.pdf",
 		"plan.txt":                        ".plan.txt",
-		"2026-09-02 British Gas Bill.pdf": "old/bill.pdf",
+		"2026-09-02 Acme Energy Bill.pdf": "old/bill.pdf",
 		"ideas.md":                        "ideas.txt",
 	}))
 	step("update again.csv (refused)", "", ExitError, "update", again)
@@ -288,7 +288,7 @@ func TestRenameRowNotes(t *testing.T) {
 		return store.Rename{Candidate: store.Candidate{FileItem: store.FileItem{RootPath: "/r", Path: rel}}, Name: name}
 	}
 	for _, tc := range []struct{ rel, name, note string }{
-		{"d/Britsh.pdf", "British.pdf", ""},
+		{"d/Acem.pdf", "Acme.pdf", ""},
 		{"d/notes.txt ", "notes.txt", "only spaces changed"},
 		{"tax/2023 return.pdf", "2023 return.pd", "extension changed"},
 		{"top.txt", "top.md", "extension changed"},

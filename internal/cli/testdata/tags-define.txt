@@ -1,12 +1,12 @@
 $ filo tags set ref: date (refused)
 [refused] Nothing was changed: 1 file has values of ref: that are not dates
-  [refused] <root>/received/2026/09/2026-09-02 British Gas Bill.pdf   ref:soon
+  [refused] <root>/received/2026/09/2026-09-02 Acme Energy Bill.pdf   ref:soon
 
 Next: fix them with filo tag and filo untag, then run filo tags set again
 
 $ filo tags set project: once (refused)
 [refused] Nothing was changed: 1 file has more than one value of project:
-  [refused] <root>/received/2026/10/2026-10-03 British Gas Bill.pdf   project:a; project:b
+  [refused] <root>/received/2026/10/2026-10-03 Acme Energy Bill.pdf   project:a; project:b
 
 Next: fix them with filo tag and filo untag, then run filo tags set again
 
@@ -27,7 +27,7 @@ Unchanged   type:statement is one of type:'s values already
 
 $ filo tags remove type:bill (refused)
 [refused] Nothing was changed: 1 file has type:bill
-  [refused] <root>/received/2026/09/2026-09-02 British Gas Bill.pdf   type:bill
+  [refused] <root>/received/2026/09/2026-09-02 Acme Energy Bill.pdf   type:bill
 
 Next: untag them, or rename the tag with filo tags rename, then run filo tags remove again
 
@@ -65,7 +65,7 @@ Done   removed the definition of status:
 
 $ filo tags remove project: (refused)
 [refused] Nothing was changed: 1 file has project:
-  [refused] <root>/received/2026/10/2026-10-03 British Gas Bill.pdf   project:a; project:b
+  [refused] <root>/received/2026/10/2026-10-03 Acme Energy Bill.pdf   project:a; project:b
 
 Next: a definition you set is removed once no file has the key (filo untag FILE... project:)
 

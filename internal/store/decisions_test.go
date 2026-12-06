@@ -182,7 +182,7 @@ func TestJournalChangesAreNotPublished(t *testing.T) {
 		SetFileDate: true}, now, "2026-11-28", SetOptions{Command: CommandJournal}); err != nil {
 		t.Fatal(err)
 	}
-	tag, _ := tags.Parse("sender:EDF")
+	tag, _ := tags.Parse("sender:ZAP")
 	if changed, err := e.s.JournalTag(ctx, id, tag, true, now); err != nil || !changed {
 		t.Fatalf("JournalTag: %v, %v", changed, err)
 	}
@@ -264,8 +264,8 @@ func TestConflictKeepsAFileFromDeletion(t *testing.T) {
 	}
 	// One tag added on two devices, spelled in other cases: they agree.
 	if _, err := e.s.ApplySynced(ctx, SyncedChange{SyncedID: sid, Decisions: []Decision{
-		{Dev: "a", Seq: 3, FID: "f", Key: "tag:sender:edf", Value: "sender:EDF"},
-		{Dev: "b", Seq: 3, FID: "f", Key: "tag:sender:edf", Value: "sender:edf"}}, Replaces: [][]LineRef{nil, nil}}); err != nil {
+		{Dev: "a", Seq: 3, FID: "f", Key: "tag:sender:zap", Value: "sender:ZAP"},
+		{Dev: "b", Seq: 3, FID: "f", Key: "tag:sender:zap", Value: "sender:zap"}}, Replaces: [][]LineRef{nil, nil}}); err != nil {
 		t.Fatal(err)
 	}
 	if c, _ := e.s.ConflictedFiles(ctx); len(c[id]) != 2 {
@@ -467,13 +467,13 @@ func TestOnceKeyConflict(t *testing.T) {
 	e.apply(Changes{New: []NewFile{f("Sync/bill.pdf", "hb")}})
 	id := e.known()["Sync/bill.pdf"].FileID
 	now := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
-	if _, err := e.s.TagFiles(ctx, []int64{id}, cell(t, "sender:EDF; ref:1; ref:2"), now); err != nil {
+	if _, err := e.s.TagFiles(ctx, []int64{id}, cell(t, "sender:ZAP; ref:1; ref:2"), now); err != nil {
 		t.Fatal(err)
 	}
 	sid, err := e.s.ApplySynced(ctx, SyncedChange{Add: &SyncedDir{SyncID: "s", RootID: e.root.ID, Dir: "Sync",
 		State: SyncedJoined, AddedUTC: "t"}, Shared: map[string]int64{"f": id}, Decisions: []Decision{
-		{Dev: "a", Seq: 1, FID: "f", Key: "tag:sender:edf", Value: "sender:EDF"},
-		{Dev: "b", Seq: 1, FID: "f", Key: "tag:sender:engie", Value: "sender:Engie"},
+		{Dev: "a", Seq: 1, FID: "f", Key: "tag:sender:zap", Value: "sender:ZAP"},
+		{Dev: "b", Seq: 1, FID: "f", Key: "tag:sender:volta", Value: "sender:Volta"},
 		{Dev: "a", Seq: 2, FID: "f", Key: "tag:ref:1", Value: "ref:1"},
 		{Dev: "b", Seq: 2, FID: "f", Key: "tag:ref:2", Value: "ref:2"},
 		{Dev: "a", Seq: 3, FID: "f", Key: "tag:paid:2026-01-01", Value: "paid:2026-01-01"},
@@ -494,7 +494,7 @@ func TestOnceKeyConflict(t *testing.T) {
 		t.Fatalf("conflict cell = %+v", items)
 	}
 	if _, err := e.s.ApplySynced(ctx, SyncedChange{SyncedID: sid, Decisions: []Decision{
-		{Dev: "b", Seq: 5, FID: "f", Key: "tag:sender:engie", Value: ""}},
+		{Dev: "b", Seq: 5, FID: "f", Key: "tag:sender:volta", Value: ""}},
 		Replaces: [][]LineRef{{{Dev: "b", Seq: 1}}}}); err != nil {
 		t.Fatal(err)
 	}

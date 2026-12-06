@@ -181,11 +181,11 @@ func syncedPair(t *testing.T, files map[string]string) (a, b *cliTest) {
 func TestDecisionsAreSharedThroughTheCommands(t *testing.T) {
 	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas", "x.pdf": "x"})
 	a.filo(0, "", false, "file", "set", a.in("Sync/bills/gas.pdf"), "--file-date", "2026-01-01", "--retention", "7y")
-	a.filo(0, "", false, "tag", a.in("Sync/bills/gas.pdf"), "sender:British Gas")
+	a.filo(0, "", false, "tag", a.in("Sync/bills/gas.pdf"), "sender:Acme Energy")
 	copyFilo(t, a, b, "Sync")
 	out := b.filo(0, "", false, "info", b.in("Sync/bills/gas.pdf")).stdout
-	b.contains("b's show", out, "7y", "2026-01-01", "sender:British Gas", "Shared", "from laptop")
-	if strings.Count(out, "sender:British Gas") != 2 { // once under Tags, once under Shared
+	b.contains("b's show", out, "7y", "2026-01-01", "sender:Acme Energy", "Shared", "from laptop")
+	if strings.Count(out, "sender:Acme Energy") != 2 { // once under Tags, once under Shared
 		t.Errorf("the shared tag is not shown once under Shared:\n%s", out)
 	}
 
@@ -266,7 +266,7 @@ func copyIndex(t *testing.T, from, to *cliTest, dir, name string) {
 // TestJournalIndexPagesOfAnotherDevice: the pages another trusted device wrote, synced here, are replaced as this
 // device's own, since its written file lists them; a file no device wrote, or one whose list is not here, is left alone and reported.
 func TestJournalIndexPagesOfAnotherDevice(t *testing.T) {
-	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas", "bills/edf.pdf": "edf"})
+	a, b := syncedPair(t, map[string]string{"bills/gas.pdf": "gas", "bills/zap.pdf": "zap"})
 	a.filo(0, "", false, "tag", a.in("Sync/bills/gas.pdf"), "type:bill")
 	a.filo(0, "", false, "indexes", "add", a.in("Sync"))
 	if !a.exists("Sync/.filo/written." + deviceOf(t, a.db)) {
@@ -276,14 +276,14 @@ func TestJournalIndexPagesOfAnotherDevice(t *testing.T) {
 	copyIndex(t, a, b, "Sync", "index")
 	r := b.filo(0, "", false, "scan") // takes in the index: writes it over a's pages, which a's list makes Filo's
 	b.lacks("b's scan", r.stderr, "not brought up to date")
-	b.filo(0, "", false, "tag", b.in("Sync/bills/edf.pdf"), "type:bill")
+	b.filo(0, "", false, "tag", b.in("Sync/bills/zap.pdf"), "type:bill")
 	page := string(mustRead(t, b.in("Sync/index.html")))
-	b.contains("b's page", page, "gas.pdf", "edf.pdf")
+	b.contains("b's page", page, "gas.pdf", "zap.pdf")
 
 	// b's pages synced to a: a replaces them in turn.
 	copyFilo(t, b, a, "Sync")
 	copyIndex(t, b, a, "Sync", "index")
-	r = a.filo(0, "", false, "tag", a.in("Sync/bills/edf.pdf"), "sender:EDF")
+	r = a.filo(0, "", false, "tag", a.in("Sync/bills/zap.pdf"), "sender:ZAP")
 	a.lacks("a's tag", r.stderr, "not brought up to date")
 	a.contains("a's page", string(mustRead(t, a.in("Sync/index.html"))), "sender")
 
@@ -713,23 +713,23 @@ func TestTrustPerJournalScenarios(t *testing.T) {
 // definitions).
 func TestTagKeyDefinitionsThroughTheCommands(t *testing.T) {
 	a, b := syncedPair(t, map[string]string{"x.pdf": "x", "y.pdf": "y"})
-	a.filo(0, "", false, "tag", a.in("Sync/x.pdf"), "code:2026-01-01", "sender:EDF")
+	a.filo(0, "", false, "tag", a.in("Sync/x.pdf"), "code:2026-01-01", "sender:ZAP")
 	b.filo(0, "", false, "tag", b.in("Sync/y.pdf"), "code:abc")
-	b.filo(0, "", false, "tag", b.in("Sync/x.pdf"), "sender:Engie")
+	b.filo(0, "", false, "tag", b.in("Sync/x.pdf"), "sender:Volta")
 	copyFilo(t, a, b, "Sync")
 	copyFilo(t, b, a, "Sync")
 	out := a.filo(0, "", false, "tags", "info", "code:").stdout
 	a.contains("a's tags info", out, "unknown", "devices disagree (", "laptop date", "desktop string",
 		"filo tags set code: date|string|list")
 	out = a.filo(0, "", false, "info", a.in("Sync/x.pdf")).stdout
-	a.contains("a's info of x", out, "sender:EDF   from laptop", "sender:Engie   from desktop", "in conflict",
+	a.contains("a's info of x", out, "sender:ZAP   from laptop", "sender:Volta   from desktop", "in conflict",
 		"devices disagree")
 	csv := filepath.Join(a.work, "all.csv")
 	a.filo(0, "", false, "export", "-o", csv)
 	a.contains("a's export", string(mustRead(t, csv)), ",tags\n")
 
 	a.filo(0, "", false, "tags", "set", "code:", "string")
-	a.filo(0, "", false, "untag", a.in("Sync/x.pdf"), "sender:Engie")
+	a.filo(0, "", false, "untag", a.in("Sync/x.pdf"), "sender:Volta")
 	copyFilo(t, a, b, "Sync")
 	out = b.filo(0, "", false, "tags", "info", "code:").stdout
 	b.contains("b after a set code:", out, "string", "set")

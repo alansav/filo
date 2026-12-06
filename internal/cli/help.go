@@ -70,7 +70,7 @@ var overview = struct {
 			{Name: "info PATH...", Text: "everything filo holds about a file or directory: retention, history, copies"},
 			{Name: "file set FILE... [flags]", Text: "set files' file_date, retention or duplicates decision"},
 			{Name: "file get FILE... --FIELD...", Text: "print fields of files, for scripts: --retention, --keep-until …"},
-			{Name: "tag|untag FILE... TAG...", Text: "give files tags, such as sender:British Gas or urgent, or remove them"},
+			{Name: "tag|untag FILE... TAG...", Text: "give files tags, such as sender:Acme Energy or urgent, or remove them"},
 			{Name: "tags", Text: "list the tags in use, with how many files have each"},
 			{Name: "tags info KEY:", Text: "show a key's definition, its values and those that do not fit"},
 			{Name: "tags set|add|remove", Text: "set a key's type (date, string, list) or once or several, change a " +
@@ -491,14 +491,14 @@ var commandHelps = map[string]commandHelp{
 	"tag": {
 		usage: []string{"filo tag FILE... TAG...", "filo untag FILE... TAG..."},
 		before: []string{
-			"Gives each file the tags, or removes them. A tag is key:value (sender:British Gas, project:house " +
+			"Gives each file the tags, or removes them. A tag is key:value (sender:Acme Energy, project:house " +
 				"sale) or a bare value (urgent); a file can have any number, and several values for one key. The " +
 				"files come first: the arguments that are on the disk are files, and the first that is not starts " +
 				"the tags, so quote a tag with spaces. A tag that is also the name of something in the current " +
 				"directory is read as a file: run filo from another directory.",
 			"Spelling: the first colon ends the key when what is before it is letters, digits, - and _ with a " +
 				"letter (10:30 call is a bare tag). Keys are lower case; values keep the case first typed, and match " +
-				"in any case: once a file has sender:British Gas, sender:british gas gives another file the same " +
+				"in any case: once a file has sender:Acme Energy, sender:acme energy gives another file the same " +
 				"tag (filo tags rename changes the spelling). Spaces in a value are trimmed and runs of them made " +
 				"one. A tag cannot hold ; or *, and needs a value: sender: alone is a search, or for untag every " +
 				"value of the key.",
@@ -531,7 +531,7 @@ var commandHelps = map[string]commandHelp{
 				"remove KEY: removes a definition you set (or one another device deduced), once no file has the key. None of them changes a tag, so " +
 				"none asks.",
 			"tags rename gives every file that has OLD the tag NEW instead, spelled as typed: it fixes a typo in a " +
-				"key or a value, or changes only the case (sender:british gas to sender:British Gas). With key: for " +
+				"key or a value, or changes only the case (sender:acme energy to sender:Acme Energy). With key: for " +
 				"both (sendr: sender:) it renames the key of every value. A file that has both keeps one.",
 			"When NEW is a tag (or key) some file has already, the two merge and cannot be told apart again, so " +
 				"rename shows how many files have each and asks first; no terminal and no -y changes nothing.",
