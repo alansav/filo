@@ -61,7 +61,9 @@ them on 2026-12-05/06, topic by topic.
   - `info NAME` shows its fields and every file using it (cell, retention, until, path), cut at 10 in a terminal with
     "… N more", all when piped, as `filo retention info` does.
   - `rename OLD NEW`: into a new name a rename (everything goes with it); into an existing trigger a merge, for a
-    typo (`prius-sodl`): the files take NEW's state, worked out again, listed when any gets a date, and it asks.
+    typo (`prius-sodl`): the files take NEW's state, worked out again, listed when any gets a date, and it asks;
+    OLD is removed (unlike a merged policy, which stays with no files: a trigger left behind would be flagged for
+    review).
   - `remove NAME`: the files using it forget it and fall back to their retention (blank: *undated* again), listed,
     and it asks; waiting and fired alike. This is how a trigger that will never happen is called off.
   - Every one that asks takes `-y` and `--dry-run`; no terminal and no `-y` changes nothing.
@@ -138,7 +140,7 @@ them on 2026-12-05/06, topic by topic.
   | C2 fire with a date long past | the files past their date are listed and asked about; `-y`; no terminal changes nothing |
   | C3 change the fired date; un-fire with `--next` | worked out again, asked |
   | D1 due trigger | flagged by `filo report`, `filo dispose` and `filo triggers`; `--next 3m` clears it |
-  | E1 `rename` into a new and into an existing trigger | a rename; a merge, asked |
+  | E1 `rename` into a new and into an existing trigger | a rename; a merge, asked, OLD removed |
   | E2 `remove` a waiting and a fired trigger in use | its files fall back to their retention, asked |
   | E3 dispose deletes the last file of a fired trigger; of a waiting one | removed, with a line; kept |
   | F1 a blank trigger cell; an untouched old cell after a rename | asked as a removal; nothing happens |

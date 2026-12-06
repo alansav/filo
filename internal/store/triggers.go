@@ -543,8 +543,8 @@ func (s *Store) setTriggerField(ctx context.Context, name, column, value string,
 }
 
 // MoveTrigger moves every file of trigger from to trigger to: into a new name it is a rename (everything goes with
-// it), into an existing trigger a merge (the files take its state, worked out again, and from stays, with no files,
-// as a merged policy does). Each file moved gets a review row with its new cell, so a CSV exported before is refused
+// it), into an existing trigger a merge, for a typo: the files take its state, worked out again, and from is removed
+// (files filo deleted move too, keeping their keep_until, which is their history). Each file moved gets a review row with its new cell, so a CSV exported before is refused
 // for it, never moving it back. It returns how many present files moved, as PreviewMoveTrigger counts them.
 func (s *Store) MoveTrigger(ctx context.Context, from, to string, now time.Time) (int64, error) {
 	n, err := TriggerName(to)
@@ -584,8 +584,11 @@ func (s *Store) MoveTrigger(ctx context.Context, from, to string, now time.Time)
 			return 0, err
 		}
 	} else {
-		if _, err := tx.ExecContext(ctx, `UPDATE files SET trigger_id = ? WHERE trigger_id = ? AND deleted_utc IS NULL`,
-			target.ID, t.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE files SET trigger_id = ? WHERE trigger_id = ?`, target.ID,
+			t.ID); err != nil {
+			return 0, fmt.Errorf("move trigger %s: %w", t.Name, err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM triggers WHERE id = ?`, t.ID); err != nil {
 			return 0, fmt.Errorf("move trigger %s: %w", t.Name, err)
 		}
 		if _, err := workOutTrigger(ctx, tx, target.ID); err != nil {

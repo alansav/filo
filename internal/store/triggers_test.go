@@ -479,11 +479,17 @@ func TestTriggerNextAndFields(t *testing.T) {
 }
 
 // TestMoveTrigger is scenario E1: into a new name a rename, the files keeping their dates; into an existing trigger
-// a merge, the files taking its state, worked out again, with a review row each.
+// a merge, the files taking its state, worked out again, with a review row each, and the old trigger removed.
 func TestMoveTrigger(t *testing.T) {
 	e := newReviewEnv(t)
-	e.apply(Changes{New: []NewFile{f("a", "h1"), f("b", "h2")}})
+	e.apply(Changes{New: []NewFile{f("a", "h1"), f("b", "h2"), f("deleted", "h3")}})
 	e.addTrigger(NewTrigger{Name: "prius-sodl"})
+	e.onTrigger("deleted", "prius-sodl", "", "")
+	deleted := e.known()["deleted"]
+	if _, err := e.s.db.Exec(`UPDATE files SET deleted_utc = 'x' WHERE id = ?`, deleted.FileID); err != nil {
+		t.Fatal(err)
+	}
+	e.apply(Changes{Close: []int64{deleted.PathID}})
 	e.addTrigger(NewTrigger{Name: "prius-sold"})
 	e.onTrigger("a", "prius-sodl", "1y", "")
 	if _, err := e.s.FireTrigger(e.ctx, "prius-sold", "2026-03-01", triggerNow); err != nil {
@@ -514,8 +520,12 @@ func TestMoveTrigger(t *testing.T) {
 		it.KeepUntil != "2027-03-01" || it.Status != StatusKept {
 		t.Errorf("merged: %+v", it)
 	}
-	if tr, err := e.s.Trigger(e.ctx, "car-gone"); err != nil || tr.Files != 0 {
-		t.Errorf("merged from: %+v, %v", tr, err)
+	if _, err := e.s.Trigger(e.ctx, "car-gone"); !errors.Is(err, ErrNoTrigger) {
+		t.Errorf("merged from: %v, want it removed", err)
+	}
+	if got := rawQueryString(t, e.db, `SELECT t.name || ' ' || coalesce(f.keep_until, 'none') FROM files f
+		JOIN triggers t ON t.id = f.trigger_id WHERE f.id = `+strconv.FormatInt(deleted.FileID, 10)); got != "prius-sold none" {
+		t.Errorf("the deleted file: %s, want moved to prius-sold, its keep_until as it was", got)
 	}
 	cells := rawStrings(t, e.db, `SELECT rv.trigger FROM reviews rv JOIN review_batches b ON b.id = rv.batch_id
 		WHERE b.command = 'triggers' ORDER BY rv.id`)
