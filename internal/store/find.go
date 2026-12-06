@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+
+	"github.com/alansav/filo/internal/covers"
 )
 
 // FoundFile is one regular file at its current path, as filo find lists it (docs/design/finding-files.md).
@@ -14,8 +16,9 @@ type FoundFile struct {
 	Rel        string // the path relative to the root, '/' separators
 	Size       int64
 	MtimeNS    int64
-	Inode      int64 // 0 = not known
-	Unreadable bool  // it could not be read the last time it was hashed
+	Inode      int64        // 0 = not known
+	Unreadable bool         // it could not be read the last time it was hashed
+	Cover      covers.Cover // the dates it covers (docs/design/covers.md); the zero Cover is none
 	// Links is how many other current paths in its root are the same file, hard links: the same inode, size and
 	// modified time (a stale inode, reused by another file, is not enough to make two files one). Counted over the
 	// whole root, not only the scope.
@@ -33,7 +36,8 @@ func (s *Store) FindFiles(ctx context.Context, rootID int64, scope string) ([]Fo
 	query, args := findFilesQuery(rootID, scope)
 	out, err := queryAll(ctx, s.db, func(rs *sql.Rows) (FoundFile, error) {
 		var f FoundFile
-		return f, rs.Scan(&f.FileID, &f.RootID, &f.Root, &f.Rel, &f.Size, &f.MtimeNS, &f.Inode, &f.Unreadable, &f.Links)
+		return f, rs.Scan(&f.FileID, &f.RootID, &f.Root, &f.Rel, &f.Size, &f.MtimeNS, &f.Inode, &f.Unreadable, &f.Cover.From,
+			&f.Cover.To, &f.Links)
 	}, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read files: %w", err)
@@ -48,6 +52,7 @@ func findFilesQuery(rootID int64, scope string) (string, []any) {
 	cond, args := Filter{RootID: rootID, Scope: scope}.scopeSQL()
 	return `
 		SELECT f.id, p.root_id, r.path, p.path, f.size, f.mtime_ns, coalesce(f.inode, 0), f.unreadable_since_scan IS NOT NULL,
+			coalesce(f.covers_from, ''), coalesce(f.covers_to, ''),
 			CASE WHEN f.inode IS NULL THEN 0 ELSE (
 				SELECT count(*) FROM files lf JOIN paths lp ON lp.file_id = lf.id
 				WHERE lf.inode = f.inode AND lf.size = f.size AND lf.mtime_ns = f.mtime_ns AND lf.kind = 'file'

@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"maps"
 	"time"
 
 	"github.com/alansav/filo/internal/covers"
@@ -504,5 +505,27 @@ func TestUpdateCovers(t *testing.T) {
 	}
 	if got := e.files(coversToday)["open"]; got.KeepUntil != "2028-12-05" || got.Status != StatusKept {
 		t.Errorf("open closed: %s, keep_until %q", got.Status, got.KeepUntil)
+	}
+}
+
+// TestFindFilesCovers: filo find's rows carry each file's cover as stored, open ends included, and none for a file
+// without one.
+func TestFindFilesCovers(t *testing.T) {
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("month", "h1"), f("open", "h2"), f("none", "h3")}})
+	e.onCover("month", "2026-03")
+	e.onCover("open", "2026-12-06..")
+	got, err := e.s.FindFiles(e.ctx, 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs := map[string]covers.Cover{}
+	for _, r := range got {
+		cs[r.Rel] = r.Cover
+	}
+	want := map[string]covers.Cover{"month": {From: "2026-03-01", To: "2026-03-31"},
+		"open": {From: "2026-12-06", To: covers.OpenEnd}, "none": {}}
+	if !maps.Equal(cs, want) {
+		t.Errorf("covers = %v, want %v", cs, want)
 	}
 }
