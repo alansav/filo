@@ -46,7 +46,7 @@ retention period (`7y`), hence the name `covers`.
   `keep_until` yet. It needs no decision and is never a candidate: it ends when the person closes the cover (types
   its end, usually when a newer version arrives). A fired trigger still gives it a date, and then that date's
   status applies. In the statuses (see [Lifespan](lifespan.md)) it comes after *needs a file_date* and before
-  *waiting*; `filo report` counts it beside *forever* and *waiting* (`3 files in force, no end`), so the pile stays
+  *waiting*; `filo report` counts it beside *forever* and *waiting* (`3 in force, no end`, as `1 kept forever`), so the pile stays
   visible. In the CSV its `keep_until` cell is `in force` (display only).
 - **Changing a cover** works `keep_until` out again in the same transaction, as a new `file_date` does, and is
   recorded in the review history (`reviews.covers`) like `file_date`. Closing an open cover can put a file past its
