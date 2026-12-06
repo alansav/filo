@@ -174,8 +174,10 @@ filling in the rows, and checking copies, easier. The cell is `=HYPERLINK("file:
 percent-encoded, so a file name (untrusted) cannot end the string, and the label a fixed word, never the name.
 Display only: `update` never reads it, and a spreadsheet saving it back as text, or the column deleted, is fine.
 The paths are this device's, which is right: a CSV is read back only on the device that exported it. Agreed on
-2026-12-06; to check in Calc first: whether a CSV's formulas are evaluated (the Text Import "Evaluate formulas"
-option), and what a click on a `file://` link does.
+2026-12-06, and checked in Calc that day: the link works only when "Evaluate formulas" is ticked in the Text Import
+dialog (otherwise the cell shows the formula as text, which is harmless); Ctrl+click then opens the file without a
+question; `;` and `,` both work as the separator (`;` is kept: Calc's own, whatever the locale); a percent-encoded
+`"` in the path works; and a display cell escaped by `sheet.Cell` (`'=1+1`) stays text with the option ticked.
 
 #### 21. Script mode (V4, C7)
 For the cautious: instead of acting, Filo writes a script that does it, for the person to read and run (`filo dispose
