@@ -310,3 +310,18 @@ func TestSetFilesTrigger(t *testing.T) {
 		t.Errorf("removed: b = %q, %+v", b, res)
 	}
 }
+
+// TestShowFileTrigger: a file shown carries its trigger, present or not (filo file get --trigger).
+func TestShowFileTrigger(t *testing.T) {
+	e, _, it := triggerCSVEnv(t)
+	e.apply(Changes{Close: []int64{e.known()["b"].PathID}})
+	for path, want := range map[string]string{"a": "prius-sold", "b": "1y after prius-sold", "c": ""} {
+		sh, err := e.s.ShowFile(e.ctx, e.root.ID, path, triggerToday)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := TriggerCell(sh.Trigger, sh.TriggerAfter); got != want || sh.FileID != it[path].FileID {
+			t.Errorf("%s: trigger %q, want %q", path, got, want)
+		}
+	}
+}
