@@ -3,7 +3,7 @@
 **The present.** Of three documents, this is the present: `design.md` (what Filo is), `roadmap.md` (the future:
 what it is not yet) and `history.md` (the past: how it got here).
 
-Filo as built: schema version 26. Last updated: 2026-12-05.
+Filo as built: schema version 27. Last updated: 2026-12-06.
 
 This file and the subject files under `design/` (listed below) record what Filo does and why, as built. Work not done
 yet, ideas, open questions and ideas rejected are in `roadmap.md`, where designs are worked out; a design moves into
@@ -71,6 +71,6 @@ Each subject's design is in its own file under `docs/design/`:
 - [Bash completion](design/bash-completion.md)
 - [Version and releases](design/releases.md)
 - [Terminal output](design/terminal-output.md)
-- [Data model (schema version 26)](design/data-model.md)
+- [Data model (schema version 27)](design/data-model.md)
 - [Scan and reconcile](design/scan-and-reconcile.md)
 - [Accepted risks](design/accepted-risks.md)
