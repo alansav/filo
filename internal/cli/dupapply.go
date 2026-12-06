@@ -241,7 +241,7 @@ groups:
 	if len(prob) > 0 {
 		ps := make([]view.Problem, len(prob))
 		for i, p := range prob {
-			ps[i] = view.Problem{Reason: view.Says(errText(p)), Failed: true}
+			ps[i] = view.Problem{Reason: reasonOf(p), Failed: true}
 		}
 		r.Blank()
 		r.Problems(fmt.Sprintf("Directories not removed: %s", view.Count(int64(len(prob)))), view.Attention, ps)
@@ -394,7 +394,7 @@ func (l *dupList) draw(r *view.Renderer, max int) (cut bool) {
 func showResult(res duplicates.Result, r *view.Renderer) {
 	switch {
 	case res.Whole != (next.Reason{}):
-		r.Result(view.Attention, "skipped: "+says(res.Whole))
+		r.ResultWhy(view.Attention, "skipped", reasonOf(res.Whole))
 		return
 	case res.Deleted > 0:
 		r.Result(view.Done, "deleted "+view.Plural(int64(res.Deleted), "copy", "copies"))

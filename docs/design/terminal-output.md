@@ -45,15 +45,16 @@ command's output with them. The examples here are excerpts of them.
     when the CSV mixes exports), and the paths inside a reason are shown like the columns' (relative to the heading's
     root if they are in it, else in full; decided 2026-12-05, item 25). A reason carries its paths beside its text
     rather than in it: a reason with paths is made from a template that marks each path with `%p` and any other value
-    (a symlink's target, a policy's name) with `%s` (`the copy kept, %p, changed while this one was being checked`),
-    each path a root and a path relative to it. The template is split when the reason is made, so a value holding
+    (a policy's name, an error's detail) with `%s` (`the copy kept, %p, changed while this one was being checked`),
+    each path a root and a path relative to it, or a path in no root (a symlink's target, as written,
+    so it is escaped as a name like any path but never made relative). The template is split when the reason is made, so a value holding
     `%p` is never read as one. `next.Reason` keeps its text whole too (paths in full), for an error or a log; the CLI
     hands the reason to the view as text and path parts (`view.Reason`), and the view shows each path through
     `Path`, the one place lists choose between relative and full, escaped as a name. Text is never searched for a root: rewriting it
     shortened a directory `a ` holding `data/b.txt` under the root `/data` (`/data/a /data/b.txt`) to `a b.txt`, a
     file that is not there. Text that is not a path part is shown as it is, so a path that is not passed as one
-    shows in full. Notes (an event's detail, a symlink's target) show full paths: a symlink's target is text as
-    written, and an absolute one would read as a relative one.
+    shows in full. Notes (an event's detail, a symlink's target) show full paths: shortening an absolute symlink
+    target would make it read as a relative one.
   - *What a confirmation covers* (clears, contents always and sets of records, files now past their retention): the
     first 10 and "and N more", and the prompt offers `l` to list everything before answering (`[y/N/l]`).
 - **Width.** A path is never cut, not even with `…`: every path printed is about to be acted on or names something to

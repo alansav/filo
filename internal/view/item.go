@@ -44,3 +44,9 @@ func (r *Renderer) ResultFile(m Mark, what, root, rel string, reason Reason) {
 
 // Result writes what was done with an item, under its choices: "        ✓ deleted".
 func (r *Renderer) Result(m Mark, text string) { r.write(spaces(8), r.mark(m), plain(" "+text)) }
+
+// ResultWhy writes what was done with an item and why: "        ! not deleted: a directory on its path changed (a)",
+// each path in the reason shown as lists show paths.
+func (r *Renderer) ResultWhy(m Mark, text string, why Reason) {
+	r.write(append([]span{spaces(8), r.mark(m), plain(" " + text + ": ")}, r.reason(why)...)...)
+}
