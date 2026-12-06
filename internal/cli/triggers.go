@@ -218,6 +218,36 @@ func dueTriggersNext(due []store.Trigger) string {
 		"filo triggers set NAME --next PERIOD"
 }
 
+// flagDueTriggers writes the triggers due for review, if any, at the end of a run (filo dispose): the one due, or how
+// many and which, then what to answer.
+func (e *env) flagDueTriggers(ctx context.Context, s *store.Store) error {
+	due, err := s.DueTriggers(ctx, today())
+	if err != nil || len(due) == 0 {
+		return err
+	}
+	r := e.view
+	r.Blank()
+	if len(due) == 1 {
+		r.Note(view.Attention, due[0].Name+" is due for review: has it happened?")
+	} else {
+		names := make([]string, len(due))
+		for i, t := range due {
+			names[i] = t.Name
+		}
+		r.Note(view.Attention, view.Count(int64(len(due)))+" triggers are due for review: "+strings.Join(names, ", "))
+	}
+	r.Next(dueTriggersNext(due))
+	return nil
+}
+
+// showSpentTriggers writes a line for each fired trigger a run removed because it deleted its last file
+// (docs/design/triggers.md, "A fired trigger is removed when its last file goes").
+func showSpentTriggers(r *view.Renderer, spent []store.Trigger) {
+	for _, t := range spent {
+		r.Count(view.Done, t.Name+" fired on "+t.Fired+" and its last file is gone: removed")
+	}
+}
+
 func (e *env) triggerList(ctx context.Context, s *store.Store, f store.TriggerFilter, today string) error {
 	all, err := s.Triggers(ctx)
 	if err != nil {

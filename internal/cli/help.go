@@ -327,6 +327,8 @@ var commandHelps = map[string]commandHelp{
 				"are removed, up to the root. Exit code 1 if a file could not be read or deleted.",
 			"A file kept until a date is past its retention on that date: kept until 2026-12-31, it is listed from " +
 				"2026-12-31 on. Nothing is deleted then; it is listed the next time filo dispose runs.",
+			"The run ends by naming the triggers due for review (filo triggers), and removes a fired trigger " +
+				"whose last file it deleted.",
 		},
 	},
 	"duplicates": {

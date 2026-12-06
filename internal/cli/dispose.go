@@ -20,7 +20,7 @@ import (
 
 // dispose is filo dispose [DIR]: it lists the deletion candidates, asks, and deletes the ones chosen, each after the
 // check at the moment of deleting (docs/design/disposal.md).
-func (e *env) dispose(ctx context.Context, dbBefore string, args []string) error {
+func (e *env) dispose(ctx context.Context, dbBefore string, args []string) (retErr error) {
 	fl := e.flags("dispose")
 	db := dbFlag(fl, dbBefore)
 	yes := yesFlag(fl)
@@ -41,6 +41,15 @@ func (e *env) dispose(ctx context.Context, dbBefore string, args []string) error
 		return err
 	}
 	defer e.closeStore(s)
+	// However the run ends, unless it failed, it ends by flagging the triggers due for review (docs/design/triggers.md,
+	// "Reviewing a waiting trigger").
+	defer func() {
+		if retErr == nil || errors.Is(retErr, errReported) {
+			if err := e.flagDueTriggers(context.WithoutCancel(ctx), s); err != nil {
+				retErr = err
+			}
+		}
+	}()
 	f, where, err := filterFor(ctx, s, pos)
 	if err != nil {
 		return err
@@ -210,6 +219,8 @@ files:
 	}
 	removed, problems := d.PruneDirs()
 	finishErr := run.Finish(context.WithoutCancel(ctx), now())
+	spent, spentErr := run.RemoveSpentTriggers(context.WithoutCancel(ctx), now())
+	finishErr = errors.Join(finishErr, spentErr)
 
 	if selecting {
 		r.Blank()
@@ -219,6 +230,7 @@ files:
 		facts = append(facts, "removed "+view.Plural(int64(len(removed)), "empty directory", "empty directories"))
 	}
 	r.Outcome("Done", facts...)
+	showSpentTriggers(r, spent)
 	if len(skips) > 0 {
 		ps := make([]view.Problem, len(skips))
 		for i, sk := range skips {

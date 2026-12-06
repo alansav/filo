@@ -261,3 +261,49 @@ func TestTriggersGolden(t *testing.T) {
 	run("y\n", true, "triggers", "remove", "prius-sold")
 	golden(t, "triggers.txt", tt.root, out)
 }
+
+// TestTriggersDueFlagged is scenario D1 outside filo triggers: filo report's triggers line and the end of filo
+// dispose flag a trigger due for review, however dispose ends; "not yet" clears both.
+func TestTriggersDueFlagged(t *testing.T) {
+	tt := newTriggerTest(t)
+	next := "Next: has prius-sold happened? filo triggers set prius-sold --fired DATE, or if not yet, " +
+		"filo triggers set prius-sold --next 3m"
+	tt.contains("report", tt.filo(ExitOK, "", false, "report").stdout, "  - 2 waiting for a trigger",
+		"  [!] 2 triggers, 1 due for review (filo triggers)", "    "+next)
+	tt.contains("nothing past", tt.filo(ExitOK, "", false, "dispose").stdout,
+		"No files are past their retention.\n\n[!] prius-sold is due for review: has it happened?\n"+next)
+
+	tt.filo(ExitOK, "", false, "file", "set", tt.in("notes.txt"), "--retention", "2020-01-01")
+	tt.filo(ExitOK, "", false, "triggers", "add", "boiler-replaced", "--next", "2026-11-01")
+	several := "[!] 2 triggers are due for review: boiler-replaced, prius-sold\nNext: filo triggers --due; for " +
+		"each, filo triggers set NAME --fired DATE, or if not yet, filo triggers set NAME --next PERIOD"
+	tt.contains("dry run", tt.filo(ExitOK, "", false, "dispose", "--dry-run").stdout,
+		"Dry run: nothing deleted.\n\n"+several)
+	tt.contains("no terminal", tt.filo(ExitOK, "", false, "dispose").stdout, "Nothing deleted: there is no "+
+		"terminal to ask in", several)
+	tt.contains("declined", tt.filo(ExitOK, "n\n", true, "dispose").stdout, "Nothing deleted.\n\n"+several)
+
+	for _, n := range []string{"prius-sold", "boiler-replaced"} {
+		tt.filo(ExitOK, "", false, "triggers", "set", n, "--next", "3m")
+	}
+	tt.contains("answered", tt.filo(ExitOK, "", false, "report").stdout, "  - 3 triggers (filo triggers)")
+	out := tt.filo(ExitOK, "", false, "dispose", "-y").stdout
+	tt.contains("answered", out, "Done   deleted 1 file")
+	tt.lacks("answered", out, "due for review")
+}
+
+// TestDisposeRemovesSpentTriggers is scenario E3: a dispose run that deletes the last file of a fired trigger removes
+// the trigger, with a line; a waiting trigger whose last file it deleted stays.
+func TestDisposeRemovesSpentTriggers(t *testing.T) {
+	tt := newTriggerTest(t)
+	tt.filo(ExitOK, "", false, "file", "set", tt.in("notes.txt"), "--retention", "2020-01-01", "--trigger",
+		"terms-v2")
+	tt.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--fired", "2025-01-01", "-y")
+	out := tt.filo(ExitOK, "", false, "dispose", "-y").stdout
+	tt.contains("spent", out, "Done   deleted 4 files",
+		"  [ok] prius-sold fired on 2025-01-01 and its last file is gone: removed")
+	tt.lacks("spent", out, "terms-v2")
+	out = tt.filo(ExitOK, "", false, "triggers").stdout
+	tt.contains("left", out, "terms-v2   waiting")
+	tt.lacks("left", out, "prius-sold")
+}
