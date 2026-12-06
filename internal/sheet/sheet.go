@@ -30,12 +30,32 @@ func Cell(s string) string {
 	return s
 }
 
-// Link is the cell that opens the file at the absolute path abs from the spreadsheet: =HYPERLINK("file://…";"open").
-// Every byte of the path but '/' and the unreserved -._~, letters and digits is percent-encoded, so a file name
-// (untrusted) cannot end the string or the formula, and the label is a fixed word, never the name. Display only: no
-// update reads it; FileCells puts it after the name. ';' separates the arguments, as Calc's own separator whatever
-// the locale.
+// Link is the cell that opens the file at the absolute path abs from the spreadsheet: =HYPERLINK("file://…","open").
+// A file that could run when opened (any execute bit set, not a regular file, or its permissions cannot be read) gets
+// a link to its directory instead, labelled "directory", so a click never runs an untrusted file. Display only: no
+// update reads it; FileCells puts it after the name. It reads the file's permissions, nothing else.
 func Link(abs string) string {
+	if couldRun(abs) {
+		dir := filepath.Dir(abs)
+		if !strings.HasSuffix(dir, string(filepath.Separator)) {
+			dir += string(filepath.Separator)
+		}
+		return hyperlink(dir, "directory")
+	}
+	return hyperlink(abs, "open")
+}
+
+// couldRun reports whether opening the file at abs from the desktop could run it rather than show it: it has an
+// execute bit, is not a regular file, or cannot be looked at. A symlink is judged by its target.
+func couldRun(abs string) bool {
+	fi, err := os.Stat(abs)
+	return err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm()&0o111 != 0
+}
+
+// hyperlink is the formula linking to abs with the fixed label. Every byte of the path but '/' and the unreserved
+// -._~, letters and digits is percent-encoded, so a file name (untrusted) cannot end the string or the formula. ','
+// separates the arguments: Calc takes it, and so do the other spreadsheets in their default locale.
+func hyperlink(abs, label string) string {
 	const hex = "0123456789ABCDEF"
 	var b strings.Builder
 	b.WriteString(`=HYPERLINK("file://`)
@@ -49,7 +69,7 @@ func Link(abs string) string {
 			b.WriteByte(hex[c&15])
 		}
 	}
-	b.WriteString(`";"open")`)
+	b.WriteString(`","` + label + `")`)
 	return b.String()
 }
 

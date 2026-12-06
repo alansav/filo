@@ -258,7 +258,7 @@ var commandHelps = map[string]commandHelp{
 				"it is copied to every device that shares it, unless --in-git or --in-synced allows that place. A " +
 				"directory a sync service shares but nobody marked for Filo is not known as one. Columns: id, export, directory, name, link, size, modified, file_date, covers, " +
 				"retention, trigger, keep_until, tags, conflict (link opens the file in a spreadsheet that evaluates " +
-				"formulas; it is never read back). " +
+				"formulas, or its directory if the file could run; it is never read back). " +
 				"Fill in retention in a spreadsheet (a period such as 7y counted from file_date, a date, forever, or " +
 				"a policy name: filo help retention), a trigger to keep the file until an event or for a period " +
 				"after it (NAME or 1y after NAME; a new name creates the trigger, asked first), the dates a file " +
@@ -349,7 +349,7 @@ var commandHelps = map[string]commandHelp{
 				"content; hard links to one file are one copy) with a copy under DIR (or under every root), with all " +
 				"its copies, as CSV to FILE, as filo export does (filo help export: replacing FILE, git repositories " +
 				"and synced directories). Columns: id, export, group, copies, directory, name, link, size, modified, " +
-				"file_date, retention, trigger, keep_until, action (link opens the copy). In each group you decide on, write keep for the copy to " +
+				"file_date, retention, trigger, keep_until, action (link opens the copy, or its directory if it could run). In each group you decide on, write keep for the copy to " +
 				"keep and delete for the rest (or k and d); keep on two or more copies keeps them as separate files, " +
 				"each with its own retention; always on every row means the content belongs everywhere. A group left " +
 				"blank is left alone.",

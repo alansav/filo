@@ -22,7 +22,7 @@ import (
 func csvLink(abs string) string { return `"` + strings.ReplaceAll(sheet.Link(abs), `"`, `""`) + `"` }
 
 // linkTail is how the link cell of a file whose path ends in tail ends in the CSV, then the separator.
-func linkTail(tail string) string { return tail + `"";""open"")",` }
+func linkTail(tail string) string { return tail + `"",""open"")",` }
 
 func setNow(t *testing.T, at time.Time) {
 	t.Helper()
