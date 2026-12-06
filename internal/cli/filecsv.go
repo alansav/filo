@@ -220,6 +220,12 @@ func (e *env) filesCounts(res store.FilesUpdateResult, dry bool, refused int, re
 			" had their trigger removed"), pluralWord(n, " would have its trigger removed",
 			" would have their trigger removed")))
 	}
+	if n := res.CoversSet; n > 0 {
+		r.Count(view.Done, view.Plural(int64(n), "file", "files")+would(" given a cover", " would be given a cover"))
+	}
+	if n := res.CoversCleared; n > 0 {
+		r.Count(view.Done, view.Plural(int64(n), "cover", "covers")+would(" cleared", " would be cleared"))
+	}
 	if n := len(res.TagsChanged); n > 0 {
 		r.Count(view.Done, view.Plural(int64(n), "file", "files")+would(pluralWord(n, " had its tags changed",
 			" had their tags changed"), pluralWord(n, " would have its tags changed", " would have their tags changed")))
@@ -253,15 +259,15 @@ func (e *env) filesCounts(res store.FilesUpdateResult, dry bool, refused int, re
 	if res.Unchanged > 0 {
 		r.Count(view.Neutral, view.Plural(int64(res.Unchanged), "row", "rows")+" unchanged")
 	}
-	if res.Set+res.Cleared+res.TriggersSet+res.TriggersRemoved+len(res.TagsChanged)+len(res.Pending.Renames)+
-		res.Unchanged+refused == 0 {
+	if res.Set+res.Cleared+res.TriggersSet+res.TriggersRemoved+res.CoversSet+res.CoversCleared+len(res.TagsChanged)+
+		len(res.Pending.Renames)+res.Unchanged+refused == 0 {
 		r.Count(view.Neutral, "nothing to change")
 	}
 }
 
-// showPending lists what a combined update asks about: the retentions cleared, the triggers removed, the tags
-// removed, the new policies and triggers, the renames and the moves, max of each before "… N more" (0: all), each
-// part followed by a blank line.
+// showPending lists what a combined update asks about: the retentions cleared, the triggers removed, the covers
+// cleared, the tags removed, the new policies and triggers, the renames and the moves, max of each before "… N more"
+// (0: all), each part followed by a blank line.
 func (e *env) showPending(roots []string, p store.FilesPending, max int) {
 	r := e.view
 	if n := len(p.Clears); n > 0 {
@@ -273,6 +279,11 @@ func (e *env) showPending(roots []string, p store.FilesPending, max int) {
 		r.Note(view.Attention, view.Plural(int64(n), "file loses its trigger", "files lose their trigger")+
 			" by a blank cell:")
 		triggerRemovalList(r, roots, p.TriggerRemovals, max)
+		r.Blank()
+	}
+	if n := len(p.CoverClears); n > 0 {
+		r.Note(view.Attention, view.Plural(int64(n), "cover is", "covers are")+" cleared by a blank cell:")
+		coverClearList(r, roots, p.CoverClears, max)
 		r.Blank()
 	}
 	if n := len(p.Removals); n > 0 {

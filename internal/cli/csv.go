@@ -359,6 +359,22 @@ func triggerRemovalList(r *view.Renderer, roots []string, ts []store.TriggerRemo
 		Max: max, More: "files", MoreOne: "file"})
 }
 
+// coverClearList lists the covers blank cells would clear: the cover and the date the file had.
+func coverClearList(r *view.Renderer, roots []string, cs []store.CoverClear, max int) {
+	rows := make([]view.FileRow, len(cs))
+	for i, c := range cs {
+		row := view.FileRow{Cells: []string{c.Covers, c.KeepUntil}}
+		if c.Path == "" {
+			row.Label = fmt.Sprintf("file %d, no current path", c.FileID)
+		} else {
+			row.Root, row.Rel = view.SplitRoot(roots, c.Path)
+		}
+		rows[i] = row
+	}
+	r.Files(view.FileList{Columns: []view.Column{{Header: "covers"}, {Header: "until"}}, Rows: rows,
+		Max: max, More: "files", MoreOne: "file"})
+}
+
 // interruptedUpdate words a cancelled update: the transaction was not committed.
 func interruptedUpdate(err error) error {
 	if errors.Is(err, context.Canceled) {
