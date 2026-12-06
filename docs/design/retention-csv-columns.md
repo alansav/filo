@@ -9,16 +9,22 @@ combined CSV".)
   - `link`: **display only**, in every export that lists files (this CSV and the duplicates CSV, see
     [Duplicates](duplicates.md)), always there, with no flag (a column not wanted is easy to delete): one click in
     the spreadsheet opens the file, which makes filling in the rows, and checking copies, easier. The cell is
-    `=HYPERLINK("file://PATH";"open")`: PATH the file's absolute path, each `/`-separated part percent-encoded (every
+    `=HYPERLINK("file://PATH","open")`: PATH the file's absolute path, each `/`-separated part percent-encoded (every
     byte but the unreserved letters, digits and `-._~`), so a file name, which is untrusted, cannot end the string
     or the formula; the label is a fixed word, never the name. The paths are this device's, which is right: a CSV is
-    read back only on the device that exported it. The update never reads it: a spreadsheet saving it back as text,
-    or the column deleted, is fine. Checked in Calc on 2026-12-06: the link works only when "Evaluate formulas" is
-    ticked in the Text Import dialog (otherwise the cell shows the formula as text, which is harmless); Ctrl+click
-    then opens the file without a question; `;` and `,` both work as the separator (`;` is kept: Calc's own, whatever
-    the locale); a percent-encoded `"` in the path works; and a display cell escaped by the formula guard (`'=1+1`)
-    stays text with the option ticked. This is the one cell the formula guard leaves a formula, since Filo writes
-    all of it.
+    read back only on the device that exported it. The path is absolute, not relative to the CSV, which is usually
+    saved elsewhere and moved; a very long path (percent-encoding makes a non-ASCII name three times longer or more)
+    may be past what some spreadsheets open. The update never reads it: a spreadsheet saving it back as text, or the
+    column deleted, is fine. Calc evaluates the cell only with "Evaluate formulas" ticked in the Text Import dialog
+    (otherwise it shows the formula as text, which is harmless), and Ctrl+click then opens the file without a
+    question. `,` separates the arguments: Calc takes it as well as `;`, and it is the other spreadsheets' separator
+    in their default locale (in a locale whose decimal separator is `,` they may want `;`).
+    - **A file that could run is not opened.** An export lists untrusted files (a Downloads directory), and the click
+      hands the file to the desktop, which runs a program, a script or a `.desktop` launcher that has an execute
+      bit. So the export looks at each file's permissions (it only reads them): a file with any execute bit set,
+      or whose permissions cannot be read, gets `=HYPERLINK("file://DIRECTORY/","directory")`, which opens the
+      directory it is in, so it is still found in one click and nothing runs.
+    - This is the one cell the formula guard leaves a formula, since Filo writes all of it.
   - `file_date`: the date the file is about or was issued, the date a retention period counts from. Typed by the
     person, or suggested by the export from the file name, marked `!` (below). Not the filesystem's creation date, which is not
     reliable. Kept in the register even when no retention uses it.
