@@ -1,10 +1,12 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -64,6 +66,11 @@ func TestTriggersSchema(t *testing.T) {
 				JOIN pragma_index_info(il.name) ii WHERE il.name = 'ix_files_trigger'`)
 			if !slices.Equal(led, []string{"trigger_id"}) {
 				t.Errorf("ix_files_trigger on %v, want trigger_id", led)
+			}
+			led = rawStrings(t, db, `SELECT ii.name FROM pragma_index_list('trigger_changes') il
+				JOIN pragma_index_info(il.name) ii WHERE il.name = 'ix_trigger_changes_trigger' ORDER BY ii.seqno`)
+			if !slices.Equal(led, []string{"trigger", "id"}) {
+				t.Errorf("ix_trigger_changes_trigger on %v, want trigger, id", led)
 			}
 			got := rawQueryString(t, db, `SELECT retention || ' ' || keep_until || ' ' ||
 				coalesce(trigger_id, 'none') || ' ' || coalesce(trigger_after, 'none') FROM files WHERE id = 1`)
@@ -921,5 +928,24 @@ func TestMarkReviewsJournal(t *testing.T) {
 	}
 	if evs, _ := e.s.ReviewsSince(e.ctx, before.Reviews); len(evs) != 0 {
 		t.Errorf("reviews of the move after marking: %+v", evs)
+	}
+}
+
+// TestLastTriggerChangeUsesItsIndex: a trigger's last change, read for each trigger in a journal at every publish, is
+// searched through ix_trigger_changes_trigger, never a scan of the whole history.
+func TestLastTriggerChangeUsesItsIndex(t *testing.T) {
+	ctx := context.Background()
+	s := mustOpen(t, Options{DBPath: tempDB(t)})
+	defer mustClose(t, s)
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	plan := queryPlan(ctx, t, conn, lastTriggerChangeQuery, "prius-sold")
+	if !slices.ContainsFunc(plan, func(l string) bool {
+		return strings.HasPrefix(l, "SEARCH") && strings.Contains(l, "INDEX ix_trigger_changes_trigger")
+	}) {
+		t.Errorf("trigger_changes is not searched through its index:\n%s", strings.Join(plan, "\n"))
 	}
 }

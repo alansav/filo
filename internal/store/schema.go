@@ -335,6 +335,7 @@ CREATE TABLE IF NOT EXISTS trigger_changes (
     command TEXT,
     changed_utc TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS ix_trigger_changes_trigger ON trigger_changes(trigger, id);
 `
 
 // eventsIndexesSQL is the indexes added in schema version 26. events is the table that grows fastest, and is read by

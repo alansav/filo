@@ -165,6 +165,7 @@ CREATE TABLE trigger_changes (          -- the history of triggers
     files INTEGER NOT NULL DEFAULT 0,   -- how many files' keep_until the change changed
     command TEXT,                       -- 'journal': another device's change applied here; NULL = here
     changed_utc TEXT NOT NULL);
+CREATE INDEX ix_trigger_changes_trigger ON trigger_changes(trigger, id); -- a trigger's last change, by name
 
 -- directory rules (see Lifespan, Directory rules)
 CREATE TABLE rules (

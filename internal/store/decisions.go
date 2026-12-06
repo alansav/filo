@@ -585,12 +585,14 @@ func (s *Store) MarkReviewsJournal(ctx context.Context, after int64) error {
 	return err
 }
 
+// lastTriggerChangeQuery is a trigger's last change, by its name: searched through ix_trigger_changes_trigger.
+const lastTriggerChangeQuery = `SELECT kind FROM trigger_changes WHERE trigger = ? ORDER BY id DESC LIMIT 1`
+
 // TriggerAutoRemoved reports whether trigger name's last change is its removal by a delete run, after its last file
 // was gone: that removal is this device's own, never written to a journal (docs/design/triggers.md, Sharing).
 func (s *Store) TriggerAutoRemoved(ctx context.Context, name string) (bool, error) {
 	var kind string
-	err := s.db.QueryRowContext(ctx, `SELECT kind FROM trigger_changes WHERE trigger = ? ORDER BY id DESC LIMIT 1`,
-		name).Scan(&kind)
+	err := s.db.QueryRowContext(ctx, lastTriggerChangeQuery, name).Scan(&kind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
