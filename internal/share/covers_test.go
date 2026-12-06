@@ -166,6 +166,32 @@ func TestRetentionConflictOnAFileInForce(t *testing.T) {
 	}
 }
 
+// TestDateConflictOnACoveredFile: a file with a cover has an end without a file_date, so in a conflict of dates no
+// date does not win when it would end the file sooner: the later end does.
+func TestDateConflictOnACoveredFile(t *testing.T) {
+	a, b := pair(t, map[string]string{"bill.pdf": "b"})
+	a.setCovers("bill.pdf", "2026-01", t0.Add(time.Minute))
+	a.set("bill.pdf", "2026-03-01", "1y", t0.Add(2*time.Minute))
+	syncFilo(t, a, b)
+	b.imp(t0.Add(3 * time.Minute))
+	a.set("bill.pdf", "2026-06-30", "1y", t0.Add(4*time.Minute))
+	res, err := b.s.SetFiles(context.Background(), []int64{b.file("bill.pdf")}, store.SetValues{SetFileDate: true},
+		t0.Add(4*time.Minute), "2026-11-28", store.SetOptions{Confirm: func(store.SetResult) bool { return true }})
+	if err != nil || len(res.Refusals) > 0 {
+		t.Fatalf("b: clear the file_date: %v %+v", err, res.Refusals)
+	}
+	b.publish(t0.Add(4 * time.Minute))
+	syncFilo(t, a, b)
+	syncFilo(t, b, a)
+	for _, n := range []*node{a, b} {
+		n.imp(t0.Add(5 * time.Minute))
+		if v := n.values("bill.pdf"); v.FileDate != "2026-06-30" {
+			t.Errorf("%s: file_date %q, want 2026-06-30: no date would end it at the cover's end, sooner", n.name,
+				v.FileDate)
+		}
+	}
+}
+
 // TestSeedingACover: a cover set before the directory was marked is written to the journal when it is marked.
 func TestSeedingACover(t *testing.T) {
 	a := newNode(t, "laptop")

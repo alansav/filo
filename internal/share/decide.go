@@ -174,8 +174,8 @@ func validHash(s string) bool {
 
 // effective is the value in effect for a key from its current decisions: the one value they share, or, in a
 // conflict, the safe one, which never makes a file deletable sooner (docs/design/sharing.md, Ordering and conflicts):
-// for a date or a retention, none wins (the file then needs a decision, and is never deletable), then the latest keep
-// until, forever latest of all; for a trigger cell, none wins (the file falls back to its retention, never sooner),
+// for a date or a retention, none wins (the file then needs a decision, and is never deletable), unless the file's
+// cover gives no date an end, then the latest keep until, forever latest of all; for a trigger cell, none wins (the file falls back to its retention, never sooner),
 // then the latest end, a waiting trigger's latest of all; for a cover, the one that ends latest, an open end latest
 // of all, and any cover wins over none (docs/design/covers.md, Sharing); for a tag, added wins over removed.
 // keepUntil works a date, a retention or a trigger cell out to the date the file would be kept until ("" when it
@@ -207,8 +207,8 @@ func effective(key string, ds []store.Decision, keepUntil func(key, value string
 		best, bestUntil := "", ""
 		for i, d := range ds {
 			u := ""
-			if d.Value != "" {
-				u = keepUntil(key, d.Value)
+			if d.Value != "" || key == keyDate {
+				u = keepUntil(key, d.Value) // no date still has an end when the file's cover gives one
 			}
 			if u == "" {
 				return "", true
