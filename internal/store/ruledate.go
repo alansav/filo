@@ -169,9 +169,13 @@ func unreadDirs(ctx context.Context, tx *sql.Tx, rootID int64) ([]string, error)
 // out from it, the content it was set on, the scan it was set after, and a history row.
 func dateByRule(ctx context.Context, tx *sql.Tx, d RuleDated, batch, afterScan int64, now time.Time) error {
 	hash := sql.NullString{String: d.Hash, Valid: d.Hash != ""}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until, hash)
-		VALUES (?, ?, ?, ?, ?, ?)`, batch, d.FileID, nullString(d.FileDate), d.Policy, nullString(d.KeepUntil),
-		hash); err != nil {
+	cell, err := fileTriggerCell(ctx, tx, d.FileID)
+	if err != nil {
+		return fmt.Errorf("date %s by a rule: %w", d.Path, err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until, hash,
+		trigger) VALUES (?, ?, ?, ?, ?, ?, ?)`, batch, d.FileID, nullString(d.FileDate), d.Policy,
+		nullString(d.KeepUntil), hash, nullString(cell)); err != nil {
 		return fmt.Errorf("date %s by a rule: %w", d.Path, err)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE files SET retention = NULL, policy_id = (SELECT policy_id FROM rules

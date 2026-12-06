@@ -23,6 +23,9 @@ import (
 const (
 	triggerJoin   = ` LEFT JOIN triggers trg ON trg.id = f.trigger_id `
 	triggerFields = `coalesce(trg.name, ''), coalesce(f.trigger_after, ''), coalesce(trg.fired, '')`
+	// triggerCellSQL is the file's trigger cell as TriggerCell writes it, NULL for none: what a review row records.
+	triggerCellSQL = `CASE WHEN trg.name IS NULL THEN NULL WHEN f.trigger_after IS NULL THEN trg.name
+		ELSE f.trigger_after || ' after ' || trg.name END`
 )
 
 // withTrigger is a file's keep_until from its retention's (keep: a date, Forever or "" for none) and its trigger:
@@ -68,6 +71,17 @@ func fileTrigger(ctx context.Context, q querier, fileID int64) (fired, after str
 		return "", "", fmt.Errorf("read the trigger of file %d: %w", fileID, err)
 	}
 	return fired, after, nil
+}
+
+// fileTriggerCell reads a file's trigger cell (TriggerCell), "" for none: what a review row records with the file's
+// other values (docs/design/sharing.md: the cell is a file decision, published from the review history).
+func fileTriggerCell(ctx context.Context, q querier, fileID int64) (string, error) {
+	var cell sql.NullString
+	if err := q.QueryRowContext(ctx, `SELECT `+triggerCellSQL+` FROM files f`+triggerJoin+`WHERE f.id = ?`,
+		fileID).Scan(&cell); err != nil {
+		return "", fmt.Errorf("read the trigger of file %d: %w", fileID, err)
+	}
+	return cell.String, nil
 }
 
 // workOutKeepUntil works out again the keep_until of the files that cond (a condition on alias f, files, with its
@@ -716,10 +730,7 @@ func (s *Store) MoveTrigger(ctx context.Context, from, to string, now time.Time)
 			return 0, err
 		}
 		for _, id := range moved {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until,
-				hash, trigger) SELECT ?, f.id, f.file_date, coalesce(pol.name, f.retention), f.keep_until, f.hash,
-				CASE WHEN f.trigger_after IS NULL THEN ? ELSE f.trigger_after || ' after ' || ? END
-				FROM files f`+policyJoin+`WHERE f.id = ?`, batch, n, n, id); err != nil {
+			if err := reviewAsIs(ctx, tx, batch, id); err != nil {
 				return 0, fmt.Errorf("move trigger %s: %w", t.Name, err)
 			}
 		}
@@ -740,30 +751,51 @@ func (s *Store) RemoveTrigger(ctx context.Context, name string, now time.Time) (
 	if err != nil {
 		return 0, err
 	}
-	changed, err := removeTrigger(ctx, tx, t)
+	ids, changed, err := removeTrigger(ctx, tx, t)
 	if err != nil {
 		return 0, err
 	}
 	if err := recordTriggerChange(ctx, tx, "remove", t.Name, t.Fired, "", changed, now); err != nil {
 		return 0, err
 	}
+	// Each file that forgot it gets a review row with no trigger, so the files in a synced directory forget it on
+	// the other devices too, through their own decisions (docs/design/triggers.md, Sharing).
+	if len(ids) > 0 {
+		batch, err := newBatch(ctx, tx, now, "triggers", "remove "+t.Name)
+		if err != nil {
+			return 0, err
+		}
+		for _, id := range ids {
+			if err := reviewAsIs(ctx, tx, batch, id); err != nil {
+				return 0, fmt.Errorf("remove trigger %s: %w", t.Name, err)
+			}
+		}
+	}
 	return t.Files, s.commit(tx)
 }
 
-// removeTrigger takes the trigger off every file and deletes it, in tx, and returns how many keep_until values
-// changed.
-func removeTrigger(ctx context.Context, tx *sql.Tx, t Trigger) (int64, error) {
+// reviewAsIs records a review row in batch for file id with its values as they are now, its trigger cell included.
+func reviewAsIs(ctx context.Context, tx *sql.Tx, batch, id int64) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until, hash,
+		trigger) SELECT ?, f.id, f.file_date, coalesce(pol.name, f.retention), f.keep_until, f.hash, `+triggerCellSQL+`
+		FROM files f`+policyJoin+triggerJoin+`WHERE f.id = ?`, batch, id)
+	return err
+}
+
+// removeTrigger takes the trigger off every file and deletes it, in tx, and returns the files (not those filo
+// deleted) that used it and how many keep_until values changed.
+func removeTrigger(ctx context.Context, tx *sql.Tx, t Trigger) ([]int64, int64, error) {
 	ids, err := queryAll(ctx, tx, func(rows *sql.Rows) (int64, error) {
 		var id int64
 		err := rows.Scan(&id)
 		return id, err
 	}, `SELECT id FROM files WHERE trigger_id = ? AND deleted_utc IS NULL`, t.ID)
 	if err != nil {
-		return 0, fmt.Errorf("remove trigger %s: %w", t.Name, err)
+		return nil, 0, fmt.Errorf("remove trigger %s: %w", t.Name, err)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE files SET trigger_id = NULL, trigger_after = NULL WHERE trigger_id = ?`,
 		t.ID); err != nil {
-		return 0, fmt.Errorf("remove trigger %s: %w", t.Name, err)
+		return nil, 0, fmt.Errorf("remove trigger %s: %w", t.Name, err)
 	}
 	var changed int64
 	err = inBatches(ids, func(placeholders string, args []any) error {
@@ -772,12 +804,12 @@ func removeTrigger(ctx context.Context, tx *sql.Tx, t Trigger) (int64, error) {
 		return err
 	})
 	if err != nil {
-		return 0, fmt.Errorf("remove trigger %s: %w", t.Name, err)
+		return nil, 0, fmt.Errorf("remove trigger %s: %w", t.Name, err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM triggers WHERE id = ?`, t.ID); err != nil {
-		return 0, fmt.Errorf("remove trigger %s: %w", t.Name, err)
+		return nil, 0, fmt.Errorf("remove trigger %s: %w", t.Name, err)
 	}
-	return changed, nil
+	return ids, changed, nil
 }
 
 // RemoveSpentTriggers removes each fired trigger that one of the files a run deleted used, and that no present file
@@ -813,7 +845,7 @@ func (s *Store) RemoveSpentTriggers(ctx context.Context, deleted []int64, now ti
 	}
 	slices.SortFunc(spent, func(a, b Trigger) int { return strings.Compare(a.Name, b.Name) })
 	for _, t := range spent {
-		changed, err := removeTrigger(ctx, tx, t)
+		_, changed, err := removeTrigger(ctx, tx, t)
 		if err != nil {
 			return nil, err
 		}

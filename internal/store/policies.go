@@ -400,8 +400,7 @@ func (s *Store) MovePolicy(ctx context.Context, from, to string, now time.Time) 
 			return 0, err
 		}
 		for _, id := range moved {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until,
-				hash) SELECT ?, id, file_date, ?, keep_until, hash FROM files WHERE id = ?`, batch, n, id); err != nil {
+			if err := reviewAsIs(ctx, tx, batch, id); err != nil {
 				return 0, fmt.Errorf("move policy %s: %w", p.Name, err)
 			}
 		}

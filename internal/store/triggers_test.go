@@ -753,3 +753,82 @@ func TestDeleteRunRemovesSpentTriggers(t *testing.T) {
 		t.Errorf("lease: %v; want it kept", err)
 	}
 }
+
+// TestReviewsRecordTheTriggerCell: every review row records the file's trigger cell as it is after the change, so
+// the cell is published as a file decision (docs/design/triggers.md, Sharing): a retention set by dispose, a policy
+// moved, a trigger renamed; and a trigger removed records each of its files with none, so they forget it on the
+// other devices too. A delete run's removal of a spent trigger records nothing. Values reads the cell.
+func TestReviewsRecordTheTriggerCell(t *testing.T) {
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("a", "h1"), f("b", "h2"), f("c", "h3")}})
+	k := e.known()
+	if err := e.s.AddPolicy(e.ctx, "bills", "5y", triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	e.onTrigger("a", "prius-sold", "1y", "")
+	e.onTrigger("b", "prius-sold", "", "")
+	e.onPolicy("b", "bills", "2025-01-01")
+	cur, err := e.s.Latest(e.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.SetRetention(e.ctx, k["a"].FileID, "2030-01-01", triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.MovePolicy(e.ctx, "bills", "invoices", triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.MoveTrigger(e.ctx, "prius-sold", "car-sold", triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok, err := e.s.Values(e.ctx, k["a"].FileID); err != nil || !ok || v.Trigger != "1y after car-sold" {
+		t.Errorf("values of a: %+v, %v, %v", v, ok, err)
+	}
+	if _, err := e.s.RemoveTrigger(e.ctx, "car-sold", triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	evs, err := e.s.ReviewsSince(e.ctx, cur.Reviews)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := map[int64]string{k["a"].FileID: "a", k["b"].FileID: "b", k["c"].FileID: "c"}
+	var got []string
+	for _, ev := range evs {
+		got = append(got, name[ev.FileID]+" "+ev.Retention+" "+ev.Trigger)
+	}
+	want := []string{"a 2030-01-01 1y after prius-sold", "b invoices prius-sold", "a 2030-01-01 1y after car-sold",
+		"b invoices car-sold", "a 2030-01-01 ", "b invoices "}
+	if !slices.Equal(got, want) {
+		t.Errorf("reviews:\n got %q\nwant %q", got, want)
+	}
+	if v, _, _ := e.s.Values(e.ctx, k["a"].FileID); v.Trigger != "" {
+		t.Errorf("values of a after the removal: trigger %q", v.Trigger)
+	}
+
+	// A spent trigger removed by a delete run: no review row.
+	e.onTrigger("c", "lease", "", "2026-01-01")
+	before, _ := e.s.Latest(e.ctx)
+	if _, err := e.s.db.Exec(`UPDATE files SET deleted_utc = 'x' WHERE id = ?`, k["c"].FileID); err != nil {
+		t.Fatal(err)
+	}
+	if ts, err := e.s.RemoveSpentTriggers(e.ctx, []int64{k["c"].FileID}, triggerNow); err != nil || len(ts) != 1 {
+		t.Fatalf("spent: %+v, %v", ts, err)
+	}
+	if evs, _ := e.s.ReviewsSince(e.ctx, before.Reviews); len(evs) != 0 {
+		t.Errorf("a spent trigger's removal recorded reviews: %+v", evs)
+	}
+}
+
+// TestTriggerConflictKeepsAFile: a file whose trigger cell is in conflict is never a delete candidate, as one whose
+// date or retention is (docs/design/triggers.md, Sharing); a tag in conflict does not keep it.
+func TestTriggerConflictKeepsAFile(t *testing.T) {
+	for _, c := range []struct {
+		keys []string
+		want bool
+	}{{nil, false}, {[]string{"tag:a:b"}, false}, {[]string{"date"}, true}, {[]string{"retention"}, true},
+		{[]string{"tag:a:b", "trigger"}, true}} {
+		if got := decisionInConflict(c.keys); got != c.want {
+			t.Errorf("%v: %v, want %v", c.keys, got, c.want)
+		}
+	}
+}

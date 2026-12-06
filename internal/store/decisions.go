@@ -275,6 +275,7 @@ type ReviewEvent struct {
 	FileID    int64
 	FileDate  string
 	Retention string // a policy's name, or the file's own retention; "" = none
+	Trigger   string // the trigger cell (TriggerCell), "" = none
 	Hash      string
 }
 
@@ -282,7 +283,7 @@ type ReviewEvent struct {
 // CommandJournal), in order.
 func (s *Store) ReviewsSince(ctx context.Context, after int64) ([]ReviewEvent, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT r.id, r.file_id, coalesce(r.file_date, ''), coalesce(r.retention, ''),
-		coalesce(r.hash, '') FROM reviews r JOIN review_batches b ON b.id = r.batch_id
+		coalesce(r.trigger, ''), coalesce(r.hash, '') FROM reviews r JOIN review_batches b ON b.id = r.batch_id
 		WHERE r.id > ? AND b.command != ? ORDER BY r.id`, after, CommandJournal)
 	if err != nil {
 		return nil, err
@@ -291,7 +292,7 @@ func (s *Store) ReviewsSince(ctx context.Context, after int64) ([]ReviewEvent, e
 	var out []ReviewEvent
 	for rows.Next() {
 		var e ReviewEvent
-		if err := rows.Scan(&e.ID, &e.FileID, &e.FileDate, &e.Retention, &e.Hash); err != nil {
+		if err := rows.Scan(&e.ID, &e.FileID, &e.FileDate, &e.Retention, &e.Trigger, &e.Hash); err != nil {
 			return nil, err
 		}
 		out = append(out, e)
@@ -455,7 +456,8 @@ func (s *Store) FileDecisions(ctx context.Context, fileID int64) ([]Decision, er
 }
 
 // ConflictedFiles returns the files with a conflict on what they are decided (their date, their retention, a tag,
-// or two values of a once key: "tag:" and the key), with the keys in conflict. A file whose date or retention is in conflict is never a delete candidate.
+// or two values of a once key: "tag:" and the key), with the keys in conflict. A file whose date, retention or
+// trigger is in conflict is never a delete candidate.
 func (s *Store) ConflictedFiles(ctx context.Context) (map[int64][]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT sf.file_id, d.key FROM decisions d JOIN shared_files sf
 		ON sf.synced_id = d.synced_id AND sf.fid = d.fid WHERE d.current = 1 AND sf.file_id IS NOT NULL
@@ -479,11 +481,12 @@ func (s *Store) ConflictedFiles(ctx context.Context) (map[int64][]string, error)
 }
 
 // FileValues is what a file is decided now: its file_date, its retention (its policy's name, or its own), that
-// policy's value, and its content; and whether it is present (has a current path) or was deleted by Filo.
+// policy's value, its trigger cell (TriggerCell, "" for none), and its content; and whether it is present (has a
+// current path) or was deleted by Filo.
 type FileValues struct {
-	FileDate, Retention, PolicyValue, Hash string
-	Policy                                 bool // Retention names a policy
-	Present, Deleted                       bool
+	FileDate, Retention, PolicyValue, Trigger, Hash string
+	Policy                                          bool // Retention names a policy
+	Present, Deleted                                bool
 }
 
 // Values returns file fileID's values (false: no such file in the register).
@@ -491,10 +494,10 @@ func (s *Store) Values(ctx context.Context, fileID int64) (FileValues, bool, err
 	var v FileValues
 	var policy sql.NullString
 	err := s.db.QueryRowContext(ctx, `SELECT coalesce(f.file_date, ''), coalesce(f.retention, ''), p.name,
-		coalesce(p.value, ''), coalesce(f.hash, ''), f.deleted_utc IS NOT NULL,
+		coalesce(p.value, ''), coalesce(`+triggerCellSQL+`, ''), coalesce(f.hash, ''), f.deleted_utc IS NOT NULL,
 		EXISTS (SELECT 1 FROM paths x WHERE x.file_id = f.id AND x.valid_to_scan IS NULL)
-		FROM files f LEFT JOIN policies p ON p.id = f.policy_id WHERE f.id = ?`, fileID).Scan(&v.FileDate,
-		&v.Retention, &policy, &v.PolicyValue, &v.Hash, &v.Deleted, &v.Present)
+		FROM files f LEFT JOIN policies p ON p.id = f.policy_id`+triggerJoin+`WHERE f.id = ?`, fileID).Scan(&v.FileDate,
+		&v.Retention, &policy, &v.PolicyValue, &v.Trigger, &v.Hash, &v.Deleted, &v.Present)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, false, nil
 	}

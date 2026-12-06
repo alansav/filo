@@ -267,9 +267,13 @@ func (s *Store) SetRetention(ctx context.Context, fileID int64, retention string
 	if err != nil {
 		return "", err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until, hash)
-		VALUES (?, ?, ?, ?, ?, ?)`, batch, fileID, nullString(fileDate), nullString(retention), nullString(keep),
-		hash); err != nil {
+	cell, err := fileTriggerCell(ctx, tx, fileID)
+	if err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until, hash,
+		trigger) VALUES (?, ?, ?, ?, ?, ?, ?)`, batch, fileID, nullString(fileDate), nullString(retention),
+		nullString(keep), hash, nullString(cell)); err != nil {
 		return "", fmt.Errorf("record retention: %w", err)
 	}
 	// A retention of its own takes the file off its policy, if it had one; a policy name puts it on that one.
@@ -345,10 +349,10 @@ func (s *Store) DeletedByHash(ctx context.Context, hashes []string) (map[string]
 	return out, nil
 }
 
-// decisionInConflict reports whether keys (a file's keys in conflict) hold its date or its retention.
+// decisionInConflict reports whether keys (a file's keys in conflict) hold its date, its retention or its trigger.
 func decisionInConflict(keys []string) bool {
 	for _, k := range keys {
-		if k == "date" || k == "retention" {
+		if k == "date" || k == "retention" || k == "trigger" {
 			return true
 		}
 	}
