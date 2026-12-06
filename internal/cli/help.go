@@ -358,7 +358,8 @@ var commandHelps = map[string]commandHelp{
 				"copy is deleted only while a copy kept is still there with the same content, and only if a copy " +
 				"kept lasts at least as long (its keep_until). A CSV can be edited further and applied again: groups " +
 				"done are reported, and only what is still as exported is acted on. Exit code 1 if the CSV refuses " +
-				"a group. A CSV exported on another device is refused: carry it out there.",
+				"a group. A CSV exported on another device is refused: carry it out there. A fired trigger whose " +
+				"last file it deleted is removed (filo triggers).",
 			"exclude makes the files under DIR, a directory inside a root, never count as duplicates, of each " +
 				"other or of files elsewhere. They are still scanned and their retentions are unchanged. It " +
 				"replaces the exclusions under DIR.",

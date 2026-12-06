@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strconv"
@@ -221,6 +222,8 @@ groups:
 	}
 	removed, prob := d.PruneDirs()
 	finishErr := run.Finish(context.WithoutCancel(ctx), now())
+	spent, spentErr := run.RemoveSpentTriggers(context.WithoutCancel(ctx), now())
+	finishErr = errors.Join(finishErr, spentErr)
 
 	if selecting {
 		r.Blank()
@@ -233,6 +236,7 @@ groups:
 		facts = append(facts, "removed "+view.Plural(int64(len(removed)), "empty directory", "empty directories"))
 	}
 	r.Outcome("Done", facts...)
+	showSpentTriggers(r, spent)
 	if len(skips) > 0 {
 		r.Blank()
 		r.Problems(fmt.Sprintf("Skipped %s: nothing was changed", view.Count(int64(len(skips)))), view.Attention,
