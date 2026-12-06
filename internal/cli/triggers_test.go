@@ -174,13 +174,70 @@ func TestTriggersSetFields(t *testing.T) {
 		"nope: no such trigger (filo triggers lists them)")
 }
 
+// TestTriggersRename: E1: into a new name a rename, asked; into an existing trigger a merge, its files taking that
+// trigger's state, listed and asked, and OLD removed.
+func TestTriggersRename(t *testing.T) {
+	tt := newTriggerTest(t)
+	r := tt.filo(ExitOK, "", false, "triggers", "rename", "prius-sold", "car-sold")
+	tt.contains("no terminal", r.stdout, "Rename prius-sold   to car-sold . 3 files",
+		"Nothing changed: there is no terminal to ask in.")
+	r = tt.filo(ExitOK, "y\n", true, "triggers", "rename", "prius-sold", "Car-Sold")
+	tt.contains("rename", r.stdout, "Rename prius-sold to car-sold (3 files)?", "Done   renamed prius-sold to car-sold")
+	tt.contains("renamed", tt.filo(ExitOK, "", false, "file", "get", tt.in("car/service.pdf"), "--trigger").stdout,
+		"1y after car-sold")
+	tt.contains("same", tt.filo(ExitError, "", false, "triggers", "rename", "car-sold", "CAR-SOLD").stderr,
+		"car-sold and CAR-SOLD are the same trigger")
+
+	// A typo merged into the fired trigger: its file takes the fire's date.
+	tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--fired", "2026-03-01", "-y")
+	tt.filo(ExitOK, "", false, "file", "set", tt.in("notes.txt"), "--trigger", "car-sodl")
+	r = tt.filo(ExitOK, "", false, "triggers", "rename", "car-sodl", "car-sold", "--dry-run")
+	tt.contains("merge dry run", r.stdout, "Move car-sodl   to car-sold (fired on 2026-03-01) . 1 file",
+		"[!] 1 file would be past its retention:", "car-sodl   after car-sodl   2026-03-01   notes.txt",
+		"The question would be: Move 1 file from car-sodl to car-sold (fired on 2026-03-01), removing car-sodl?")
+	r = tt.filo(ExitOK, "", false, "triggers", "rename", "car-sodl", "car-sold", "-y")
+	tt.contains("merge", r.stdout, "Done   moved 1 file to car-sold . car-sodl removed",
+		"Nothing has been deleted. Next: filo dispose")
+	tt.contains("merged", tt.filo(ExitOK, "", false, "triggers", "info", "car-sold").stdout, "4 files")
+	tt.filo(ExitError, "", false, "triggers", "info", "car-sodl")
+}
+
+// TestTriggersRemove: E2: a waiting and a fired trigger in use: the files fall back to their retention, listed and
+// asked; one with no files goes without a question.
+func TestTriggersRemove(t *testing.T) {
+	tt := newTriggerTest(t)
+	remove := []string{"triggers", "remove", "prius-sold"}
+	r := tt.filo(ExitOK, "", false, remove...)
+	tt.contains("waiting", r.stdout, "Remove prius-sold   waiting . 3 files . "+tt.root,
+		"[!] 3 files would forget it, 1 needing a retention again:", "trigger               was                until",
+		"prius-sold            2033-01-15         2033-01-15          car/insurance.pdf",
+		"1y after prius-sold   after prius-sold   forever             car/service.pdf",
+		"prius-sold            after prius-sold   needs a retention   car/v5c.pdf",
+		"Nothing changed: there is no terminal to ask in.")
+	tt.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--fired", "2026-03-01", "-y")
+	r = tt.filo(ExitOK, "y\n", true, remove...)
+	tt.contains("fired", r.stdout, "Remove prius-sold   fired on 2026-03-01 . 3 files",
+		"prius-sold            2026-03-01   2033-01-15          car/insurance.pdf",
+		"Remove prius-sold from 3 files, leaving 1 without a retention?",
+		"Done   removed prius-sold . 3 files back to their retention")
+	tt.contains("forgotten", tt.filo(ExitOK, "", false, "file", "get", tt.in("car/insurance.pdf"),
+		"--keep-until").stdout, "2033-01-15")
+	tt.filo(ExitError, "", false, "triggers", "info", "prius-sold")
+	tt.contains("no files dry run", tt.filo(ExitOK, "", false, "triggers", "remove", "terms-v2", "--dry-run").stdout,
+		"Remove terms-v2   waiting . 0 files", "Dry run: nothing changed.")
+	tt.contains("no files", tt.filo(ExitOK, "", false, "triggers", "remove", "terms-v2").stdout,
+		"Removed   terms-v2")
+	tt.contains("none left", tt.filo(ExitOK, "", false, "triggers").stdout, "Triggers   none yet")
+}
+
 // TestTriggersUsage: wrong arguments and flags given to the wrong subcommand are usage errors.
 func TestTriggersUsage(t *testing.T) {
 	ct := newCLITest(t)
 	for _, args := range [][]string{{"triggers", "x"}, {"triggers", "add"}, {"triggers", "add", "a", "b"},
 		{"triggers", "info"}, {"triggers", "--next", "3m"}, {"triggers", "add", "a", "--fired"},
 		{"triggers", "info", "a", "--due"}, {"triggers", "set", "a"}, {"triggers", "set", "a", "--fired", "today",
-			"--next", "3m"}, {"triggers", "add", "a", "-y"}, {"triggers", "set", "a", "--due"}} {
+			"--next", "3m"}, {"triggers", "add", "a", "-y"}, {"triggers", "set", "a", "--due"}, {"triggers", "rename", "a"},
+		{"triggers", "remove"}, {"triggers", "remove", "a", "--next", "3m"}} {
 		ct.filo(ExitUsage, "", false, args...)
 	}
 	ct.contains("-h", ct.filo(ExitOK, "", false, "triggers", "-h").stdout, "filo triggers add NAME")
@@ -199,5 +256,8 @@ func TestTriggersGolden(t *testing.T) {
 	run("y\n", true, "triggers", "set", "prius-sold", "--fired", "2026-03-01")
 	run("", false, "triggers", "set", "terms-v2", "--description", "new terms and conditions published")
 	run("", false, "triggers")
+	run("", false, "file", "set", tt.in("notes.txt"), "--trigger", "prius-sodl")
+	run("y\n", true, "triggers", "rename", "prius-sodl", "prius-sold")
+	run("y\n", true, "triggers", "remove", "prius-sold")
 	golden(t, "triggers.txt", tt.root, out)
 }

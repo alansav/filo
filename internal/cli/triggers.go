@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/alansav/filo/internal/store"
@@ -34,6 +35,8 @@ func (e *env) triggers(ctx context.Context, dbBefore string, args []string) erro
 			fl.StringVar(&fired, "fired", "", "")
 			yes, dry = yesFlag(fl), dryRunFlag(fl)
 		}
+	case "rename", "remove":
+		yes, dry = yesFlag(fl), dryRunFlag(fl)
 	}
 	pos, err := e.parse(fl, "triggers", rest)
 	if err != nil {
@@ -42,7 +45,7 @@ func (e *env) triggers(ctx context.Context, dbBefore string, args []string) erro
 	given := map[string]bool{}
 	fl.Visit(func(f *flag.Flag) { given[f.Name] = true })
 	e.dryRun = *dry
-	want := map[string]int{"": 0, "add": 1, "set": 1, "info": 1}
+	want := map[string]int{"": 0, "add": 1, "set": 1, "rename": 2, "remove": 1, "info": 1}
 	n, known := want[sub]
 	switch {
 	case !known:
@@ -74,6 +77,10 @@ func (e *env) triggers(ctx context.Context, dbBefore string, args []string) erro
 		return e.triggerAdd(ctx, s, nt, today)
 	case "set":
 		return e.triggerSet(ctx, s, pos[0], change, *yes, today)
+	case "rename":
+		return e.triggerRename(ctx, s, pos[0], pos[1], *yes, today)
+	case "remove":
+		return e.triggerRemove(ctx, s, pos[0], *yes, today)
 	case "info":
 		return e.triggerInfo(ctx, s, pos[0], today)
 	}
@@ -573,5 +580,143 @@ func (e *env) triggerNext(ctx context.Context, s *store.Store, name, next string
 	}
 	r.Outcome("Done", t.Name+" is waiting again", "next review "+next,
 		view.Plural(int64(len(p.Sooner)+len(p.Later)), "file", "files")+" with a new date")
+	return nil
+}
+
+// stateWord words a trigger's state in a sentence: "waiting", or "fired on 2026-03-01".
+func stateWord(t store.Trigger) string {
+	if t.Fired != "" {
+		return "fired on " + t.Fired
+	}
+	return "waiting"
+}
+
+func (e *env) triggerRename(ctx context.Context, s *store.Store, from, to string, yes bool, today string) error {
+	p, err := s.PreviewMoveTrigger(ctx, from, to, today)
+	if err != nil {
+		return err
+	}
+	if p.To.ID == p.From.ID {
+		return fmt.Errorf("%s and %s are the same trigger (names are compared in any case)", from, to)
+	}
+	r := e.view
+	rename := p.To.ID == 0
+	files := view.Plural(int64(p.Files), "file", "files")
+	var ok bool
+	if rename {
+		r.Heading("Rename "+p.From.Name, view.Where{}, "to "+p.To.Name, files)
+		ok, err = e.confirmChange(ctx, fmt.Sprintf("Rename %s to %s (%s)?", p.From.Name, p.To.Name, files), yes, nil)
+	} else {
+		r.Heading("Move "+p.From.Name, view.Where{Roots: triggerPreviewRoots(p)},
+			"to "+p.To.Name+" ("+stateWord(p.To)+")", files)
+		ok, err = e.askTriggerChange(ctx, p, untilAfter(p.To, false), fmt.Sprintf("Move %s from %s to %s (%s), "+
+			"removing %s?", files, p.From.Name, p.To.Name, stateWord(p.To), p.From.Name), yes)
+	}
+	if err != nil || !ok {
+		return err
+	}
+	n, err := s.MoveTrigger(ctx, from, to, now())
+	if err != nil {
+		return err
+	}
+	if rename {
+		r.Outcome("Done", "renamed "+p.From.Name+" to "+p.To.Name)
+		return nil
+	}
+	r.Outcome("Done", "moved "+view.Plural(n, "file", "files")+" to "+p.To.Name, p.From.Name+" removed")
+	if len(p.Past) > 0 {
+		r.Blank()
+		r.Next("Nothing has been deleted. Next: filo dispose")
+	}
+	return nil
+}
+
+// removeRows are the files a trigger's removal leaves to their retention: each file using it, with its keep_until
+// before and after (the preview's, for those it changes). It returns how many would need a retention again.
+func removeRows(files []store.FileItem, p store.TriggerPreview) ([]view.FileRow, int) {
+	changed := map[int64]store.TriggerFile{}
+	for _, f := range append(slices.Clone(p.Sooner), p.Later...) {
+		changed[f.FileID] = f
+	}
+	all := make([]store.TriggerFile, len(files))
+	for i, f := range files {
+		tf, ok := changed[f.FileID]
+		if !ok {
+			tf = store.TriggerFile{FileItem: f, OldKeepUntil: f.KeepUntil}
+		}
+		all[i] = tf
+	}
+	after := untilAfter(store.Trigger{}, true)
+	needs := 0
+	for _, f := range all {
+		if after(f) == "needs a retention" {
+			needs++
+		}
+	}
+	return triggerRows(all, after), needs
+}
+
+func (e *env) triggerRemove(ctx context.Context, s *store.Store, name string, yes bool, today string) error {
+	p, err := s.PreviewRemoveTrigger(ctx, name, today)
+	if err != nil {
+		return err
+	}
+	r := e.view
+	t := p.From
+	files := view.Plural(int64(p.Files), "file", "files")
+	if p.Files > 0 {
+		fs, err := s.TriggerFiles(ctx, t.Name, today)
+		if err != nil {
+			return err
+		}
+		rows, needs := removeRows(fs, p)
+		var roots []string
+		for _, f := range fs {
+			roots = append(roots, f.RootPath)
+		}
+		r.Heading("Remove "+t.Name, view.Where{Roots: roots}, stateWord(t), files)
+		list := func(max int) bool {
+			r.Blank()
+			m, text := view.Neutral, view.Plural(int64(len(rows)), "file would forget it:", "files would forget it:")
+			if needs > 0 {
+				m = view.Attention
+				text = view.Plural(int64(len(rows)), "file would forget it,", "files would forget it,") + " " +
+					view.Plural(int64(needs), "needing a retention again:", "needing a retention again:")
+			}
+			r.Note(m, text)
+			r.Files(view.FileList{Columns: []view.Column{{Header: "trigger"}, {Header: "was"}, {Header: "until"}},
+				Rows: rows, Max: max, More: "files", MoreOne: "file"})
+			return max > 0 && len(rows) > max
+		}
+		max := r.Overview()
+		if e.dryRun {
+			max = 0
+		}
+		var relist func()
+		if list(max) {
+			relist = func() { list(0); r.Blank() }
+		}
+		question := fmt.Sprintf("Remove %s from %s", t.Name, files)
+		if needs > 0 {
+			question += fmt.Sprintf(", leaving %s without a retention", view.Count(int64(needs)))
+		}
+		ok, err := e.confirmChange(ctx, question+"?", yes, relist)
+		if err != nil || !ok {
+			return err
+		}
+	} else if e.dryRun {
+		r.Heading("Remove "+t.Name, view.Where{}, stateWord(t), files)
+		r.Blank()
+		r.Next("Dry run: nothing changed.")
+		return nil
+	}
+	if _, err := s.RemoveTrigger(ctx, t.Name, now()); err != nil {
+		return err
+	}
+	if p.Files == 0 {
+		r.Outcome("Removed", t.Name)
+		return nil
+	}
+	r.Outcome("Done", "removed "+t.Name, files+" back to their retention")
 	return nil
 }

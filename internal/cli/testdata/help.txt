@@ -43,6 +43,9 @@ Retention
                            asking
   triggers set NAME --next DATE|PERIOD
                            not yet: review it again then
+  triggers rename|remove NAME …
+                           rename a trigger or merge it into another, or remove
+                           it from its files, after asking
   triggers info NAME       show a trigger and list its files
   rules [DIR]              list the directory rules, at DIR and below
   rules add --directory DIR [--name PATTERN] --retention POLICY

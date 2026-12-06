@@ -60,3 +60,38 @@ Triggers   3 . 1 needs attention
 
 Next: filo triggers set lease-ends --description TEXT, to say what it waits for
 
+$ filo file set <root>/notes.txt --trigger prius-sodl
+
+Done   trigger prius-sodl . 1 file changed . <root>
+    trigger             until
+    was    now          was    now
+    none   prius-sodl   none   none   notes.txt
+  [!] trigger prius-sodl was created, waiting, with no description
+
+$ filo triggers rename prius-sodl prius-sold
+
+Move prius-sodl   to prius-sold (fired on 2026-03-01) . 1 file . <root>
+
+[!] 1 file would be past its retention:
+    trigger      was                until
+    prius-sodl   after prius-sodl   2026-03-01   notes.txt
+
+Move 1 file from prius-sodl to prius-sold (fired on 2026-03-01), removing prius-sodl? [y/N] 
+Done   moved 1 file to prius-sold . prius-sodl removed
+
+Nothing has been deleted. Next: filo dispose
+
+$ filo triggers remove prius-sold
+
+Remove prius-sold   fired on 2026-03-01 . 4 files . <root>
+
+[!] 4 files would forget it, 2 needing a retention again:
+    trigger               was          until
+    prius-sold            2026-03-01   2033-01-15          car/insurance.pdf
+    1y after prius-sold   2027-03-01   forever             car/service.pdf
+    prius-sold            2026-03-01   needs a retention   car/v5c.pdf
+    prius-sold            2026-03-01   needs a retention   notes.txt
+
+Remove prius-sold from 4 files, leaving 2 without a retention? [y/N] 
+Done   removed prius-sold . 4 files back to their retention
+

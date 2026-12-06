@@ -5,6 +5,8 @@ filo triggers set NAME --fired DATE [-y] [--dry-run]
 filo triggers set NAME --next DATE|PERIOD [-y] [--dry-run]
 filo triggers set NAME --description TEXT
 filo triggers set NAME --review PERIOD
+filo triggers rename OLD NEW [-y] [--dry-run]
+filo triggers remove NAME [-y] [--dry-run]
 filo triggers info NAME
 
   A trigger is an event a file is kept until, such as prius-sold: typed in the
@@ -26,6 +28,12 @@ filo triggers info NAME
   trigger it only moves the next review; on a fired one it takes the fire back,
   after asking. set --description and --review change those, and no file's date.
 
+  rename moves every file to NEW: into a new name it is a rename, into an
+  existing trigger a merge (for a typo), its files taking NEW's state and OLD
+  removed. remove takes the trigger off its files, which fall back to their
+  retention (a blank one needs a retention again): how a trigger that will never
+  happen is called off. Both ask first.
+
 Flags
   --waiting                list: the waiting triggers, due or not
   --due                    list: the waiting triggers due for review
@@ -39,5 +47,6 @@ Flags
                            (default: the review period from today); set: its
                            next review
   --fired DATE             set: the date it happened, YYYY-MM-DD or today
-  -y, --yes                set: go ahead without asking
-  --dry-run                set: show what would change, and change nothing
+  -y, --yes                set, rename and remove: go ahead without asking
+  --dry-run                set, rename and remove: show what would change, and
+                           change nothing

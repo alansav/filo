@@ -49,6 +49,8 @@ var overview = struct {
 			{Name: "triggers add NAME [flags]", Text: "create a trigger, waiting until it fires"},
 			{Name: "triggers set NAME --fired DATE", Text: "record that it fired: its files get their end, after asking"},
 			{Name: "triggers set NAME --next DATE|PERIOD", Text: "not yet: review it again then"},
+			{Name: "triggers rename|remove NAME …",
+				Text: "rename a trigger or merge it into another, or remove it from its files, after asking"},
 			{Name: "triggers info NAME", Text: "show a trigger and list its files"},
 			{Name: "rules [DIR]", Text: "list the directory rules, at DIR and below"},
 			{Name: "rules add --directory DIR [--name PATTERN] --retention POLICY",
@@ -409,6 +411,8 @@ var commandHelps = map[string]commandHelp{
 			"filo triggers set NAME --next DATE|PERIOD [-y] [--dry-run]",
 			"filo triggers set NAME --description TEXT",
 			"filo triggers set NAME --review PERIOD",
+			"filo triggers rename OLD NEW [-y] [--dry-run]",
+			"filo triggers remove NAME [-y] [--dry-run]",
 			"filo triggers info NAME",
 		},
 		before: []string{
@@ -425,6 +429,10 @@ var commandHelps = map[string]commandHelp{
 				"worked out again, and it asks first if any would get an earlier end, listing them. set --next is " +
 				"\"not yet, ask me then\": on a waiting trigger it only moves the next review; on a fired one it " +
 				"takes the fire back, after asking. set --description and --review change those, and no file's date.",
+			"rename moves every file to NEW: into a new name it is a rename, into an existing trigger a merge " +
+				"(for a typo), its files taking NEW's state and OLD removed. remove takes the trigger off its " +
+				"files, which fall back to their retention (a blank one needs a retention again): how a trigger " +
+				"that will never happen is called off. Both ask first.",
 		},
 		flags: []view.Term{
 			{Name: "--waiting", Text: "list: the waiting triggers, due or not"},
@@ -436,8 +444,8 @@ var commandHelps = map[string]commandHelp{
 				Text: "add: its first review, a date or a period from today (default: the review period from today); " +
 					"set: its next review"},
 			{Name: "--fired DATE", Text: "set: the date it happened, YYYY-MM-DD or today"},
-			{Name: "-y, --yes", Text: "set: go ahead without asking"},
-			{Name: "--dry-run", Text: "set: show what would change, and change nothing"},
+			{Name: "-y, --yes", Text: "set, rename and remove: go ahead without asking"},
+			{Name: "--dry-run", Text: "set, rename and remove: show what would change, and change nothing"},
 		},
 	},
 	"find": {
