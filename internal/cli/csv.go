@@ -243,10 +243,19 @@ func nowPast(r *view.Renderer, roots []string, past []store.Past, dry bool, limi
 	if n == 0 {
 		return
 	}
+	// A trigger column only when a trigger is part of why (docs/design/triggers.md): a fired one may have ended it.
+	columns := []view.Column{{Header: "retention"}, {Header: "until"}}
+	withTrigger := slices.ContainsFunc(past, func(p store.Past) bool { return p.Trigger != "" })
+	if withTrigger {
+		columns = []view.Column{{Header: "retention"}, {Header: "trigger"}, {Header: "until"}}
+	}
 	rows := make([]view.FileRow, n)
 	for i, p := range past {
 		root, rel := view.SplitRoot(roots, p.Path)
 		rows[i] = view.FileRow{Root: root, Rel: rel, Cells: []string{p.Retention, p.KeepUntil}}
+		if withTrigger {
+			rows[i].Cells = []string{p.Retention, p.Trigger, p.KeepUntil}
+		}
 	}
 	r.Blank()
 	what := view.Plural(int64(n), "file is now past its", "files are now past their")
@@ -254,8 +263,7 @@ func nowPast(r *view.Renderer, roots []string, past []store.Past, dry bool, limi
 		what = view.Plural(int64(n), "file would be past its", "files would be past their")
 	}
 	r.Note(view.Attention, what+" retention. Check for a typo, such as 7d for 7y:")
-	r.Files(view.FileList{Columns: []view.Column{{Header: "retention"}, {Header: "until"}}, Rows: rows,
-		Max: limit, More: "files", MoreOne: "file"})
+	r.Files(view.FileList{Columns: columns, Rows: rows, Max: limit, More: "files", MoreOne: "file"})
 }
 
 // refusalProblems turns the rows the CSV reader refused and the rows or groups the register refused into one list in
@@ -309,18 +317,46 @@ func clearList(r *view.Renderer, roots []string, cs []store.Clear, max int) {
 
 // showNewPolicies lists the policies a CSV names that do not exist yet (docs/design/named-retention-policies.md).
 func showNewPolicies(r *view.Renderer, ps []store.NewPolicy) {
+	showNewNames(r, "New policies", ps)
+	r.Count(view.Neutral, "they have no value yet: their files need a retention until filo retention set NAME VALUE")
+}
+
+// showNewTriggers lists the triggers a CSV names that do not exist yet (docs/design/triggers.md, "Setting a file's
+// trigger").
+func showNewTriggers(r *view.Renderer, ts []store.NewPolicy) {
+	showNewNames(r, "New triggers", ts)
+	r.Count(view.Neutral, "they are created waiting, reviewed every "+store.DefaultReview+", with no description yet")
+}
+
+// showNewNames is a section of new names, each with how many rows name it.
+func showNewNames(r *view.Renderer, title string, ps []store.NewPolicy) {
 	names := make([]string, len(ps))
 	width := 0
 	for i, p := range ps {
 		names[i] = p.Name
 		width = max(width, len(p.Name))
 	}
-	r.Section("New policies", view.Count(int64(len(ps))), strings.Join(names, ", "))
+	r.Section(title, view.Count(int64(len(ps))), strings.Join(names, ", "))
 	for _, p := range ps {
 		r.Count(view.Neutral, p.Name+strings.Repeat(" ", width-len(p.Name)+3)+view.Plural(int64(p.Rows), "row",
 			"rows"))
 	}
-	r.Count(view.Neutral, "they have no value yet: their files need a retention until filo retention set NAME VALUE")
+}
+
+// triggerRemovalList lists the files whose trigger a blank cell removes, with the trigger cell and the date they had.
+func triggerRemovalList(r *view.Renderer, roots []string, ts []store.TriggerRemoval, max int) {
+	rows := make([]view.FileRow, len(ts))
+	for i, c := range ts {
+		row := view.FileRow{Cells: []string{c.Trigger, c.KeepUntil}}
+		if c.Path == "" {
+			row.Label = fmt.Sprintf("file %d, no current path", c.FileID)
+		} else {
+			row.Root, row.Rel = view.SplitRoot(roots, c.Path)
+		}
+		rows[i] = row
+	}
+	r.Files(view.FileList{Columns: []view.Column{{Header: "trigger"}, {Header: "until"}}, Rows: rows,
+		Max: max, More: "files", MoreOne: "file"})
 }
 
 // interruptedUpdate words a cancelled update: the transaction was not committed.

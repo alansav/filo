@@ -1,0 +1,81 @@
+package cli
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/alansav/filo/internal/store"
+	"github.com/alansav/filo/internal/view"
+)
+
+// TestFilesCSVTrigger: the combined CSV's trigger column through filo export and filo update (docs/design/
+// triggers.md, "Setting a file's trigger"): a new trigger is asked about (scenario A1), a cell that does not parse
+// refuses its row (A2), a waiting file shows after NAME (B1), and a blank cell removes a trigger once confirmed (F1).
+func TestFilesCSVTrigger(t *testing.T) {
+	ct := newTagTest(t)
+	filo, work := ct.filo, ct.work
+	const sep, oct = "2026-09-02 British Gas Bill.pdf", "2026-10-03 British Gas Bill.pdf"
+	csvPath := filepath.Join(work, "all.csv")
+	filo(ExitOK, "", false, "export", "-o", csvPath, "--no-scan")
+	editCSV(t, csvPath, accepting(setCells("trigger", map[string]string{"ideas.txt": "Car-Sold",
+		sep: "1y after car-sold", oct: "7y"})))
+
+	// No terminal: nothing recorded. -y: the trigger is created; the refused row is refused either way.
+	r := filo(ExitError, "", false, "update", csvPath)
+	ct.contains("no terminal", r.stdout, "nothing recorded: there is no terminal to ask in",
+		`trigger "7y" is a period, not a trigger: write PERIOD after NAME, such as 7y after prius-sold`)
+	r = filo(ExitError, "", false, "update", csvPath, "--dry-run")
+	ct.contains("dry run", r.stdout, "New triggers   1 . car-sold", "car-sold   2 rows",
+		"they are created waiting, reviewed every 3m, with no description yet", "1 trigger would be created",
+		"2 files would be given a trigger")
+	r = filo(ExitError, "", false, "update", csvPath, "-y")
+	ct.contains("-y", r.stdout, "[ok] 1 trigger created: car-sold", "[ok] 2 files given a trigger", "1 row refused")
+	ct.lacks("-y", r.stdout, "Apply the update?")
+
+	// The export shows the cells, and after NAME for the waiting file with no retention.
+	again := filepath.Join(work, "again.csv")
+	filo(ExitOK, "", false, "export", "-o", again, "--no-scan")
+	ct.contains("export", string(mustRead(t, again)), ",,,car-sold,after car-sold,,\n",
+		",2026-09-02,,1y after car-sold,after car-sold,")
+
+	// The same CSV again changes nothing; a blank cell is asked about, then removes the trigger.
+	ct.contains("again", filo(ExitOK, "", false, "update", again).stdout, "3 rows unchanged")
+	editCSV(t, again, setCells("trigger", map[string]string{"ideas.txt": ""}))
+	r = filo(ExitOK, "y\n", true, "update", again)
+	ct.contains("removed", r.stdout, "[!] 1 file loses its trigger by a blank cell:", "trigger    until",
+		"car-sold", "Apply the update? Nothing is recorded otherwise.", "[ok] 1 file had its trigger removed")
+	third := filepath.Join(work, "third.csv")
+	filo(ExitOK, "", false, "export", "-o", third, "--no-scan")
+	ct.contains("export after the removal", string(mustRead(t, third)), "/notes,ideas.txt,5,")
+	ct.lacks("export after the removal", string(mustRead(t, third)), ",,,car-sold,after car-sold,,\n")
+}
+
+// TestNowPastTrigger: the files an update or filo file set left past their date show a trigger column only when one
+// of them has a trigger, which a fired one may have ended (docs/design/triggers.md).
+func TestNowPastTrigger(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		past []store.Past
+		want []string
+		lack string
+	}{
+		{"no trigger", []store.Past{{Path: "/r/a.pdf", Retention: "7d", KeepUntil: "2026-01-08"}},
+			[]string{"retention   until", "7d          2026-01-08   /r/a.pdf"}, "trigger"},
+		{"a trigger", []store.Past{{Path: "/r/a.pdf", Retention: "7y", Trigger: "1m after terms",
+			KeepUntil: "2026-04-01"}, {Path: "/r/b.pdf", Retention: "7d", KeepUntil: "2026-01-08"}},
+			[]string{"retention   trigger          until", "7y          1m after terms   2026-04-01   /r/a.pdf",
+				"7d                           2026-01-08   /r/b.pdf"}, ""},
+	} {
+		var b strings.Builder
+		nowPast(view.New(view.Options{Out: &b}), []string{"/r"}, tc.past, false, 0)
+		for _, w := range tc.want {
+			if !strings.Contains(b.String(), w) {
+				t.Errorf("%s: lacks %q:\n%s", tc.name, w, b.String())
+			}
+		}
+		if tc.lack != "" && strings.Contains(b.String(), tc.lack) {
+			t.Errorf("%s: has %q:\n%s", tc.name, tc.lack, b.String())
+		}
+	}
+}

@@ -249,9 +249,11 @@ var commandHelps = map[string]commandHelp{
 				"committed by mistake, or inside a synced directory (one with a journal: filo help journal), where " +
 				"it is copied to every device that shares it, unless --in-git or --in-synced allows that place. A " +
 				"directory a sync service shares but nobody marked for Filo is not known as one. Columns: id, export, directory, name, size, modified, file_date, retention, " +
-				"keep_until, tags, conflict. " +
+				"trigger, keep_until, tags, conflict. " +
 				"Fill in retention in a spreadsheet (a period such as 7y counted from file_date, a date, forever, or " +
-				"a policy name: filo help retention) and tags (separated by ;, see filo help tag), correct a " +
+				"a policy name: filo help retention), a trigger to keep the file until an event or for a period " +
+				"after it (NAME or 1y after NAME; a new name creates the trigger, asked first) and tags (separated " +
+				"by ;, see filo help tag), correct a " +
 				"name to rename the file, or change its directory to move it within its root, then run filo update " +
 				"FILE. A blank file_date is filled in from " +
 				"the file name when the name holds one clear date (2023-03-14, 20230314, or 2023-03 for the month's " +

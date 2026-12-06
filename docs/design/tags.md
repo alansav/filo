@@ -248,9 +248,10 @@ so files can be found by tag; a project is a tag (`project:house sale`).
     policies). An update with none of these asks nothing. `--dry-run` shows the same lists, asks nothing and
     writes nothing.
   - The output: `Update   FILE . export #N . R rows . <root>`, then the counts (files given a retention, files put
-    on a policy with no value yet, retentions cleared, files whose tags changed, rows unchanged, rows refused, and
-    the policies created), the files whose tags changed, the refused rows, and the files left past their retention
-    with the hint to check for a typo.
+    on a policy with no value yet, retentions cleared, files given a trigger, files whose trigger was removed,
+    files whose tags changed, rows unchanged, rows refused, and the policies and triggers created), the files whose
+    tags changed, the refused rows, and the files left past their retention with the hint to check for a typo (with
+    a trigger column when a trigger is part of why).
 - **Renaming a file by its `name` cell** (decided 2026-11-27, roadmap 39; schema version 13). In the combined CSV, a
   `name` cell changed from what was exported asks for the file to be renamed in its own directory; no second column.
   This is part of the export and bulk update, not a clone of `mv`: Filo has no command that moves or copies files. It
