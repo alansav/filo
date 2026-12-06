@@ -14,9 +14,9 @@ filo duplicates include PATH
   under DIR (or under every root), with all its copies, as CSV to FILE, as filo
   export does (filo help export: replacing FILE, git repositories and synced
   directories). Columns: id, export, group, copies, directory, name, size,
-  modified, file_date, retention, keep_until, action. In each group you decide
-  on, write keep for the copy to keep and delete for the rest (or k and d); keep
-  on two or more copies keeps them as separate files, each with its own
+  modified, file_date, retention, trigger, keep_until, action. In each group you
+  decide on, write keep for the copy to keep and delete for the rest (or k and
+  d); keep on two or more copies keeps them as separate files, each with its own
   retention; always on every row means the content belongs everywhere. A group
   left blank is left alone.
 
@@ -26,11 +26,13 @@ filo duplicates include PATH
   (contents marked always, files kept as separate files) and what it won't
   touch, then asks: yes, select group by group, list, or no [y/s/l/N]. A copy is
   deleted only while a copy kept is still there with the same content, and only
-  if a copy kept lasts at least as long (its keep_until). A CSV can be edited
-  further and applied again: groups done are reported, and only what is still as
-  exported is acted on. Exit code 1 if the CSV refuses a group. A CSV exported
-  on another device is refused: carry it out there. A fired trigger whose last
-  file it deleted is removed (filo triggers).
+  if a copy kept lasts at least as long (its keep_until; a copy waiting for a
+  trigger lasts as long as it may, and a kept one only by its retention, unless
+  both wait for the same trigger). A CSV can be edited further and applied
+  again: groups done are reported, and only what is still as exported is acted
+  on. Exit code 1 if the CSV refuses a group. A CSV exported on another device
+  is refused: carry it out there. A fired trigger whose last file it deleted is
+  removed (filo triggers).
 
   exclude makes the files under DIR, a directory inside a root, never count as
   duplicates, of each other or of files elsewhere. They are still scanned and

@@ -47,12 +47,12 @@ func csvOf(rows ...[4]string) []byte {
 	var b strings.Builder
 	b.WriteString(sheet.BOM + strings.Join(Header, ",") + "\r\n")
 	for _, r := range rows {
-		// id, export, group, copies, directory, name, size, modified, file_date, retention, keep_until, action
+		// id, export, group, copies, directory, name, size, modified, file_date, retention, trigger, keep_until, action
 		ex := r[0]
 		if _, err := strconv.ParseInt(ex, 10, 64); err == nil {
 			ex = testDev + "." + ex // a test row names its export by number alone
 		}
-		b.WriteString(r[2] + "," + ex + "," + r[1] + ",2,/r,x,1,2026-11-15 10:00,,,," + r[3] + "\r\n")
+		b.WriteString(r[2] + "," + ex + "," + r[1] + ",2,/r,x,1,2026-11-15 10:00,,,,," + r[3] + "\r\n")
 	}
 	return []byte(b.String())
 }
@@ -277,9 +277,13 @@ func TestWriteCSV(t *testing.T) {
 		{Hash: "h2", Copies: []store.DupCopy{cp(3, "2020/terms.pdf", 5), cp(4, "2021/terms.pdf", 5),
 			cp(5, "new/terms.pdf", 0)}},
 	}
+	groups[0].Copies[1].Trigger, groups[0].Copies[1].TriggerAfter = "prius-sold", "1y" // waiting: shown, display only
 	var b bytes.Buffer
 	if err := WriteCSV(&b, testDev, 9, groups, time.UTC); err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), ",,1y after prius-sold,after prius-sold,\n") {
+		t.Errorf("the waiting copy's row has no trigger and keep_until cells:\n%s", b.String())
 	}
 	p, err := ParseCSV(b.Bytes())
 	if err != nil {
@@ -322,7 +326,7 @@ const testDev = "aaaaaaaaaaaaaaaaaaaaaaaaaa"
 // a plain export number (from before export IDs named their device) included.
 func TestParseCSVExportCell(t *testing.T) {
 	head := sheet.BOM + strings.Join(Header, ",") + "\r\n"
-	row := func(ex string) string { return "1," + ex + ",1,2,/r,x,1,2026-11-15 10:00,,,,keep\r\n" }
+	row := func(ex string) string { return "1," + ex + ",1,2,/r,x,1,2026-11-15 10:00,,,,,keep\r\n" }
 	p, err := ParseCSV([]byte(head + row("7") + row(testDev+".0") + row(testDev) + row(testDev+".7")))
 	if err != nil {
 		t.Fatal(err)
