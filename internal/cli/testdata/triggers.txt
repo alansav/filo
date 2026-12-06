@@ -1,0 +1,30 @@
+$ filo triggers add lease-ends --review 1y
+
+Added   lease-ends . waiting . review every 1y . next on 2027-12-06
+
+Next: filo triggers set lease-ends --description TEXT, to say what it waits for
+
+$ filo triggers
+
+Triggers   3 . 3 need attention
+
+  lease-ends   waiting   review on 2027-12-06   0 files   [!] no description
+  prius-sold   waiting   review on 2026-12-01   3 files   [!] due: has it happened?
+  terms-v2     waiting   review on 2027-03-06   0 files   [!] no description
+
+Next: has prius-sold happened? filo triggers set prius-sold --fired DATE, or if not yet, filo triggers set prius-sold --next 3m
+
+$ filo triggers info prius-sold
+
+Trigger prius-sold   waiting . 3 files . <root>
+
+    description  when the DVLA confirms the Prius is no longer mine
+    next review  2026-12-01   every 3m   [!] due: has it happened?
+
+    trigger               retention   until
+    prius-sold            7y          2033-01-15         car/insurance.pdf
+    1y after prius-sold   forever     after prius-sold   car/service.pdf
+    prius-sold                        after prius-sold   car/v5c.pdf
+
+Next: has prius-sold happened? filo triggers set prius-sold --fired DATE, or if not yet, filo triggers set prius-sold --next 3m
+

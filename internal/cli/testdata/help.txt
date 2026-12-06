@@ -33,6 +33,12 @@ Retention
   retention set|rename|remove|info NAME …
                            change a policy (and every file using it), rename or
                            merge it, remove it, or list its files
+  triggers [--waiting] [--due] [--fired]
+                           list the triggers: events files are kept until, such
+                           as a car sold, and those due for review
+  triggers add NAME [flags]
+                           create a trigger, waiting until it fires
+  triggers info NAME       show a trigger and list its files
   rules [DIR]              list the directory rules, at DIR and below
   rules add --directory DIR [--name PATTERN] --retention POLICY
                            give POLICY to the files under DIR with no retention,

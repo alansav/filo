@@ -44,6 +44,10 @@ var overview = struct {
 			{Name: "retention add NAME [VALUE]", Text: "create a policy: a named retention such as bills 7y"},
 			{Name: "retention set|rename|remove|info NAME …",
 				Text: "change a policy (and every file using it), rename or merge it, remove it, or list its files"},
+			{Name: "triggers [--waiting] [--due] [--fired]",
+				Text: "list the triggers: events files are kept until, such as a car sold, and those due for review"},
+			{Name: "triggers add NAME [flags]", Text: "create a trigger, waiting until it fires"},
+			{Name: "triggers info NAME", Text: "show a trigger and list its files"},
 			{Name: "rules [DIR]", Text: "list the directory rules, at DIR and below"},
 			{Name: "rules add --directory DIR [--name PATTERN] --retention POLICY",
 				Text: "give POLICY to the files under DIR with no retention, now and as they arrive"},
@@ -392,6 +396,34 @@ var commandHelps = map[string]commandHelp{
 		after: []string{
 			"A file kept until 2026-12-31 is past its retention on 2026-12-31: it is listed by the next filo " +
 				"dispose, which asks before deleting anything.",
+		},
+	},
+	"triggers": {
+		usage: []string{
+			"filo triggers [--waiting] [--due] [--fired]",
+			"filo triggers add NAME [--description TEXT] [--review PERIOD]",
+			"          [--next DATE|PERIOD]",
+			"filo triggers info NAME",
+		},
+		before: []string{
+			"A trigger is an event a file is kept until, such as prius-sold: typed in the trigger column of the " +
+				"CSV from filo export (NAME, or 1y after NAME), or given with filo file set --trigger. Filo never " +
+				"finds out that it happened: you say so. Until it fires the file is kept by its retention alone " +
+				"(a blank retention or forever: kept, waiting); once it fires, the file ends at the earlier of its " +
+				"retention's date and the date it fired (plus the period).",
+			"A waiting trigger is due for review on its next review date, and stays due until you answer. filo " +
+				"triggers lists them, flagging the due ones and those with no description; --waiting, --due and " +
+				"--fired list only those (given together, any of them). add creates one, waiting; info shows one " +
+				"and lists its files.",
+		},
+		flags: []view.Term{
+			{Name: "--waiting", Text: "list: the waiting triggers, due or not"},
+			{Name: "--due", Text: "list: the waiting triggers due for review"},
+			{Name: "--fired", Text: "list: the fired triggers, with the files left to dispose of"},
+			{Name: "--description TEXT", Text: "add: what it waits for (when the DVLA confirms the Prius is sold)"},
+			{Name: "--review PERIOD", Text: "add: how often to review it while it waits (default 3m)"},
+			{Name: "--next DATE|PERIOD",
+				Text: "add: its first review, a date or a period from today (default: the review period from today)"},
 		},
 	},
 	"find": {
