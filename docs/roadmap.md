@@ -172,6 +172,11 @@ A large item: broken down into smaller ones when it is picked.
 `filo export --links`: a column whose cell opens the file (and, for duplicates, its directory) from the spreadsheet,
 so copies can be checked with a click. Mainly for duplicates. Whether a spreadsheet makes such a cell clickable is to
 be checked in Calc first; the column is display-only, and file names inside it are untrusted.
+To investigate (2026-12-06): a cell `=HYPERLINK("file://PATH/FILENAME", "Open")`. It is a formula on purpose, the one
+cell exempt from the formula guard (`internal/sheet`), so the path must be percent-encoded into the URL (a `"` or a
+control character in a name must not end the string or the cell), and the column ignored by `filo update`. To check:
+whether Calc evaluates a formula from an imported CSV, what it does with a `file://` link (opens the file in its
+application, or in Calc), and the same in other spreadsheets the person uses.
 
 #### 21. Script mode (V4, C7)
 For the cautious: instead of acting, Filo writes a script that does it, for the person to read and run (`filo dispose
