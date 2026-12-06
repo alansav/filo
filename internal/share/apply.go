@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/journal"
 	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/retention"
@@ -272,7 +273,7 @@ func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur
 		_, err := s.JournalTag(ctx, fileID, t, value != "", now)
 		return err == nil, next.Reason{}, err
 	}
-	// A date, a retention or a trigger cell: only on the content it was decided on.
+	// A date, a retention, a trigger cell or a cover: only on the content it was decided on.
 	matches := false
 	for _, d := range cur {
 		matches = matches || d.Hash == v.Hash
@@ -301,6 +302,15 @@ func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur
 			return true, next.Reason{}, nil // checked when read: not one
 		}
 		sv.Trigger, sv.TriggerAfter, sv.SetTrigger = name, after, true
+	case keyCovers:
+		if value == v.Covers.String() {
+			return true, next.Reason{}, nil
+		}
+		c, err := covers.Parse(value)
+		if value != "" && err != nil {
+			return true, next.Reason{}, nil // checked when read: not one
+		}
+		sv.Covers, sv.SetCovers = c, true
 	default:
 		return true, next.Reason{}, nil
 	}

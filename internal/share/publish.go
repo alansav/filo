@@ -135,6 +135,7 @@ func Publish(ctx context.Context, s *store.Store, now time.Time) ([]next.Reason,
 		p := places[e.FileID]
 		for _, kv := range []struct{ kind, key, value string }{
 			{KindDate, keyDate, e.FileDate}, {KindRetention, keyRetention, e.Retention}, {KindTrigger, keyTrigger, e.Trigger},
+			{KindCovers, keyCovers, e.Covers},
 		} {
 			if err := pb.decide(ctx, s, e.FileID, p, kv.kind, kv.key, kv.value, "", e.Hash, now); err != nil {
 				return problems, err
@@ -345,7 +346,8 @@ func (pb *pub) decide(ctx context.Context, s *store.Store, fileID int64, p store
 	for i, r := range replaces {
 		refs[i] = Ref{Dev: r.Dev, Seq: r.Seq}
 	}
-	raw, err := pb.w.Add(kind, FileBody{File: fid, Hash: hash, Path: rel, Replaces: refs, Value: value, Tag: tag}, now)
+	raw, err := pb.w.AddVersion(lineVersion(kind), kind, FileBody{File: fid, Hash: hash, Path: rel, Replaces: refs,
+		Value: value, Tag: tag}, now)
 	if err != nil {
 		return err
 	}
