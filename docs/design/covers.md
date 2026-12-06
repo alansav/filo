@@ -67,10 +67,10 @@ retention period (`7y`), hence the name `covers`.
   | `2026-02-01..2026-02-28` | | |
   | `2026-03-20..` | found | found |
   | none | | |
-- **The find page** (see [Tag index pages](tag-index-pages.md), "The find page"): one "Covers" text box, the same
-  spelling and the same overlap; the choice shows as a chip (`covers 2026-03 ×`), is kept in the address
-  (`#covers=2026-03`), and narrows the counts as a tag does. A result row with a cover shows it (`· covers
-  2026-10`). The page's data carries each file's two dates; the static pages are unchanged. The script's parser and
+- **The find page** (see [Tag index pages](tag-index-pages.md), "The find page"): one "Covers" text box, under
+  "Directory", the same spelling and the same overlap; what is entered (Enter, or leaving the box) becomes a chip
+  (`covers 2026-03 ×`), is kept in the address (`#covers=2026-03`), and narrows the counts as a tag does; what does
+  not read as a cover says how to spell it. A result row with a cover shows it after its date (`covers 2026-10`). The page's data carries each file's two dates; the static pages are unchanged. The script's parser and
   overlap are plain functions tested with `node --test`, as the rest of its logic.
 - **The combined CSV**: a `covers` column after `file_date`. A cell as exported is no decision; a new cell sets the
   cover and works `keep_until` out again; a blank cell where one is stored clears it, behind the update's one
