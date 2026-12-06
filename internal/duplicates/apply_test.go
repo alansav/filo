@@ -46,11 +46,11 @@ func TestCheckGroups(t *testing.T) {
 		{"the copy to delete lasts longer", []copyCase{{rel: "a/x", keepUntil: "2027-01-01"},
 			{rel: "b/x", keepUntil: store.Forever}}, []string{"a/x"}, []string{"b/x"}, false, JobRefused, "lasts longer"},
 		{"G1: delete a waiting copy, keep a dated one", []copyCase{{rel: "a/x", keepUntil: "2030-01-01"},
-			{rel: "b/x", trigger: "prius-sold"}}, []string{"a/x"}, []string{"b/x"}, false, JobRefused, "lasts longer (after prius-sold)"},
-		{"G1: keep one with the same trigger", []copyCase{{rel: "a/x", trigger: "prius-sold"},
-			{rel: "b/x", trigger: "prius-sold"}}, []string{"a/x"}, []string{"b/x"}, false, JobDelete, ""},
-		{"a kept copy with the trigger beside one dated", []copyCase{{rel: "a/x", trigger: "prius-sold"},
-			{rel: "b/x", keepUntil: "2027-01-01"}, {rel: "c/x", trigger: "prius-sold"}}, []string{"a/x", "b/x"},
+			{rel: "b/x", trigger: "car-sold"}}, []string{"a/x"}, []string{"b/x"}, false, JobRefused, "lasts longer (after car-sold)"},
+		{"G1: keep one with the same trigger", []copyCase{{rel: "a/x", trigger: "car-sold"},
+			{rel: "b/x", trigger: "car-sold"}}, []string{"a/x"}, []string{"b/x"}, false, JobDelete, ""},
+		{"a kept copy with the trigger beside one dated", []copyCase{{rel: "a/x", trigger: "car-sold"},
+			{rel: "b/x", keepUntil: "2027-01-01"}, {rel: "c/x", trigger: "car-sold"}}, []string{"a/x", "b/x"},
 			[]string{"c/x"}, false, JobDelete, ""},
 		{"two kept: a set of records", []copyCase{{rel: "a/x"}, {rel: "b/x"}}, []string{"a/x", "b/x"}, nil, false,
 			JobRecord, ""},
@@ -161,9 +161,9 @@ func TestKeepNote(t *testing.T) {
 		}
 	}
 	var waiting store.Candidate
-	waiting.Trigger = "prius-sold"
-	if got := KeepNote(waiting); got != "after prius-sold" {
-		t.Errorf("KeepNote of a copy waiting for a trigger = %q, want after prius-sold", got)
+	waiting.Trigger = "car-sold"
+	if got := KeepNote(waiting); got != "after car-sold" {
+		t.Errorf("KeepNote of a copy waiting for a trigger = %q, want after car-sold", got)
 	}
 	waiting.Retention, waiting.KeepUntil = "2027-12-31", "2027-12-31"
 	if got := KeepNote(waiting); got != "until 2027-12-31" {

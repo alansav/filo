@@ -422,7 +422,7 @@ var commandHelps = map[string]commandHelp{
 			"filo triggers info NAME",
 		},
 		before: []string{
-			"A trigger is an event a file is kept until, such as prius-sold: typed in the trigger column of the " +
+			"A trigger is an event a file is kept until, such as car-sold: typed in the trigger column of the " +
 				"CSV from filo export (NAME, or 1y after NAME), or given with filo file set --trigger. Filo never " +
 				"finds out that it happened: you say so. Until it fires the file is kept by its retention alone " +
 				"(a blank retention or forever: kept, waiting); once it fires, the file ends at the earlier of its " +
@@ -448,7 +448,7 @@ var commandHelps = map[string]commandHelp{
 			{Name: "--waiting", Text: "list: the waiting triggers, due or not"},
 			{Name: "--due", Text: "list: the waiting triggers due for review"},
 			{Name: "--fired", Text: "list: the fired triggers, with the files left to dispose of"},
-			{Name: "--description TEXT", Text: "add and set: what it waits for (when the DVLA confirms the Prius is sold)"},
+			{Name: "--description TEXT", Text: "add and set: what it waits for (when the sale of the car is confirmed)"},
 			{Name: "--review PERIOD", Text: "add and set: how often to review it while it waits (default 3m)"},
 			{Name: "--next DATE|PERIOD",
 				Text: "add: its first review, a date or a period from today (default: the review period from today); " +
@@ -674,7 +674,7 @@ var commandHelps = map[string]commandHelp{
 					{Name: "--no-file-date", Text: "clear the file_date (refused where a period needs it)"},
 					{Name: "--retention R", Text: "a period, forever, a date or a policy's name"},
 					{Name: "--no-retention", Text: "clear the retention: the files need one again"},
-					{Name: "--trigger CELL", Text: "a trigger's name, or a period after it (1y after prius-sold)"},
+					{Name: "--trigger CELL", Text: "a trigger's name, or a period after it (1y after car-sold)"},
 					{Name: "--no-trigger", Text: "remove the trigger: the files fall back to their retention"},
 					{Name: "--covers WHEN", Text: "the dates the files cover (2026-10, 2026-04-06..2027-04-05)"},
 					{Name: "--no-covers", Text: "clear the cover (refused where a period counts from it alone)"},

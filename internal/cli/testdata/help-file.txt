@@ -36,7 +36,7 @@ Flags
   --retention R            a period, forever, a date or a policy's name
   --no-retention           clear the retention: the files need one again
   --trigger CELL           a trigger's name, or a period after it (1y after
-                           prius-sold)
+                           car-sold)
   --no-trigger             remove the trigger: the files fall back to their
                            retention
   --covers WHEN            the dates the files cover (2026-10,

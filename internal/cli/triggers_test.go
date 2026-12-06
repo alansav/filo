@@ -10,7 +10,7 @@ import (
 // filo triggers (docs/design/triggers.md): list, add and info, then set, rename and remove with their questions.
 // Files are given their trigger with filo file set, as a person would.
 
-// triggerTest is a tree of car papers on the trigger prius-sold (one with no retention, one kept 7y, one a year after
+// triggerTest is a tree of car papers on the trigger car-sold (one with no retention, one kept 7y, one a year after
 // it), and a trigger terms-v2 with no description and no files, made on 2026-12-06.
 type triggerTest struct{ *cliTest }
 
@@ -22,13 +22,13 @@ func newTriggerTest(t *testing.T) triggerTest {
 		ct.write(rel, rel)
 	}
 	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
-	ct.filo(ExitOK, "", false, "triggers", "add", "prius-sold", "--description",
-		"when the DVLA confirms the Prius is no longer mine", "--next", "2026-12-01")
-	ct.filo(ExitOK, "", false, "file", "set", ct.in("car/v5c.pdf"), "--trigger", "prius-sold")
+	ct.filo(ExitOK, "", false, "triggers", "add", "car-sold", "--description",
+		"when the sale of the car is confirmed", "--next", "2026-12-01")
+	ct.filo(ExitOK, "", false, "file", "set", ct.in("car/v5c.pdf"), "--trigger", "car-sold")
 	ct.filo(ExitOK, "", false, "file", "set", ct.in("car/insurance.pdf"), "--file-date", "2026-01-15",
-		"--retention", "7y", "--trigger", "prius-sold")
+		"--retention", "7y", "--trigger", "car-sold")
 	ct.filo(ExitOK, "", false, "file", "set", ct.in("car/service.pdf"), "--retention", "forever", "--trigger",
-		"1y after prius-sold")
+		"1y after car-sold")
 	ct.filo(ExitOK, "", false, "triggers", "add", "terms-v2")
 	return triggerTest{ct}
 }
@@ -44,8 +44,8 @@ func TestTriggersAdd(t *testing.T) {
 		"--description", "the flat's lease").stdout
 	tt.contains("given", out, "Added   lease-ends . waiting . review every 1y . next on 2027-01-17")
 	tt.lacks("given", out, "Next:")
-	tt.contains("exists", tt.filo(ExitError, "", false, "triggers", "add", "PRIUS-SOLD").stderr,
-		"prius-sold: a trigger of that name exists already (filo triggers set prius-sold changes it)")
+	tt.contains("exists", tt.filo(ExitError, "", false, "triggers", "add", "CAR-SOLD").stderr,
+		"car-sold: a trigger of that name exists already (filo triggers set car-sold changes it)")
 	tt.contains("a period", tt.filo(ExitError, "", false, "triggers", "add", "7y").stderr, "starting with a letter")
 	tt.contains("a bad review", tt.filo(ExitError, "", false, "triggers", "add", "x", "--review", "soon").stderr,
 		`"soon" is not a period`)
@@ -58,12 +58,12 @@ func TestTriggersList(t *testing.T) {
 	tt := newTriggerTest(t)
 	out := tt.filo(ExitOK, "", false, "triggers").stdout
 	tt.contains("list", out, "Triggers   2 . 2 need attention",
-		"prius-sold   waiting   review on 2026-12-01   3 files   [!] due: has it happened?",
-		"terms-v2     waiting   review on 2027-03-06   0 files   [!] no description",
-		"Next: has prius-sold happened? filo triggers set prius-sold --fired DATE, or if not yet, "+
-			"filo triggers set prius-sold --next 3m")
+		"car-sold   waiting   review on 2026-12-01   3 files   [!] due: has it happened?",
+		"terms-v2   waiting   review on 2027-03-06   0 files   [!] no description",
+		"Next: has car-sold happened? filo triggers set car-sold --fired DATE, or if not yet, "+
+			"filo triggers set car-sold --next 3m")
 	tt.contains("due", tt.filo(ExitOK, "", false, "triggers", "--due").stdout, "Triggers   1 due . 2 in all",
-		"prius-sold")
+		"car-sold")
 	tt.lacks("due", tt.filo(ExitOK, "", false, "triggers", "--due").stdout, "terms-v2")
 	tt.contains("waiting", tt.filo(ExitOK, "", false, "triggers", "--waiting").stdout,
 		"Triggers   2 waiting . 2 in all")
@@ -78,14 +78,14 @@ func TestTriggersList(t *testing.T) {
 // TestTriggersInfo: a trigger's fields and its files, each with its cell, retention and until.
 func TestTriggersInfo(t *testing.T) {
 	tt := newTriggerTest(t)
-	out := tt.filo(ExitOK, "", false, "triggers", "info", "Prius-Sold").stdout
-	tt.contains("info", out, "Trigger prius-sold   waiting . 3 files . "+tt.root,
-		"description  when the DVLA confirms the Prius is no longer mine",
+	out := tt.filo(ExitOK, "", false, "triggers", "info", "Car-Sold").stdout
+	tt.contains("info", out, "Trigger car-sold   waiting . 3 files . "+tt.root,
+		"description  when the sale of the car is confirmed",
 		"next review  2026-12-01   every 3m   [!] due: has it happened?",
-		"trigger               retention   until",
-		"prius-sold            7y          2033-01-15         car/insurance.pdf",
-		"1y after prius-sold   forever     after prius-sold   car/service.pdf",
-		"prius-sold                        after prius-sold   car/v5c.pdf")
+		"trigger             retention   until",
+		"car-sold            7y          2033-01-15       car/insurance.pdf",
+		"1y after car-sold   forever     after car-sold   car/service.pdf",
+		"car-sold                        after car-sold   car/v5c.pdf")
 	out = tt.filo(ExitOK, "", false, "triggers", "info", "terms-v2").stdout
 	tt.contains("no files", out, "Trigger terms-v2   waiting . 0 files", "description  [!] no description",
 		"Next: filo triggers set terms-v2 --fired DATE when it happens")
@@ -97,32 +97,32 @@ func TestTriggersInfo(t *testing.T) {
 // its period), listing those put past their date and asking: no terminal and --dry-run change nothing, y and -y do.
 func TestTriggersSetFired(t *testing.T) {
 	tt := newTriggerTest(t)
-	fire := []string{"triggers", "set", "prius-sold", "--fired", "2026-03-01"}
+	fire := []string{"triggers", "set", "car-sold", "--fired", "2026-03-01"}
 	r := tt.filo(ExitOK, "", false, fire...)
-	tt.contains("no terminal", r.stdout, "Fire prius-sold   on 2026-03-01 . 3 files . "+tt.root,
-		"[!] 2 files would be past their retention:", "trigger      was                until",
-		"prius-sold   2033-01-15         2026-03-01   car/insurance.pdf",
-		"prius-sold   after prius-sold   2026-03-01   car/v5c.pdf",
-		"- 1 file would end sooner:", "1y after prius-sold   after prius-sold   2027-03-01   car/service.pdf",
+	tt.contains("no terminal", r.stdout, "Fire car-sold   on 2026-03-01 . 3 files . "+tt.root,
+		"[!] 2 files would be past their retention:", "trigger             was              until",
+		"car-sold   2033-01-15       2026-03-01   car/insurance.pdf",
+		"car-sold   after car-sold   2026-03-01   car/v5c.pdf",
+		"- 1 file would end sooner:", "1y after car-sold   after car-sold   2027-03-01   car/service.pdf",
 		"Nothing changed: there is no terminal to ask in.")
 	tt.contains("dry run", tt.filo(ExitOK, "", false, append(fire, "--dry-run")...).stdout,
-		"Dry run: nothing changed. The question would be: Fire prius-sold on 2026-03-01, for 3 files, putting 2 "+
+		"Dry run: nothing changed. The question would be: Fire car-sold on 2026-03-01, for 3 files, putting 2 "+
 			"past their retention?")
-	tt.contains("still waiting", tt.filo(ExitOK, "", false, "triggers", "--waiting").stdout, "prius-sold")
+	tt.contains("still waiting", tt.filo(ExitOK, "", false, "triggers", "--waiting").stdout, "car-sold")
 	r = tt.filo(ExitOK, "y\n", true, fire...)
-	tt.contains("yes", r.stdout, "Done   prius-sold fired on 2026-03-01 . 3 files with a new date . 2 past their "+
+	tt.contains("yes", r.stdout, "Done   car-sold fired on 2026-03-01 . 3 files with a new date . 2 past their "+
 		"retention", "Nothing has been deleted. Next: filo dispose")
 	tt.contains("get", tt.filo(ExitOK, "", false, "file", "get", tt.in("car/service.pdf"), "--keep-until").stdout,
 		"2027-03-01")
 	tt.contains("unchanged", tt.filo(ExitOK, "", false, fire...).stdout,
-		"Unchanged   prius-sold fired on 2026-03-01 already")
+		"Unchanged   car-sold fired on 2026-03-01 already")
 	tt.contains("fired list", tt.filo(ExitOK, "", false, "triggers", "--fired").stdout,
-		"Triggers   1 fired . 2 in all", "prius-sold   fired   on 2026-03-01   3 files")
+		"Triggers   1 fired . 2 in all", "car-sold   fired   on 2026-03-01   3 files")
 
 	// C3: a later fired date puts their ends back, asked; -y answers.
-	r = tt.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--fired", "2026-11-01", "-y")
-	tt.contains("later date", r.stdout, "Change prius-sold   fired on 2026-03-01 -> 2026-11-01 . 3 files",
-		"- 3 files would end later, or not by this trigger:", "Done   prius-sold fired on 2026-11-01 . 3 files "+
+	r = tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--fired", "2026-11-01", "-y")
+	tt.contains("later date", r.stdout, "Change car-sold   fired on 2026-03-01 -> 2026-11-01 . 3 files",
+		"- 3 files would end later, or not by this trigger:", "Done   car-sold fired on 2026-11-01 . 3 files "+
 			"with a new date")
 	tt.lacks("later date", r.stdout, "past their retention")
 
@@ -137,26 +137,26 @@ func TestTriggersSetFired(t *testing.T) {
 // trigger (C3) it takes the fire back, after asking.
 func TestTriggersSetNext(t *testing.T) {
 	tt := newTriggerTest(t)
-	r := tt.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--next", "3m")
-	tt.contains("not yet", r.stdout, "Done   prius-sold . next review: 2026-12-01 -> 2027-03-06")
+	r := tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--next", "3m")
+	tt.contains("not yet", r.stdout, "Done   car-sold . next review: 2026-12-01 -> 2027-03-06")
 	tt.lacks("not yet", tt.filo(ExitOK, "", false, "triggers").stdout, "due: has it happened?")
-	tt.contains("unchanged", tt.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--next",
-		"2027-03-06").stdout, "Unchanged   prius-sold's next review is 2027-03-06 already")
-	tt.contains("dry run", tt.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--next", "1y",
-		"--dry-run").stdout, "Change prius-sold   next review: 2027-03-06 -> 2027-12-06", "Dry run: nothing changed.")
+	tt.contains("unchanged", tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--next",
+		"2027-03-06").stdout, "Unchanged   car-sold's next review is 2027-03-06 already")
+	tt.contains("dry run", tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--next", "1y",
+		"--dry-run").stdout, "Change car-sold   next review: 2027-03-06 -> 2027-12-06", "Dry run: nothing changed.")
 
-	tt.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--fired", "2026-03-01", "-y")
-	take := []string{"triggers", "set", "prius-sold", "--next", "2027-01-31"}
+	tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--fired", "2026-03-01", "-y")
+	take := []string{"triggers", "set", "car-sold", "--next", "2027-01-31"}
 	r = tt.filo(ExitOK, "", false, take...)
-	tt.contains("take back", r.stdout, "Take back prius-sold   fired on 2026-03-01 -> waiting . 3 files",
+	tt.contains("take back", r.stdout, "Take back car-sold   fired on 2026-03-01 -> waiting . 3 files",
 		"- 3 files would end later, or not by this trigger:",
-		"prius-sold            2026-03-01   2033-01-15         car/insurance.pdf",
-		"prius-sold            2026-03-01   after prius-sold   car/v5c.pdf",
+		"car-sold            2026-03-01   2033-01-15       car/insurance.pdf",
+		"car-sold            2026-03-01   after car-sold   car/v5c.pdf",
 		"Nothing changed: there is no terminal to ask in.")
 	r = tt.filo(ExitOK, "y\n", true, take...)
-	tt.contains("taken back", r.stdout, "Take back prius-sold's fire on 2026-03-01, for 3 files, and review it on "+
-		"2027-01-31?", "Done   prius-sold is waiting again . next review 2027-01-31 . 3 files with a new date")
-	tt.contains("waiting", tt.filo(ExitOK, "", false, "triggers", "--waiting").stdout, "prius-sold   waiting")
+	tt.contains("taken back", r.stdout, "Take back car-sold's fire on 2026-03-01, for 3 files, and review it on "+
+		"2027-01-31?", "Done   car-sold is waiting again . next review 2027-01-31 . 3 files with a new date")
+	tt.contains("waiting", tt.filo(ExitOK, "", false, "triggers", "--waiting").stdout, "car-sold   waiting")
 }
 
 // TestTriggersSetFields: a description and a review period change without a question, with old -> new.
@@ -179,51 +179,51 @@ func TestTriggersSetFields(t *testing.T) {
 // trigger's state, listed and asked, and OLD removed.
 func TestTriggersRename(t *testing.T) {
 	tt := newTriggerTest(t)
-	r := tt.filo(ExitOK, "", false, "triggers", "rename", "prius-sold", "car-sold")
-	tt.contains("no terminal", r.stdout, "Rename prius-sold   to car-sold . 3 files",
+	r := tt.filo(ExitOK, "", false, "triggers", "rename", "car-sold", "car-sale")
+	tt.contains("no terminal", r.stdout, "Rename car-sold   to car-sale . 3 files",
 		"Nothing changed: there is no terminal to ask in.")
-	r = tt.filo(ExitOK, "y\n", true, "triggers", "rename", "prius-sold", "Car-Sold")
-	tt.contains("rename", r.stdout, "Rename prius-sold to car-sold (3 files)?", "Done   renamed prius-sold to car-sold")
+	r = tt.filo(ExitOK, "y\n", true, "triggers", "rename", "car-sold", "Car-Sale")
+	tt.contains("rename", r.stdout, "Rename car-sold to car-sale (3 files)?", "Done   renamed car-sold to car-sale")
 	tt.contains("renamed", tt.filo(ExitOK, "", false, "file", "get", tt.in("car/service.pdf"), "--trigger").stdout,
-		"1y after car-sold")
-	tt.contains("same", tt.filo(ExitError, "", false, "triggers", "rename", "car-sold", "CAR-SOLD").stderr,
-		"car-sold and CAR-SOLD are the same trigger")
+		"1y after car-sale")
+	tt.contains("same", tt.filo(ExitError, "", false, "triggers", "rename", "car-sale", "CAR-SALE").stderr,
+		"car-sale and CAR-SALE are the same trigger")
 
 	// A typo merged into the fired trigger: its file takes the fire's date.
-	tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--fired", "2026-03-01", "-y")
-	tt.filo(ExitOK, "", false, "file", "set", tt.in("notes.txt"), "--trigger", "car-sodl")
-	r = tt.filo(ExitOK, "", false, "triggers", "rename", "car-sodl", "car-sold", "--dry-run")
-	tt.contains("merge dry run", r.stdout, "Move car-sodl   to car-sold (fired on 2026-03-01) . 1 file",
-		"[!] 1 file would be past its retention:", "car-sodl   after car-sodl   2026-03-01   notes.txt",
-		"The question would be: Move 1 file from car-sodl to car-sold (fired on 2026-03-01), removing car-sodl?")
-	r = tt.filo(ExitOK, "", false, "triggers", "rename", "car-sodl", "car-sold", "-y")
-	tt.contains("merge", r.stdout, "Done   moved 1 file to car-sold . car-sodl removed",
+	tt.filo(ExitOK, "", false, "triggers", "set", "car-sale", "--fired", "2026-03-01", "-y")
+	tt.filo(ExitOK, "", false, "file", "set", tt.in("notes.txt"), "--trigger", "car-sael")
+	r = tt.filo(ExitOK, "", false, "triggers", "rename", "car-sael", "car-sale", "--dry-run")
+	tt.contains("merge dry run", r.stdout, "Move car-sael   to car-sale (fired on 2026-03-01) . 1 file",
+		"[!] 1 file would be past its retention:", "car-sael   after car-sael   2026-03-01   notes.txt",
+		"The question would be: Move 1 file from car-sael to car-sale (fired on 2026-03-01), removing car-sael?")
+	r = tt.filo(ExitOK, "", false, "triggers", "rename", "car-sael", "car-sale", "-y")
+	tt.contains("merge", r.stdout, "Done   moved 1 file to car-sale . car-sael removed",
 		"Nothing has been deleted. Next: filo dispose")
-	tt.contains("merged", tt.filo(ExitOK, "", false, "triggers", "info", "car-sold").stdout, "4 files")
-	tt.filo(ExitError, "", false, "triggers", "info", "car-sodl")
+	tt.contains("merged", tt.filo(ExitOK, "", false, "triggers", "info", "car-sale").stdout, "4 files")
+	tt.filo(ExitError, "", false, "triggers", "info", "car-sael")
 }
 
 // TestTriggersRemove: E2: a waiting and a fired trigger in use: the files fall back to their retention, listed and
 // asked; one with no files goes without a question.
 func TestTriggersRemove(t *testing.T) {
 	tt := newTriggerTest(t)
-	remove := []string{"triggers", "remove", "prius-sold"}
+	remove := []string{"triggers", "remove", "car-sold"}
 	r := tt.filo(ExitOK, "", false, remove...)
-	tt.contains("waiting", r.stdout, "Remove prius-sold   waiting . 3 files . "+tt.root,
-		"[!] 3 files would forget it, 1 needing a retention again:", "trigger               was                until",
-		"prius-sold            2033-01-15         2033-01-15          car/insurance.pdf",
-		"1y after prius-sold   after prius-sold   forever             car/service.pdf",
-		"prius-sold            after prius-sold   needs a retention   car/v5c.pdf",
+	tt.contains("waiting", r.stdout, "Remove car-sold   waiting . 3 files . "+tt.root,
+		"[!] 3 files would forget it, 1 needing a retention again:", "trigger             was              until",
+		"car-sold            2033-01-15       2033-01-15          car/insurance.pdf",
+		"1y after car-sold   after car-sold   forever             car/service.pdf",
+		"car-sold            after car-sold   needs a retention   car/v5c.pdf",
 		"Nothing changed: there is no terminal to ask in.")
-	tt.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--fired", "2026-03-01", "-y")
+	tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--fired", "2026-03-01", "-y")
 	r = tt.filo(ExitOK, "y\n", true, remove...)
-	tt.contains("fired", r.stdout, "Remove prius-sold   fired on 2026-03-01 . 3 files",
-		"prius-sold            2026-03-01   2033-01-15          car/insurance.pdf",
-		"Remove prius-sold from 3 files, leaving 1 without a retention?",
-		"Done   removed prius-sold . 3 files back to their retention")
+	tt.contains("fired", r.stdout, "Remove car-sold   fired on 2026-03-01 . 3 files",
+		"car-sold            2026-03-01   2033-01-15          car/insurance.pdf",
+		"Remove car-sold from 3 files, leaving 1 without a retention?",
+		"Done   removed car-sold . 3 files back to their retention")
 	tt.contains("forgotten", tt.filo(ExitOK, "", false, "file", "get", tt.in("car/insurance.pdf"),
 		"--keep-until").stdout, "2033-01-15")
-	tt.filo(ExitError, "", false, "triggers", "info", "prius-sold")
+	tt.filo(ExitError, "", false, "triggers", "info", "car-sold")
 	tt.contains("no files dry run", tt.filo(ExitOK, "", false, "triggers", "remove", "terms-v2", "--dry-run").stdout,
 		"Remove terms-v2   waiting . 0 files", "Dry run: nothing changed.")
 	tt.contains("no files", tt.filo(ExitOK, "", false, "triggers", "remove", "terms-v2").stdout,
@@ -253,13 +253,13 @@ func TestTriggersGolden(t *testing.T) {
 	}
 	run("", false, "triggers", "add", "lease-ends", "--review", "1y")
 	run("", false, "triggers")
-	run("", false, "triggers", "info", "prius-sold")
-	run("y\n", true, "triggers", "set", "prius-sold", "--fired", "2026-03-01")
+	run("", false, "triggers", "info", "car-sold")
+	run("y\n", true, "triggers", "set", "car-sold", "--fired", "2026-03-01")
 	run("", false, "triggers", "set", "terms-v2", "--description", "new terms and conditions published")
 	run("", false, "triggers")
-	run("", false, "file", "set", tt.in("notes.txt"), "--trigger", "prius-sodl")
-	run("y\n", true, "triggers", "rename", "prius-sodl", "prius-sold")
-	run("y\n", true, "triggers", "remove", "prius-sold")
+	run("", false, "file", "set", tt.in("notes.txt"), "--trigger", "car-sodl")
+	run("y\n", true, "triggers", "rename", "car-sodl", "car-sold")
+	run("y\n", true, "triggers", "remove", "car-sold")
 	golden(t, "triggers.txt", tt.root, out)
 }
 
@@ -267,16 +267,16 @@ func TestTriggersGolden(t *testing.T) {
 // dispose flag a trigger due for review, however dispose ends; "not yet" clears both.
 func TestTriggersDueFlagged(t *testing.T) {
 	tt := newTriggerTest(t)
-	next := "Next: has prius-sold happened? filo triggers set prius-sold --fired DATE, or if not yet, " +
-		"filo triggers set prius-sold --next 3m"
+	next := "Next: has car-sold happened? filo triggers set car-sold --fired DATE, or if not yet, " +
+		"filo triggers set car-sold --next 3m"
 	tt.contains("report", tt.filo(ExitOK, "", false, "report").stdout, "  - 2 waiting for a trigger",
 		"  [!] 2 triggers, 1 due for review (filo triggers)", "    "+next)
 	tt.contains("nothing past", tt.filo(ExitOK, "", false, "dispose").stdout,
-		"No files are past their retention.\n\n[!] prius-sold is due for review: has it happened?\n"+next)
+		"No files are past their retention.\n\n[!] car-sold is due for review: has it happened?\n"+next)
 
 	tt.filo(ExitOK, "", false, "file", "set", tt.in("notes.txt"), "--retention", "2020-01-01")
 	tt.filo(ExitOK, "", false, "triggers", "add", "boiler-replaced", "--next", "2026-11-01")
-	several := "[!] 2 triggers are due for review: boiler-replaced, prius-sold\nNext: filo triggers --due; for " +
+	several := "[!] 2 triggers are due for review: boiler-replaced, car-sold\nNext: filo triggers --due; for " +
 		"each, filo triggers set NAME --fired DATE, or if not yet, filo triggers set NAME --next PERIOD"
 	tt.contains("dry run", tt.filo(ExitOK, "", false, "dispose", "--dry-run").stdout,
 		"Dry run: nothing deleted.\n\n"+several)
@@ -284,7 +284,7 @@ func TestTriggersDueFlagged(t *testing.T) {
 		"terminal to ask in", several)
 	tt.contains("declined", tt.filo(ExitOK, "n\n", true, "dispose").stdout, "Nothing deleted.\n\n"+several)
 
-	for _, n := range []string{"prius-sold", "boiler-replaced"} {
+	for _, n := range []string{"car-sold", "boiler-replaced"} {
 		tt.filo(ExitOK, "", false, "triggers", "set", n, "--next", "3m")
 	}
 	tt.contains("answered", tt.filo(ExitOK, "", false, "report").stdout, "  - 3 triggers (filo triggers)")
@@ -299,14 +299,14 @@ func TestDisposeRemovesSpentTriggers(t *testing.T) {
 	tt := newTriggerTest(t)
 	tt.filo(ExitOK, "", false, "file", "set", tt.in("notes.txt"), "--retention", "2020-01-01", "--trigger",
 		"terms-v2")
-	tt.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--fired", "2025-01-01", "-y")
+	tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--fired", "2025-01-01", "-y")
 	out := tt.filo(ExitOK, "", false, "dispose", "-y").stdout
 	tt.contains("spent", out, "Done   deleted 4 files",
-		"  [ok] prius-sold fired on 2025-01-01 and its last file is gone: removed")
+		"  [ok] car-sold fired on 2025-01-01 and its last file is gone: removed")
 	tt.lacks("spent", out, "terms-v2")
 	out = tt.filo(ExitOK, "", false, "triggers").stdout
 	tt.contains("left", out, "terms-v2   waiting")
-	tt.lacks("left", out, "prius-sold")
+	tt.lacks("left", out, "car-sold")
 }
 
 // TestTriggersSharedThroughTheCommands is scenario H1 through the commands (docs/design/triggers.md, Sharing): a
@@ -316,39 +316,39 @@ func TestDisposeRemovesSpentTriggers(t *testing.T) {
 func TestTriggersSharedThroughTheCommands(t *testing.T) {
 	setNow(t, time.Date(2026, 12, 6, 12, 0, 0, 0, time.Local))
 	a, b := syncedPair(t, map[string]string{"car/v5c.pdf": "v5c", "x.pdf": "x"})
-	a.filo(ExitOK, "", false, "file", "set", a.in("Sync/car/v5c.pdf"), "--trigger", "1y after prius-sold")
-	a.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--description", "when the DVLA confirms")
+	a.filo(ExitOK, "", false, "file", "set", a.in("Sync/car/v5c.pdf"), "--trigger", "1y after car-sold")
+	a.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--description", "when the sale of the car is confirmed")
 	copyFilo(t, a, b, "Sync")
-	out := b.filo(ExitOK, "", false, "triggers", "info", "prius-sold").stdout
-	b.contains("b's info", out, "when the DVLA confirms", "1 file", "1y after prius-sold")
+	out := b.filo(ExitOK, "", false, "triggers", "info", "car-sold").stdout
+	b.contains("b's info", out, "when the sale of the car is confirmed", "1 file", "1y after car-sold")
 
-	out = a.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--fired", "2026-03-01", "-y").stdout
+	out = a.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--fired", "2026-03-01", "-y").stdout
 	a.contains("a's fire", out, "It fires on the devices sharing "+a.in("Sync")+" too")
 	copyFilo(t, a, b, "Sync")
 	out = b.filo(ExitOK, "", false, "file", "get", b.in("Sync/car/v5c.pdf"), "--trigger").stdout
-	b.contains("b's cell", out, "1y after prius-sold")
+	b.contains("b's cell", out, "1y after car-sold")
 	b.contains("b's list", b.filo(ExitOK, "", false, "triggers").stdout, "fired", "2026-03-01")
 
 	// Each device writes its own description before seeing the other's.
-	a.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--description", "on a")
-	b.filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--description", "on b")
+	a.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--description", "on a")
+	b.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--description", "on b")
 	copyFilo(t, a, b, "Sync")
 	copyFilo(t, b, a, "Sync")
 	a.filo(ExitOK, "", false, "scan")
-	out = a.filo(ExitOK, "", false, "triggers", "info", "prius-sold").stdout
+	out = a.filo(ExitOK, "", false, "triggers", "info", "car-sold").stdout
 	a.contains("a's info of the disagreement", out, "on a", `devices disagree on the description (desktop "on b", `+
-		`laptop "on a")`, "filo triggers set prius-sold --description TEXT")
+		`laptop "on a")`, "filo triggers set car-sold --description TEXT")
 
 	// Two cells on one file.
-	a.filo(ExitOK, "", false, "file", "set", a.in("Sync/x.pdf"), "--trigger", "prius-sold")
-	b.filo(ExitOK, "", false, "file", "set", b.in("Sync/x.pdf"), "--trigger", "2y after prius-sold")
+	a.filo(ExitOK, "", false, "file", "set", a.in("Sync/x.pdf"), "--trigger", "car-sold")
+	b.filo(ExitOK, "", false, "file", "set", b.in("Sync/x.pdf"), "--trigger", "2y after car-sold")
 	copyFilo(t, a, b, "Sync")
 	copyFilo(t, b, a, "Sync")
 	a.filo(ExitOK, "", false, "scan")
 	a.contains("a's x", a.filo(ExitOK, "", false, "file", "get", a.in("Sync/x.pdf"), "--trigger").stdout,
-		"2y after prius-sold")
+		"2y after car-sold")
 	csv := filepath.Join(a.work, "all.csv")
 	a.filo(ExitOK, "", false, "export", "-o", csv)
-	a.contains("a's export", string(mustRead(t, csv)), "2y after prius-sold,2028-03-01,,trigger\n")
+	a.contains("a's export", string(mustRead(t, csv)), "2y after car-sold,2028-03-01,,trigger\n")
 	a.contains("a's report", a.filo(ExitOK, "", false, "report").stdout, "2 decisions in conflict")
 }

@@ -12,7 +12,7 @@ import (
 	"github.com/alansav/filo/internal/next"
 )
 
-// Triggers (docs/design/triggers.md): a named event the person confirms has fired ("until the Prius is sold"). A file
+// Triggers (docs/design/triggers.md): a named event the person confirms has fired ("until the car is sold"). A file
 // has at most one, beside its retention, with the cell's period (files.trigger_after, "" = it ends when the trigger
 // fires). Its keep_until stays stored: the retention's date while the trigger waits, the earlier of that and the
 // trigger's date once it has fired (withTrigger), so the statuses and filo dispose read it as before.
@@ -165,7 +165,7 @@ func ParseTriggerCell(s string) (name, after string, err error) {
 		return "", "", nil
 	case len(f) == 1 && IsPeriod(f[0]):
 		return "", "", fmt.Errorf("%q is a period, not a trigger: write PERIOD after NAME, such as %s after "+
-			"prius-sold", strings.TrimSpace(s), f[0])
+			"car-sold", strings.TrimSpace(s), f[0])
 	case len(f) == 1:
 		if name, err = TriggerName(f[0]); err != nil {
 			return "", "", err
@@ -174,7 +174,7 @@ func ParseTriggerCell(s string) (name, after string, err error) {
 	case len(f) == 3 && strings.EqualFold(f[1], "after"):
 		p, ok := NormalPeriod(f[0])
 		if !ok {
-			return "", "", fmt.Errorf("%q is not a period: the cell is PERIOD after NAME, such as 1y after prius-sold",
+			return "", "", fmt.Errorf("%q is not a period: the cell is PERIOD after NAME, such as 1y after car-sold",
 				f[0])
 		}
 		if name, err = TriggerName(f[2]); err != nil {
@@ -183,7 +183,7 @@ func ParseTriggerCell(s string) (name, after string, err error) {
 		return name, p, nil
 	}
 	return "", "", fmt.Errorf("%q is not a trigger cell: write a trigger's name, or a period after it, such as "+
-		"1y after prius-sold", strings.TrimSpace(s))
+		"1y after car-sold", strings.TrimSpace(s))
 }
 
 // KeepUntilAfter is the keep_until cell of a file kept by a waiting trigger alone (status waiting): "after NAME",

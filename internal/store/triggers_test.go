@@ -159,7 +159,7 @@ func TestWaitingStatus(t *testing.T) {
 	e.workOut("always")
 	for _, n := range names {
 		if n != "none" {
-			e.onTrigger(n, "prius-sold", "", "")
+			e.onTrigger(n, "car-sold", "", "")
 		}
 	}
 
@@ -174,7 +174,7 @@ func TestWaitingStatus(t *testing.T) {
 	if StatusWaiting.NeedsDecision() {
 		t.Error("waiting needs a decision")
 	}
-	if it := fs["blank"]; it.Trigger != "prius-sold" || it.TriggerAfter != "" || it.TriggerFired != "" {
+	if it := fs["blank"]; it.Trigger != "car-sold" || it.TriggerAfter != "" || it.TriggerFired != "" {
 		t.Errorf("blank: trigger %q after %q fired %q", it.Trigger, it.TriggerAfter, it.TriggerFired)
 	}
 }
@@ -188,7 +188,7 @@ func TestRetentionsTakeAFiredTrigger(t *testing.T) {
 		f("policy", "h4"), f("update", "h5"), f("waiting", "h6")}})
 	k := e.known()
 	for _, p := range []string{"set-later", "set-earlier", "dispose", "policy", "update"} {
-		e.onTrigger(p, "prius-sold", "1y", "2026-03-01") // 2027-03-01
+		e.onTrigger(p, "car-sold", "1y", "2026-03-01") // 2027-03-01
 	}
 	e.onTrigger("waiting", "house-sold", "", "")
 	set := func(path, fileDate, retention string) {
@@ -227,7 +227,7 @@ func TestRetentionsTakeAFiredTrigger(t *testing.T) {
 			t.Errorf("%s: keep_until %s, want %s", p, got, w)
 		}
 	}
-	if it := fs["set-later"]; it.Trigger != "prius-sold" || it.TriggerAfter != "1y" || it.TriggerFired != "2026-03-01" ||
+	if it := fs["set-later"]; it.Trigger != "car-sold" || it.TriggerAfter != "1y" || it.TriggerFired != "2026-03-01" ||
 		it.Status != StatusKept {
 		t.Errorf("set-later: trigger %q after %q fired %q, %s", it.Trigger, it.TriggerAfter, it.TriggerFired, it.Status)
 	}
@@ -271,10 +271,10 @@ func TestTriggerInputs(t *testing.T) {
 		in   string
 		want string // "" = refused
 	}{
-		{"name", TriggerName, "Prius-Sold", "prius-sold"},
+		{"name", TriggerName, "Car-Sold", "car-sold"},
 		{"name a period", TriggerName, "7y", ""},
 		{"name forever", TriggerName, "forever", ""},
-		{"name with a space", TriggerName, "prius sold", ""},
+		{"name with a space", TriggerName, "car sold", ""},
 		{"fired today", func(s string) (string, error) { return FiredDate(s, triggerToday) }, "Today", triggerToday},
 		{"fired a past date", func(s string) (string, error) { return FiredDate(s, triggerToday) }, "2026-03-01",
 			"2026-03-01"},
@@ -292,10 +292,10 @@ func TestTriggerInputs(t *testing.T) {
 			t.Errorf("%s: %q gives %q, %v; want %q", tc.name, tc.in, got, err, tc.want)
 		}
 	}
-	if c := TriggerCell("prius-sold", "1y"); c != "1y after prius-sold" {
+	if c := TriggerCell("car-sold", "1y"); c != "1y after car-sold" {
 		t.Errorf("cell = %q", c)
 	}
-	if c := TriggerCell("prius-sold", ""); c != "prius-sold" {
+	if c := TriggerCell("car-sold", ""); c != "car-sold" {
 		t.Errorf("cell = %q", c)
 	}
 }
@@ -304,9 +304,9 @@ func TestTriggerInputs(t *testing.T) {
 // date or period given.
 func TestAddTrigger(t *testing.T) {
 	e := newReviewEnv(t)
-	got := e.addTrigger(NewTrigger{Name: "Prius-Sold", Description: " when the DVLA confirms "})
-	if got.Name != "prius-sold" || got.Review != "3m" || got.NextReview != "2027-03-06" || got.Fired != "" ||
-		got.Description != "when the DVLA confirms" {
+	got := e.addTrigger(NewTrigger{Name: "Car-Sold", Description: " when the sale of the car is confirmed "})
+	if got.Name != "car-sold" || got.Review != "3m" || got.NextReview != "2027-03-06" || got.Fired != "" ||
+		got.Description != "when the sale of the car is confirmed" {
 		t.Errorf("defaults: %+v", got)
 	}
 	if got := e.addTrigger(NewTrigger{Name: "terms", Review: "1y"}); got.NextReview != "2027-12-06" {
@@ -323,7 +323,7 @@ func TestAddTrigger(t *testing.T) {
 		nt   NewTrigger
 		want error
 	}{
-		{NewTrigger{Name: "PRIUS-SOLD"}, ErrTriggerExists},
+		{NewTrigger{Name: "CAR-SOLD"}, ErrTriggerExists},
 		{NewTrigger{Name: "7y"}, ErrTriggerName},
 	} {
 		if _, err := e.s.AddTrigger(e.ctx, tc.nt, triggerToday, triggerNow); !errors.Is(err, tc.want) {
@@ -341,13 +341,13 @@ func TestAddTrigger(t *testing.T) {
 	for _, tr := range ts {
 		names = append(names, tr.Name)
 	}
-	if want := []string{"house", "lease", "prius-sold", "terms"}; !slices.Equal(names, want) {
+	if want := []string{"car-sold", "house", "lease", "terms"}; !slices.Equal(names, want) {
 		t.Errorf("triggers %v, want %v", names, want)
 	}
 	if _, err := e.s.Trigger(e.ctx, "nope"); !errors.Is(err, ErrNoTrigger) {
 		t.Errorf("no such trigger: %v", err)
 	}
-	if h := e.triggerHistory(); len(h) != 4 || h[0] != "add prius-sold > 0" {
+	if h := e.triggerHistory(); len(h) != 4 || h[0] != "add car-sold > 0" {
 		t.Errorf("history %v", h)
 	}
 }
@@ -359,15 +359,15 @@ func TestFireTrigger(t *testing.T) {
 	e := newReviewEnv(t)
 	e.apply(Changes{New: []NewFile{f("blank", "h1"), f("later", "h2"), f("earlier", "h3"), f("forever", "h4"),
 		f("plus1y", "h5"), f("other", "h6")}})
-	e.addTrigger(NewTrigger{Name: "prius-sold"})
+	e.addTrigger(NewTrigger{Name: "car-sold"})
 	e.setOwn("later", "", "2030-01-01")
 	e.setOwn("earlier", "", "2026-12-31")
 	e.setOwn("forever", "", Forever)
 	for _, p := range []string{"blank", "later", "earlier", "forever"} {
-		e.onTrigger(p, "prius-sold", "", "")
+		e.onTrigger(p, "car-sold", "", "")
 	}
-	e.onTrigger("plus1y", "prius-sold", "1y", "")
-	if tr, _ := e.s.Trigger(e.ctx, "prius-sold"); tr.Files != 5 {
+	e.onTrigger("plus1y", "car-sold", "1y", "")
+	if tr, _ := e.s.Trigger(e.ctx, "car-sold"); tr.Files != 5 {
 		t.Errorf("files %d, want 5", tr.Files)
 	}
 	keeps := func() map[string]string {
@@ -386,7 +386,7 @@ func TestFireTrigger(t *testing.T) {
 		return out
 	}
 
-	p, err := e.s.PreviewFire(e.ctx, "prius-sold", "2026-11-01", triggerToday)
+	p, err := e.s.PreviewFire(e.ctx, "car-sold", "2026-11-01", triggerToday)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -406,12 +406,12 @@ func TestFireTrigger(t *testing.T) {
 	for _, f := range p.All {
 		ends = append(ends, fmt.Sprintf("%s %s%s>%s%s", f.Path, f.Before.Cell, f.Before.Needs, f.After.Cell, f.After.Needs))
 	}
-	if want := []string{"blank after prius-sold>2026-11-01", "earlier 2026-12-31>2026-11-01",
-		"forever after prius-sold>2026-11-01", "later 2030-01-01>2026-11-01",
-		"plus1y after prius-sold>2027-11-01"}; !slices.Equal(ends, want) || p.NeedRetention != 0 {
+	if want := []string{"blank after car-sold>2026-11-01", "earlier 2026-12-31>2026-11-01",
+		"forever after car-sold>2026-11-01", "later 2030-01-01>2026-11-01",
+		"plus1y after car-sold>2027-11-01"}; !slices.Equal(ends, want) || p.NeedRetention != 0 {
 		t.Errorf("preview fire: ends %q, need a retention %d", ends, p.NeedRetention)
 	}
-	if n, err := e.s.FireTrigger(e.ctx, "prius-sold", "2026-11-01", triggerNow); err != nil || n != 5 {
+	if n, err := e.s.FireTrigger(e.ctx, "car-sold", "2026-11-01", triggerNow); err != nil || n != 5 {
 		t.Fatalf("fire: %d, %v", n, err)
 	}
 	want := map[string]string{"blank": "2026-11-01 changed", "later": "2026-11-01 expired",
@@ -423,14 +423,14 @@ func TestFireTrigger(t *testing.T) {
 	}
 
 	// Change the date: later, so earlier's own date comes first again.
-	p, err = e.s.PreviewFire(e.ctx, "prius-sold", "2026-12-01", triggerToday)
+	p, err = e.s.PreviewFire(e.ctx, "car-sold", "2026-12-01", triggerToday)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(p.Sooner) != 0 || len(p.Later) != 5 {
 		t.Errorf("preview a later date: sooner %v, later %v", paths(p.Sooner), paths(p.Later))
 	}
-	if _, err := e.s.FireTrigger(e.ctx, "prius-sold", "2026-12-01", triggerNow); err != nil {
+	if _, err := e.s.FireTrigger(e.ctx, "car-sold", "2026-12-01", triggerNow); err != nil {
 		t.Fatal(err)
 	}
 	if got := keeps(); got["earlier"] != "2026-12-01 expired" || got["plus1y"] != "2027-12-01 kept" {
@@ -438,7 +438,7 @@ func TestFireTrigger(t *testing.T) {
 	}
 
 	// Take the fire back with --next: the files lose the date it gave them.
-	p, err = e.s.PreviewNext(e.ctx, "prius-sold", "2027-03-06", triggerToday)
+	p, err = e.s.PreviewNext(e.ctx, "car-sold", "2027-03-06", triggerToday)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +446,7 @@ func TestFireTrigger(t *testing.T) {
 		"later 2026-12-01>2030-01-01", "plus1y 2027-12-01>"}; !slices.Equal(paths(p.Later), want) || len(p.Sooner) != 0 {
 		t.Errorf("preview un-fire: later %v, sooner %v", paths(p.Later), paths(p.Sooner))
 	}
-	old, err := e.s.SetTriggerNext(e.ctx, "prius-sold", "2027-03-06", triggerNow)
+	old, err := e.s.SetTriggerNext(e.ctx, "car-sold", "2027-03-06", triggerNow)
 	if err != nil || old.Fired != "2026-12-01" {
 		t.Fatalf("un-fire: %+v, %v", old, err)
 	}
@@ -456,8 +456,8 @@ func TestFireTrigger(t *testing.T) {
 		t.Errorf("after the un-fire:\n got %v\nwant %v", got, want)
 	}
 	h := e.triggerHistory()
-	if want := []string{"add prius-sold > 0", "fired prius-sold >2026-11-01 5", "fired prius-sold 2026-11-01>2026-12-01 5",
-		"fired prius-sold 2026-12-01> 5"}; !slices.Equal(h, want) { // the next review was already 2027-03-06
+	if want := []string{"add car-sold > 0", "fired car-sold >2026-11-01 5", "fired car-sold 2026-11-01>2026-12-01 5",
+		"fired car-sold 2026-12-01> 5"}; !slices.Equal(h, want) { // the next review was already 2027-03-06
 		t.Errorf("history:\n got %v\nwant %v", h, want)
 	}
 }
@@ -466,45 +466,45 @@ func TestFireTrigger(t *testing.T) {
 // answered; --next moves it on and changes no file; the description and review period are recorded old to new.
 func TestTriggerNextAndFields(t *testing.T) {
 	e := newReviewEnv(t)
-	e.addTrigger(NewTrigger{Name: "prius-sold", NextReview: "2026-12-01"})
-	tr, _ := e.s.Trigger(e.ctx, "prius-sold")
+	e.addTrigger(NewTrigger{Name: "car-sold", NextReview: "2026-12-01"})
+	tr, _ := e.s.Trigger(e.ctx, "car-sold")
 	if !tr.Due(triggerToday) || !tr.Due("2026-12-01") || tr.Due("2026-11-30") {
 		t.Errorf("due: %+v", tr)
 	}
 	next, _ := NextReview(tr.Review, triggerToday)
-	if _, err := e.s.SetTriggerNext(e.ctx, "prius-sold", next, triggerNow); err != nil {
+	if _, err := e.s.SetTriggerNext(e.ctx, "car-sold", next, triggerNow); err != nil {
 		t.Fatal(err)
 	}
-	if tr, _ = e.s.Trigger(e.ctx, "prius-sold"); tr.NextReview != "2027-03-06" || tr.Due(triggerToday) {
+	if tr, _ = e.s.Trigger(e.ctx, "car-sold"); tr.NextReview != "2027-03-06" || tr.Due(triggerToday) {
 		t.Errorf("after --next 3m: %+v", tr)
 	}
-	if old, err := e.s.SetTriggerDescription(e.ctx, "prius-sold", "when the DVLA confirms", triggerNow); err != nil ||
+	if old, err := e.s.SetTriggerDescription(e.ctx, "car-sold", "when the sale of the car is confirmed", triggerNow); err != nil ||
 		old.Description != "" {
 		t.Fatalf("description: %+v, %v", old, err)
 	}
-	if old, err := e.s.SetTriggerReview(e.ctx, "prius-sold", "1M", triggerNow); err != nil || old.Review != "3m" {
+	if old, err := e.s.SetTriggerReview(e.ctx, "car-sold", "1M", triggerNow); err != nil || old.Review != "3m" {
 		t.Fatalf("review: %+v, %v", old, err)
 	}
-	if _, err := e.s.SetTriggerReview(e.ctx, "prius-sold", "monthly", triggerNow); err == nil {
+	if _, err := e.s.SetTriggerReview(e.ctx, "car-sold", "monthly", triggerNow); err == nil {
 		t.Error("a review that is not a period was taken")
 	}
-	if _, err := e.s.FireTrigger(e.ctx, "prius-sold", "2026-12-01", triggerNow); err != nil {
+	if _, err := e.s.FireTrigger(e.ctx, "car-sold", "2026-12-01", triggerNow); err != nil {
 		t.Fatal(err)
 	}
-	if tr, _ = e.s.Trigger(e.ctx, "prius-sold"); tr.Due("2030-01-01") || tr.Description != "when the DVLA confirms" ||
+	if tr, _ = e.s.Trigger(e.ctx, "car-sold"); tr.Due("2030-01-01") || tr.Description != "when the sale of the car is confirmed" ||
 		tr.Review != "1m" || tr.NextReview != "2027-03-06" {
 		t.Errorf("fired: %+v", tr)
 	}
 	// Another device's next review moves it on and keeps the fire.
-	if _, err := e.s.JournalTriggerNext(e.ctx, "prius-sold", "2027-06-01", triggerNow); err != nil {
+	if _, err := e.s.JournalTriggerNext(e.ctx, "car-sold", "2027-06-01", triggerNow); err != nil {
 		t.Fatal(err)
 	}
-	if tr, _ = e.s.Trigger(e.ctx, "prius-sold"); tr.NextReview != "2027-06-01" || tr.Fired != "2026-12-01" {
+	if tr, _ = e.s.Trigger(e.ctx, "car-sold"); tr.NextReview != "2027-06-01" || tr.Fired != "2026-12-01" {
 		t.Errorf("another device's next review: %+v", tr)
 	}
-	want := []string{"add prius-sold > 0", "next prius-sold 2026-12-01>2027-03-06 0",
-		"description prius-sold >when the DVLA confirms 0", "review prius-sold 3m>1m 0", "fired prius-sold >2026-12-01 0",
-		"next prius-sold 2027-03-06>2027-06-01 0"}
+	want := []string{"add car-sold > 0", "next car-sold 2026-12-01>2027-03-06 0",
+		"description car-sold >when the sale of the car is confirmed 0", "review car-sold 3m>1m 0", "fired car-sold >2026-12-01 0",
+		"next car-sold 2027-03-06>2027-06-01 0"}
 	if h := e.triggerHistory(); !slices.Equal(h, want) {
 		t.Errorf("history:\n got %v\nwant %v", h, want)
 	}
@@ -515,25 +515,25 @@ func TestTriggerNextAndFields(t *testing.T) {
 func TestMoveTrigger(t *testing.T) {
 	e := newReviewEnv(t)
 	e.apply(Changes{New: []NewFile{f("a", "h1"), f("b", "h2"), f("deleted", "h3")}})
-	e.addTrigger(NewTrigger{Name: "prius-sodl"})
-	e.onTrigger("deleted", "prius-sodl", "", "")
+	e.addTrigger(NewTrigger{Name: "car-sodl"})
+	e.onTrigger("deleted", "car-sodl", "", "")
 	deleted := e.known()["deleted"]
 	if _, err := e.s.db.Exec(`UPDATE files SET deleted_utc = 'x' WHERE id = ?`, deleted.FileID); err != nil {
 		t.Fatal(err)
 	}
 	e.apply(Changes{Close: []int64{deleted.PathID}})
-	e.addTrigger(NewTrigger{Name: "prius-sold"})
-	e.onTrigger("a", "prius-sodl", "1y", "")
-	if _, err := e.s.FireTrigger(e.ctx, "prius-sold", "2026-03-01", triggerNow); err != nil {
+	e.addTrigger(NewTrigger{Name: "car-sold"})
+	e.onTrigger("a", "car-sodl", "1y", "")
+	if _, err := e.s.FireTrigger(e.ctx, "car-sold", "2026-03-01", triggerNow); err != nil {
 		t.Fatal(err)
 	}
-	e.onTrigger("b", "prius-sold", "", "")
+	e.onTrigger("b", "car-sold", "", "")
 
-	p, err := e.s.PreviewMoveTrigger(e.ctx, "prius-sodl", "car-gone", triggerToday)
+	p, err := e.s.PreviewMoveTrigger(e.ctx, "car-sodl", "car-gone", triggerToday)
 	if err != nil || p.NeedsAsking() || p.To.Name != "car-gone" || p.Files != 1 {
 		t.Errorf("preview rename: %+v, %v", p, err)
 	}
-	if n, err := e.s.MoveTrigger(e.ctx, "prius-sodl", "Car-Gone", triggerNow); err != nil || n != 1 {
+	if n, err := e.s.MoveTrigger(e.ctx, "car-sodl", "Car-Gone", triggerNow); err != nil || n != 1 {
 		t.Fatalf("rename: %d, %v", n, err)
 	}
 	if it := e.files(triggerToday)["a"]; it.Trigger != "car-gone" || it.TriggerAfter != "1y" ||
@@ -541,14 +541,14 @@ func TestMoveTrigger(t *testing.T) {
 		t.Errorf("renamed: %+v", it)
 	}
 
-	p, err = e.s.PreviewMoveTrigger(e.ctx, "car-gone", "prius-sold", triggerToday)
+	p, err = e.s.PreviewMoveTrigger(e.ctx, "car-gone", "car-sold", triggerToday)
 	if err != nil || len(p.Sooner) != 1 || p.Sooner[0].KeepUntil != "2027-03-01" {
 		t.Errorf("preview merge: %+v, %v", p, err)
 	}
-	if _, err := e.s.MoveTrigger(e.ctx, "car-gone", "prius-sold", triggerNow); err != nil {
+	if _, err := e.s.MoveTrigger(e.ctx, "car-gone", "car-sold", triggerNow); err != nil {
 		t.Fatal(err)
 	}
-	if it := e.files(triggerToday)["a"]; it.Trigger != "prius-sold" || it.TriggerAfter != "1y" ||
+	if it := e.files(triggerToday)["a"]; it.Trigger != "car-sold" || it.TriggerAfter != "1y" ||
 		it.KeepUntil != "2027-03-01" || it.Status != StatusKept {
 		t.Errorf("merged: %+v", it)
 	}
@@ -556,15 +556,15 @@ func TestMoveTrigger(t *testing.T) {
 		t.Errorf("merged from: %v, want it removed", err)
 	}
 	if got := rawQueryString(t, e.db, `SELECT t.name || ' ' || coalesce(f.keep_until, 'none') FROM files f
-		JOIN triggers t ON t.id = f.trigger_id WHERE f.id = `+strconv.FormatInt(deleted.FileID, 10)); got != "prius-sold none" {
-		t.Errorf("the deleted file: %s, want moved to prius-sold, its keep_until as it was", got)
+		JOIN triggers t ON t.id = f.trigger_id WHERE f.id = `+strconv.FormatInt(deleted.FileID, 10)); got != "car-sold none" {
+		t.Errorf("the deleted file: %s, want moved to car-sold, its keep_until as it was", got)
 	}
 	cells := rawStrings(t, e.db, `SELECT rv.trigger FROM reviews rv JOIN review_batches b ON b.id = rv.batch_id
 		WHERE b.command = 'triggers' ORDER BY rv.id`)
-	if want := []string{"1y after car-gone", "1y after prius-sold"}; !slices.Equal(cells, want) {
+	if want := []string{"1y after car-gone", "1y after car-sold"}; !slices.Equal(cells, want) {
 		t.Errorf("review cells %v, want %v", cells, want)
 	}
-	if _, err := e.s.MoveTrigger(e.ctx, "prius-sold", "7y", triggerNow); !errors.Is(err, ErrTriggerName) {
+	if _, err := e.s.MoveTrigger(e.ctx, "car-sold", "7y", triggerNow); !errors.Is(err, ErrTriggerName) {
 		t.Errorf("move to a bad name: %v", err)
 	}
 }
@@ -575,19 +575,19 @@ func TestRemoveTrigger(t *testing.T) {
 	e := newReviewEnv(t)
 	e.apply(Changes{New: []NewFile{f("blank", "h1"), f("dated", "h2"), f("w", "h3"), f("gone", "h4")}})
 	e.setOwn("dated", "", "2030-01-01")
-	e.addTrigger(NewTrigger{Name: "prius-sold"})
+	e.addTrigger(NewTrigger{Name: "car-sold"})
 	e.addTrigger(NewTrigger{Name: "lease"})
 	for _, p := range []string{"blank", "dated", "gone"} {
-		e.onTrigger(p, "prius-sold", "", "")
+		e.onTrigger(p, "car-sold", "", "")
 	}
 	e.onTrigger("w", "lease", "", "")
-	if _, err := e.s.FireTrigger(e.ctx, "prius-sold", "2026-03-01", triggerNow); err != nil {
+	if _, err := e.s.FireTrigger(e.ctx, "car-sold", "2026-03-01", triggerNow); err != nil {
 		t.Fatal(err)
 	}
 	gone := e.known()["gone"]
 	e.apply(Changes{Close: []int64{gone.PathID}})
 
-	p, err := e.s.PreviewRemoveTrigger(e.ctx, "prius-sold", triggerToday)
+	p, err := e.s.PreviewRemoveTrigger(e.ctx, "car-sold", triggerToday)
 	if err != nil || len(p.Later) != 2 || p.Files != 2 {
 		t.Errorf("preview remove: %+v, %v", p, err)
 	}
@@ -599,7 +599,7 @@ func TestRemoveTrigger(t *testing.T) {
 		want) || p.NeedRetention != 1 {
 		t.Errorf("preview remove: ends %q, need a retention %d; want %q, 1", ends, p.NeedRetention, want)
 	}
-	if n, err := e.s.RemoveTrigger(e.ctx, "prius-sold", triggerNow); err != nil || n != 2 {
+	if n, err := e.s.RemoveTrigger(e.ctx, "car-sold", triggerNow); err != nil || n != 2 {
 		t.Fatalf("remove: %d, %v", n, err)
 	}
 	if n, err := e.s.RemoveTrigger(e.ctx, "lease", triggerNow); err != nil || n != 1 {
@@ -618,7 +618,7 @@ func TestRemoveTrigger(t *testing.T) {
 	if ts, _ := e.s.Triggers(e.ctx); len(ts) != 0 {
 		t.Errorf("triggers left: %+v", ts)
 	}
-	if h := e.triggerHistory(); !slices.Equal(h[len(h)-2:], []string{"remove prius-sold 2026-03-01> 3",
+	if h := e.triggerHistory(); !slices.Equal(h[len(h)-2:], []string{"remove car-sold 2026-03-01> 3",
 		"remove lease > 0"}) {
 		t.Errorf("history %v", h)
 	}
@@ -629,14 +629,14 @@ func TestRemoveTrigger(t *testing.T) {
 func TestRemoveSpentTriggers(t *testing.T) {
 	e := newReviewEnv(t)
 	e.apply(Changes{New: []NewFile{f("a", "h1"), f("b", "h2"), f("c", "h3"), f("d", "h4")}})
-	for _, n := range []string{"prius-sold", "house-sold", "lease"} {
+	for _, n := range []string{"car-sold", "house-sold", "lease"} {
 		e.addTrigger(NewTrigger{Name: n})
 	}
-	e.onTrigger("a", "prius-sold", "", "")
+	e.onTrigger("a", "car-sold", "", "")
 	e.onTrigger("b", "house-sold", "", "")
 	e.onTrigger("c", "house-sold", "", "")
 	e.onTrigger("d", "lease", "", "")
-	for _, n := range []string{"prius-sold", "house-sold"} {
+	for _, n := range []string{"car-sold", "house-sold"} {
 		if _, err := e.s.FireTrigger(e.ctx, n, "2026-03-01", triggerNow); err != nil {
 			t.Fatal(err)
 		}
@@ -656,8 +656,8 @@ func TestRemoveSpentTriggers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(spent) != 1 || spent[0].Name != "prius-sold" || spent[0].Fired != "2026-03-01" {
-		t.Errorf("removed %+v, want prius-sold", spent)
+	if len(spent) != 1 || spent[0].Name != "car-sold" || spent[0].Fired != "2026-03-01" {
+		t.Errorf("removed %+v, want car-sold", spent)
 	}
 	var names []string
 	ts, _ := e.s.Triggers(e.ctx)
@@ -671,7 +671,7 @@ func TestRemoveSpentTriggers(t *testing.T) {
 		WHERE id = `+strconv.FormatInt(k["a"].FileID, 10)); got != "none 2026-03-01" {
 		t.Errorf("the deleted file: %s, want no trigger, its date kept", got)
 	}
-	if h := e.triggerHistory(); h[len(h)-1] != "auto-removed prius-sold 2026-03-01> 0" {
+	if h := e.triggerHistory(); h[len(h)-1] != "auto-removed car-sold 2026-03-01> 0" {
 		t.Errorf("history %v", h)
 	}
 	if spent, err := e.s.RemoveSpentTriggers(e.ctx, nil, triggerNow); err != nil || spent != nil {
@@ -712,7 +712,7 @@ func TestTriggerFilter(t *testing.T) {
 // trigger is never due.
 func TestDueTriggers(t *testing.T) {
 	e := newReviewEnv(t)
-	for _, nt := range []NewTrigger{{Name: "terms-v2", NextReview: "2026-12-01"}, {Name: "prius-sold",
+	for _, nt := range []NewTrigger{{Name: "terms-v2", NextReview: "2026-12-01"}, {Name: "car-sold",
 		NextReview: triggerToday}, {Name: "lease", NextReview: "2026-12-07"}, {Name: "house-sold",
 		NextReview: "2026-11-01"}} {
 		e.addTrigger(nt)
@@ -728,7 +728,7 @@ func TestDueTriggers(t *testing.T) {
 	for _, tr := range ts {
 		names = append(names, tr.Name)
 	}
-	if want := []string{"prius-sold", "terms-v2"}; !slices.Equal(names, want) {
+	if want := []string{"car-sold", "terms-v2"}; !slices.Equal(names, want) {
 		t.Errorf("due %v, want %v", names, want)
 	}
 }
@@ -739,14 +739,14 @@ func TestDeleteRunRemovesSpentTriggers(t *testing.T) {
 	e := newReviewEnv(t)
 	e.apply(Changes{New: []NewFile{f("a", "h1"), f("b", "h2"), f("c", "h3")}})
 	k := e.known()
-	for _, x := range []struct{ path, trigger string }{{"a", "prius-sold"}, {"b", "prius-sold"}, {"c", "lease"}} {
+	for _, x := range []struct{ path, trigger string }{{"a", "car-sold"}, {"b", "car-sold"}, {"c", "lease"}} {
 		if res, err := e.s.SetFiles(e.ctx, []int64{k[x.path].FileID}, SetValues{Trigger: x.trigger, SetTrigger: true},
 			triggerNow, triggerToday, SetOptions{Confirm: func(SetResult) bool { return true }}); err != nil ||
 			!res.Applied {
 			t.Fatalf("set %s: %+v, %v", x.path, res, err)
 		}
 	}
-	for _, n := range []string{"prius-sold", "lease"} {
+	for _, n := range []string{"car-sold", "lease"} {
 		if _, err := e.s.FireTrigger(e.ctx, n, "2026-03-01", triggerNow); err != nil {
 			t.Fatal(err)
 		}
@@ -780,14 +780,14 @@ func TestDeleteRunRemovesSpentTriggers(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := spent(run); got != nil {
-		t.Errorf("first run removed %v; want none: b still uses prius-sold, c lease", got)
+		t.Errorf("first run removed %v; want none: b still uses car-sold, c lease", got)
 	}
 	run = e.s.BeginDeleteRun(triggerNow)
 	if err := run.Deleted(e.ctx, c["b"], triggerNow); err != nil {
 		t.Fatal(err)
 	}
-	if got := spent(run); !slices.Equal(got, []string{"prius-sold"}) {
-		t.Errorf("second run removed %v; want prius-sold", got)
+	if got := spent(run); !slices.Equal(got, []string{"car-sold"}) {
+		t.Errorf("second run removed %v; want car-sold", got)
 	}
 	if _, err := e.s.Trigger(e.ctx, "lease"); err != nil {
 		t.Errorf("lease: %v; want it kept", err)
@@ -805,8 +805,8 @@ func TestReviewsRecordTheTriggerCell(t *testing.T) {
 	if err := e.s.AddPolicy(e.ctx, "bills", "5y", triggerNow); err != nil {
 		t.Fatal(err)
 	}
-	e.onTrigger("a", "prius-sold", "1y", "")
-	e.onTrigger("b", "prius-sold", "", "")
+	e.onTrigger("a", "car-sold", "1y", "")
+	e.onTrigger("b", "car-sold", "", "")
 	e.onPolicy("b", "bills", "2025-01-01")
 	cur, err := e.s.Latest(e.ctx)
 	if err != nil {
@@ -818,13 +818,13 @@ func TestReviewsRecordTheTriggerCell(t *testing.T) {
 	if _, err := e.s.MovePolicy(e.ctx, "bills", "invoices", triggerNow); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.s.MoveTrigger(e.ctx, "prius-sold", "car-sold", triggerNow); err != nil {
+	if _, err := e.s.MoveTrigger(e.ctx, "car-sold", "car-sale", triggerNow); err != nil {
 		t.Fatal(err)
 	}
-	if v, ok, err := e.s.Values(e.ctx, k["a"].FileID); err != nil || !ok || v.Trigger != "1y after car-sold" {
+	if v, ok, err := e.s.Values(e.ctx, k["a"].FileID); err != nil || !ok || v.Trigger != "1y after car-sale" {
 		t.Errorf("values of a: %+v, %v, %v", v, ok, err)
 	}
-	if _, err := e.s.RemoveTrigger(e.ctx, "car-sold", triggerNow); err != nil {
+	if _, err := e.s.RemoveTrigger(e.ctx, "car-sale", triggerNow); err != nil {
 		t.Fatal(err)
 	}
 	evs, err := e.s.ReviewsSince(e.ctx, cur.Reviews)
@@ -836,8 +836,8 @@ func TestReviewsRecordTheTriggerCell(t *testing.T) {
 	for _, ev := range evs {
 		got = append(got, name[ev.FileID]+" "+ev.Retention+" "+ev.Trigger)
 	}
-	want := []string{"a 2030-01-01 1y after prius-sold", "b invoices prius-sold", "a 2030-01-01 1y after car-sold",
-		"b invoices car-sold", "a 2030-01-01 ", "b invoices "}
+	want := []string{"a 2030-01-01 1y after car-sold", "b invoices car-sold", "a 2030-01-01 1y after car-sale",
+		"b invoices car-sale", "a 2030-01-01 ", "b invoices "}
 	if !slices.Equal(got, want) {
 		t.Errorf("reviews:\n got %q\nwant %q", got, want)
 	}
@@ -881,8 +881,8 @@ func TestTriggerChangesToPublish(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.addTrigger(NewTrigger{Name: "prius-sold"})
-	if _, err := e.s.MoveTrigger(e.ctx, "prius-sold", "car-sold", triggerNow); err != nil {
+	e.addTrigger(NewTrigger{Name: "car-sold"})
+	if _, err := e.s.MoveTrigger(e.ctx, "car-sold", "car-sale", triggerNow); err != nil {
 		t.Fatal(err)
 	}
 	evs, err := e.s.TriggerChangesSince(e.ctx, start.TriggerChanges)
@@ -893,14 +893,14 @@ func TestTriggerChangesToPublish(t *testing.T) {
 	for _, ev := range evs {
 		got = append(got, ev.Kind+" "+ev.Trigger+">"+ev.New)
 	}
-	if want := []string{"add prius-sold>", "rename prius-sold>car-sold"}; !slices.Equal(got, want) {
+	if want := []string{"add car-sold>", "rename car-sold>car-sale"}; !slices.Equal(got, want) {
 		t.Errorf("changes %q, want %q", got, want)
 	}
 	mid, _ := e.s.Latest(e.ctx)
 	if mid.TriggerChanges != evs[1].ID {
 		t.Errorf("latest %d, want %d", mid.TriggerChanges, evs[1].ID)
 	}
-	if _, err := e.s.FireTrigger(e.ctx, "car-sold", "2026-03-01", triggerNow); err != nil {
+	if _, err := e.s.FireTrigger(e.ctx, "car-sale", "2026-03-01", triggerNow); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.s.MarkTriggerChangesJournal(e.ctx, mid.TriggerChanges); err != nil {
@@ -911,11 +911,11 @@ func TestTriggerChangesToPublish(t *testing.T) {
 	}
 
 	e.apply(Changes{New: []NewFile{f("a", "h1")}})
-	e.onTrigger("a", "car-sold", "", "")
+	e.onTrigger("a", "car-sale", "", "")
 	for _, c := range []struct {
 		name string
 		want bool
-	}{{"car-sold", false}, {"never", false}} {
+	}{{"car-sale", false}, {"never", false}} {
 		if got, err := e.s.TriggerAutoRemoved(e.ctx, c.name); err != nil || got != c.want {
 			t.Errorf("%s auto-removed: %v, %v", c.name, got, err)
 		}
@@ -927,8 +927,8 @@ func TestTriggerChangesToPublish(t *testing.T) {
 	if _, err := e.s.RemoveSpentTriggers(e.ctx, []int64{a}, triggerNow); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := e.s.TriggerAutoRemoved(e.ctx, "car-sold"); err != nil || !got {
-		t.Errorf("car-sold after the delete run: %v, %v", got, err)
+	if got, err := e.s.TriggerAutoRemoved(e.ctx, "car-sale"); err != nil || !got {
+		t.Errorf("car-sale after the delete run: %v, %v", got, err)
 	}
 }
 
@@ -936,9 +936,9 @@ func TestTriggerChangesToPublish(t *testing.T) {
 func TestMarkReviewsJournal(t *testing.T) {
 	e := newReviewEnv(t)
 	e.apply(Changes{New: []NewFile{f("a", "h1")}})
-	e.onTrigger("a", "prius-sold", "", "")
+	e.onTrigger("a", "car-sold", "", "")
 	before, _ := e.s.Latest(e.ctx)
-	if _, err := e.s.MoveTrigger(e.ctx, "prius-sold", "car-sold", triggerNow); err != nil {
+	if _, err := e.s.MoveTrigger(e.ctx, "car-sold", "car-sale", triggerNow); err != nil {
 		t.Fatal(err)
 	}
 	if evs, _ := e.s.ReviewsSince(e.ctx, before.Reviews); len(evs) != 1 {
@@ -963,7 +963,7 @@ func TestLastTriggerChangeUsesItsIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	plan := queryPlan(ctx, t, conn, lastTriggerChangeQuery, "prius-sold")
+	plan := queryPlan(ctx, t, conn, lastTriggerChangeQuery, "car-sold")
 	if !slices.ContainsFunc(plan, func(l string) bool {
 		return strings.HasPrefix(l, "SEARCH") && strings.Contains(l, "INDEX ix_trigger_changes_trigger")
 	}) {

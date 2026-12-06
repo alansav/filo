@@ -44,7 +44,7 @@ func TestParseKeepUntil(t *testing.T) {
 		{"", ""},
 		{"2027-03-14", "2027-03-14"},
 		{"FOREVER", store.Forever},
-		{"After prius-sold", store.KeepUntilAfter("prius-sold")},
+		{"After car-sold", store.KeepUntilAfter("car-sold")},
 		{"in force", store.KeepUntilInForce},
 		{" In  Force ", store.KeepUntilInForce},
 	} {

@@ -35,7 +35,7 @@ func TestCopyLastsAtLeast(t *testing.T) {
 		return FileItem{KeepUntil: keep, Trigger: trigger, TriggerAfter: after}
 	}
 	dated := func(keep string) FileItem { return FileItem{KeepUntil: keep} }
-	fired := FileItem{KeepUntil: "2026-03-01", Trigger: "prius-sold", TriggerFired: "2026-03-01"}
+	fired := FileItem{KeepUntil: "2026-03-01", Trigger: "car-sold", TriggerFired: "2026-03-01"}
 	// In force from 2026-12-01, kept 1y: it ends no sooner than 2027-12-01.
 	inForceDated := func(fileDate string) FileItem {
 		return FileItem{FileDate: fileDate, Retention: "1y", CoversFrom: "2026-12-01", CoversTo: covers.OpenEnd}
@@ -44,24 +44,24 @@ func TestCopyLastsAtLeast(t *testing.T) {
 	inForcePolicy := FileItem{Retention: "bills", Policy: "bills", PolicyValue: "2y", CoversFrom: "2026-12-01",
 		CoversTo: covers.OpenEnd}
 	firedInForce := inForce
-	firedInForce.KeepUntil, firedInForce.Trigger, firedInForce.TriggerFired = "2026-03-01", "prius-sold", "2026-03-01"
+	firedInForce.KeepUntil, firedInForce.Trigger, firedInForce.TriggerFired = "2026-03-01", "car-sold", "2026-03-01"
 	tests := []struct {
 		name        string
 		kept, other FileItem
 		want        bool
 	}{
-		{"G1: delete a waiting copy, keep a dated one", dated("2030-01-01"), waits("", "prius-sold", ""), false},
-		{"a waiting copy lasts as forever", dated(Forever), waits("", "prius-sold", ""), true},
-		{"a waiting copy with a date lasts until it", dated("2030-01-01"), waits("2029-01-01", "prius-sold", ""), true},
-		{"... not past a kept copy's date", dated("2028-01-01"), waits("2029-01-01", "prius-sold", ""), false},
-		{"a kept waiting copy lasts by its retention", waits("", "prius-sold", ""), dated("2027-01-01"), false},
-		{"... a date of its own", waits("2028-01-01", "prius-sold", ""), dated("2027-01-01"), true},
-		{"G1: keep one with the same trigger", waits("", "prius-sold", ""), waits("", "prius-sold", ""), true},
-		{"the same trigger, a shorter period", waits("", "prius-sold", "1y"), waits("", "prius-sold", "6m"), true},
-		{"the same trigger, a longer period", waits("", "prius-sold", "6m"), waits("", "prius-sold", "1y"), false},
-		{"the same trigger, retentions compared", waits("2027-01-01", "prius-sold", ""), waits("2028-01-01", "prius-sold", ""), false},
-		{"the same trigger, a blank retention lasts until it", waits("", "prius-sold", ""), waits("2028-01-01", "prius-sold", ""), true},
-		{"another trigger", waits("", "lease-ends", ""), waits("", "prius-sold", ""), false},
+		{"G1: delete a waiting copy, keep a dated one", dated("2030-01-01"), waits("", "car-sold", ""), false},
+		{"a waiting copy lasts as forever", dated(Forever), waits("", "car-sold", ""), true},
+		{"a waiting copy with a date lasts until it", dated("2030-01-01"), waits("2029-01-01", "car-sold", ""), true},
+		{"... not past a kept copy's date", dated("2028-01-01"), waits("2029-01-01", "car-sold", ""), false},
+		{"a kept waiting copy lasts by its retention", waits("", "car-sold", ""), dated("2027-01-01"), false},
+		{"... a date of its own", waits("2028-01-01", "car-sold", ""), dated("2027-01-01"), true},
+		{"G1: keep one with the same trigger", waits("", "car-sold", ""), waits("", "car-sold", ""), true},
+		{"the same trigger, a shorter period", waits("", "car-sold", "1y"), waits("", "car-sold", "6m"), true},
+		{"the same trigger, a longer period", waits("", "car-sold", "6m"), waits("", "car-sold", "1y"), false},
+		{"the same trigger, retentions compared", waits("2027-01-01", "car-sold", ""), waits("2028-01-01", "car-sold", ""), false},
+		{"the same trigger, a blank retention lasts until it", waits("", "car-sold", ""), waits("2028-01-01", "car-sold", ""), true},
+		{"another trigger", waits("", "lease-ends", ""), waits("", "car-sold", ""), false},
 		{"a fired copy compares by its date", dated("2027-01-01"), fired, true},
 		{"no trigger", dated("2027-01-01"), dated("2028-01-01"), false},
 		{"delete a copy in force, keep a dated one", dated("2099-01-01"), inForce, false},

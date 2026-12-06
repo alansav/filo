@@ -198,18 +198,18 @@ func TestInfoDir(t *testing.T) {
 func TestInfoTrigger(t *testing.T) {
 	ct := newShowTest(t)
 	in, filo, contains := ct.in, ct.filo, ct.contains
-	filo(ExitOK, "", false, "file", "set", in("bills/2025-03 Water.pdf"), "--trigger", "prius-sold")
-	filo(ExitOK, "", false, "file", "set", in("backup/2022-01.pdf"), "--trigger", "1y after prius-sold")
+	filo(ExitOK, "", false, "file", "set", in("bills/2025-03 Water.pdf"), "--trigger", "car-sold")
+	filo(ExitOK, "", false, "file", "set", in("backup/2022-01.pdf"), "--trigger", "1y after car-sold")
 	out := filo(ExitOK, "", false, "info", in("bills/2025-03 Water.pdf")).stdout
-	contains("waiting", out, "2025-03 Water.pdf   waiting for prius-sold", "status      waiting for prius-sold",
-		"trigger     prius-sold   waiting", "keep_until  after prius-sold")
+	contains("waiting", out, "2025-03 Water.pdf   waiting for car-sold", "status      waiting for car-sold",
+		"trigger     car-sold   waiting", "keep_until  after car-sold")
 	out = filo(ExitOK, "", false, "info", in("bills/2022-01 British Gas.pdf")).stdout
-	contains("a copy waiting", out, "backup/2022-01.pdf   after prius-sold")
+	contains("a copy waiting", out, "backup/2022-01.pdf   after car-sold")
 	out = filo(ExitOK, "", false, "info", in("bills")).stdout
-	contains("directory", out, "waiting for prius-sold")
-	filo(ExitOK, "", false, "triggers", "set", "prius-sold", "--fired", "2026-03-01", "-y")
+	contains("directory", out, "waiting for car-sold")
+	filo(ExitOK, "", false, "triggers", "set", "car-sold", "--fired", "2026-03-01", "-y")
 	out = filo(ExitOK, "", false, "info", in("backup/2022-01.pdf")).stdout
-	contains("fired", out, "trigger     1y after prius-sold   fired on 2026-03-01", "keep_until  2027-03-01")
+	contains("fired", out, "trigger     1y after car-sold   fired on 2026-03-01", "keep_until  2027-03-01")
 }
 
 // TestFileSetCovers is scenario D2: filo file set --covers sets a cover and works keep_until out from its end, with no

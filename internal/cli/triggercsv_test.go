@@ -24,7 +24,7 @@ func TestFilesCSVTrigger(t *testing.T) {
 	// No terminal: nothing recorded. -y: the trigger is created; the refused row is refused either way.
 	r := filo(ExitError, "", false, "update", csvPath)
 	ct.contains("no terminal", r.stdout, "nothing recorded: there is no terminal to ask in",
-		`trigger "7y" is a period, not a trigger: write PERIOD after NAME, such as 7y after prius-sold`)
+		`trigger "7y" is a period, not a trigger: write PERIOD after NAME, such as 7y after car-sold`)
 	r = filo(ExitError, "", false, "update", csvPath, "--dry-run")
 	ct.contains("dry run", r.stdout, "New triggers   1 . car-sold", "car-sold   2 rows",
 		"they are created waiting, reviewed every 3m, with no description yet", "1 trigger would be created",
