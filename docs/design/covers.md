@@ -90,9 +90,11 @@ retention period (`7y`), hence the name `covers`.
   `covers`, matched by content hash as `file_date` is; its value is the cover in the shortest spelling (`""`:
   cleared).
   - **A conflict takes the later end**: of two covers on one file, the one that ends later applies, an open end
-    beating any date, so a conflict never makes a file's end sooner. It is counted by `filo report` and marked
-    `covers` in the combined CSV's `conflict` column; any new decision resolves it. A file whose cover is in conflict
-    is never a delete candidate, as one whose date or retention is.
+    beating any date, and a cover beating none, so a conflict never makes a file's end sooner. It is counted by `filo
+    report` and marked `covers` in the combined CSV's `conflict` column; any new decision resolves it. A file whose
+    cover is in conflict is never a delete candidate, as one whose date or retention is.
+  - **Other conflicts count the cover**: the safe side of a conflict of dates, retentions or triggers compares the
+    ends each would give with the file's cover, and a file in force has the latest end, as `forever` has.
   - **A `covers` line is written as journal format version 2**, every other line still as version 1. A build from
     before `covers` would skip an unknown kind, and so count a period from `file_date` alone: an end sooner than
     the cover allows, which a delete in a synced directory would carry to every device. Version 2 makes such a
