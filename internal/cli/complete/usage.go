@@ -138,15 +138,21 @@ func isLiteral(t string) bool {
 	return true
 }
 
-// isPlaceholder reports a placeholder word, as a flag's value: upper-case letters (FILE, N, NAME).
+// isPlaceholder reports a placeholder word, as a flag's value: upper-case letters (FILE, N, NAME), or such words
+// between | for a value of either kind (DATE|PERIOD).
 func isPlaceholder(t string) bool {
 	t = strings.TrimSuffix(t, "...")
 	if t == "" {
 		return false
 	}
-	for _, r := range t {
-		if r < 'A' || r > 'Z' {
+	for _, w := range strings.Split(t, "|") { // DATE|PERIOD: a value of either kind
+		if w == "" {
 			return false
+		}
+		for _, r := range w {
+			if r < 'A' || r > 'Z' {
+				return false
+			}
 		}
 	}
 	return true
