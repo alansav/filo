@@ -268,7 +268,8 @@ func TestSetFilesTrigger(t *testing.T) {
 	// A first trigger: no question. A new one is created, waiting.
 	res := set("c", SetValues{Trigger: "car-sold", SetTrigger: true}, true)
 	if !res.Applied || asked != 0 || len(res.NewTriggers) != 1 || res.NewTriggers[0] != "car-sold" ||
-		res.Rows[0].Trigger != "car-sold" || res.Rows[0].OldTrigger != "" {
+		res.Rows[0].Trigger != "car-sold" || res.Rows[0].OldTrigger != "" || res.Rows[0].OldUntil != "" ||
+		res.Rows[0].Until != "after car-sold" {
 		t.Errorf("first trigger: %+v (asked %d)", res, asked)
 	}
 	if c := e.fileTriggerCell(it["c"].FileID); c != "car-sold||" {
@@ -306,7 +307,8 @@ func TestSetFilesTrigger(t *testing.T) {
 		t.Errorf("declined but b = %q", b)
 	}
 	res = set("b", SetValues{SetTrigger: true}, true)
-	if b := e.fileTriggerCell(it["b"].FileID); !res.Applied || b != "||" {
+	if b := e.fileTriggerCell(it["b"].FileID); !res.Applied || b != "||" || res.Rows[0].OldUntil != "after prius-sold" ||
+		res.Rows[0].Until != "" {
 		t.Errorf("removed: b = %q, %+v", b, res)
 	}
 }

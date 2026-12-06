@@ -41,6 +41,7 @@ type SetRow struct {
 	OldPolicyValue, PolicyValue  string // when the retention is a policy: its value, "" for none yet
 	OldKeepUntil, KeepUntil      string
 	OldTrigger, Trigger          string // the trigger cell (TriggerCell); "" = none
+	OldUntil, Until              string // keep_until as the combined CSV shows it (FileItem.KeepUntilCell)
 	RuleDir, RulePattern         string // the rule that set the old policy, which the new retention replaces
 	Unchanged, Replaces, Clears  bool   // nothing to do; a stored value replaced; the retention cleared
 	oldPolicy, policy, newPolicy bool   // the old and new retention are policies; the new one does not exist yet
@@ -314,6 +315,7 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 		r.Retention = v.Retention
 	}
 	r.OldTrigger = TriggerCell(r.triggerName, r.triggerAfter)
+	r.OldUntil = untilCell(r.OldRetention, r.oldPolicy, r.OldPolicyValue, r.OldKeepUntil, r.triggerName, r.triggerFired)
 	if r.triggerName != "" {
 		t, err := triggers.get(ctx, tx, r.triggerName)
 		if err != nil {
@@ -356,6 +358,7 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 		return r, next.Because("", err), nil
 	}
 	r.KeepUntil = withTrigger(r.KeepUntil, r.triggerFired, r.triggerAfter)
+	r.Until = untilCell(r.Retention, r.policy, r.PolicyValue, r.KeepUntil, r.triggerName, r.triggerFired)
 	r.Unchanged = r.FileDate == r.OldFileDate && r.Retention == r.OldRetention && r.Trigger == r.OldTrigger
 	r.Clears = r.Retention == "" && r.OldRetention != ""
 	r.Replaces = (r.OldFileDate != "" && r.FileDate != r.OldFileDate) ||
@@ -364,6 +367,17 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 		r.RuleDir, r.RulePattern = "", "" // no rule's policy is replaced
 	}
 	return r, next.Reason{}, nil
+}
+
+// untilCell is a keep_until as the combined CSV shows it, from a file's retention (a policy's name when policy, with
+// its value), keep_until and trigger: after NAME while the trigger keeps it (FileItem.KeepUntilCell).
+func untilCell(retention string, policy bool, policyValue, keepUntil, trigger, fired string) string {
+	it := FileItem{Retention: retention, PolicyValue: policyValue, KeepUntil: keepUntil, Trigger: trigger,
+		TriggerFired: fired}
+	if policy {
+		it.Policy = retention
+	}
+	return it.KeepUntilCell()
 }
 
 // RulePath is the rule a row's old policy was set by, as "dir/pattern" ("" for none).
