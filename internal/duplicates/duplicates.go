@@ -22,8 +22,8 @@ import (
 )
 
 // Header is the CSV's columns, in order. Reading finds columns by name, so a spreadsheet may reorder them or add its
-// own; it reads only id, export, group and action.
-var Header = []string{"id", "export", "group", "copies", "directory", "name", "size", "modified", "file_date",
+// own; it reads only id, export, group and action (link, sheet.Link, opens the copy, for display).
+var Header = []string{"id", "export", "group", "copies", "directory", "name", "link", "size", "modified", "file_date",
 	"retention", "trigger", "keep_until", "action"}
 
 var (

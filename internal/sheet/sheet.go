@@ -33,7 +33,8 @@ func Cell(s string) string {
 // Link is the cell that opens the file at the absolute path abs from the spreadsheet: =HYPERLINK("file://…";"open").
 // Every byte of the path but '/' and the unreserved -._~, letters and digits is percent-encoded, so a file name
 // (untrusted) cannot end the string or the formula, and the label is a fixed word, never the name. Display only: no
-// update reads it. ';' separates the arguments, as Calc's own separator whatever the locale.
+// update reads it; FileCells puts it after the name. ';' separates the arguments, as Calc's own separator whatever
+// the locale.
 func Link(abs string) string {
 	const hex = "0123456789ABCDEF"
 	var b strings.Builder
@@ -65,11 +66,13 @@ func NewWriter(w io.Writer, header []string) (*csv.Writer, error) {
 }
 
 // FileCells are the cells every export shows of a file at rel ('/'-separated) in the root at root: its directory
-// (the root's path and the file's directory in it), name, size and modified time (in loc, to the minute).
+// (the root's path and the file's directory in it), name, link (Link), size and modified time (in loc, to the
+// minute).
 func FileCells(root, rel string, size, mtimeNS int64, loc *time.Location) []string {
 	dir, name := path.Split(rel)
 	directory := filepath.Join(root, filepath.FromSlash(dir)) // as store gives a file's path: "/" + "etc" is /etc
-	return []string{Cell(directory), Cell(name), strconv.FormatInt(size, 10),
+	return []string{Cell(directory), Cell(name), Link(filepath.Join(root, filepath.FromSlash(rel))),
+		strconv.FormatInt(size, 10),
 		time.Unix(0, mtimeNS).In(loc).Format("2006-01-02 15:04")}
 }
 

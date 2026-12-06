@@ -36,12 +36,14 @@ func TestWriteAndParse(t *testing.T) {
 	if err := WriteCSV(&b, testDev, 3, items, time.UTC); err != nil {
 		t.Fatal(err)
 	}
-	want := "\ufeffid,export,directory,name,size,modified,file_date,covers,retention,trigger,keep_until,tags,conflict\n" +
-		"7,D.3,/home/u/Documents/received,bill.pdf,12,2026-10-03 09:30,2026-10-01,2026-09,7y,,2033-10-01,sender:Acme Energy; type:bill,\n" +
-		"8,D.3,/home/u/Documents,'=odd.txt,12,2026-10-03 09:30,!2023-07-14,,,,,'-draft,\n" +
-		"9,D.3,/home/u/Documents,top.txt,12,2026-10-03 09:30,,,forever,,forever,,retention\n" +
-		"10,D.3,/home/u/Documents,car.pdf,12,2026-10-03 09:30,,,,1y after car-sold,after car-sold,,\n" +
-		"11,D.3,/home/u/Documents,policy.pdf,12,2026-10-03 09:30,2026-12-06,2026-12-06..,1y,,in force,,\n"
+	lk := func(p string) string { return `"` + strings.ReplaceAll(sheet.Link(p), `"`, `""`) + `"` } // as csv quotes it
+	want := "\ufeffid,export,directory,name,link,size,modified,file_date,covers,retention,trigger,keep_until,tags,conflict\n" +
+		"7,D.3,/home/u/Documents/received,bill.pdf," + lk("/home/u/Documents/received/bill.pdf") +
+		",12,2026-10-03 09:30,2026-10-01,2026-09,7y,,2033-10-01,sender:Acme Energy; type:bill,\n" +
+		"8,D.3,/home/u/Documents,'=odd.txt," + lk("/home/u/Documents/=odd.txt") + ",12,2026-10-03 09:30,!2023-07-14,,,,,'-draft,\n" +
+		"9,D.3,/home/u/Documents,top.txt," + lk("/home/u/Documents/top.txt") + ",12,2026-10-03 09:30,,,forever,,forever,,retention\n" +
+		"10,D.3,/home/u/Documents,car.pdf," + lk("/home/u/Documents/car.pdf") + ",12,2026-10-03 09:30,,,,1y after car-sold,after car-sold,,\n" +
+		"11,D.3,/home/u/Documents,policy.pdf," + lk("/home/u/Documents/policy.pdf") + ",12,2026-10-03 09:30,2026-12-06,2026-12-06..,1y,,in force,,\n"
 	if want = d(want); b.String() != want {
 		t.Errorf("CSV:\n%s\nwant:\n%s", b.String(), want)
 	}

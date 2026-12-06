@@ -13,12 +13,12 @@ filo duplicates include PATH
   copies of the same content; hard links to one file are one copy) with a copy
   under DIR (or under every root), with all its copies, as CSV to FILE, as filo
   export does (filo help export: replacing FILE, git repositories and synced
-  directories). Columns: id, export, group, copies, directory, name, size,
-  modified, file_date, retention, trigger, keep_until, action. In each group you
-  decide on, write keep for the copy to keep and delete for the rest (or k and
-  d); keep on two or more copies keeps them as separate files, each with its own
-  retention; always on every row means the content belongs everywhere. A group
-  left blank is left alone.
+  directories). Columns: id, export, group, copies, directory, name, link, size,
+  modified, file_date, retention, trigger, keep_until, action (link opens the
+  copy). In each group you decide on, write keep for the copy to keep and delete
+  for the rest (or k and d); keep on two or more copies keeps them as separate
+  files, each with its own retention; always on every row means the content
+  belongs everywhere. A group left blank is left alone.
 
   apply carries out a duplicates CSV. Each group is checked against the disk: a
   group any of whose files changed or moved since the export is skipped, and a

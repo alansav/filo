@@ -9,19 +9,20 @@ filo export [DIR] -o FILE [flags]
   where it is copied to every device that shares it, unless --in-git or
   --in-synced allows that place. A directory a sync service shares but nobody
   marked for Filo is not known as one. Columns: id, export, directory, name,
-  size, modified, file_date, covers, retention, trigger, keep_until, tags,
-  conflict. Fill in retention in a spreadsheet (a period such as 7y counted from
-  file_date, a date, forever, or a policy name: filo help retention), a trigger
-  to keep the file until an event or for a period after it (NAME or 1y after
-  NAME; a new name creates the trigger, asked first), the dates a file covers
-  (2026-10, 2026-04-06..2027-04-05, 2026-12-06.. for no end yet: filo help file)
-  and tags (separated by ;, see filo help tag), correct a name to rename the
-  file, or change its directory to move it within its root, then run filo update
-  FILE. A blank file_date is filled in from the file name when the name holds
-  one clear date (2023-03-14, 20230314, or 2023-03 for the month's last day),
-  marked with ! (!2023-03-14): check it and remove the ! to accept it; a period
-  on a row whose date is still marked is refused. On a large system, export one
-  directory at a time.
+  link, size, modified, file_date, covers, retention, trigger, keep_until, tags,
+  conflict (link opens the file in a spreadsheet that evaluates formulas; it is
+  never read back). Fill in retention in a spreadsheet (a period such as 7y
+  counted from file_date, a date, forever, or a policy name: filo help
+  retention), a trigger to keep the file until an event or for a period after it
+  (NAME or 1y after NAME; a new name creates the trigger, asked first), the
+  dates a file covers (2026-10, 2026-04-06..2027-04-05, 2026-12-06.. for no end
+  yet: filo help file) and tags (separated by ;, see filo help tag), correct a
+  name to rename the file, or change its directory to move it within its root,
+  then run filo update FILE. A blank file_date is filled in from the file name
+  when the name holds one clear date (2023-03-14, 20230314, or 2023-03 for the
+  month's last day), marked with ! (!2023-03-14): check it and remove the ! to
+  accept it; a period on a row whose date is still marked is refused. On a large
+  system, export one directory at a time.
 
 Flags
   -o, --output FILE        the CSV to write; an existing file is replaced only

@@ -42,8 +42,8 @@ func TestFilesCSVGolden(t *testing.T) {
 	csvPath := filepath.Join(work, "all.csv")
 	step("export -o all.csv --no-scan", "", ExitOK, "export", "-o", csvPath, "--no-scan")
 	ct.contains("CSV", string(mustRead(t, csvPath)),
-		"id,export,directory,name,size,modified,file_date,covers,retention,trigger,keep_until,tags,conflict\n",
-		",2026-09-02 Acme Energy Bill.pdf,14,", ",!2026-09-02,,,,,sender:Acme Energy; type:bill,\n")
+		"id,export,directory,name,link,size,modified,file_date,covers,retention,trigger,keep_until,tags,conflict\n",
+		",2026-09-02 Acme Energy Bill.pdf,\"=HYPERLINK(", linkTail("/2026-09-02%20Acme%20Energy%20Bill.pdf")+"14,", ",!2026-09-02,,,,,sender:Acme Energy; type:bill,\n")
 	editCSV(t, csvPath, accepting(edits(
 		setRetention(map[string]string{"2026-09-02 Acme Energy Bill.pdf": "7y", "2026-10-03 Acme Energy Bill.pdf": "7y",
 			"ideas.txt": "forever"}),

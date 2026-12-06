@@ -47,12 +47,12 @@ func csvOf(rows ...[4]string) []byte {
 	var b strings.Builder
 	b.WriteString(sheet.BOM + strings.Join(Header, ",") + "\r\n")
 	for _, r := range rows {
-		// id, export, group, copies, directory, name, size, modified, file_date, retention, trigger, keep_until, action
+		// id, export, group, copies, directory, name, link, size, modified, file_date, retention, trigger, keep_until, action
 		ex := r[0]
 		if _, err := strconv.ParseInt(ex, 10, 64); err == nil {
 			ex = testDev + "." + ex // a test row names its export by number alone
 		}
-		b.WriteString(r[2] + "," + ex + "," + r[1] + ",2,/r,x,1,2026-11-15 10:00,,,,," + r[3] + "\r\n")
+		b.WriteString(r[2] + "," + ex + "," + r[1] + ",2,/r,x,,1,2026-11-15 10:00,,,,," + r[3] + "\r\n")
 	}
 	return []byte(b.String())
 }

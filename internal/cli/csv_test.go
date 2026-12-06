@@ -18,6 +18,12 @@ import (
 )
 
 // setNow fixes the keep_until clock for a test.
+// csvLink is the link cell of the file at abs (sheet.Link) as the CSV writes it, quoted.
+func csvLink(abs string) string { return `"` + strings.ReplaceAll(sheet.Link(abs), `"`, `""`) + `"` }
+
+// linkTail is how the link cell of a file whose path ends in tail ends in the CSV, then the separator.
+func linkTail(tail string) string { return tail + `"";""open"")",` }
+
 func setNow(t *testing.T, at time.Time) {
 	t.Helper()
 	old := now
@@ -142,9 +148,10 @@ func TestRetentionRoundTrip(t *testing.T) {
 		"  [!] 1 file_date read from the file name, marked !: remove the ! to accept it\n",
 		"then filo update "+r1+"\n")
 	contains("export again", filo(ExitError, "", false, "export", "-o", r1).stderr, "already exists")
-	contains("CSV", string(mustRead(t, r1)), "id,export,directory,name,size,modified,file_date,covers,retention,trigger,keep_until,tags,conflict\n",
-		","+root+"/docs,2023-03 invoice.pdf,1,", ",!2023-03-31,,,,,,\n", // file_date read from the name, marked
-		","+root+"/📷 Pictures,🏖️ beach.jpg,4,")
+	contains("CSV", string(mustRead(t, r1)), "id,export,directory,name,link,size,modified,file_date,covers,retention,trigger,keep_until,tags,conflict\n",
+		","+root+"/docs,2023-03 invoice.pdf,"+csvLink(root+"/docs/2023-03 invoice.pdf")+",1,",
+		",!2023-03-31,,,,,,\n", // file_date read from the name, marked
+		","+root+"/📷 Pictures,🏖️ beach.jpg,"+csvLink(root+"/📷 Pictures/🏖️ beach.jpg")+",4,")
 
 	// Set retentions: a period from the file_date read from the name and accepted (already past), forever, a fixed
 	// date. An impossible date and a period without a file_date are refused with their lines; the other rows still
