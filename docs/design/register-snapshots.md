@@ -4,7 +4,8 @@ decisions (retentions, file dates) that exist nowhere else. A snapshot is taken 
 the register, and the recent ones are kept (see Rotation), so the register can be rolled back to an earlier state with
 `filo snapshots restore` (see Restoring).
 They are a short-term safety net against Filo's own mistakes, such as a bad update, not a backup: they sit next to
-the database, on the same disk. Copying the register's snapshots to a separate physical location is the user's job.
+the database, on the same disk. Copying the register's snapshots to a separate physical location is the user's job
+(see Getting them off the machine).
 
 - **What.** A consistent copy of the database, written with SQLite's `VACUUM INTO` into `<db>.snapshots/` next to
   it (`~/.local/share/filo/filo.db.snapshots/`). `VACUUM INTO` writes one self-contained, compacted file from a read
@@ -104,3 +105,25 @@ back is one command. A snapshot restores the register, never the files.
 - **SQLite versions.** The SQLite file format is stable and readable by any newer SQLite; Filo's SQLite is embedded
   through `modernc.org/sqlite`, pinned in `go.mod`. A file this build's SQLite cannot read (an older build meeting a
   newer file) fails the open check before anything changes.
+
+## Getting them off the machine
+
+Written 2026-12-05 (roadmap 9d). The snapshots sit on the same disk as the register, so a lost disk takes both; the
+backup of the register is a copy of its snapshots somewhere else, made with standard tools. Filo does not copy them
+itself.
+
+- **Safe to copy as files.** A snapshot is a finished file: it is written as `….db.tmp`, flushed, then renamed into
+  place, and nothing opens it for writing after that. So any tool that copies files copies a whole, consistent
+  register. Copying the live `filo.db` is not safe (it can miss commits still in its `-wal` file, or catch a page
+  being written); copy the snapshots, not the database. Leave out `*.tmp`, a snapshot still being written.
+- **Two ways.** (a) Make the snapshot directory a one-way synced directory to a machine that is backed up (in
+  Syncthing, a Send Only folder on this device and a Receive Only folder there), or (b) back the snapshot directory
+  up directly with the machine's own backup. A one-way sync also deletes there what the rotation prunes here, so the
+  other machine holds the same recent set; its own backup keeps the older ones.
+- **One directory per device.** Each device's snapshot directory stays its own, never a directory two devices sync
+  into each other. A snapshot's name holds only its time, so in a shared directory each device's rotation would
+  prune the other's snapshots, two snapshots taken at the same moment would collide, and `filo snapshots restore`
+  could pick up another device's register. Copied elsewhere, each device's snapshots go in a directory of their own
+  (for example one per device name).
+- **Restoring from the copy.** Copy the snapshot back into this device's snapshot directory and run `filo snapshots
+  restore`, which checks it opens as a register before anything changes (see Restoring).

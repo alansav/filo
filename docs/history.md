@@ -1688,3 +1688,15 @@ as one.
   `dispose` and `duplicates` (each reason's parts, an unremovable directory); `view` (relative, other root, the root
   itself, no root, escaping, collapsing, text never shortened, `ResultWhy`); the CLI's export prefix; and
   `TestDisposeReasonPathsNotRewritten` end to end, which fails on the code before the fix. Tested on Linux only.
+
+## Item 9d, getting the snapshots off the machine
+
+2026-12-05 to 2026-12-06, branch `snapshot-backups`; docs only. A section of `design/register-snapshots.md`, "Getting
+them off the machine", linked from its opening: a snapshot is a finished file (written as `….db.tmp`, flushed,
+renamed), so standard tools can copy it, unlike the live database, and `*.tmp` is left out; a one-way synced directory
+(a Syncthing Send Only folder here, Receive Only there) or the machine's own backup; each device's snapshot directory
+stays its own, since a snapshot's name holds only its time (rotations pruning each other's, collisions, a restore
+picking up another device's register); and restoring from the copy through `filo snapshots restore`. The item went
+from the roadmap and its contents list, its Documentation group now empty, and the Filo directory's rejection points
+to the design for it. No code changed, so no review was run. The branch was parked while item 25 and the roadmap's
+contents list were merged first, then took `main` in by a merge.

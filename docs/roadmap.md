@@ -49,7 +49,6 @@ Kept in step with the headings: an item added, renamed or removed changes its li
     - [Later a. `filo find`, the query view (V6, C3)](#later-a-filo-find-the-query-view-v6-c3)
   - [Bugs](#bugs)
   - [Documentation](#documentation)
-    - [9d. Backing up the snapshots (V4, C1)](#9d-backing-up-the-snapshots-v4-c1)
   - [Development](#development)
     - [50. macOS support (V4, C5)](#50-macos-support-v4-c5)
 - [Deferred improvements](#deferred-improvements)
@@ -318,16 +317,7 @@ What Filo does wrong today. None known.
 
 ### Documentation
 
-Work on the documents alone, no code.
-
-#### 9d. Backing up the snapshots (V4, C1)
-A docs task, no code: a note in `design/register-snapshots.md` on getting the snapshots off the machine, so a lost
-disk does not take the register with it. A snapshot is a finished file that nothing opens for writing, so unlike the
-live database it is safe to copy with standard tools: (a) make the snapshot directory a one-way synced directory to
-a machine that is backed up, or (b) back the snapshot directory up directly. Each device's snapshot directory must
-stay its own: a snapshot's name holds only its time, so in a directory shared by two devices each device's rotation
-would prune the other's snapshots, two snapshots taken at once would collide, and a restore could pick up another
-device's register.
+Work on the documents alone, no code. None now.
 
 ### Development
 
@@ -444,4 +434,5 @@ contradicts one of them is a discussion when the roadmap is reviewed.
   other people install Filo.
 - **The Filo directory** (item 20, rejected 2026-12-01): one synced directory per device that Filo may write into.
   Its uses went elsewhere: the decision journals to `.filo/` of each synced directory (9), project pages to the tag
-  index (38), and snapshots off the machine to a sync or backup tool (9d); so Filo needs no extra place to write.
+  index (38), and snapshots off the machine to a sync or backup tool (9d, see
+  `design/register-snapshots.md`); so Filo needs no extra place to write.
