@@ -46,6 +46,7 @@ func Seed(ctx context.Context, s *store.Store, sd store.SyncedDir, now time.Time
 		if f.Hash != "" {
 			for _, kv := range []struct{ kind, key, value string }{
 				{KindDate, keyDate, f.FileDate}, {KindRetention, keyRetention, f.Retention},
+				{KindTrigger, keyTrigger, store.TriggerCell(f.Trigger, f.TriggerAfter)},
 				{KindCovers, keyCovers, f.Cover().String()},
 			} {
 				if err := pb.decide(ctx, s, f.FileID, p, kv.kind, kv.key, kv.value, "", f.Hash, now); err != nil {

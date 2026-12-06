@@ -463,3 +463,23 @@ func TestJournalDate(t *testing.T) {
 		}
 	}
 }
+
+// TestSeedingATrigger: a file's trigger cell set before the directory was marked is written to the journal when it is
+// marked, as its date and retention are, and a device joining gets it.
+func TestSeedingATrigger(t *testing.T) {
+	a, b := newNode(t, "laptop"), newNode(t, "desktop")
+	for _, n := range []*node{a, b} {
+		n.write("car/v5c.pdf", "v5c")
+		n.scan()
+	}
+	a.setTrigger("car/v5c.pdf", "1y after prius-sold", t0) // before any synced directory: nothing written
+	a.mark()
+	syncFilo(t, a, b)
+	if _, notes := b.join(); len(notes) > 0 {
+		t.Fatalf("join notes: %+v", notes)
+	}
+	b.imp(t0.Add(time.Minute))
+	if v := b.values("car/v5c.pdf"); v.Trigger != "1y after prius-sold" {
+		t.Fatalf("b's file after joining: trigger %q, want a's seeded cell", v.Trigger)
+	}
+}
