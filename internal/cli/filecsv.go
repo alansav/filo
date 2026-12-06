@@ -195,6 +195,10 @@ func (e *env) filesCounts(res store.FilesUpdateResult, dry bool, refused int, re
 	}
 	created(res.PoliciesCreated, "policy", "policies", res.Pending.NewPolicies)
 	created(res.TriggersCreated, "trigger", "triggers", res.Pending.NewTriggers)
+	if n := res.TriggersCreated; n > 0 {
+		r.Count(view.Attention, pluralWord(n, "it has", "they have")+" no description yet "+
+			"(filo triggers set NAME --description TEXT)")
+	}
 	if n := res.Set - res.NoValue; n > 0 {
 		r.Count(view.Done, view.Plural(int64(n), "file", "files")+would(" given a retention",
 			" would be given a retention"))

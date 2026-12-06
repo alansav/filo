@@ -30,7 +30,9 @@ func TestFilesCSVTrigger(t *testing.T) {
 		"they are created waiting, reviewed every 3m, with no description yet", "1 trigger would be created",
 		"2 files would be given a trigger")
 	r = filo(ExitError, "", false, "update", csvPath, "-y")
-	ct.contains("-y", r.stdout, "[ok] 1 trigger created: car-sold", "[ok] 2 files given a trigger", "1 row refused")
+	ct.contains("-y", r.stdout, "[ok] 1 trigger created: car-sold",
+		"[!] it has no description yet (filo triggers set NAME --description TEXT)", "[ok] 2 files given a trigger",
+		"1 row refused")
 	ct.lacks("-y", r.stdout, "Apply the update?")
 
 	// The export shows the cells, and after NAME for the waiting file with no retention.

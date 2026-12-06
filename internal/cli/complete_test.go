@@ -196,6 +196,7 @@ func TestCompleteRegistered(t *testing.T) {
 	wantCompletion(t, ct, "filo triggers info p", "words", "prius-sold ")
 	wantCompletion(t, ct, "filo triggers add ", "words")
 	wantCompletion(t, ct, "filo triggers add x --next ", "words")
+	wantCompletion(t, ct, "filo file set x --trigger p", "words", "prius-sold ")
 	wantCompletion(t, ct, "filo file set x --retention b", "words", "bills ")
 	ct.env["HOME"] = ct.work
 	wantCompletion(t, ct, "filo roots set ~/", "files", "~/home")

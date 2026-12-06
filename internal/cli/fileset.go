@@ -198,6 +198,16 @@ func (e *env) fileSet(ctx context.Context, dbBefore string, args []string) error
 			next = "Nothing has been deleted. " + next
 		}
 		r.Next(next)
+	case len(res.NewTriggers) > 0:
+		r.Blank()
+		next := "Next: filo triggers set " + res.NewTriggers[0] + " --description TEXT, to say what it waits for"
+		if len(res.NewTriggers) > 1 {
+			next = "Next: filo triggers set NAME --description TEXT for each, to say what it waits for"
+		}
+		if len(res.NowPast) > 0 {
+			next = "Nothing has been deleted. " + next
+		}
+		r.Next(next)
 	case len(res.NowPast) > 0:
 		r.Blank()
 		r.Next("Nothing has been deleted. Next: filo dispose")
@@ -476,7 +486,7 @@ func (e *env) setTable(v store.SetValues, rows []store.SetRow) {
 		if v.SetTrigger {
 			cells = append(cells, none(row.OldTrigger), none(row.Trigger))
 		}
-		cells = append(cells, none(row.OldKeepUntil), none(row.KeepUntil))
+		cells = append(cells, none(row.OldUntil), none(row.Until))
 		fr := view.FileRow{Root: row.RootPath, Rel: row.Path, Cells: cells}
 		if rule := row.RulePath(); rule != "" {
 			fr.Note = "(set by rule " + rule + ")"
