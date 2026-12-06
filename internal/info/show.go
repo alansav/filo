@@ -160,6 +160,8 @@ func (f File) Summary() (string, bool) {
 		return "kept until " + f.KeepUntil, false
 	case store.StatusForever:
 		return "kept forever", false
+	case store.StatusWaiting:
+		return "waiting for " + f.Trigger, false
 	case store.StatusExpired:
 		return "expired " + f.KeepUntil, true
 	case store.StatusChanged:

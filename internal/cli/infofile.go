@@ -194,6 +194,8 @@ func retentionFields(f info.File, today string) []view.Field {
 			status.Value = "kept"
 		case store.StatusForever:
 			status.Value = "forever"
+		case store.StatusWaiting:
+			status.Value = "waiting for " + f.Trigger
 		case store.StatusExpired:
 			status.Attention = "expired: a deletion candidate (filo dispose)"
 		case store.StatusChanged:
@@ -225,10 +227,19 @@ func retentionFields(f info.File, today string) []view.Field {
 		retention.Value = "none"
 	}
 	fields = append(fields, retention)
+	if f.Trigger != "" {
+		trigger := view.Field{Label: "trigger", Value: store.TriggerCell(f.Trigger, f.TriggerAfter), Note: "waiting"}
+		if f.TriggerFired != "" {
+			trigger.Note = "fired on " + f.TriggerFired
+		}
+		fields = append(fields, trigger)
+	}
 	if f.FileDate != "" {
 		fields = append(fields, view.Field{Label: "file_date", Value: f.FileDate})
 	}
-	if f.KeepUntil != "" {
+	if f.Waiting() {
+		fields = append(fields, view.Field{Label: "keep_until", Value: f.KeepUntilCell()})
+	} else if f.KeepUntil != "" {
 		keep := view.Field{Label: "keep_until", Value: f.KeepUntil}
 		if f.Present && f.KeepUntil != store.Forever {
 			if left := timeLeft(today, f.KeepUntil); f.KeepUntil < today {
@@ -276,10 +287,12 @@ func renderCopies(v *view.Renderer, f info.File) {
 	rows := make([]view.FileRow, len(f.Copies))
 	for i, c := range f.Copies {
 		note := "until " + c.KeepUntil
-		switch c.KeepUntil {
-		case store.Forever:
+		switch {
+		case c.Waiting():
+			note = c.KeepUntilCell()
+		case c.KeepUntil == store.Forever:
 			note = "kept forever"
-		case "":
+		case c.KeepUntil == "":
 			note = "no retention"
 		}
 		rows[i] = view.FileRow{Root: c.RootPath, Rel: c.Path, Note: note}

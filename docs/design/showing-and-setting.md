@@ -52,7 +52,8 @@ the tool for many). Replaces "Later b, setting dates in place".
 - **Observed and decided.** What Filo observed is shown and never edited, since a scan corrects it: paths now and
   before (moves), root, status, size, modified time, hash, first seen, the copies with the same content. What the
   person decided is all editable by command: `file_date`, the retention (a date, a period, `forever` or a policy),
-  the duplicate decisions (always, records) and, with 18a, tags. Shown but not edited: `keep_until` (worked out),
+  the duplicate decisions (always, records), with 18a, tags, and its trigger (its cell, and whether the trigger waits
+  or fired on which date; a file waiting for it alone has status and keep_until "waiting for NAME" and "after NAME"). Shown but not edited: `keep_until` (worked out),
   the review record (history), and "policy set by rule X" (changed through `filo rules`; setting a retention by
   hand replaces it, as the CSV does).
 - **A directory** shows a summary: its root and whether it is reachable; files and size by status; retention by
