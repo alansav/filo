@@ -1,6 +1,7 @@
 package retention
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/alansav/filo/internal/store"
@@ -55,6 +56,21 @@ func TestParseKeepUntil(t *testing.T) {
 		if got, err := parseKeepUntil(in); err == nil {
 			t.Errorf("parseKeepUntil(%q) = %q, want refused", in, got)
 		}
+	}
+}
+
+// TestParseCovers: a covers cell holding what a WHEN never does is refused with the spreadsheet hint; one refused for
+// its dates is not.
+func TestParseCovers(t *testing.T) {
+	for in, hint := range map[string]bool{"Oct-26": true, "10/3/2026": true, "Sep 2026": true,
+		"2026-12-31..2026-01-01": false, "2026-02-30": false, "..": false} {
+		_, err := parseCovers(in)
+		if err == nil || strings.Contains(err.Error(), formatHint) != hint {
+			t.Errorf("parseCovers(%q) = %v; want the hint: %v", in, err, hint)
+		}
+	}
+	if c, err := parseCovers(" 2026-10 "); err != nil || c.String() != "2026-10" {
+		t.Errorf("parseCovers(2026-10) = %v, %v", c, err)
 	}
 }
 

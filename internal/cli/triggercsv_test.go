@@ -38,8 +38,8 @@ func TestFilesCSVTrigger(t *testing.T) {
 	// The export shows the cells, and after NAME for the waiting file with no retention.
 	again := filepath.Join(work, "again.csv")
 	filo(ExitOK, "", false, "export", "-o", again, "--no-scan")
-	ct.contains("export", string(mustRead(t, again)), ",,,car-sold,after car-sold,,\n",
-		",2026-09-02,,1y after car-sold,after car-sold,")
+	ct.contains("export", string(mustRead(t, again)), ",,,,car-sold,after car-sold,,\n",
+		",2026-09-02,,,1y after car-sold,after car-sold,")
 
 	// The same CSV again changes nothing; a blank cell is asked about, then removes the trigger.
 	ct.contains("again", filo(ExitOK, "", false, "update", again).stdout, "3 rows unchanged")

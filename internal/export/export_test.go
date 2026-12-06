@@ -122,7 +122,7 @@ func TestReadUpdate(t *testing.T) {
 		{"from another device", "id,export,retention,tags\n1," + other + ",7y,\n",
 			"not on this device", next.UpdateThere},
 		{"a duplicates CSV", "id,export,group,action\n1,3,1,keep\n", ErrDuplicatesCSV.Error(), next.None},
-		{"rows naming no device", "id,export,root,path,name,directory,file_date,retention,trigger,tags\n1,3,/r,a,a,,,7y,,\n",
+		{"rows naming no device", "id,export,root,path,name,directory,file_date,retention,trigger,tags,covers\n1,3,/r,a,a,,,7y,,,\n",
 			"not an export of this device", next.ExportAgain},
 		{"not a CSV of filo's", "a,b\n1,2\n", "x.csv", next.None},
 	} {

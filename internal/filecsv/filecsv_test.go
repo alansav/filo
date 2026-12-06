@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/sheet"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tags"
@@ -26,22 +27,26 @@ func TestWriteAndParse(t *testing.T) {
 		item(9, "top.txt", "", "forever", "forever"),
 		item(10, "car.pdf", "", "", ""),
 	}
-	items[2].Conflict = "retention"                              // devices sharing it disagree: shown, never read back
-	items[3].Trigger, items[3].TriggerAfter = "prius-sold", "1y" // waiting: kept until after it (docs/design/triggers.md)
+	items[2].Conflict = "retention"                                     // devices sharing it disagree: shown, never read back
+	items[3].Trigger, items[3].TriggerAfter = "prius-sold", "1y"        // waiting: kept until after it (docs/design/triggers.md)
+	items[0].CoversFrom, items[0].CoversTo = "2026-09-01", "2026-09-30" // shown in its shortest spelling
+	items = append(items, item(11, "policy.pdf", "2026-12-06", "1y", ""))
+	items[4].CoversFrom, items[4].CoversTo = "2026-12-06", covers.OpenEnd // in force (docs/design/covers.md)
 	var b bytes.Buffer
 	if err := WriteCSV(&b, testDev, 3, items, time.UTC); err != nil {
 		t.Fatal(err)
 	}
-	want := "\ufeffid,export,directory,name,size,modified,file_date,retention,trigger,keep_until,tags,conflict\n" +
-		"7,D.3,/home/u/Documents/received,bill.pdf,12,2026-10-03 09:30,2026-10-01,7y,,2033-10-01,sender:British Gas; type:bill,\n" +
-		"8,D.3,/home/u/Documents,'=odd.txt,12,2026-10-03 09:30,!2023-07-14,,,,'-draft,\n" +
-		"9,D.3,/home/u/Documents,top.txt,12,2026-10-03 09:30,,forever,,forever,,retention\n" +
-		"10,D.3,/home/u/Documents,car.pdf,12,2026-10-03 09:30,,,1y after prius-sold,after prius-sold,,\n"
+	want := "\ufeffid,export,directory,name,size,modified,file_date,covers,retention,trigger,keep_until,tags,conflict\n" +
+		"7,D.3,/home/u/Documents/received,bill.pdf,12,2026-10-03 09:30,2026-10-01,2026-09,7y,,2033-10-01,sender:British Gas; type:bill,\n" +
+		"8,D.3,/home/u/Documents,'=odd.txt,12,2026-10-03 09:30,!2023-07-14,,,,,'-draft,\n" +
+		"9,D.3,/home/u/Documents,top.txt,12,2026-10-03 09:30,,,forever,,forever,,retention\n" +
+		"10,D.3,/home/u/Documents,car.pdf,12,2026-10-03 09:30,,,,1y after prius-sold,after prius-sold,,\n" +
+		"11,D.3,/home/u/Documents,policy.pdf,12,2026-10-03 09:30,2026-12-06,2026-12-06..,1y,,in force,,\n"
 	if want = d(want); b.String() != want {
 		t.Errorf("CSV:\n%s\nwant:\n%s", b.String(), want)
 	}
 	p, err := ParseCSV(b.Bytes())
-	if err != nil || len(p.Problems) != 0 || len(p.Rows) != 4 {
+	if err != nil || len(p.Problems) != 0 || len(p.Rows) != 5 {
 		t.Fatalf("ParseCSV: %+v, %v", p, err)
 	}
 	r := p.Rows[0]
@@ -59,12 +64,18 @@ func TestWriteAndParse(t *testing.T) {
 	if r := p.Rows[3]; r.Trigger != "prius-sold" || r.TriggerAfter != "1y" || r.KeepUntil != "after prius-sold" {
 		t.Errorf("row 4 = %+v", r)
 	}
+	if r := p.Rows[0]; !r.HasCovers || r.Covers != items[0].Cover() {
+		t.Errorf("row 1 covers = %+v", r.Covers)
+	}
+	if r := p.Rows[4]; r.Covers != items[4].Cover() || r.KeepUntil != store.KeepUntilInForce {
+		t.Errorf("row 5 = %+v", r)
+	}
 }
 
 // TestParseCSVTriggerCell: the trigger cell read with store.ParseTriggerCell (scenario A2), a refused one refusing
 // the row, and a keep_until of after NAME read as the export wrote it.
 func TestParseCSVTriggerCell(t *testing.T) {
-	csv := "id,export,retention,trigger,keep_until,tags\n" +
+	csv := "id,export,retention,trigger,keep_until,tags,covers\n" +
 		"1,D.3,,Prius-Sold,AFTER Prius-Sold,\n" +
 		"2,D.3,7y,1Y after prius-sold,,\n" +
 		"3,D.3,,1y after,,\n" +
@@ -92,7 +103,7 @@ func TestParseCSVTriggerCell(t *testing.T) {
 }
 
 func TestParseCSVRows(t *testing.T) {
-	csv := "id,export,file_date,retention,trigger,keep_until,tags,notes\n" + // a column of the person's own
+	csv := "id,export,file_date,retention,trigger,keep_until,tags,notes,covers\n" + // a column of the person's own
 		"1,D.3,,7y,,,urgent,x\n" +
 		"2,D.3,06/07/2027,,,,urgent,\n" + // a date in the locale's format: the whole row refused
 		"3,D.3,,2030-01-01,,,a*b,\n" + // a tag the spelling rules refuse: the whole row refused
@@ -127,10 +138,18 @@ func TestParseCSVRows(t *testing.T) {
 // TestParseCSVRetentionHalf: the retention cells of each row, read with package retention's rules (moved here from
 // the retention CSV's reader when it was removed, roadmap 40).
 func TestParseCSVRetentionHalf(t *testing.T) {
-	const head = "id,export,directory,name,size,modified,file_date,retention,trigger,keep_until,tags\n"
+	const head = "id,export,directory,name,size,modified,file_date,retention,trigger,keep_until,tags,covers\n"
 	r := func(line int, id int64, date, ret, keep string) store.RetentionRow {
 		return store.RetentionRow{Line: line, ExportID: 2, FileID: id, FileDate: date, HasFileDate: true,
-			Retention: ret, KeepUntil: keep, HasKeepUntil: true}
+			Retention: ret, KeepUntil: keep, HasKeepUntil: true, HasCovers: true}
+	}
+	withCovers := func(row store.RetentionRow, when string) store.RetentionRow {
+		c, err := covers.Parse(when)
+		if err != nil {
+			t.Fatal(err)
+		}
+		row.Covers = c
+		return row
 	}
 	tests := []struct {
 		name     string
@@ -153,14 +172,14 @@ func TestParseCSVRetentionHalf(t *testing.T) {
 			in:   head + "1,D.2,/d,a,1,m,,2027-01-01,,,\n,,,,,,,,,\n\n",
 			want: []store.RetentionRow{r(2, 1, "", "2027-01-01", "")}},
 		{name: "semicolons, BOM, CRLF, reordered and extra columns, no keep_until or file_date",
-			in: "\ufefftags;retention;notes;export;id;trigger\r\n;2027-02-03;mine;D.5;1;\r\n;;;D.5;2;\r\n",
+			in: "\ufefftags;retention;notes;export;id;trigger;covers\r\n;2027-02-03;mine;D.5;1;\r\n;;;D.5;2;\r\n",
 			want: []store.RetentionRow{
-				{Line: 2, ExportID: 5, FileID: 1, Retention: "2027-02-03"},
-				{Line: 3, ExportID: 5, FileID: 2},
+				{Line: 2, ExportID: 5, FileID: 1, Retention: "2027-02-03", HasCovers: true},
+				{Line: 3, ExportID: 5, FileID: 2, HasCovers: true},
 			}},
-		{name: "tabs", in: "id\texport\tfile_date\tretention\ttrigger\ttags\n1\tD.2\t2023-01-01\t10y\t\t\n",
+		{name: "tabs", in: "id\texport\tfile_date\tretention\ttrigger\ttags\tcovers\n1\tD.2\t2023-01-01\t10y\t\t\n",
 			want: []store.RetentionRow{{Line: 2, ExportID: 2, FileID: 1, FileDate: "2023-01-01", HasFileDate: true,
-				Retention: "10y"}}},
+				Retention: "10y", HasCovers: true}}},
 		{name: "a quoted name with commas and a newline keeps the line numbers",
 			in:   head + "1,D.2,/d,\"a,b\nc\",1,m,,,,,\n2,D.2,/d,q,1,m,,2027-01-01,,,\n",
 			want: []store.RetentionRow{r(2, 1, "", "", ""), r(4, 2, "", "2027-01-01", "")}},
@@ -172,7 +191,7 @@ func TestParseCSVRetentionHalf(t *testing.T) {
 				"3,D.2,/d,a,1,m,,2027-02-29,,,\n" +
 				"4,D.2,/d,a,1,m,,+1y,,,\n" +
 				"5,D.2,/d,a,1,m,14/03/2023,7y,,,\n" +
-				"6,D.2,/d,a,1,m,,,,,,2027-01-01\n" +
+				"6,D.2,/d,a,1,m,,,,,,,2027-01-01\n" +
 				"7,D.2,/d,a,1,m,2023-01-01,7y,,,\n" +
 				"8,2,/d,a,1,m,,7y,,,\n", // a plain export number, from before export IDs named their device
 			want: []store.RetentionRow{r(9, 7, "2023-01-01", "7y", "")},
@@ -182,6 +201,17 @@ func TestParseCSVRetentionHalf(t *testing.T) {
 		{name: "a file_date marked as read from the file name is passed on marked",
 			in:   head + "1,D.2,/d,a,1,m,!2023-03-14,7y,,,\n2,D.2,/d,b,1,m, ! 2023-03-14 ,,,,\n",
 			want: []store.RetentionRow{r(2, 1, "!2023-03-14", "7y", ""), r(3, 2, "!2023-03-14", "", "")}},
+		{name: "covers cells read with package covers' rules, a spreadsheet's rewrite refused with the format hint",
+			in: head + "1,D.2,/d,a,1,m,,1y,,,, 2026-10 \n2,D.2,/d,b,1,m,,,,,,2026-12-06..\n" +
+				"3,D.2,/d,c,1,m,,,,,,2026-04-06..2027-04-05\n4,D.2,/d,d,1,m,,,,,,Oct-26\n" +
+				"5,D.2,/d,e,1,m,,,,,,10/3/2026\n6,D.2,/d,f,1,m,,,,,,2026-12-31..2026-01-01\n" +
+				"7,D.2,/d,g,1,m,,,,,,2026-10-01-2026-10-31\n",
+			want: []store.RetentionRow{withCovers(r(2, 1, "", "1y", ""), "2026-10"),
+				withCovers(r(3, 2, "", "", ""), "2026-12-06.."), withCovers(r(4, 3, "", "", ""), "2026-04-06..2027-04-05")},
+			problems: []string{`covers "Oct-26" is not a cover: use a day 2026-10-03, a month 2026-10, a year 2026, or two of them joined by .., as 2026-04-06..2027-04-05 (a spreadsheet may have rewritten it; format the column as text)`,
+				`covers "10/3/2026" is not a cover: use a day 2026-10-03, a month 2026-10, a year 2026, or two of them joined by .., as 2026-04-06..2027-04-05 (a spreadsheet may have rewritten it; format the column as text)`,
+				`covers "2026-12-31..2026-01-01" is not a cover: it ends before it starts`,
+				`covers "2026-10-01-2026-10-31" is not a cover: use a day`}},
 		{name: "a marked file_date that is not a date is refused",
 			in: head + "1,D.2,/d,a,1,m,!14/03/2023,7y,,,\n2,D.2,/d,b,1,m,!,7y,,,\n",
 			problems: []string{`file_date "!14/03/2023" is not a date: remove the ! and use YYYY-MM-DD`,
@@ -215,10 +245,10 @@ func TestParseCSVRetentionHalf(t *testing.T) {
 
 // TestParseCSVLimits: a broken quote is an error, and a CSV over package sheet's limits is refused whole.
 func TestParseCSVLimits(t *testing.T) {
-	if _, err := ParseCSV([]byte(d("id,export,retention,trigger,tags\n1,D.2,\"2027-01-01,,\n"))); err == nil {
+	if _, err := ParseCSV([]byte(d("id,export,retention,trigger,tags,covers\n1,D.2,\"2027-01-01,,\n"))); err == nil {
 		t.Error("want an error for an unterminated quote")
 	}
-	data := "id,export,retention,trigger,tags\n" + strings.Repeat("\n", sheet.MaxRows)
+	data := "id,export,retention,trigger,tags,covers\n" + strings.Repeat("\n", sheet.MaxRows)
 	if _, err := ParseCSV([]byte(d(data))); err == nil || !strings.Contains(err.Error(), "rows") {
 		t.Errorf("ParseCSV with too many rows = %v, want refused", err)
 	}
@@ -229,8 +259,9 @@ func TestParseCSVHeader(t *testing.T) {
 		name, csv string
 		files     bool
 	}{
-		{"combined", "id,export,retention,trigger,tags\n", true},
-		{"combined from before triggers", "id,export,retention,tags\n", false},
+		{"combined", "id,export,retention,trigger,tags,covers\n", true},
+		{"combined from before triggers", "id,export,retention,tags,covers\n", false},
+		{"combined from before covers", "id,export,retention,trigger,tags\n", false},
 		{"retention CSV", "id,export,file_date,retention,keep_until\n", false},
 		{"tags CSV", "id,export,tags\n", false},
 		{"an old review CSV", "id,export,reason,path,size,modified,review_date,action,retain_until\n", false},
@@ -267,9 +298,10 @@ func TestLostColumn(t *testing.T) {
 		{"trigger lost, or from before triggers", "id;export;retention;tags\n1;D.2;;urgent\n", "trigger", []int64{2}},
 		{"only tags left", "id;export;tags\n1;D.2;urgent\n", "retention", []int64{2}},
 		{"no rows", "id,export,tags\n", "retention", nil},
-		{"all there", "id,export,retention,trigger,tags\n1,D.2,,,\n", "", nil},
+		{"all there", "id,export,retention,trigger,tags,covers\n1,D.2,,,,\n", "", nil},
 		{"all lost", "id,export,name\n1,D.2,a\n", "", nil},
 		{"a group column of the person's own", "id,export,group,retention,trigger\n1,D.2,1,,\n", "tags", []int64{2}},
+		{"covers lost, or from before covers", "id,export,retention,trigger,tags\n1,D.2,,,\n", "covers", []int64{2}},
 		{"no ids", "name,retention\na,7y\n", "", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -322,7 +354,7 @@ func TestNameColumn(t *testing.T) {
 	if !strings.Contains(b.String(), ",''=x.txt,") {
 		t.Errorf("CSV %q, want the recorded name cell", b.String())
 	}
-	p, err := ParseCSV([]byte(d("id,export,directory,name,retention,trigger,tags\n1,D.2,/r/d ,\" Bill .pdf \",,,\n3,D.2,/r,'=y,,,\n")))
+	p, err := ParseCSV([]byte(d("id,export,directory,name,retention,trigger,tags,covers\n1,D.2,/r/d ,\" Bill .pdf \",,,\n3,D.2,/r,'=y,,,\n")))
 	if err != nil || len(p.Rows) != 2 {
 		t.Fatalf("ParseCSV = %+v, %v", p, err)
 	}
@@ -335,7 +367,7 @@ func TestNameColumn(t *testing.T) {
 	if r := p.Rows[1]; r.NameCell != "'=y" || r.Name != "=y" {
 		t.Errorf("row 2 = %+v, want the guard dropped from the name", r)
 	}
-	if p, _ := ParseCSV([]byte(d("id,export,retention,trigger,tags\n1,D.2,,,\n"))); p.Rows[0].HasName || p.Rows[0].HasDirectory {
+	if p, _ := ParseCSV([]byte(d("id,export,retention,trigger,tags,covers\n1,D.2,,,\n"))); p.Rows[0].HasName || p.Rows[0].HasDirectory {
 		t.Error("HasName or HasDirectory without the column")
 	}
 }

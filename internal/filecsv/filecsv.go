@@ -1,7 +1,7 @@
 // Package filecsv writes and reads the combined CSV (docs/design/tags.md, "The combined CSV"): every present file
-// with its file_date, retention, trigger, keep_until and tags, so both are edited in one pass. Its retention cells are read
-// with package retention's rules and its tags cell with package tagcsv's; the register side (listing files,
-// recording exports, applying updates) is in package store.
+// with its file_date, covers, retention, trigger, keep_until and tags, so both are edited in one pass. Its retention
+// cells are read with package retention's rules and its tags cell with package tagcsv's; the register side (listing
+// files, recording exports, applying updates) is in package store.
 package filecsv
 
 import (
@@ -23,23 +23,25 @@ import (
 // Header is the CSV's columns, in order: retention.Header (the file and its retention), then tags, then conflict
 // (what devices sharing the file disagree on: date, retention, tags; blank for nothing; docs/design/sharing.md). The
 // update finds columns by name, so a spreadsheet may reorder them or add its own; it reads id, export, file_date,
-// retention, trigger and tags, checks that keep_until was left alone, and never reads conflict.
+// covers, retention, trigger and tags, checks that keep_until was left alone, and never reads conflict.
 var Header = append(append([]string{}, retention.Header...), "tags", "conflict")
 
 // ErrNotFilesCSV means the header lacks the columns the update needs.
-var ErrNotFilesCSV = errors.New("not a filo CSV: the header needs id, export, retention, trigger and tags columns")
+var ErrNotFilesCSV = errors.New("not a filo CSV: the header needs id, export, retention, trigger, tags and covers " +
+	"columns")
 
 // decisionColumns are the columns of the combined CSV whose loss would read as every decision in it undone: a lost
-// tags column as every tag removed, a lost trigger column as every trigger.
-var decisionColumns = []string{"retention", "trigger", "tags"}
+// tags column as every tag removed, a lost trigger column as every trigger, a lost covers column as every cover
+// cleared.
+var decisionColumns = []string{"retention", "trigger", "tags", "covers"}
 
-// LostColumn reports, for a CSV that is not a combined one, the first column it lacks of retention, trigger and tags
-// if it has id, export and at least one of them, with every export its rows name, each once; missing is "" otherwise.
-// A duplicates CSV is told before this (duplicates.IsDuplicatesCSV), so a group column of the person's own counts
-// for nothing.
+// LostColumn reports, for a CSV that is not a combined one, the first column it lacks of retention, trigger, tags and
+// covers if it has id, export and at least one of them, with every export its rows name, each once; missing is ""
+// otherwise. A duplicates CSV is told before this (duplicates.IsDuplicatesCSV), so a group column of the person's own
+// counts for nothing.
 // The caller asks the register whether those exports are combined ones: a combined CSV that lost one of those columns
-// (deleted or renamed in the spreadsheet, or exported before the trigger column existed) is refused naming it, since
-// a lost tags column would otherwise read as every tag removed (docs/design/tags.md, "The combined CSV").
+// (deleted or renamed in the spreadsheet, or exported before the trigger or covers column existed) is refused naming
+// it, since a lost tags column would otherwise read as every tag removed (docs/design/tags.md, "The combined CSV").
 func LostColumn(data []byte) (missing string, exports []int64) {
 	sh, _ := sheet.Open(data, "id", "export")
 	if sh == nil {
@@ -111,7 +113,7 @@ func WriteCSV(w io.Writer, dev string, exportID int64, items []store.FilesItem, 
 			cells[1] = NameCell(path.Base(it.Path))
 		}
 		rec := append([]string{strconv.FormatInt(it.FileID, 10), ex}, cells...)
-		rec = append(rec, it.FileDate, it.Retention, store.TriggerCell(it.Trigger, it.TriggerAfter),
+		rec = append(rec, it.FileDate, it.Cover().String(), it.Retention, store.TriggerCell(it.Trigger, it.TriggerAfter),
 			it.KeepUntilCell(), tagcsv.GuardCell(store.JoinTags(it.Tags)), it.Conflict)
 		if err := cw.Write(rec); err != nil {
 			return err
@@ -136,14 +138,14 @@ func ParseCSV(data []byte) (Parsed, error) {
 	if len(data) > sheet.MaxSize {
 		return p, sheet.ErrTooLarge
 	}
-	sh, _ := sheet.Open(data, "id", "export", "retention", "trigger", "tags")
+	sh, _ := sheet.Open(data, "id", "export", "retention", "trigger", "tags", "covers")
 	if sh == nil {
 		return p, ErrNotFilesCSV
 	}
 	listed := map[int64]int{} // file -> the rows naming it, refused or not
 	err := sh.Each(func(row sheet.Row) {
 		bad := func(msg string) { p.Problems = append(p.Problems, sheet.Problem{Line: row.Line, Msg: msg}) }
-		id, ex, problem := sheet.ReadIDs(row, "file_date, retention, trigger or tags")
+		id, ex, problem := sheet.ReadIDs(row, "file_date, covers, retention, trigger or tags")
 		if problem != "" {
 			bad(problem)
 			return
