@@ -168,14 +168,14 @@ than in Filo. (Holds were dropped on 2026-11-12: a file that must be kept gets a
 A large item: broken down into smaller ones when it is picked.
 
 #### 29. Links in exports (V5, C3)
-`filo export --links`: a column whose cell opens the file (and, for duplicates, its directory) from the spreadsheet,
-so copies can be checked with a click. Mainly for duplicates. Whether a spreadsheet makes such a cell clickable is to
-be checked in Calc first; the column is display-only, and file names inside it are untrusted.
-To investigate (2026-12-06): a cell `=HYPERLINK("file://PATH/FILENAME", "Open")`. It is a formula on purpose, the one
-cell exempt from the formula guard (`internal/sheet`), so the path must be percent-encoded into the URL (a `"` or a
-control character in a name must not end the string or the cell), and the column ignored by `filo update`. To check:
-whether Calc evaluates a formula from an imported CSV, what it does with a `file://` link (opens the file in its
-application, or in Calc), and the same in other spreadsheets the person uses.
+A `link` column after `name` in every export that lists files (the combined CSV and the duplicates CSV), always on,
+with no flag (a column not wanted is easy to delete): one click in the spreadsheet opens the file, which makes
+filling in the rows, and checking copies, easier. The cell is `=HYPERLINK("file://…";"open")`: the path
+percent-encoded, so a file name (untrusted) cannot end the string, and the label a fixed word, never the name.
+Display only: `update` never reads it, and a spreadsheet saving it back as text, or the column deleted, is fine.
+The paths are this device's, which is right: a CSV is read back only on the device that exported it. Agreed on
+2026-12-06; to check in Calc first: whether a CSV's formulas are evaluated (the Text Import "Evaluate formulas"
+option), and what a click on a `file://` link does.
 
 #### 21. Script mode (V4, C7)
 For the cautious: instead of acting, Filo writes a script that does it, for the person to read and run (`filo dispose
@@ -400,6 +400,13 @@ Smaller improvements to what exists, noted while it was built. Not prioritised.
   path, if something needs it.
 - **Help and errors:** rewriting the help's words (only their layout was redone), and reviewing the wording of the
   errors.
+- **Exports:** `.ods` export and update (raised by the person, 2026-12-06): an `-o NAME.ods` gives text-typed
+  columns (no dates rewritten by the spreadsheet), drop-down lists for `retention` and `trigger`, real hyperlinks,
+  a frozen header with filtering on, and the display columns protected. Deferred because `update` would then read a
+  second, richer untrusted format written by other programs (a zip of XML), while the CSV stays for scripts and
+  text tools. `.ods` only (Calc's own format; the standard library's `archive/zip` and `encoding/xml` are enough);
+  `.xlsx` would want a library such as excelize, which needs asking. To revisit if the `link` column (29) and a
+  spreadsheet's own filtering do not cover the friction.
 - **Tiers as review intervals:** tier directories (bronze, silver, gold, platinum) were rejected (see Rejected,
   below); kept as an idea: tiers become default review intervals.
 
