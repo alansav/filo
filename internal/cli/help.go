@@ -256,11 +256,12 @@ var commandHelps = map[string]commandHelp{
 				"written inside a git repository (a directory holding .git, there or above it), where it could be " +
 				"committed by mistake, or inside a synced directory (one with a journal: filo help journal), where " +
 				"it is copied to every device that shares it, unless --in-git or --in-synced allows that place. A " +
-				"directory a sync service shares but nobody marked for Filo is not known as one. Columns: id, export, directory, name, size, modified, file_date, retention, " +
-				"trigger, keep_until, tags, conflict. " +
+				"directory a sync service shares but nobody marked for Filo is not known as one. Columns: id, export, directory, name, size, modified, file_date, covers, " +
+				"retention, trigger, keep_until, tags, conflict. " +
 				"Fill in retention in a spreadsheet (a period such as 7y counted from file_date, a date, forever, or " +
 				"a policy name: filo help retention), a trigger to keep the file until an event or for a period " +
-				"after it (NAME or 1y after NAME; a new name creates the trigger, asked first) and tags (separated " +
+				"after it (NAME or 1y after NAME; a new name creates the trigger, asked first), the dates a file " +
+				"covers (2026-10, 2026-04-06..2027-04-05, 2026-12-06.. for no end yet: filo help file) and tags (separated " +
 				"by ;, see filo help tag), correct a " +
 				"name to rename the file, or change its directory to move it within its root, then run filo update " +
 				"FILE. A blank file_date is filled in from " +
@@ -642,10 +643,14 @@ var commandHelps = map[string]commandHelp{
 			{
 				usage: []string{"filo file set FILE... [flags]"},
 				before: []string{
-					"Sets the file_date, the retention and the trigger of each file, as the CSV from filo export does, for a few files at once: " +
+					"Sets the file_date, the retention, the trigger and the cover of each file, as the CSV from filo export does, for a few files at once: " +
 						"a retention is a period (7y, 18m, 6w, 30d, counted from file_date), forever, a date (YYYY-MM-DD) " +
 						"or a policy's name; a trigger keeps the file until an event, or for a period after it (NAME or " +
 						"1y after NAME); once it has fired, the file ends at the earlier of that and its retention's date. " +
+						"A cover is the dates the document is about: a day 2026-10-03, a month 2026-10, a year 2026, or " +
+						"two of them joined by .. (2026-04-06..2027-04-05; either end may be left open, 2026-12-06..); a " +
+						"period counts from the later of file_date and the cover's end, so it needs no file_date, and " +
+						"with an open end the file is in force, with no keep_until until the cover is closed. " +
 						"Several flags can be given together. " +
 						"keep_until is worked out again.",
 					"All or nothing: if any file cannot be set (a period with no file_date, " +
@@ -667,6 +672,8 @@ var commandHelps = map[string]commandHelp{
 					{Name: "--no-retention", Text: "clear the retention: the files need one again"},
 					{Name: "--trigger CELL", Text: "a trigger's name, or a period after it (1y after prius-sold)"},
 					{Name: "--no-trigger", Text: "remove the trigger: the files fall back to their retention"},
+					{Name: "--covers WHEN", Text: "the dates the files cover (2026-10, 2026-04-06..2027-04-05)"},
+					{Name: "--no-covers", Text: "clear the cover (refused where a period counts from it alone)"},
 					{Name: "--duplicates D", Text: "always, records or counted: a decision about the files' content"},
 					{Name: "--dry-run", Text: "show what would change, and change nothing"},
 					{Name: "-y, --yes", Text: "replace values without asking"},
@@ -688,10 +695,11 @@ var commandHelps = map[string]commandHelp{
 				},
 				flags: []view.Term{
 					{Name: "--file-date", Text: "the date a period counts from (YYYY-MM-DD)"},
+					{Name: "--covers", Text: "the dates it covers, in their shortest spelling (2026-10, 2026-12-06..)"},
 					{Name: "--retention", Text: "as typed (7y, forever, a date) or a policy's name"},
 					{Name: "--trigger", Text: "its trigger cell: a trigger's name, or a period after it"},
 					{Name: "--keep-until", Text: "the date it is kept until, or forever"},
-					{Name: "--status", Text: "kept, forever, waiting, expired, changed, undated, needs_file_date, " +
+					{Name: "--status", Text: "kept, forever, waiting, in_force, expired, changed, undated, needs_file_date, " +
 						"possible_move, unreadable; missing or deleted for a file not present"},
 					{Name: "--duplicates", Text: "the content's decision: always, records or counted"},
 					{Name: "--size", Text: "in bytes"},

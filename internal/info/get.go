@@ -12,6 +12,7 @@ import (
 // Each is named as its flag, without the dashes, and printed under its register name.
 var Fields = []struct{ Flag, Name string }{
 	{"file-date", "file_date"},
+	{"covers", "covers"},
 	{"retention", "retention"},
 	{"trigger", "trigger"},
 	{"keep-until", "keep_until"},

@@ -1,12 +1,17 @@
 filo file set FILE... [flags]
 
-  Sets the file_date, the retention and the trigger of each file, as the CSV
-  from filo export does, for a few files at once: a retention is a period (7y,
-  18m, 6w, 30d, counted from file_date), forever, a date (YYYY-MM-DD) or a
-  policy's name; a trigger keeps the file until an event, or for a period after
-  it (NAME or 1y after NAME); once it has fired, the file ends at the earlier of
-  that and its retention's date. Several flags can be given together. keep_until
-  is worked out again.
+  Sets the file_date, the retention, the trigger and the cover of each file, as
+  the CSV from filo export does, for a few files at once: a retention is a
+  period (7y, 18m, 6w, 30d, counted from file_date), forever, a date
+  (YYYY-MM-DD) or a policy's name; a trigger keeps the file until an event, or
+  for a period after it (NAME or 1y after NAME); once it has fired, the file
+  ends at the earlier of that and its retention's date. A cover is the dates the
+  document is about: a day 2026-10-03, a month 2026-10, a year 2026, or two of
+  them joined by .. (2026-04-06..2027-04-05; either end may be left open,
+  2026-12-06..); a period counts from the later of file_date and the cover's
+  end, so it needs no file_date, and with an open end the file is in force, with
+  no keep_until until the cover is closed. Several flags can be given together.
+  keep_until is worked out again.
 
   All or nothing: if any file cannot be set (a period with no file_date, a file
   missing or not in the register), nothing changes and every refusal is listed.
@@ -34,6 +39,10 @@ Flags
                            prius-sold)
   --no-trigger             remove the trigger: the files fall back to their
                            retention
+  --covers WHEN            the dates the files cover (2026-10,
+                           2026-04-06..2027-04-05)
+  --no-covers              clear the cover (refused where a period counts from
+                           it alone)
   --duplicates D           always, records or counted: a decision about the
                            files' content
   --dry-run                show what would change, and change nothing
@@ -56,13 +65,15 @@ filo file get FILE... --FIELD...
 
 Flags
   --file-date              the date a period counts from (YYYY-MM-DD)
+  --covers                 the dates it covers, in their shortest spelling
+                           (2026-10, 2026-12-06..)
   --retention              as typed (7y, forever, a date) or a policy's name
   --trigger                its trigger cell: a trigger's name, or a period after
                            it
   --keep-until             the date it is kept until, or forever
-  --status                 kept, forever, waiting, expired, changed, undated,
-                           needs_file_date, possible_move, unreadable; missing
-                           or deleted for a file not present
+  --status                 kept, forever, waiting, in_force, expired, changed,
+                           undated, needs_file_date, possible_move, unreadable;
+                           missing or deleted for a file not present
   --duplicates             the content's decision: always, records or counted
   --size                   in bytes
   --modified               its modification time, RFC 3339, local time

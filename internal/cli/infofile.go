@@ -196,6 +196,8 @@ func retentionFields(f info.File, today string) []view.Field {
 			status.Value = "forever"
 		case store.StatusWaiting:
 			status.Value = "waiting for " + f.Trigger
+		case store.StatusInForce:
+			status.Value = "in force: its cover has no end yet"
 		case store.StatusExpired:
 			status.Attention = "expired: a deletion candidate (filo dispose)"
 		case store.StatusChanged:
@@ -237,10 +239,16 @@ func retentionFields(f info.File, today string) []view.Field {
 	if f.FileDate != "" {
 		fields = append(fields, view.Field{Label: "file_date", Value: f.FileDate})
 	}
-	if f.Waiting() {
+	if c := f.Cover(); !c.IsZero() {
+		fields = append(fields, view.Field{Label: "covers", Value: c.String()})
+	}
+	if f.Waiting() || f.InForce() {
 		fields = append(fields, view.Field{Label: "keep_until", Value: f.KeepUntilCell()})
 	} else if f.KeepUntil != "" {
 		keep := view.Field{Label: "keep_until", Value: f.KeepUntil}
+		if p := f.CoverPeriod(); p != "" {
+			keep.Value += " (" + p + " after covers ends)"
+		}
 		if f.Present && f.KeepUntil != store.Forever {
 			if left := timeLeft(today, f.KeepUntil); f.KeepUntil < today {
 				keep.Attention = left
@@ -288,7 +296,7 @@ func renderCopies(v *view.Renderer, f info.File) {
 	for i, c := range f.Copies {
 		note := "until " + c.KeepUntil
 		switch {
-		case c.Waiting():
+		case c.Waiting(), c.InForce():
 			note = c.KeepUntilCell()
 		case c.KeepUntil == store.Forever:
 			note = "kept forever"
