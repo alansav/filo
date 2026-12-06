@@ -10,18 +10,22 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/next"
 )
 
 // SetValues is what filo file set gives (docs/design/showing-and-setting.md): each field whose flag is
 // given, with its new value, "" to clear it. Values are as checked: a date YYYY-MM-DD; a retention as
 // retention.ParseRetention returns it (a period, forever, a date, or a policy's name); a trigger cell as
-// ParseTriggerCell returns it, the trigger's name and the cell's period (docs/design/triggers.md).
+// ParseTriggerCell returns it, the trigger's name and the cell's period (docs/design/triggers.md); a cover as
+// covers.Parse returns it (docs/design/covers.md).
 type SetValues struct {
 	FileDate, Retention       string
 	SetFileDate, SetRetention bool
 	Trigger, TriggerAfter     string
 	SetTrigger                bool
+	Covers                    covers.Cover // the zero Cover clears it
+	SetCovers                 bool
 	Duplicates                string // DupAlways, DupRecords or DupCounted; "" = not given
 }
 
@@ -40,18 +44,18 @@ type SetRow struct {
 	OldRetention, Retention      string // a policy's name, or the file's own retention; "" = none
 	OldPolicyValue, PolicyValue  string // when the retention is a policy: its value, "" for none yet
 	OldKeepUntil, KeepUntil      string
-	OldTrigger, Trigger          string // the trigger cell (TriggerCell); "" = none
-	OldUntil, Until              string // keep_until as the combined CSV shows it (FileItem.KeepUntilCell)
-	RuleDir, RulePattern         string // the rule that set the old policy, which the new retention replaces
-	Unchanged, Replaces, Clears  bool   // nothing to do; a stored value replaced; the retention cleared
-	oldPolicy, policy, newPolicy bool   // the old and new retention are policies; the new one does not exist yet
+	OldTrigger, Trigger          string       // the trigger cell (TriggerCell); "" = none
+	OldCovers, Covers            covers.Cover // the zero Cover = none
+	OldUntil, Until              string       // keep_until as the combined CSV shows it (FileItem.KeepUntilCell)
+	RuleDir, RulePattern         string       // the rule that set the old policy, which the new retention replaces
+	Unchanged, Replaces, Clears  bool         // nothing to do; a stored value replaced; the retention cleared
+	oldPolicy, policy, newPolicy bool         // the old and new retention are policies; the new one does not exist yet
 	policyID                     int64
 	hash                         sql.NullString
 	kind                         string
 	size                         int64
 	unreadable                   bool
 	triggerFired, triggerAfter   string // its trigger's fired date ("" = none or waiting) and the cell's period
-	coversTo                     string // its cover's last day, "" = none (docs/design/covers.md)
 	triggerName                  string // its trigger, "" = none
 	triggerID                    int64  // its ID, 0 for none or a new one
 	newTrigger                   bool   // the trigger does not exist yet
@@ -131,12 +135,13 @@ type SetOptions struct {
 	Command string
 }
 
-// SetFiles sets the file_date, the retention and the trigger of the files, all or nothing, in one transaction, by the
-// retention CSV's rules: a period needs a file_date, keep_until is worked out again, and a policy that does not exist
-// yet is created with no value, a trigger waiting with the defaults (without asking: the caller says so). A file not present,
-// or whose values cannot stand, refuses the whole run (every refusal is returned). Each change is recorded as a
-// review of a batch of command "set", on the file's current content; a retention given by hand replaces a rule's
-// policy, as the CSV's does. today (YYYY-MM-DD) decides which files are left past their retention.
+// SetFiles sets the file_date, the retention, the trigger and the cover of the files, all or nothing, in one
+// transaction, by the retention CSV's rules: a period needs a file_date or a cover, keep_until is worked out again,
+// and a policy that does not exist yet is created with no value, a trigger waiting with the defaults (without asking:
+// the caller says so). A file not present, or whose values cannot stand, refuses the whole run (every refusal is
+// returned). Each change is recorded as a review of a batch of command "set", on the file's current content; a
+// retention given by hand replaces a rule's policy, as the CSV's does. today (YYYY-MM-DD) decides which files are
+// left past their retention.
 func (s *Store) SetFiles(ctx context.Context, ids []int64, v SetValues, now time.Time, today string,
 	opt SetOptions) (SetResult, error) {
 	var res SetResult
@@ -228,8 +233,9 @@ func (s *Store) SetFiles(ctx context.Context, ids []int64, v SetValues, now time
 			continue
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO reviews (batch_id, file_id, file_date, retention, keep_until,
-			hash, trigger) VALUES (?, ?, ?, ?, ?, ?, ?)`, batch, r.FileID, nullString(r.FileDate), nullString(r.Retention),
-			nullString(r.KeepUntil), r.hash, nullString(r.Trigger)); err != nil {
+			hash, trigger, covers) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, batch, r.FileID, nullString(r.FileDate),
+			nullString(r.Retention), nullString(r.KeepUntil), r.hash, nullString(r.Trigger),
+			nullString(r.Covers.String())); err != nil {
 			return res, fmt.Errorf("record retention: %w", err)
 		}
 		// A file has a policy or a retention of its own, never both. The rule that set its policy stays only while
@@ -247,9 +253,11 @@ func (s *Store) SetFiles(ctx context.Context, ids []int64, v SetValues, now time
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE files SET file_date = ?, retention = ?, policy_id = ?,
 			keep_until = ?, reviewed_utc = ?, reviewed_after_scan = ?, reviewed_hash = ?,
-			rule_id = CASE WHEN policy_id IS ? THEN rule_id END, trigger_id = ?, trigger_after = ? WHERE id = ?`,
+			rule_id = CASE WHEN policy_id IS ? THEN rule_id END, trigger_id = ?, trigger_after = ?, covers_from = ?,
+			covers_to = ? WHERE id = ?`,
 			nullString(r.FileDate), own, policy, nullString(r.KeepUntil), utc(now), nullInt(after), r.hash, policy,
-			trigger, nullString(r.triggerAfter), r.FileID); err != nil {
+			trigger, nullString(r.triggerAfter), nullString(r.Covers.From), nullString(r.Covers.To),
+			r.FileID); err != nil {
 			return res, fmt.Errorf("record retention: %w", err)
 		}
 	}
@@ -269,12 +277,11 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 	err := tx.QueryRowContext(ctx, `
 		SELECT f.hash, coalesce(f.file_date, ''), `+retentionColumns+`, coalesce(f.keep_until, ''), f.deleted_utc,
 		       coalesce(f.rule_id, 0), coalesce(ru.dir, ''), coalesce(ru.pattern, ''), f.policy_id IS NOT NULL,
-		       f.kind, f.size, f.unreadable_since_scan IS NOT NULL, `+triggerFields+`,
-		       coalesce(f.covers_to, '')
+		       f.kind, f.size, f.unreadable_since_scan IS NOT NULL, `+triggerFields+`, `+coversFields+`
 		FROM files f`+policyJoin+triggerJoin+` LEFT JOIN rules ru ON ru.id = f.rule_id WHERE f.id = ?`, id).
 		Scan(&r.hash, &r.OldFileDate, &r.OldRetention, new(string), &r.OldPolicyValue, &r.OldKeepUntil, &deleted,
 			&ruleID, &r.RuleDir, &r.RulePattern, &r.oldPolicy, &r.kind, &r.size, &r.unreadable, &r.triggerName,
-			&r.triggerAfter, &r.triggerFired, &r.coversTo)
+			&r.triggerAfter, &r.triggerFired, &r.OldCovers.From, &r.OldCovers.To)
 	if err != nil {
 		return r, next.Reason{}, fmt.Errorf("read file %d: %w", id, err)
 	}
@@ -309,7 +316,10 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 			return r, next.Text("unreadable: its content cannot be checked"), nil
 		}
 	}
-	r.FileDate, r.Retention = r.OldFileDate, r.OldRetention
+	r.FileDate, r.Retention, r.Covers = r.OldFileDate, r.OldRetention, r.OldCovers
+	if v.SetCovers {
+		r.Covers = v.Covers
+	}
 	if v.SetFileDate {
 		r.FileDate = v.FileDate
 	}
@@ -318,7 +328,7 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 	}
 	r.OldTrigger = TriggerCell(r.triggerName, r.triggerAfter)
 	r.OldUntil = untilCell(r.OldRetention, r.oldPolicy, r.OldPolicyValue, r.OldKeepUntil, r.triggerName, r.triggerFired,
-		r.coversTo)
+		r.OldCovers.To)
 	if r.triggerName != "" {
 		t, err := triggers.get(ctx, tx, r.triggerName)
 		if err != nil {
@@ -347,25 +357,31 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 		// A policy that does not exist yet is created with no value (SetResult.NewPolicies), as the CSV's is.
 		r.policyID, r.PolicyValue, value, r.newPolicy = p.id, p.value, p.value, p.id == 0
 	}
-	if IsPeriod(value) && r.FileDate == "" && r.coversTo == "" {
+	if IsPeriod(value) && r.FileDate == "" && r.Covers.IsZero() {
 		what := "retention " + r.Retention
 		if r.policy {
 			what += " (" + value + ")"
 		}
-		if v.SetFileDate {
+		switch {
+		case v.SetFileDate: // the file_date cleared
 			return r, next.With(what+" needs a file_date to count from", next.KeepFileDate, ""), nil
+		case !r.OldCovers.IsZero(): // the cover cleared, which the period counted from
+			return r, next.With(what+" counts from its cover: with none it needs a file_date", next.GiveFileDate,
+				""), nil
 		}
 		return r, next.With(what+" needs a file_date to count from", next.GiveFileDate, ""), nil
 	}
-	if r.KeepUntil, err = KeepUntilCovered(r.FileDate, r.coversTo, value); err != nil {
+	if r.KeepUntil, err = KeepUntilCovered(r.FileDate, r.Covers.To, value); err != nil {
 		return r, next.Because("", err), nil
 	}
 	r.KeepUntil = withTrigger(r.KeepUntil, r.triggerFired, r.triggerAfter)
-	r.Until = untilCell(r.Retention, r.policy, r.PolicyValue, r.KeepUntil, r.triggerName, r.triggerFired, r.coversTo)
-	r.Unchanged = r.FileDate == r.OldFileDate && r.Retention == r.OldRetention && r.Trigger == r.OldTrigger
+	r.Until = untilCell(r.Retention, r.policy, r.PolicyValue, r.KeepUntil, r.triggerName, r.triggerFired, r.Covers.To)
+	r.Unchanged = r.FileDate == r.OldFileDate && r.Retention == r.OldRetention && r.Trigger == r.OldTrigger &&
+		r.Covers == r.OldCovers
 	r.Clears = r.Retention == "" && r.OldRetention != ""
 	r.Replaces = (r.OldFileDate != "" && r.FileDate != r.OldFileDate) ||
-		(r.OldRetention != "" && r.Retention != r.OldRetention) || (r.OldTrigger != "" && r.Trigger != r.OldTrigger)
+		(r.OldRetention != "" && r.Retention != r.OldRetention) || (r.OldTrigger != "" && r.Trigger != r.OldTrigger) ||
+		(!r.OldCovers.IsZero() && r.Covers != r.OldCovers)
 	if ruleID == 0 || !r.oldPolicy || r.Retention == r.OldRetention {
 		r.RuleDir, r.RulePattern = "", "" // no rule's policy is replaced
 	}

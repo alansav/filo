@@ -279,3 +279,92 @@ func TestRetentionsCountFromTheCover(t *testing.T) {
 		t.Errorf("closed: %s, keep_until %q; want expired, 2026-01-31", got.Status, got.KeepUntil)
 	}
 }
+
+// TestSetCovers is the store side of scenario D2: filo file set --covers sets a cover and works keep_until out again
+// from it, records it in the review history, and asks before replacing or clearing one; a cover a period counts from
+// cannot be cleared from a file with no file_date.
+func TestSetCovers(t *testing.T) {
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("dated", "h1"), f("undated", "h2")}})
+	k := e.known()
+	when := func(s string) covers.Cover {
+		c, err := covers.Parse(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	asked := 0
+	set := func(path string, v SetValues, confirm bool) SetResult {
+		t.Helper()
+		res, err := e.s.SetFiles(e.ctx, []int64{k[path].FileID}, v, coversNow, coversToday,
+			SetOptions{Confirm: func(SetResult) bool { asked++; return confirm }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	check := func(path, keep string, status Status, cover string) {
+		t.Helper()
+		got := e.files(coversToday)[path]
+		if got.KeepUntil != keep || got.Status != status || got.Cover().String() != cover {
+			t.Errorf("%s: %s, keep_until %q, covers %q; want %s, %q, %q", path, got.Status, got.KeepUntil,
+				got.Cover(), status, keep, cover)
+		}
+	}
+	lastReview := func(path string) string {
+		t.Helper()
+		var c sql.NullString
+		if err := e.s.db.QueryRow(`SELECT covers FROM reviews WHERE file_id = ? ORDER BY id DESC LIMIT 1`,
+			k[path].FileID).Scan(&c); err != nil {
+			t.Fatal(err)
+		}
+		return c.String
+	}
+
+	// A cover with a period and a file_date, given together: nothing stored is replaced, so nothing is asked.
+	res := set("dated", SetValues{FileDate: "2026-12-06", SetFileDate: true, Retention: "1y", SetRetention: true,
+		Covers: when("2026-12-14..2027-12-13"), SetCovers: true}, true)
+	if !res.Applied || asked != 0 || res.Rows[0].Until != "2028-12-13" {
+		t.Fatalf("set: applied %v, asked %d, until %q", res.Applied, asked, res.Rows[0].Until)
+	}
+	check("dated", "2028-12-13", StatusKept, "2026-12-14..2027-12-13")
+	if c := lastReview("dated"); c != "2026-12-14..2027-12-13" {
+		t.Errorf("review covers %q", c)
+	}
+	// The same cover again: unchanged.
+	if res := set("dated", SetValues{Covers: when("2026-12-14..2027-12-13"), SetCovers: true}, true); res.Changed() != 0 {
+		t.Errorf("the same cover: %d changed", res.Changed())
+	}
+	// Another cover replaces it: asked, and declined writes nothing.
+	res = set("dated", SetValues{Covers: when("2026-12-06.."), SetCovers: true}, false)
+	if !res.Replacing() || res.Applied || asked != 1 || res.Rows[0].Until != KeepUntilInForce {
+		t.Errorf("replace declined: replacing %v, applied %v, asked %d, until %q", res.Replacing(), res.Applied,
+			asked, res.Rows[0].Until)
+	}
+	check("dated", "2028-12-13", StatusKept, "2026-12-14..2027-12-13")
+	set("dated", SetValues{Covers: when("2026-12-06.."), SetCovers: true}, true)
+	check("dated", "", StatusInForce, "2026-12-06..")
+	// Cleared: asked, and the period counts from the file_date again.
+	res = set("dated", SetValues{SetCovers: true}, true)
+	if !res.Applied || !res.Replacing() {
+		t.Errorf("clear: applied %v, replacing %v", res.Applied, res.Replacing())
+	}
+	check("dated", "2027-12-06", StatusKept, "")
+	if c := lastReview("dated"); c != "" {
+		t.Errorf("review covers after clearing: %q", c)
+	}
+
+	// With no file_date, a period counts from the cover alone, which then cannot be cleared.
+	set("undated", SetValues{Retention: "6y", SetRetention: true, Covers: when("2025-04-06..2026-04-05"),
+		SetCovers: true}, true)
+	check("undated", "2032-04-05", StatusKept, "2025-04-06..2026-04-05")
+	res = set("undated", SetValues{SetCovers: true}, true)
+	if len(res.Refusals) != 1 || res.Applied ||
+		res.Refusals[0].Reason.Text != "retention 6y counts from its cover: with none it needs a file_date" {
+		t.Errorf("clear with no file_date: %+v", res)
+	}
+	// Given a file_date with it, it can.
+	set("undated", SetValues{SetCovers: true, FileDate: "2026-11-02", SetFileDate: true}, true)
+	check("undated", "2032-11-02", StatusKept, "")
+}
