@@ -42,7 +42,8 @@ them on 2026-12-05/06, topic by topic.
   answers are: it fired (`set NAME --fired DATE`), not yet (`set NAME --next-review DATE|PERIOD`, a period counted
   from the day answered: "ask me then"), or remove it. A due trigger is flagged in `filo report` (the Retention
   section's triggers line), at the end of `filo dispose`, and in `filo triggers`; no other command mentions it. The
-  flag's `Next:` spells out the "not yet" with the trigger's own frequency (`filo triggers set car-sold --next-review 3m`).
+  flag's `Next:` spells out the "not yet" with the trigger's own frequency (`filo triggers set car-sold
+  --next-review 3m`).
 - **`filo triggers`** (a group of its own: a trigger is not a retention policy; see [Commands and
   scheduling](commands.md)):
   - `filo triggers` lists each trigger: its name, state (waiting, with its next review, or fired, with the date),
