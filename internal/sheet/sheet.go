@@ -33,7 +33,7 @@ func Cell(s string) string {
 // Link is the cell that opens the file at the absolute path abs from the spreadsheet: =HYPERLINK("file://…","open").
 // A file that could run when opened (any execute bit set, not a regular file, or its permissions cannot be read) gets
 // a link to its directory instead, labelled "directory", so a click never runs an untrusted file. Display only: no
-// update reads it; FileCells puts it after the name. It reads the file's permissions, nothing else.
+// update reads it. It reads the file's permissions, nothing else.
 func Link(abs string) string {
 	if couldRun(abs) {
 		dir := filepath.Dir(abs)
@@ -85,15 +85,21 @@ func NewWriter(w io.Writer, header []string) (*csv.Writer, error) {
 	return cw, nil
 }
 
-// FileCells are the cells every export shows of a file at rel ('/'-separated) in the root at root: its directory
-// (the root's path and the file's directory in it), name, link (Link), size and modified time (in loc, to the
-// minute).
-func FileCells(root, rel string, size, mtimeNS int64, loc *time.Location) []string {
+// Cells are the cells every export shows of a file, each placed where its CSV's header puts it.
+type Cells struct {
+	Directory string // the root's path and the file's directory in it
+	Name      string
+	Link      string // Link
+	Size      string // bytes
+	Modified  string // local time, to the minute
+}
+
+// FileCells are the cells of a file at rel ('/'-separated) in the root at root, its modified time shown in loc.
+func FileCells(root, rel string, size, mtimeNS int64, loc *time.Location) Cells {
 	dir, name := path.Split(rel)
 	directory := filepath.Join(root, filepath.FromSlash(dir)) // as store gives a file's path: "/" + "etc" is /etc
-	return []string{Cell(directory), Cell(name), Link(filepath.Join(root, filepath.FromSlash(rel))),
-		strconv.FormatInt(size, 10),
-		time.Unix(0, mtimeNS).In(loc).Format("2006-01-02 15:04")}
+	return Cells{Directory: Cell(directory), Name: Cell(name), Link: Link(filepath.Join(root, filepath.FromSlash(rel))),
+		Size: strconv.FormatInt(size, 10), Modified: time.Unix(0, mtimeNS).In(loc).Format("2006-01-02 15:04")}
 }
 
 // Problem is a row of an edited CSV that is refused before it reaches the register.

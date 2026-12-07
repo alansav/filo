@@ -107,12 +107,12 @@ func WriteCSV(w io.Writer, dev string, exportID int64, items []store.FilesItem, 
 	}
 	ex := sheet.ExportCell(dev, exportID)
 	for _, it := range items {
-		cells := sheet.FileCells(it.RootPath, it.Path, it.Size, it.MtimeNS, loc)
-		cells[1] = it.NameCell
-		if cells[1] == "" {
-			cells[1] = NameCell(path.Base(it.Path))
+		c := sheet.FileCells(it.RootPath, it.Path, it.Size, it.MtimeNS, loc)
+		c.Name = it.NameCell
+		if c.Name == "" {
+			c.Name = NameCell(path.Base(it.Path))
 		}
-		rec := append([]string{strconv.FormatInt(it.FileID, 10), ex}, cells...)
+		rec := []string{strconv.FormatInt(it.FileID, 10), ex, c.Directory, c.Name, c.Link, c.Size, c.Modified}
 		rec = append(rec, it.FileDate, it.Cover().String(), it.Retention, store.TriggerCell(it.Trigger, it.TriggerAfter),
 			it.KeepUntilCell(), tagcsv.GuardCell(store.JoinTags(it.Tags)), it.Conflict)
 		if err := cw.Write(rec); err != nil {

@@ -90,8 +90,9 @@ func WriteCSV(w io.Writer, dev string, exportID int64, groups []store.DupContent
 			if c.RecordSet != 0 {
 				action = Keep.String()
 			}
-			rec := append([]string{strconv.FormatInt(c.FileID, 10), ex, group, copies},
-				sheet.FileCells(c.RootPath, c.Path, c.Size, c.MtimeNS, loc)...)
+			fc := sheet.FileCells(c.RootPath, c.Path, c.Size, c.MtimeNS, loc)
+			rec := []string{strconv.FormatInt(c.FileID, 10), ex, group, copies, fc.Directory, fc.Name, fc.Link,
+				fc.Size, fc.Modified}
 			rec = append(rec, c.FileDate, c.Retention, store.TriggerCell(c.Trigger, c.TriggerAfter), c.KeepUntilCell(),
 				action)
 			if err := cw.Write(rec); err != nil {
