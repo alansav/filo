@@ -3,8 +3,11 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/alansav/filo/internal/tags"
 )
 
 // TestDeleteRun: one run of filo dispose over three candidates, as the register records it. The deleted file leaves
@@ -96,5 +99,82 @@ func TestDeleteRun(t *testing.T) {
 	if got := rawQueryString(t, e.db, fmt.Sprintf(`SELECT unreadable_since_scan FROM files WHERE id = %d`,
 		ids[2])); got != fmt.Sprint(scanID) {
 		t.Errorf("unreadable since scan %s, want the first run's %d", got, scanID)
+	}
+}
+
+// TestDeletedCopyGivesItsTags: a copy filo duplicates apply deletes gives each copy kept, in any root, the tags it
+// lacks, in the transaction that records the deletion: a tag change by "duplicates apply" (so the
+// journal has it) and a took-tags event on the copy kept naming the tags and the copy deleted. A once key's second
+// value is added all the same; a copy kept that has every tag, or that filo deleted, takes nothing.
+func TestDeletedCopyGivesItsTags(t *testing.T) {
+	ctx := context.Background()
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("a/keep.txt", "h"), f("a/del.txt", "h"), f("a/all.txt", "h"),
+		f("a/gone.txt", "h")}})
+	b, err := e.s.AddRoot(ctx, tree(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.ApplyScan(ctx, ScanRecord{RootID: b.ID, Started: time.Now()},
+		Changes{New: []NewFile{f("b/keep.txt", "h")}}); err != nil {
+		t.Fatal(err)
+	}
+	k := e.known()
+	keep, del, all, gone := k["a/keep.txt"].FileID, k["a/del.txt"].FileID, k["a/all.txt"].FileID, k["a/gone.txt"].FileID
+	keepB := e.knownAll("b/keep.txt")
+	now := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	tag := func(ids []int64, ts ...tags.Tag) {
+		t.Helper()
+		if _, err := e.s.TagFiles(ctx, ids, ts, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tag([]int64{del, all}, tags.Tag{Key: "type", Value: "bill"}, tags.Tag{Value: "urgent"})
+	tag([]int64{keep}, tags.Tag{Key: "type", Value: "invoice"}, tags.Tag{Value: "URGENT"})
+	if _, err := e.s.db.Exec(`UPDATE files SET deleted_utc = '2026-12-01T00:00:00Z' WHERE id = ?`, gone); err != nil {
+		t.Fatal(err)
+	}
+	before := len(e.tagHistory())
+
+	var pathID int64
+	if err := e.s.db.QueryRow(`SELECT id FROM paths WHERE file_id = ?`, del).Scan(&pathID); err != nil {
+		t.Fatal(err)
+	}
+	c := Candidate{FileItem: FileItem{FileID: del, RootPath: e.root.Path, Path: "a/del.txt", Kind: "file"},
+		RootID: e.root.ID, PathID: pathID, ReviewedHash: "h", DuplicateOf: e.root.Path + "/a/keep.txt",
+		Heirs: []Heir{{keep, e.root.ID, "a/keep.txt"}, {keepB, b.ID, "b/keep.txt"}, {all, e.root.ID, "a/all.txt"},
+			{gone, e.root.ID, "a/gone.txt"}}}
+	run := e.s.BeginDeleteRun(now)
+	if err := run.Deleted(ctx, c, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := run.Finish(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+
+	for id, want := range map[int64]string{keep: "urgent; type:bill; type:invoice", keepB: "urgent; type:bill",
+		all: "urgent; type:bill", gone: ""} {
+		if got := e.tagList(id); got != want {
+			t.Errorf("tags of %d = %q, want %q", id, got, want)
+		}
+	}
+	if got, want := e.tagHistory()[before:], []string{
+		fmt.Sprintf("add duplicates apply type:bill %d", keep),
+		fmt.Sprintf("add duplicates apply urgent %d", keepB),
+		fmt.Sprintf("add duplicates apply type:bill %d", keepB),
+	}; !slices.Equal(got, want) {
+		t.Errorf("tag changes = %q, want %q", got, want)
+	}
+	if n := run.TookTags(); n != 2 {
+		t.Errorf("TookTags = %d, want 2", n)
+	}
+	got := rawQueryString(t, e.db, `SELECT group_concat(s.root_id || ' ' || e.path || ' ' || e.detail, ' | ')
+		FROM events e JOIN scans s ON s.id = e.scan_id WHERE s.kind = 'delete' AND e.kind = 'copy_tags'
+		ORDER BY e.id`)
+	want := fmt.Sprintf("%d a/keep.txt took the tags of the copy deleted, %s/a/del.txt: type:bill | "+
+		"%d b/keep.txt took the tags of the copy deleted, %s/a/del.txt: urgent; type:bill",
+		e.root.ID, e.root.Path, b.ID, e.root.Path)
+	if got != want {
+		t.Errorf("events = %q\nwant %q", got, want)
 	}
 }
