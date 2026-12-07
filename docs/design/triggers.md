@@ -66,14 +66,15 @@ them on 2026-12-05/06, topic by topic.
     error): its files lose the date the fire gave them, listed, and it asks.
   - `set NAME --description TEXT` and `set NAME --frequency PERIOD` change those, with an `old -> new` line and no
     question: neither changes a file's date. A new frequency does not move the next review.
-  - `--description`, `--frequency` and `--next-review` may be given together, in any combination (item 59, asked for
-    by the person on 2026-12-07); `--fired` only alone, refused with any of them. Each changes only its own value,
-    with an `old -> new` line for each that changes (one already at the value given is not shown; none: Unchanged).
-    It asks only when `--next-review` takes back a fire, and then the other changes are part of that question. The
-    whole change is one transaction, so one snapshot and one publish, each field still its own trigger change and
-    its own journal setting.
-  - The frequency is shown as `frequency` (in `set`'s output and `info`), but keeps its name inside: the `review`
-    column and change kind, and the journal settings `:review` and `:next` (a journal another build reads too).
+  - `--description`, `--frequency` and `--next-review` may be given together, in any combination; `--fired` only
+    alone, refused with any of them. Each changes only its own value, with an `old -> new` line for each that changes
+    (one already at the value given is not shown; none: Unchanged). It asks only when `--next-review` takes back a
+    fire, and then the other changes are part of that question. The whole change is one transaction, so one snapshot
+    and one publish, each field still its own trigger change and its own journal setting.
+  - The frequency is labelled `frequency` where it has a label (`set`'s `old -> new` line, `info`'s line for
+    devices that disagree), and worded `every 3m` beside the next review (`add`'s outcome, `info`), but keeps its
+    name inside: the `review` column and change kind, and the journal settings `:review` and `:next` (a journal
+    another build reads too).
   - `info NAME` shows its fields and every file using it (cell, retention, until, path), cut at 10 in a terminal with
     "… N more", all when piped, as `filo retention info` does.
   - `rename OLD NEW`: into a new name a rename (everything goes with it); into an existing trigger a merge, for a
