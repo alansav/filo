@@ -1,6 +1,7 @@
 package duplicates
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io/fs"
@@ -16,6 +17,7 @@ import (
 	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/sheet"
 	"github.com/alansav/filo/internal/store"
+	"github.com/alansav/filo/internal/tags"
 )
 
 // JobState is what filo duplicates apply FILE does with a group of the CSV.
@@ -46,6 +48,9 @@ type Job struct {
 	Gone         []GoneCopy           // copies gone since the export: reported and ignored
 	Records      bool                 // the copies kept are to be stored as a set of records
 	Roots        []string             // the roots of its copies
+	// Takes: for each copy kept (by file id), the tags the copies to delete have that it lacks, which it takes as
+	// they are deleted (docs/design/duplicates.md, "Tags of a deleted copy"); a copy that takes none is left out.
+	Takes map[int64][]tags.Tag
 }
 
 // GoneCopy is a copy gone since the export.
@@ -90,6 +95,9 @@ func Check(ctx context.Context, s *store.Store, parsed Parsed) (Checked, error) 
 		return c, err
 	}
 	c.Jobs = checkGroups(plans, copies, rootChecker(roots))
+	if err := addTakes(ctx, s, c.Jobs); err != nil {
+		return c, err
+	}
 	var targets []string
 	for _, j := range c.Jobs {
 		if j.State == JobDelete {
@@ -100,6 +108,69 @@ func Check(ctx context.Context, s *store.Store, parsed Parsed) (Checked, error) 
 	}
 	c.Links, err = s.SymlinksTo(ctx, targets)
 	return c, err
+}
+
+// addTakes works out, for each group to delete from, the tags each copy kept will take from the copies deleted.
+func addTakes(ctx context.Context, s *store.Store, jobs []*Job) error {
+	var ids []int64
+	for _, j := range jobs {
+		if j.State == JobDelete {
+			for _, c := range slices.Concat(j.Keep, j.Delete) {
+				ids = append(ids, c.FileID)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	tagsOf, err := s.FileTags(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for _, j := range jobs {
+		if j.State == JobDelete {
+			j.Takes = takes(j.Keep, j.Delete, tagsOf)
+		}
+	}
+	return nil
+}
+
+// takes is, for each copy in keep, the tags of the copies in del that it lacks (in any case): their union, each once,
+// in the order filo tags lists them. A copy that takes none is left out; nil if none takes any.
+func takes(keep, del []store.ExportedCopy, tagsOf map[int64][]tags.Tag) map[int64][]tags.Tag {
+	var out map[int64][]tags.Tag
+	for _, k := range keep {
+		var add []tags.Tag
+		for _, d := range del {
+			for _, t := range tagsOf[d.FileID] {
+				if d.FileID == k.FileID || slices.ContainsFunc(tagsOf[k.FileID], t.Same) ||
+					slices.ContainsFunc(add, t.Same) {
+					continue
+				}
+				add = append(add, t)
+			}
+		}
+		if len(add) == 0 {
+			continue
+		}
+		slices.SortFunc(add, func(a, b tags.Tag) int {
+			return cmp.Or(strings.Compare(a.Key, b.Key), strings.Compare(a.Folded(), b.Folded()))
+		})
+		if out == nil {
+			out = map[int64][]tags.Tag{}
+		}
+		out[k.FileID] = add
+	}
+	return out
+}
+
+// heirs is the copies kept of a group, which each copy deleted gives its tags to.
+func heirs(keep []store.ExportedCopy) []store.Heir {
+	out := make([]store.Heir, len(keep))
+	for i, k := range keep {
+		out[i] = store.Heir{FileID: k.FileID, RootID: k.RootID, Path: k.Path}
+	}
+	return out
 }
 
 // Count counts the groups in state st.
@@ -479,7 +550,8 @@ type Skip struct {
 
 // CarryOut does one group of state JobDelete or JobRecord (step 4): a content always or a set of records is stored;
 // copies are deleted only after a kept copy is found on disk (never the last copy), each through d's check at the
-// moment of deleting. now is the clock the decisions stored are dated with.
+// moment of deleting; each copy deleted gives its tags to the copies kept (store.Heir) as its deletion is recorded.
+// now is the clock the decisions stored are dated with.
 func CarryOut(ctx context.Context, s *store.Store, d *dispose.Disposer, j *Job, now func() time.Time) (Result, error) {
 	var res Result
 	if j.Always {
@@ -511,6 +583,7 @@ func CarryOut(ctx context.Context, s *store.Store, d *dispose.Disposer, j *Job, 
 		}
 	}
 	for _, c := range j.Delete {
+		c.Heirs = heirs(j.Keep)
 		o, err := d.DeleteDuplicate(ctx, c.Candidate, kept)
 		if o.Deleted {
 			res.Deleted++

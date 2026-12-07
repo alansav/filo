@@ -12,6 +12,7 @@ import (
 	"github.com/alansav/filo/internal/fsid"
 	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/store"
+	"github.com/alansav/filo/internal/tags"
 )
 
 // TestCheckGroups: a decided group checked against the disk (step 2): what it will do, or why it is left alone. The
@@ -282,5 +283,72 @@ func TestReasonPaths(t *testing.T) {
 		{Path: next.Path{Root: dir, Rel: "y"}, IsPath: true}, {Text: ": no longer at this path)"}}
 	if kept != nil || err != nil || !slices.Equal(why.Parts(), want) {
 		t.Errorf("findKept = %v, %v, parts %+v; want %+v", kept, err, why.Parts(), want)
+	}
+}
+
+// TestTakes: each copy kept takes the tags of the copies to delete that it lacks, in any case: their union, each once,
+// in the order filo tags lists them (docs/design/duplicates.md, "Tags of a deleted copy").
+func TestTakes(t *testing.T) {
+	cp := func(id int64) store.ExportedCopy {
+		return store.ExportedCopy{Candidate: store.Candidate{FileItem: store.FileItem{FileID: id}}}
+	}
+	tg := func(s ...string) []tags.Tag {
+		var out []tags.Tag
+		for _, x := range s {
+			v, err := tags.Parse(x)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, v)
+		}
+		return out
+	}
+	tests := []struct {
+		name      string
+		keep, del []int64
+		tagsOf    map[int64][]tags.Tag
+		want      map[int64]string
+	}{
+		{"no tags", []int64{1}, []int64{2}, nil, nil},
+		{"the copy kept has them all, in another case", []int64{1}, []int64{2},
+			map[int64][]tags.Tag{1: tg("Urgent", "type:bill"), 2: tg("urgent", "type:Bill")}, nil},
+		{"the union of the copies deleted, each once, in order", []int64{1}, []int64{2, 3},
+			map[int64][]tags.Tag{1: tg("type:bill"), 2: tg("year:2024", "urgent"), 3: tg("Urgent", "type:invoice")},
+			map[int64]string{1: "urgent; type:invoice; year:2024"}},
+		{"each copy kept, of a set of records", []int64{1, 2}, []int64{3},
+			map[int64][]tags.Tag{2: tg("urgent"), 3: tg("urgent", "tax")},
+			map[int64]string{1: "tax; urgent", 2: "tax"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var keep, del []store.ExportedCopy
+			for _, id := range tt.keep {
+				keep = append(keep, cp(id))
+			}
+			for _, id := range tt.del {
+				del = append(del, cp(id))
+			}
+			got := map[int64]string{}
+			for id, ts := range takes(keep, del, tt.tagsOf) {
+				var names []string
+				for _, x := range ts {
+					names = append(names, x.String())
+				}
+				got[id] = strings.Join(names, "; ")
+			}
+			if len(got) != len(tt.want) {
+				t.Fatalf("takes = %v, want %v", got, tt.want)
+			}
+			for id, w := range tt.want {
+				if got[id] != w {
+					t.Errorf("copy %d takes %q, want %q", id, got[id], w)
+				}
+			}
+		})
+	}
+	h := heirs([]store.ExportedCopy{{Candidate: store.Candidate{FileItem: store.FileItem{FileID: 4, Path: "a/x"},
+		RootID: 2}}})
+	if want := []store.Heir{{FileID: 4, RootID: 2, Path: "a/x"}}; !slices.Equal(h, want) {
+		t.Errorf("heirs = %+v, want %+v", h, want)
 	}
 }
