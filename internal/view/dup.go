@@ -9,6 +9,7 @@ type Copy struct {
 	Note      string
 	Symlinks  []string
 	Links     []string // other paths of the same file (hard links), relative to its root: one copy, shown under it
+	Takes     []string // the tags a copy kept takes from the copies deleted, as typed (key:value or bare)
 }
 
 // DupGroup is a duplicate group as shown before deleting: its name and size, the copies kept and the copies to
@@ -50,6 +51,9 @@ func (r *Renderer) Dup(g DupGroup) {
 		for _, l := range c.Symlinks {
 			r.write(spaces(15), plain(r.arrow()+" the symlink "), name(r.Tilde(l)), plain(" points here and would break"))
 		}
+		if len(c.Takes) > 0 {
+			r.write(spaces(15), plain(r.arrow()+" "), plain(takesText(c.Takes)))
+		}
 	}
 	for _, c := range g.Keep {
 		line("keep", green, c)
@@ -85,3 +89,13 @@ func (r *Renderer) Dups(groups []DupGroup, max int) {
 
 // arrow is "↳" in colour, "->" plain.
 func (r *Renderer) arrow() string { return r.pick("↳", "->") }
+
+// takesText is the line under a copy kept that takes tags: "takes the tags urgent; type:bill from the copies deleted"
+// (docs/design/duplicates.md, "Tags of a deleted copy").
+func takesText(tags []string) string {
+	word := "tags"
+	if len(tags) == 1 {
+		word = "tag"
+	}
+	return "takes the " + word + " " + strings.Join(tags, "; ") + " from the copies deleted"
+}

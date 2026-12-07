@@ -38,3 +38,7 @@ filo tags rename OLD NEW [-y] [--dry-run]
 Flags
   -y, --yes                rename: merge without asking
   --dry-run                rename: show what would change, and change nothing
+
+  To give files a tag or take one away, filo tag FILE... TAG... and filo untag
+  FILE... TAG... (filo help tag); many files at once with filo export and filo
+  update.

@@ -38,8 +38,8 @@ func TestFilesCSVTrigger(t *testing.T) {
 	// The export shows the cells, and after NAME for the waiting file with no retention.
 	again := filepath.Join(work, "again.csv")
 	filo(ExitOK, "", false, "export", "-o", again, "--no-scan")
-	ct.contains("export", string(mustRead(t, again)), ",,,,car-sold,after car-sold,,\n",
-		",2026-09-02,,,1y after car-sold,after car-sold,")
+	ct.contains("export", string(mustRead(t, again)), ",,ideas.txt,,,,car-sold,", ",5,after car-sold,",
+		",2026-09-02,2026-09-02 Acme Energy Bill.pdf,,", ",,1y after car-sold,")
 
 	// The same CSV again changes nothing; a blank cell is asked about, then removes the trigger.
 	ct.contains("again", filo(ExitOK, "", false, "update", again).stdout, "3 rows unchanged")
@@ -49,8 +49,8 @@ func TestFilesCSVTrigger(t *testing.T) {
 		"car-sold", "Apply the update? Nothing is recorded otherwise.", "[ok] 1 file had its trigger removed")
 	third := filepath.Join(work, "third.csv")
 	filo(ExitOK, "", false, "export", "-o", third, "--no-scan")
-	ct.contains("export after the removal", string(mustRead(t, third)), "/notes,ideas.txt,\"=HYPERLINK(", linkTail("/notes/ideas.txt")+"5,")
-	ct.lacks("export after the removal", string(mustRead(t, third)), ",,,,car-sold,after car-sold,,\n")
+	ct.contains("export after the removal", string(mustRead(t, third)), linkTail("/notes/ideas.txt")+",ideas.txt,", "/notes,")
+	ct.lacks("export after the removal", string(mustRead(t, third)), ",,ideas.txt,,,,car-sold,")
 }
 
 // TestNowPastTrigger: the files an update or filo file set left past their date show a trigger column only when one

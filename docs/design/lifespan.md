@@ -68,13 +68,20 @@ the register and the CSV file the user names; they never touch the files, except
     lstats, and hashes nothing. Every cheaper test misses something: a directory's mtime changes when a file in it is
     added, removed or renamed, but not when a file is edited in place; "scanned a few minutes ago" is a guess that
     leaves out a file saved since, unnoticed; watching the disk needs a process running all the time.
-- **Columns**, in order: `id` (file row ID), `export` (export ID, see "An export ID names its device" below), `directory` (absolute), `name`, `link`
-  (opens the file; display only, see [Retention CSV columns](retention-csv-columns.md)), `size` (bytes), `modified` (local time; a cue to when the file was last worked on), `file_date`, `covers` (see [The dates a
-  file covers](covers.md)), `retention`, `trigger`
-  (see [Triggers](triggers.md)), `keep_until` (see [Retention CSV columns](retention-csv-columns.md)), `tags` (see
-  [Tags](tags.md)), `conflict` (what devices sharing the file disagree on: `date`, `covers`, `retention`, `trigger`, `tags`;
-  blank for nothing; never read back: see [Sharing decisions between devices](sharing.md)). The name is a column of
-  its own because file names often carry dates. Left out on
+- **Columns**, in order: `conflict` (what devices sharing the file disagree on: `date`, `covers`, `retention`,
+  `trigger`, `tags`; blank for nothing; never read back: see [Sharing decisions between devices](sharing.md)), `link`
+  (opens the file; display only, see [Retention CSV columns](retention-csv-columns.md)), `file_date`, `name`,
+  `retention`, `tags` (see [Tags](tags.md)), `covers` (see [The dates a file covers](covers.md)), `trigger` (see
+  [Triggers](triggers.md)), `directory` (absolute), `modified` (local time; a cue to when the file was last worked
+  on), `size` (bytes), `keep_until` (see [Retention CSV columns](retention-csv-columns.md)), `export` (export ID, see
+  "An export ID names its device" below), `id` (file row ID). The name is a column of
+  its own because file names often carry dates. **The order is for filling the rows in** (decided with the person,
+  2026-12-07): a conflict first, rare and the thing to fix on its row (words, not a mark: `!` already means a
+  suggested `file_date`); the link, to open the file; then the cells typed on almost every row in the order they are
+  decided, `file_date` (next to the name it is often read from), `retention` (counted from it) and `tags`; then the
+  ones typed now and then, `covers`, `trigger` and `directory` (changed only to move the file, and long); then what
+  is only read, `modified`, `size` and `keep_until` (the end the retention gives, and when the file is next looked
+  at); and last the two cells nobody touches, `export` and `id`. Left out on
   purpose: a reason (one purpose only), an action (a delete column in a spreadsheet is unsafe: a one-column sort or a
   fill-down puts it on the wrong rows), and creation or first-seen dates (not reliable: many filesystems do not record a
   birth time, and a copy, restore or sync resets it). `filo update` finds columns by header name and reads `id`,

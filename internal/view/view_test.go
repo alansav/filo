@@ -177,6 +177,17 @@ func TestDup(t *testing.T) {
 				"    m . 1 B each\n" +
 				"      keep     no other copy is left\n" +
 				"      delete   m\n"},
+		{"a copy kept takes tags", DupGroup{Name: "m", Each: "1 B",
+			Keep: []Copy{{Root: "/home/u/Documents", Rel: "a/m", Takes: []string{"type:bill", "urgent"}},
+				{Root: "/home/u/Documents", Rel: "b/m", Takes: []string{"urgent"}}},
+			Delete: []Copy{{Root: "/home/u/Documents", Rel: "c/m"}}},
+			"" +
+				"    m . 1 B each\n" +
+				"      keep     a/m\n" +
+				"               -> takes the tags type:bill; urgent from the copies deleted\n" +
+				"      keep     b/m\n" +
+				"               -> takes the tag urgent from the copies deleted\n" +
+				"      delete   c/m\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -188,6 +199,17 @@ func TestDup(t *testing.T) {
 				t.Errorf("got\n%s\nwant\n%s", b.String(), tt.want)
 			}
 		})
+	}
+}
+
+// TestItemTakes: under a kept copy in a select-mode item, the tags it takes; nothing when it takes none.
+func TestItemTakes(t *testing.T) {
+	r, b := plainView()
+	r.ItemTakes(nil)
+	r.ItemTakes([]string{"type:bill", "urgent"})
+	want := "                   -> takes the tags type:bill; urgent from the copies deleted\n"
+	if b.String() != want {
+		t.Errorf("got %q, want %q", b.String(), want)
 	}
 }
 
@@ -292,13 +314,15 @@ func TestRichDiffersOnlyInMarkers(t *testing.T) {
 		r.Files(FileList{Columns: []Column{{Header: "until"}}, Rows: []FileRow{
 			{Root: "/home/u/Documents", Rel: "a", Cells: []string{"2025-01-01"}},
 			{Root: "/home/u/Documents", Rel: "b", Cells: []string{"2025-01-02"}}}, Max: 1, More: "files"})
-		r.Dup(DupGroup{Name: "m", Each: "1 B", Keep: []Copy{{Root: "/home/u/Documents", Rel: "x"}},
+		r.Dup(DupGroup{Name: "m", Each: "1 B", Keep: []Copy{{Root: "/home/u/Documents", Rel: "x", Takes: []string{"a"}}},
 			Delete: []Copy{{Root: "/home/u/Documents", Rel: "y", Symlinks: []string{"/home/u/l"}}}})
 		r.Count(Done, "1 done")
 		r.Count(Neutral, "1 left")
 		r.Note(Attention, "look")
 		r.Problems("Skipped", Attention, []Problem{{Root: "/home/u/Documents", Rel: "z", Reason: Says("changed")}})
 		r.Item(1, 2, "past its retention", "1 B")
+		r.ItemPath("keep", "/home/u/Documents", "x", "")
+		r.ItemTakes([]string{"urgent"})
 		r.ItemPath("delete", "/home/u/Documents", "z", "")
 		r.Result(Done, "deleted")
 	}

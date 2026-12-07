@@ -28,7 +28,8 @@ func TestFilesCSVCovers(t *testing.T) {
 
 	again := filepath.Join(work, "again.csv")
 	filo(ExitOK, "", false, "export", "-o", again, "--no-scan")
-	ct.contains("export", string(mustRead(t, again)), "/notes,ideas.txt,\"=HYPERLINK(", linkTail("/notes/ideas.txt")+"5,", ",2026-10,,,,", ",2026-12-06..,1y,,in force,")
+	ct.contains("export", string(mustRead(t, again)), linkTail("/notes/ideas.txt")+",ideas.txt,,,2026-10,,", "/notes,",
+		oct+",1y,,2026-12-06..,,", ",12,in force,")
 	ct.contains("again", filo(ExitOK, "", false, "update", again).stdout, "3 rows unchanged")
 
 	// A blank cell is asked about, then clears the cover.
@@ -64,7 +65,7 @@ func TestCoversSharedThroughTheCommands(t *testing.T) {
 		"2026-12-14..")
 	csv := filepath.Join(a.work, "all.csv")
 	a.filo(ExitOK, "", false, "export", "-o", csv)
-	a.contains("a's export", string(mustRead(t, csv)), ",policy.pdf,", ",covers\n")
+	a.contains("a's export", string(mustRead(t, csv)), ",policy.pdf,", "\ncovers,\"=HYPERLINK(")
 	a.contains("a's report", a.filo(ExitOK, "", false, "report").stdout, "1 decision in conflict")
 	a.contains("a's info", a.filo(ExitOK, "", false, "info", a.in("Sync/policy.pdf")).stdout,
 		"devices disagree", "2026-12-14..2027-12-13", "2026-12-14..", "in conflict")

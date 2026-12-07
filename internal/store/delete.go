@@ -5,7 +5,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+
+	"github.com/alansav/filo/internal/tags"
 )
 
 // Event kinds shared with other packages: what a delete run records (besides 'changed' and 'error'), and the scan's
@@ -30,6 +33,15 @@ type Candidate struct {
 	LinkTarget   string // symlinks
 	ReviewedHash string // the content its retention was set on (for a duplicate copy: the content exported)
 	DuplicateOf  string // a duplicate copy being deleted: the copy kept, absolute; "" otherwise
+	// Heirs: a duplicate copy being deleted: every copy kept in its group, which takes its tags as it is deleted
+	// (docs/design/duplicates.md, "Tags of a deleted copy").
+	Heirs []Heir
+}
+
+// Heir is a copy kept by filo duplicates apply, which takes the tags of the copies deleted in its group.
+type Heir struct {
+	FileID, RootID int64
+	Path           string // relative to its root
 }
 
 // Candidates returns the deletion candidates under the filter, ordered by root and path. today is the local date.
@@ -68,10 +80,11 @@ func (s *Store) Candidates(ctx context.Context, today string, f Filter) ([]Candi
 // happens, so an interrupted run leaves an accurate record. In each root it touches, the run is recorded as a scan of
 // kind 'delete', which the deleted files' paths are closed at and the run's events belong to. Finish closes those.
 type DeleteRun struct {
-	s       *Store
-	started time.Time
-	roots   map[int64]*runRoot
-	deleted []int64 // the files the run deleted, for RemoveSpentTriggers
+	s        *Store
+	started  time.Time
+	roots    map[int64]*runRoot
+	deleted  []int64        // the files the run deleted, for RemoveSpentTriggers
+	tookTags map[int64]bool // the copies kept that took tags from a copy deleted
 }
 
 type runRoot struct {
@@ -81,7 +94,7 @@ type runRoot struct {
 
 // BeginDeleteRun starts recording a delete run. Nothing is written until the first outcome.
 func (s *Store) BeginDeleteRun(started time.Time) *DeleteRun {
-	return &DeleteRun{s: s, started: started, roots: map[int64]*runRoot{}}
+	return &DeleteRun{s: s, started: started, roots: map[int64]*runRoot{}, tookTags: map[int64]bool{}}
 }
 
 // root returns the run's record in a root, creating its scan row on first use.
@@ -131,9 +144,16 @@ func insertEvent(ctx context.Context, tx *sql.Tx, scanID int64, kind string, fil
 }
 
 // Deleted records that c was deleted at now: the file is marked deleted, its path closed and a deleted event
-// recorded. The row stays, with its last path, hash, size and retention: it is the history of what filo deleted.
+// recorded. The row stays, with its last path, hash, size and retention: it is the history of what filo deleted. Each
+// of c's heirs takes the tags of c's that it lacks, in the same transaction (see heirsTakeTags).
 func (r *DeleteRun) Deleted(ctx context.Context, c Candidate, now time.Time) error {
+	var took []int64
+	made := map[int64]int64{} // the run's scans made in the heirs' roots, kept only once committed
 	_, err := r.record(ctx, c, func(tx *sql.Tx, scanID int64) error {
+		var err error
+		if took, err = r.heirsTakeTags(ctx, tx, c, now, made); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE files SET deleted_utc = ? WHERE id = ? AND deleted_utc IS NULL`,
 			utc(now), c.FileID); err != nil {
 			return err
@@ -159,8 +179,96 @@ func (r *DeleteRun) Deleted(ctx context.Context, c Candidate, now time.Time) err
 		return fmt.Errorf("record the deletion of %s: %w", c.AbsPath(), err)
 	}
 	r.deleted = append(r.deleted, c.FileID)
+	for rootID, scanID := range made {
+		r.roots[rootID] = &runRoot{scanID: scanID}
+	}
+	for _, id := range took {
+		r.tookTags[id] = true
+	}
 	return nil
 }
+
+// heirsTakeTags gives each of c's heirs that filo has not deleted every tag of c's it lacks (in any case), with c's
+// spelling, recorded as a change by filo duplicates apply (so it goes to the journal as one by filo tag would) and as
+// a took-tags event on the heir naming the tags and c. A once key's second value or a value its list lacks is added
+// all the same, for filo tags to report (docs/design/duplicates.md, "Tags of a deleted copy"). It returns the heirs
+// that took a tag.
+func (r *DeleteRun) heirsTakeTags(ctx context.Context, tx *sql.Tx, c Candidate, now time.Time,
+	made map[int64]int64) ([]int64, error) {
+	if len(c.Heirs) == 0 {
+		return nil, nil
+	}
+	ts, err := queryAll(ctx, tx, func(rows *sql.Rows) (tags.Tag, error) {
+		var t tags.Tag
+		return t, rows.Scan(&t.Key, &t.Value)
+	}, `SELECT key, value FROM tags WHERE file_id = ? ORDER BY key, folded`, c.FileID)
+	if err != nil || len(ts) == 0 {
+		return nil, err
+	}
+	keys := keysOf(ts)
+	if err := dropStaleKeys(ctx, tx, keys); err != nil {
+		return nil, err
+	}
+	var took []int64
+	for _, h := range c.Heirs {
+		var live bool
+		if err := tx.QueryRowContext(ctx, `SELECT deleted_utc IS NULL FROM files WHERE id = ?`, h.FileID).
+			Scan(&live); err != nil {
+			return nil, fmt.Errorf("read the copy kept %d: %w", h.FileID, err)
+		}
+		if !live || h.FileID == c.FileID {
+			continue
+		}
+		var names []string
+		for _, t := range ts {
+			added, err := addTag(ctx, tx, h.FileID, t, tagByDuplicates, now)
+			if err != nil {
+				return nil, err
+			}
+			if added {
+				names = append(names, t.String())
+			}
+		}
+		if len(names) == 0 {
+			continue
+		}
+		scanID, err := r.rootIn(ctx, tx, h.RootID, made)
+		if err != nil {
+			return nil, err
+		}
+		if err := insertEvent(ctx, tx, scanID, EventCopyTags, h.FileID, h.Path,
+			"took the tags of the copy deleted, "+c.AbsPath()+": "+strings.Join(names, "; ")); err != nil {
+			return nil, err
+		}
+		took = append(took, h.FileID)
+	}
+	return took, settleKeys(ctx, tx, keys, now)
+}
+
+// rootIn is the run's scan in a root, made in tx if the run has none there yet (and noted in made, for the caller
+// to keep once tx is committed): a write outside tx would wait for it.
+func (r *DeleteRun) rootIn(ctx context.Context, tx *sql.Tx, rootID int64, made map[int64]int64) (int64, error) {
+	if rr, ok := r.roots[rootID]; ok {
+		return rr.scanID, nil
+	}
+	if id, ok := made[rootID]; ok {
+		return id, nil
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO scans (started_utc, root_id, kind) VALUES (?, ?, 'delete')`,
+		utc(r.started), rootID)
+	if err != nil {
+		return 0, fmt.Errorf("record delete run: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	made[rootID] = id
+	return id, nil
+}
+
+// TookTags is how many copies kept took tags from the copies the run deleted.
+func (r *DeleteRun) TookTags() int { return len(r.tookTags) }
 
 // Changed records that c's content was found changed when it was re-read: its new properties are stored as a scan
 // would store them, so it needs a new retention.

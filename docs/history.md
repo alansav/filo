@@ -1865,3 +1865,42 @@ Built on branch `export-links` on 2026-12-06, in one slice, reviewed once at the
   `TestFileCells`, the duplicates `TestWriteCSV` link cells, and the link cells in the end-to-end exports (files,
   covers, triggers, duplicates). Tested on Linux only; the `,` separator and the directory link were not checked
   again in Calc after the review.
+
+## CSV columns and a deleted copy's tags: how item 58 was built
+
+Found in use and agreed with the person on 2026-12-07, in a design session; built at once as item 58, never on the
+roadmap (it took the free third place of Next three). Four changes: the combined CSV's columns in the order they are
+filled in (`conflict, link, file_date, name, retention, tags, covers, trigger, directory, modified, size, keep_until,
+export, id`); the duplicates CSV's in the order a copy is chosen (`group, copies, action, link, directory, name,
+keep_until, modified, size, export, id`, with `file_date`, `retention` and `trigger` dropped: `keep_until` shows
+which copy lasts longest); a copy `filo duplicates apply` deletes gives its tags to every copy kept in its group (the
+person's call, since the duplicates CSV shows no tags); and `filo help tags` points to `filo tag` and `filo untag`.
+Two more points of the same session, on `filo triggers set`'s flags, are a separate item, not on this branch.
+
+Built on branch `csv-columns` on 2026-12-07, in four slices, reviewed once at the end (medium):
+
+- **Design**: `lifespan.md` ("Columns"), `retention-csv-columns.md`, `tags.md` and `duplicates.md` ("Tags of a
+  deleted copy").
+- **Slice 1**: the store (a candidate's heirs; the tags added in the deletion's own transaction, recorded as a
+  change by `duplicates apply` so the journal publishes them, with a `took tags` event on the kept copy in the run's
+  scan of its root, made inside the transaction); `internal/duplicates` (the tags each kept copy takes, from the
+  check, and the heirs set when the deletion is carried out).
+- **Slice 2**: the view (the `-> takes the tags ... from the copies deleted` line under a kept copy, bare tags first
+  as `filo tags` orders them) and the CLI (the line in the list, `--dry-run` and select mode; the count in the
+  result; the help; end-to-end tests including the journal). The took-tags event is left out of `filo report`'s
+  recent events, as a scan's copy events are.
+- **Slice 3**: `sheet.FileCells` returns the cells by name, so each CSV places them; the combined CSV's new order
+  (its header now whole in one place); the duplicates CSV's. Telling a duplicates CSV from a combined one is
+  unchanged (a duplicates CSV has `group` and `action`, and no `retention`).
+- **Slice 4**: the after paragraph of `filo help tags` (help text only, not in the design).
+- **Review findings**, fixed: the design's and the view comments' example of the takes line listed `type:bill`
+  before `urgent`, not as printed; the tags schema comment did not name the `duplicates apply` command. Left as they
+  are, with the person: a failure giving the tags after the copy is gone from disk undoes the deletion's record (as
+  any failure recording it does, reported, the next scan finding the copy missing; the same transaction is the
+  design, so only a copy deleted gives its tags); every copy kept takes the tags, even one of a set of records
+  changed since the export (the design's "every copy kept"; a kept copy only gains tags); the preview can show tags
+  a copy skipped at the last moment never gives (as the deletions it lists; the result counts what was done).
+- **Tests**: `TestDeletedCopyGivesItsTags` (store), `TestTakes` (duplicates), `TestItemTakes` (view),
+  `TestDuplicatesApplyGivesTags` and `TestDuplicatesApplyTagsGoThroughTheJournal` (end to end), and the expected
+  CSVs, headers and cells by position of the exports changed for the new orders. Tested on Linux only; the new
+  column orders were not opened in a spreadsheet.

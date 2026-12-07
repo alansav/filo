@@ -15,10 +15,13 @@ const (
 	tagByTag   = "tag"
 	tagByUntag = "untag"
 	tagByScan  = "scan" // a new file took its copies' tags
+	// tagByDuplicates: a copy kept took the tags of a copy filo duplicates apply deleted.
+	tagByDuplicates = "duplicates apply"
 )
 
 // EventCopyTags is a scan's note that a new file took the tags of copies whose tags differed (docs/design/tags.md,
-// "A copy keeps the tags"): its detail names the tags it took.
+// "A copy keeps the tags"), or a delete run's that a copy kept took the tags of a copy deleted
+// (docs/design/duplicates.md, "Tags of a deleted copy"): its detail names the tags it took.
 const EventCopyTags = "copy_tags"
 
 // FileTags returns the tags of each of the given files that has any, in the order filo tags lists them: bare tags

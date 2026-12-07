@@ -256,8 +256,8 @@ var commandHelps = map[string]commandHelp{
 				"written inside a git repository (a directory holding .git, there or above it), where it could be " +
 				"committed by mistake, or inside a synced directory (one with a journal: filo help journal), where " +
 				"it is copied to every device that shares it, unless --in-git or --in-synced allows that place. A " +
-				"directory a sync service shares but nobody marked for Filo is not known as one. Columns: id, export, directory, name, link, size, modified, file_date, covers, " +
-				"retention, trigger, keep_until, tags, conflict (link opens the file in a spreadsheet that evaluates " +
+				"directory a sync service shares but nobody marked for Filo is not known as one. Columns: conflict, link, file_date, name, retention, tags, " +
+				"covers, trigger, directory, modified, size, keep_until, export, id (link opens the file in a spreadsheet that evaluates " +
 				"formulas, or its directory if the file could run; it is never read back). " +
 				"Fill in retention in a spreadsheet (a period such as 7y counted from file_date, a date, forever, or " +
 				"a policy name: filo help retention), a trigger to keep the file until an event or for a period " +
@@ -348,8 +348,8 @@ var commandHelps = map[string]commandHelp{
 			"export scans every root first, then writes each duplicate group (two or more copies of the same " +
 				"content; hard links to one file are one copy) with a copy under DIR (or under every root), with all " +
 				"its copies, as CSV to FILE, as filo export does (filo help export: replacing FILE, git repositories " +
-				"and synced directories). Columns: id, export, group, copies, directory, name, link, size, modified, " +
-				"file_date, retention, trigger, keep_until, action (link opens the copy, or its directory if it could run). In each group you decide on, write keep for the copy to " +
+				"and synced directories). Columns: group, copies, action, link, directory, name, keep_until, " +
+				"modified, size, export, id (link opens the copy, or its directory if it could run). In each group you decide on, write keep for the copy to " +
 				"keep and delete for the rest (or k and d); keep on two or more copies keeps them as separate files, " +
 				"each with its own retention; always on every row means the content belongs everywhere. A group left " +
 				"blank is left alone.",
@@ -359,7 +359,8 @@ var commandHelps = map[string]commandHelp{
 				"files kept as separate files) and what it won't touch, then asks: yes, select group by group, list, or no [y/s/l/N]. A " +
 				"copy is deleted only while a copy kept is still there with the same content, and only if a copy " +
 				"kept lasts at least as long (its keep_until; a copy waiting for a trigger lasts as long as it may, " +
-				"and a kept one only by its retention, unless both wait for the same trigger). A CSV can be edited " +
+				"and a kept one only by its retention, unless both wait for the same trigger). Each copy deleted " +
+				"gives its tags to the copies kept, shown under each before it asks. A CSV can be edited " +
 				"further and applied again: groups " +
 				"done are reported, and only what is still as exported is acted on. Exit code 1 if the CSV refuses " +
 				"a group. A CSV exported on another device is refused: carry it out there. A fired trigger whose " +
@@ -540,6 +541,10 @@ var commandHelps = map[string]commandHelp{
 		flags: []view.Term{
 			{Name: "-y, --yes", Text: "rename: merge without asking"},
 			{Name: "--dry-run", Text: "rename: show what would change, and change nothing"},
+		},
+		after: []string{
+			"To give files a tag or take one away, filo tag FILE... TAG... and filo untag FILE... TAG... (filo " +
+				"help tag); many files at once with filo export and filo update.",
 		},
 	},
 	"indexes": {

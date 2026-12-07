@@ -40,10 +40,21 @@ rules, the listing before the question and the check at the moment of deleting b
 - **`filo duplicates export [DIR] -o FILE [--no-scan] [--workers N]`** writes every group with at least one copy under DIR, and all of that
   group's copies, also those outside DIR (the copy to keep may live elsewhere), so exports of different directories
   can overlap. One row per copy, groups numbered in order of their first path. Same CSV rules as the combined CSV
-  (byte order mark, formula guard, `-o` required, mode 0600, an existing file replaced only after asking). Columns: `id, export, group, copies,
-  directory, name, link, size, modified, file_date, retention, trigger, keep_until, action`. `copies` is the group's size, so a
-  filtered view shows when copies are hidden. The retention columns are display only, and so is `link`, which opens
-  the copy (see [Retention CSV columns](retention-csv-columns.md)). `export_rows` records each
+  (byte order mark, formula guard, `-o` required, mode 0600, an existing file replaced only after asking). Columns: `group, copies, action, link,
+  directory, name, keep_until, modified, size, export, id`. `copies` is the group's size, so a
+  filtered view shows when copies are hidden. Every column but `action` is display only; `link` opens
+  the copy (see [Retention CSV columns](retention-csv-columns.md)). **The order is for choosing a copy** (decided
+  with the person, 2026-12-07): the group first, since a group is decided as one; `action`, the one cell typed,
+  before the long paths; then what tells copies apart, `directory` before `name` (copies often share a name, and
+  where a copy lives is what is chosen between); `keep_until`, which shows which copy lasts longest, so a group the
+  retention rule (below) would refuse is seen before it is run, and a copy with none is the natural one to delete;
+  then `modified`, and `size`, the same on every row of a group (worth sorting by, to do the big groups first);
+  `export` and `id` last, as in the combined CSV. Left out: `file_date`, `retention` and `trigger`, which
+  `keep_until` sums up (it is worked out from them, `forever` or `after NAME` included), and `tags`, which this CSV
+  cannot change, so a copy's tags go to the copy kept instead (see "Tags of a deleted copy" below). The name stays a
+  column of its own, never the link's label: a name is untrusted text, and the link cell is a formula Filo writes
+  whole; a spreadsheet that shows the formula as text would hide the name; and a long name may pass what a
+  spreadsheet takes in a formula. `export_rows` records each
   row's hash, group and path. **A scan first**, of every root, not only DIR, since a group's copies can be anywhere;
   `--no-scan` skips it (see [Lifespan](lifespan.md), "A scan first"). The `action` cell is blank, except `keep` on a
   copy that is one of a set of records (a new copy of records is exported with them: `delete` it, or `keep` it to join
@@ -113,7 +124,7 @@ rules, the listing before the question and the check at the moment of deleting b
      deleting. A copy moved without a scan since is not at its path, so it reads as gone, as above; one whose move
      a scan saw skips its group ("moved since the export"). A copy to delete with another hard link skips its group.
   3. List, under the Terminal output rules: "Will delete" (per group, `keep` and `delete` lines, symlinks that would
-     break), "Will record" (contents always, sets of records), "Won't touch" (each refused or skipped group with its
+     break, and under a kept copy the tags it will take from the copies deleted, below), "Will record" (contents always, sets of records), "Won't touch" (each refused or skipped group with its
      line and reason; groups not decided as a count), and ask once: `Delete 9 copies and record 2 decisions?
      [y/s/l/N]`. `s` goes group by group (`d do it · s skip · q quit`); `-y` does all of it without asking; without a
      terminal nothing is done and one line says so.
@@ -138,6 +149,23 @@ rules, the listing before the question and the check at the moment of deleting b
   never counts as kept. No scan is needed beforehand: a stale register means skips with "run filo scan", never a wrong
   deletion. The `deleted` event says which copy was kept, and a symlink in the register that points at a copy deleted
   is named in the list, since it would break.
+- **Tags of a deleted copy** (decided with the person, 2026-12-07). The duplicates CSV shows no tags and cannot
+  change them, so a copy chosen for deletion could otherwise take tags put on it with it, while the copy kept never
+  had them. So each copy `filo duplicates apply` deletes gives its tags to every copy kept in its group (one, or each
+  of a set of records, since any of them may be the one looked for later): the union, as a new copy takes its
+  copies' tags (see [Tags](tags.md), "A copy keeps the tags"), each tag a kept copy does not have yet added to it.
+  - **Shown before it is asked:** in "Will delete", under each kept copy, `-> takes the tags urgent; type:bill from
+    the copies deleted` (only the tags it does not have; the line left out when there are none), the same with
+    `--dry-run`; and in the result, how many kept copies took tags.
+  - **Only from a copy deleted**, at the moment it is: the tags are added in the same register transaction that
+    records the deletion, so a copy skipped at the last moment gives nothing, and a kept copy only ever gains tags.
+    Each tag added is a file decision like one from `filo tag`: an event on the kept copy (`took tags`, with the tags
+    and the copy they came from) and, in a synced directory, a journal line (see [Sharing decisions between
+    devices](sharing.md)).
+  - **Never refused for a tag:** two values of a once-per-file key, or a value that does not fit a list key, are
+    added all the same and reported by `filo tags` as values that do not fit, for the person to resolve, as for a new
+    copy (see [Tags](tags.md), "Tag key definitions"). The person's call: a key's definition is checked when a tag is
+    typed, and a merge or another process may break it, to be reported, not blocked.
 - **`filo duplicates`: what is not counted, and undoing it.** It lists the excluded directories, the contents always
   (with their copies and a few paths) and the sets of records. `filo duplicates include PATH` undoes whichever applies
   ("count this as a duplicate again"): an excluded directory loses its exclusion; a copy of an always content makes

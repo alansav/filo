@@ -349,6 +349,6 @@ func TestTriggersSharedThroughTheCommands(t *testing.T) {
 		"2y after car-sold")
 	csv := filepath.Join(a.work, "all.csv")
 	a.filo(ExitOK, "", false, "export", "-o", csv)
-	a.contains("a's export", string(mustRead(t, csv)), "2y after car-sold,2028-03-01,,trigger\n")
+	a.contains("a's export", string(mustRead(t, csv)), "\ntrigger,\"=HYPERLINK(", ",2y after car-sold,", ",2028-03-01,")
 	a.contains("a's report", a.filo(ExitOK, "", false, "report").stdout, "2 decisions in conflict")
 }

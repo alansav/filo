@@ -158,6 +158,7 @@ groups:
 			r.Item(i+1, len(todo), j.Name, report.Size(j.Size)+" each")
 			for _, c := range j.Keep {
 				r.ItemPath("keep", c.RootPath, c.Path, duplicates.KeepNote(c.Candidate))
+				r.ItemTakes(tagWords(j.Takes[c.FileID]))
 			}
 			for _, c := range j.Delete {
 				r.ItemPath("delete", c.RootPath, c.Path, duplicates.KeepNote(c.Candidate))
@@ -232,6 +233,9 @@ groups:
 	if recorded > 0 {
 		facts = append(facts, "recorded "+view.Plural(int64(recorded), "decision", "decisions"))
 	}
+	if took := run.TookTags(); took > 0 {
+		facts = append(facts, view.Plural(int64(took), "copy kept took tags", "copies kept took tags"))
+	}
 	if len(removed) > 0 {
 		facts = append(facts, "removed "+view.Plural(int64(len(removed)), "empty directory", "empty directories"))
 	}
@@ -298,7 +302,8 @@ func (l *dupList) draw(r *view.Renderer, max int) (cut bool) {
 		}
 		g := view.DupGroup{Name: j.Name, Each: report.Size(j.Size)}
 		for _, c := range j.Keep {
-			g.Keep = append(g.Keep, view.Copy{Root: c.RootPath, Rel: c.Path, Note: duplicates.KeepNote(c.Candidate)})
+			g.Keep = append(g.Keep, view.Copy{Root: c.RootPath, Rel: c.Path, Note: duplicates.KeepNote(c.Candidate),
+				Takes: tagWords(j.Takes[c.FileID])})
 		}
 		for _, c := range j.Delete {
 			g.Delete = append(g.Delete, view.Copy{Root: c.RootPath, Rel: c.Path, Note: duplicates.KeepNote(c.Candidate),
