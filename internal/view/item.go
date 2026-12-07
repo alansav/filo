@@ -31,6 +31,14 @@ func (r *Renderer) ItemPath(word, root, rel, note string) {
 	r.write(spans...)
 }
 
+// ItemTakes writes, under a copy kept in a select-mode item, the tags it takes from the copies deleted:
+// "                   -> takes the tags urgent; type:bill from the copies deleted". Nothing when tags is empty.
+func (r *Renderer) ItemTakes(tags []string) {
+	if len(tags) > 0 {
+		r.write(spaces(19), plain(r.arrow()+" "), plain(takesText(tags)))
+	}
+}
+
 // ResultFile writes what was done with a file under an item: "        ✓ deleted b/contract.pdf", or with a reason
 // after the file. The file is shown as a name (a trailing space as \x20).
 func (r *Renderer) ResultFile(m Mark, what, root, rel string, reason Reason) {

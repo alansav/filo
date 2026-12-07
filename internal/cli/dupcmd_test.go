@@ -2,6 +2,7 @@ package cli
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -149,8 +150,8 @@ func TestDuplicatesGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, rel := range []string{"2020/terms.pdf", "2021/terms.pdf"} { // the link cell follows the name
-		if cell := ",terms.pdf," + csvLink(d.in(rel)) + ","; !strings.Contains(string(exported), cell) {
+	for _, rel := range []string{"2020/terms.pdf", "2021/terms.pdf"} { // the link, then the copy's directory and name
+		if cell := "," + csvLink(d.in(rel)) + "," + filepath.Dir(d.in(rel)) + ",terms.pdf,"; !strings.Contains(string(exported), cell) {
 			t.Errorf("export lacks %q", cell)
 		}
 	}

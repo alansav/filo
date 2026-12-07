@@ -4,8 +4,9 @@ when the file reached the disk. So the combined CSV has a date to count from and
 (Until 2026-11-27 these columns were also a CSV of their own, from `filo export retention`; see [Tags](tags.md), "The
 combined CSV".)
 
-- **Columns**, in order: `id, export, directory, name, link, size, modified, file_date, covers, retention, trigger,
-  keep_until`, then `tags` (`covers`: see [The dates a file covers](covers.md); `trigger`: see [Triggers](triggers.md)).
+- **Columns**, in order: `conflict, link, file_date, name, retention, tags, covers, trigger, directory, modified,
+  size, keep_until, export, id` (why this order: see [Lifespan](lifespan.md), "Columns"; `covers`: see [The dates a
+  file covers](covers.md); `trigger`: see [Triggers](triggers.md)).
   - `link`: **display only**, in every export that lists files (this CSV and the duplicates CSV, see
     [Duplicates](duplicates.md)), always there, with no flag (a column not wanted is easy to delete): one click in
     the spreadsheet opens the file, which makes filling in the rows, and checking copies, easier. The cell is

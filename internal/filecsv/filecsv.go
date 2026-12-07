@@ -20,11 +20,15 @@ import (
 	"github.com/alansav/filo/internal/tagcsv"
 )
 
-// Header is the CSV's columns, in order: retention.Header (the file and its retention), then tags, then conflict
-// (what devices sharing the file disagree on: date, retention, tags; blank for nothing; docs/design/sharing.md). The
-// update finds columns by name, so a spreadsheet may reorder them or add its own; it reads id, export, file_date,
-// covers, retention, trigger and tags, checks that keep_until was left alone, and never reads conflict.
-var Header = append(append([]string{}, retention.Header...), "tags", "conflict")
+// Header is the CSV's columns, in the order they are filled in (docs/design/lifespan.md, "Columns"): conflict (what
+// devices sharing the file disagree on; blank for nothing; docs/design/sharing.md), link (sheet.Link, to open the
+// file), the cells typed on most rows, then those typed now and then, then those only read, and export and id last.
+// The update finds columns by name, so a spreadsheet may reorder them or add its own; it reads id, export,
+// file_date, covers (docs/design/covers.md), retention, trigger (docs/design/triggers.md), tags, and name and
+// directory (to rename or move the file), checks that keep_until (worked out by filo, for display) was left alone,
+// and never reads link or conflict.
+var Header = []string{"conflict", "link", "file_date", "name", "retention", "tags", "covers", "trigger", "directory",
+	"modified", "size", "keep_until", "export", "id"}
 
 // ErrNotFilesCSV means the header lacks the columns the update needs.
 var ErrNotFilesCSV = errors.New("not a filo CSV: the header needs id, export, retention, trigger, tags and covers " +
@@ -107,14 +111,14 @@ func WriteCSV(w io.Writer, dev string, exportID int64, items []store.FilesItem, 
 	}
 	ex := sheet.ExportCell(dev, exportID)
 	for _, it := range items {
-		cells := sheet.FileCells(it.RootPath, it.Path, it.Size, it.MtimeNS, loc)
-		cells[1] = it.NameCell
-		if cells[1] == "" {
-			cells[1] = NameCell(path.Base(it.Path))
+		c := sheet.FileCells(it.RootPath, it.Path, it.Size, it.MtimeNS, loc)
+		c.Name = it.NameCell
+		if c.Name == "" {
+			c.Name = NameCell(path.Base(it.Path))
 		}
-		rec := append([]string{strconv.FormatInt(it.FileID, 10), ex}, cells...)
-		rec = append(rec, it.FileDate, it.Cover().String(), it.Retention, store.TriggerCell(it.Trigger, it.TriggerAfter),
-			it.KeepUntilCell(), tagcsv.GuardCell(store.JoinTags(it.Tags)), it.Conflict)
+		rec := []string{it.Conflict, c.Link, it.FileDate, c.Name, it.Retention, tagcsv.GuardCell(store.JoinTags(it.Tags)),
+			it.Cover().String(), store.TriggerCell(it.Trigger, it.TriggerAfter), c.Directory, c.Modified, c.Size,
+			it.KeepUntilCell(), ex, strconv.FormatInt(it.FileID, 10)}
 		if err := cw.Write(rec); err != nil {
 			return err
 		}

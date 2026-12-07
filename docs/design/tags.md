@@ -82,7 +82,9 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   its key's definition (two values of a once-per-file key, from copies that differed), and reported by `filo tags`. The scan says so only when those copies had
   different tags (`· 1 new file took the tags of copies that differed: check with filo info`, and the file
   among the events, `took tags`, with the tags it took), since a copy
-  that matches its original needs no look. Deleted files pass on nothing (a restored file is new, as for retention).
+  that matches its original needs no look. Deleted files pass on nothing (a restored file is new, as for retention),
+  except a copy deleted by `filo duplicates apply`, whose tags go to the copies kept (see [Duplicates](duplicates.md),
+  "Tags of a deleted copy").
   A file saved by writing a new file and renaming it into place (new inode, new content) stays a reported possible
   move, never paired; its event says the old file had tags (`same name, different content; the old file had tags`).
 - **`filo tags`**: every tag with how many files have it (files not deleted by Filo: present or missing), bare tags
@@ -209,8 +211,9 @@ so files can be found by tag; a project is a tag (`project:house sale`).
   deleted`.
 - **The combined CSV** (decided 2026-11-27): `filo export [DIR] -o FILE [--no-scan] [--workers N]`, with no word
   after `export`, writes every column a person edits in one CSV, so a tag seen while dating files, or a date seen
-  while tagging, is set in the same pass: `id, export, directory, name, link, size, modified, file_date, retention,
-  trigger, keep_until, tags` (`trigger`: see [Triggers](triggers.md)). A scan of DIR (or every root) first, every present file (see [Lifespan](lifespan.md)), the `!` mark
+  while tagging, is set in the same pass: `conflict, link, file_date, name, retention, tags, covers, trigger,
+  directory, modified, size, keep_until, export, id` (see [Lifespan](lifespan.md), "Columns"; `trigger`: see
+  [Triggers](triggers.md)). A scan of DIR (or every root) first, every present file (see [Lifespan](lifespan.md)), the `!` mark
   on a `file_date` read from the name, the formula guard, `-o` asked about if it exists. The export is recorded as kind
   `files`; each row keeps the hash, `file_date`, `retention`, the trigger cell, `keep_until` and the tags cell as exported (no schema
   change: `exports.kind` is text). It replaced the retention CSV (`filo export retention`) and the tags CSV (`filo

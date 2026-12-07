@@ -83,7 +83,7 @@ func TestExportReplace(t *testing.T) {
 
 	r = filo(ExitOK, "y\n", true, "export", "-o", l)
 	contains("yes", r.stdout, "Replace "+l+"? [y/N]", "Export #1   2 files")
-	contains("CSV", string(mustRead(t, l)), "id,export,directory,name")
+	contains("CSV", string(mustRead(t, l)), "conflict,link,file_date,name")
 	if fi, err := os.Stat(l); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("l.csv after replacing: %v, %v; want mode 0600", fi, err)
 	}

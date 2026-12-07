@@ -200,7 +200,7 @@ func TestDecisionsAreSharedThroughTheCommands(t *testing.T) {
 	a.contains("a's show of the conflict", out, "forever", "in conflict", "devices disagree")
 	csv := filepath.Join(a.work, "all.csv")
 	a.filo(0, "", false, "export", "-o", csv)
-	a.contains("a's export", string(mustRead(t, csv)), ",forever,,forever,,retention\n")
+	a.contains("a's export", string(mustRead(t, csv)), "\nretention,\"=HYPERLINK(", ",forever,", ",forever,")
 	out = a.filo(0, "", false, "report").stdout
 	a.contains("a's report", out, "1 decision in conflict")
 	// A new decision resolves it.
@@ -365,7 +365,7 @@ func TestUpdateSaysAMoveOutOfASyncedDirectoryIsADelete(t *testing.T) {
 	csv := filepath.Join(a.work, "all.csv")
 	a.filo(0, "", false, "export", a.in("Sync"), "-o", csv)
 	data := string(mustRead(t, csv))
-	edited := strings.Replace(data, a.in("Sync")+",x.pdf", a.in("Private")+",x.pdf", 1)
+	edited := strings.Replace(data, ","+a.in("Sync")+",", ","+a.in("Private")+",", 1)
 	if edited == data {
 		t.Fatalf("no row to edit:\n%s", data)
 	}
@@ -726,7 +726,7 @@ func TestTagKeyDefinitionsThroughTheCommands(t *testing.T) {
 		"devices disagree")
 	csv := filepath.Join(a.work, "all.csv")
 	a.filo(0, "", false, "export", "-o", csv)
-	a.contains("a's export", string(mustRead(t, csv)), ",tags\n")
+	a.contains("a's export", string(mustRead(t, csv)), "\ntags,\"=HYPERLINK(")
 
 	a.filo(0, "", false, "tags", "set", "code:", "string")
 	a.filo(0, "", false, "untag", a.in("Sync/x.pdf"), "sender:Volta")

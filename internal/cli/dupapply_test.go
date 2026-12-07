@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -535,4 +536,81 @@ func TestDuplicatesApplyRemovesSpentTriggers(t *testing.T) {
 		"  [ok] car-sold fired on 2026-03-01 and its last file is gone: removed")
 	d.there("after", map[string]bool{"a/x.txt": false, "b/x.txt": true})
 	d.contains("gone", d.filo(ExitOK, "", false, "triggers").stdout, "Triggers   none yet")
+}
+
+// TestDuplicatesApplyGivesTags: each copy deleted gives the copies kept the tags they lack, shown under each kept
+// copy before it asks (the list, --dry-run and select mode), counted in the result, and kept in the register
+// (docs/design/duplicates.md, "Tags of a deleted copy").
+func TestDuplicatesApplyGivesTags(t *testing.T) {
+	setup := func(t *testing.T) (dupTest, string) {
+		d := newDupTest(t, contracts)
+		d.filo(ExitOK, "", false, "tag", d.in("a/contract.pdf"), "urgent")
+		d.filo(ExitOK, "", false, "tag", d.in("b/contract.pdf"), "type:bill", "urgent")
+		p := d.export("d.csv")
+		d.decide(p, map[string]string{"a/contract.pdf": "keep", "b/contract.pdf": "delete", "c/contract.pdf": "keep"})
+		return d, p
+	}
+	takesA := "-> takes the tag type:bill from the copies deleted"
+	takesC := "-> takes the tags urgent; type:bill from the copies deleted" // bare tags first, as filo tags lists them
+
+	t.Run("dry run shows the tags each kept copy takes, and changes nothing", func(t *testing.T) {
+		d, p := setup(t)
+		out := d.filo(ExitOK, "", false, "duplicates", "apply", "--dry-run", p).stdout
+		d.contains("dry run", out, takesA, takesC, "Dry run")
+		if i, j := strings.Index(out, "keep     a/contract.pdf"), strings.Index(out, takesA); i < 0 || j < i {
+			t.Errorf("the tags a takes are not under it:\n%s", out)
+		}
+		d.lacks("a tag info", d.filo(ExitOK, "", false, "info", d.in("a/contract.pdf")).stdout, "type:bill")
+	})
+
+	t.Run("-y gives the tags and counts the copies that took them", func(t *testing.T) {
+		d, p := setup(t)
+		out := d.run(ExitOK, p)
+		d.contains("run", out, "deleted 1 copy", "2 copies kept took tags")
+		d.there("run", map[string]bool{"a/contract.pdf": true, "b/contract.pdf": false, "c/contract.pdf": true})
+		for _, rel := range []string{"a/contract.pdf", "c/contract.pdf"} {
+			d.contains(rel, d.filo(ExitOK, "", false, "info", d.in(rel)).stdout, "type:bill", "urgent")
+		}
+	})
+
+	t.Run("select mode shows them under the kept copies", func(t *testing.T) {
+		d, p := setup(t)
+		out := d.filo(ExitOK, "s\nd\n", true, "duplicates", "apply", p).stdout
+		d.contains("select", out, takesA, takesC, "2 copies kept took tags")
+	})
+
+	t.Run("a group skipped gives nothing", func(t *testing.T) {
+		d, p := setup(t)
+		d.write("b/contract.pdf", "changed")
+		d.lacks("run", d.run(ExitOK, p), "takes the", "took tags")
+		d.lacks("a's info", d.filo(ExitOK, "", false, "info", d.in("a/contract.pdf")).stdout, "type:bill")
+	})
+
+	t.Run("no tags to take: no line and no count", func(t *testing.T) {
+		d := newDupTest(t, contracts)
+		p := d.export("d.csv")
+		d.decide(p, map[string]string{"a/contract.pdf": "keep", "b/contract.pdf": "delete", "c/contract.pdf": "delete"})
+		d.lacks("run", d.run(ExitOK, p), "takes the", "took tags")
+	})
+}
+
+// TestDuplicatesApplyTagsGoThroughTheJournal: in a synced directory, the tags a kept copy takes reach the other
+// device through the journal, as a tag from filo tag does.
+func TestDuplicatesApplyTagsGoThroughTheJournal(t *testing.T) {
+	a, b := syncedPair(t, map[string]string{"a/x.pdf": "x", "b/x.pdf": "x"})
+	a.filo(ExitOK, "", false, "tag", a.in("Sync/b/x.pdf"), "type:bill")
+	p := filepath.Join(a.work, "d.csv")
+	a.filo(ExitOK, "", false, "duplicates", "export", "-o", p)
+	editCSV(t, p, func(row map[string]string) {
+		if filepath.Base(row["directory"]) == "a" {
+			row["action"] = "keep"
+		} else {
+			row["action"] = "delete"
+		}
+	})
+	a.contains("a's run", a.filo(ExitOK, "", false, "duplicates", "apply", "-y", p).stdout, "1 copy kept took tags")
+	copyFilo(t, a, b, "Sync")
+	b.filo(ExitOK, "", false, "scan")
+	b.contains("b's kept copy", b.filo(ExitOK, "", false, "info", b.in("Sync/a/x.pdf")).stdout, "type:bill",
+		"from laptop")
 }

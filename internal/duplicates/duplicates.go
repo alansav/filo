@@ -21,10 +21,11 @@ import (
 	"github.com/alansav/filo/internal/store"
 )
 
-// Header is the CSV's columns, in order. Reading finds columns by name, so a spreadsheet may reorder them or add its
-// own; it reads only id, export, group and action (link, sheet.Link, opens the copy, for display).
-var Header = []string{"id", "export", "group", "copies", "directory", "name", "link", "size", "modified", "file_date",
-	"retention", "trigger", "keep_until", "action"}
+// Header is the CSV's columns, in the order a copy is chosen (docs/design/duplicates.md): the group, action (the one
+// cell typed), link (sheet.Link, to open the copy), what tells copies apart, and export and id last. Reading finds
+// columns by name, so a spreadsheet may reorder them or add its own; it reads only id, export, group and action.
+var Header = []string{"group", "copies", "action", "link", "directory", "name", "keep_until", "modified", "size",
+	"export", "id"}
 
 var (
 	// ErrNotDuplicatesCSV means the header does not have the columns of a duplicates CSV.
@@ -90,10 +91,9 @@ func WriteCSV(w io.Writer, dev string, exportID int64, groups []store.DupContent
 			if c.RecordSet != 0 {
 				action = Keep.String()
 			}
-			rec := append([]string{strconv.FormatInt(c.FileID, 10), ex, group, copies},
-				sheet.FileCells(c.RootPath, c.Path, c.Size, c.MtimeNS, loc)...)
-			rec = append(rec, c.FileDate, c.Retention, store.TriggerCell(c.Trigger, c.TriggerAfter), c.KeepUntilCell(),
-				action)
+			fc := sheet.FileCells(c.RootPath, c.Path, c.Size, c.MtimeNS, loc)
+			rec := []string{group, copies, action, fc.Link, fc.Directory, fc.Name, c.KeepUntilCell(), fc.Modified,
+				fc.Size, ex, strconv.FormatInt(c.FileID, 10)}
 			if err := cw.Write(rec); err != nil {
 				return err
 			}

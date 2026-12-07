@@ -42,8 +42,9 @@ func TestFilesCSVGolden(t *testing.T) {
 	csvPath := filepath.Join(work, "all.csv")
 	step("export -o all.csv --no-scan", "", ExitOK, "export", "-o", csvPath, "--no-scan")
 	ct.contains("CSV", string(mustRead(t, csvPath)),
-		"id,export,directory,name,link,size,modified,file_date,covers,retention,trigger,keep_until,tags,conflict\n",
-		",2026-09-02 Acme Energy Bill.pdf,\"=HYPERLINK(", linkTail("/2026-09-02%20Acme%20Energy%20Bill.pdf")+"14,", ",!2026-09-02,,,,,sender:Acme Energy; type:bill,\n")
+		"conflict,link,file_date,name,retention,tags,covers,trigger,directory,modified,size,keep_until,export,id\n",
+		linkTail("/2026-09-02%20Acme%20Energy%20Bill.pdf")+"!2026-09-02,2026-09-02 Acme Energy Bill.pdf,,"+
+			"sender:Acme Energy; type:bill,,,", "/received/2026/09,", ",14,,")
 	editCSV(t, csvPath, accepting(edits(
 		setRetention(map[string]string{"2026-09-02 Acme Energy Bill.pdf": "7y", "2026-10-03 Acme Energy Bill.pdf": "7y",
 			"ideas.txt": "forever"}),
@@ -112,17 +113,17 @@ func TestFilesCSVKinds(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(strings.Replace(data, ",keep_until,tags,conflict\n", ",keep_until,labels,conflict\n", 1))
+	write(strings.Replace(data, ",retention,tags,covers,", ",retention,labels,covers,", 1))
 	ct.contains("lost tags", filo(ExitError, "", false, "update", csvPath).stderr, "has no tags column; put it back")
 	ct.contains("lost tags, -y", filo(ExitError, "", false, "update", csvPath, "-y").stderr,
 		"has no tags column; put it back")
-	write(strings.Replace(data, ",retention,trigger,", ",ret,trigger,", 1))
+	write(strings.Replace(data, ",name,retention,tags,", ",name,ret,tags,", 1))
 	ct.contains("lost retention", filo(ExitError, "", false, "update", csvPath).stderr,
 		"has no retention column; put it back")
-	write(strings.Replace(data, ",trigger,keep_until,", ",keep_until,", 1)) // or exported before triggers
+	write(strings.Replace(data, ",covers,trigger,directory,", ",covers,trig,directory,", 1)) // or renamed
 	ct.contains("lost trigger", filo(ExitError, "", false, "update", csvPath).stderr,
 		"is from export #1, a combined CSV, but it has no trigger column; put it back")
-	write(strings.Replace(data, ",file_date,covers,", ",file_date,", 1)) // or exported before covers
+	write(strings.Replace(data, ",tags,covers,trigger,", ",tags,when,trigger,", 1)) // or renamed
 	ct.contains("lost covers", filo(ExitError, "", false, "update", csvPath).stderr,
 		"is from export #1, a combined CSV, but it has no covers column; put it back")
 
@@ -134,8 +135,7 @@ func TestFilesCSVKinds(t *testing.T) {
 		`tags "a*b": a tag cannot hold "*"`)
 
 	// All four columns lost: not a filo CSV.
-	write(strings.Replace(strings.Replace(data, ",keep_until,tags,conflict\n", ",keep_until,labels,conflict\n", 1),
-		",covers,retention,trigger,", ",when,ret,trig,", 1))
+	write(strings.Replace(data, ",retention,tags,covers,trigger,", ",ret,labels,when,trig,", 1))
 	ct.contains("both lost", filo(ExitError, "", false, "update", csvPath).stderr, "not a filo CSV")
 
 	// A directory named like an export is given as ./duplicates; one named retention or tags, words no export

@@ -240,17 +240,19 @@ func TestFileCells(t *testing.T) {
 	mtime := time.Date(2026, 5, 1, 23, 30, 59, 0, time.UTC).UnixNano()
 	tests := []struct {
 		root, rel string
-		want      []string
+		dir, name string
+		link      string
 	}{
-		{"/home/u", "doc.txt", []string{"/home/u", "doc.txt", Link("/home/u/doc.txt"), "12", "2026-05-02 00:30"}},
-		{"/home/u", "a/b/doc.txt", []string{"/home/u/a/b", "doc.txt", Link("/home/u/a/b/doc.txt"), "12", "2026-05-02 00:30"}},
-		{"/home/u", "a/=sum.txt", []string{"/home/u/a", "'=sum.txt", Link("/home/u/a/=sum.txt"), "12", "2026-05-02 00:30"}},
-		{"/", "hosts", []string{"/", "hosts", Link("/hosts"), "12", "2026-05-02 00:30"}},
-		{"/", "etc/hosts", []string{"/etc", "hosts", Link("/etc/hosts"), "12", "2026-05-02 00:30"}},
+		{"/home/u", "doc.txt", "/home/u", "doc.txt", "/home/u/doc.txt"},
+		{"/home/u", "a/b/doc.txt", "/home/u/a/b", "doc.txt", "/home/u/a/b/doc.txt"},
+		{"/home/u", "a/=sum.txt", "/home/u/a", "'=sum.txt", "/home/u/a/=sum.txt"},
+		{"/", "hosts", "/", "hosts", "/hosts"},
+		{"/", "etc/hosts", "/etc", "hosts", "/etc/hosts"},
 	}
 	for _, tt := range tests {
-		if got := FileCells(tt.root, tt.rel, 12, mtime, loc); !slices.Equal(got, tt.want) {
-			t.Errorf("FileCells(%q, %q) = %q, want %q", tt.root, tt.rel, got, tt.want)
+		want := Cells{Directory: tt.dir, Name: tt.name, Link: Link(tt.link), Size: "12", Modified: "2026-05-02 00:30"}
+		if got := FileCells(tt.root, tt.rel, 12, mtime, loc); got != want {
+			t.Errorf("FileCells(%q, %q) = %q, want %q", tt.root, tt.rel, got, want)
 		}
 	}
 }
