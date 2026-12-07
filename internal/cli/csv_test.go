@@ -148,10 +148,9 @@ func TestRetentionRoundTrip(t *testing.T) {
 		"  [!] 1 file_date read from the file name, marked !: remove the ! to accept it\n",
 		"then filo update "+r1+"\n")
 	contains("export again", filo(ExitError, "", false, "export", "-o", r1).stderr, "already exists")
-	contains("CSV", string(mustRead(t, r1)), "id,export,directory,name,link,size,modified,file_date,covers,retention,trigger,keep_until,tags,conflict\n",
-		","+root+"/docs,2023-03 invoice.pdf,"+csvLink(root+"/docs/2023-03 invoice.pdf")+",1,",
-		",!2023-03-31,,,,,,\n", // file_date read from the name, marked
-		","+root+"/📷 Pictures,🏖️ beach.jpg,"+csvLink(root+"/📷 Pictures/🏖️ beach.jpg")+",4,")
+	contains("CSV", string(mustRead(t, r1)), "conflict,link,file_date,name,retention,tags,covers,trigger,directory,modified,size,keep_until,export,id\n",
+		","+csvLink(root+"/docs/2023-03 invoice.pdf")+",!2023-03-31,2023-03 invoice.pdf,,,,,"+root+"/docs,", // file_date read from the name, marked
+		","+csvLink(root+"/📷 Pictures/🏖️ beach.jpg")+",,🏖️ beach.jpg,,,,,"+root+"/📷 Pictures,")
 
 	// Set retentions: a period from the file_date read from the name and accepted (already past), forever, a fixed
 	// date. An impossible date and a period without a file_date are refused with their lines; the other rows still
@@ -200,8 +199,9 @@ func TestRetentionRoundTrip(t *testing.T) {
 	setNow(t, day(12))
 	r2 := filepath.Join(work, "r2.csv")
 	filo(ExitOK, "", false, "export", "-o", r2)
-	contains("re-export", string(mustRead(t, r2)), ",2026-01-15,,7y,,2033-01-15,,\n", ",,,forever,,forever,,\n",
-		",,,2027-01-01,,2027-01-01,,\n", ",!2023-03-31,,,,,,\n") // its file_date was cleared: read from the name again
+	contains("re-export", string(mustRead(t, r2)), ",2026-01-15,c.txt,7y,,,,", ",1,2033-01-15,",
+		",,🏖️ beach.jpg,forever,,,,", ",4,forever,", ",,a.txt,2027-01-01,,,,", ",1,2027-01-01,",
+		",!2023-03-31,2023-03 invoice.pdf,,,,,") // its file_date was cleared: read from the name again
 
 	// A file past its retention is listed by delete and the report.
 	editCSV(t, r2, setRetention(map[string]string{"2023-03 invoice.pdf": "2026-11-10", "a.txt": "2027-02-01"}))
@@ -230,8 +230,9 @@ func TestRetentionRoundTrip(t *testing.T) {
 	contains("delete after a change", filo(ExitOK, "", false, "dispose").stdout, "No files are past their retention.")
 
 	// A row added in the spreadsheet is refused.
-	ex := strings.Split(strings.Split(string(mustRead(t, r3)), "\n")[1], ",")[1] // the export ID its rows name
-	if err := os.WriteFile(r3, append(mustRead(t, r3), []byte("9999,"+ex+",/x,y,1,m,,2027-01-01,,,\n")...), 0o600); err != nil {
+	cells := strings.Split(strings.Split(string(mustRead(t, r3)), "\n")[1], ",")
+	ex := cells[len(cells)-2] // the export ID its rows name
+	if err := os.WriteFile(r3, append(mustRead(t, r3), []byte(",,,y,2027-01-01,,,,/x,m,1,,"+ex+",9999\n")...), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	contains("added row", filo(ExitError, "", false, "update", r3).stdout,

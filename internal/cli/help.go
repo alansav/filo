@@ -256,8 +256,8 @@ var commandHelps = map[string]commandHelp{
 				"written inside a git repository (a directory holding .git, there or above it), where it could be " +
 				"committed by mistake, or inside a synced directory (one with a journal: filo help journal), where " +
 				"it is copied to every device that shares it, unless --in-git or --in-synced allows that place. A " +
-				"directory a sync service shares but nobody marked for Filo is not known as one. Columns: id, export, directory, name, link, size, modified, file_date, covers, " +
-				"retention, trigger, keep_until, tags, conflict (link opens the file in a spreadsheet that evaluates " +
+				"directory a sync service shares but nobody marked for Filo is not known as one. Columns: conflict, link, file_date, name, retention, tags, " +
+				"covers, trigger, directory, modified, size, keep_until, export, id (link opens the file in a spreadsheet that evaluates " +
 				"formulas, or its directory if the file could run; it is never read back). " +
 				"Fill in retention in a spreadsheet (a period such as 7y counted from file_date, a date, forever, or " +
 				"a policy name: filo help retention), a trigger to keep the file until an event or for a period " +
