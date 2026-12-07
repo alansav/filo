@@ -542,6 +542,10 @@ var commandHelps = map[string]commandHelp{
 			{Name: "-y, --yes", Text: "rename: merge without asking"},
 			{Name: "--dry-run", Text: "rename: show what would change, and change nothing"},
 		},
+		after: []string{
+			"To give files a tag or take one away, filo tag FILE... TAG... and filo untag FILE... TAG... (filo " +
+				"help tag); many files at once with filo export and filo update.",
+		},
 	},
 	"indexes": {
 		usage: []string{"filo indexes", "filo indexes add DIR [--page NAME]",
