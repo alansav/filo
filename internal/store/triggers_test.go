@@ -510,6 +510,62 @@ func TestTriggerNextAndFields(t *testing.T) {
 	}
 }
 
+// TestChangeTrigger is scenario D3 in the store: several fields change in one transaction, each recorded as its own
+// change; one already at its value records nothing; a next review on a fired trigger takes the fire back with the
+// others; a review period that is not one changes nothing at all.
+func TestChangeTrigger(t *testing.T) {
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("a", "h1")}})
+	e.onTrigger("a", "car-sold", "", "")
+	str := func(v string) *string { return &v }
+
+	e.s.changed = false
+	if _, err := e.s.ChangeTrigger(e.ctx, "car-sold", TriggerChange{Description: str(" the V5C is sent "),
+		Review: str("monthly"), NextReview: str("2027-01-01")}, triggerNow); err == nil {
+		t.Error("a review that is not a period was taken")
+	}
+	old, err := e.s.ChangeTrigger(e.ctx, "car-sold", TriggerChange{Description: str(" the V5C is sent "),
+		Review: str("3m"), NextReview: str("2027-01-01")}, triggerNow)
+	if err != nil || old.NextReview != "2027-03-06" || old.Description != "" {
+		t.Fatalf("change: %+v, %v", old, err)
+	}
+	tr, _ := e.s.Trigger(e.ctx, "car-sold")
+	if tr.Description != "the V5C is sent" || tr.Review != "3m" || tr.NextReview != "2027-01-01" || tr.Fired != "" {
+		t.Errorf("after the change: %+v", tr)
+	}
+	if !e.s.changed {
+		t.Error("the change was not noted for the run's snapshot")
+	}
+
+	e.s.changed = false
+	if _, err := e.s.ChangeTrigger(e.ctx, "car-sold", TriggerChange{Description: str("the V5C is sent"),
+		NextReview: str("2027-01-01")}, triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	if e.s.changed {
+		t.Error("a change to the values already there wrote")
+	}
+
+	if _, err := e.s.FireTrigger(e.ctx, "car-sold", "2026-12-01", triggerNow); err != nil {
+		t.Fatal(err)
+	}
+	if old, err = e.s.ChangeTrigger(e.ctx, "car-sold", TriggerChange{Review: str("1y"),
+		NextReview: str("2027-01-01")}, triggerNow); err != nil || old.Fired != "2026-12-01" {
+		t.Fatalf("un-fire: %+v, %v", old, err)
+	}
+	if tr, _ = e.s.Trigger(e.ctx, "car-sold"); tr.Fired != "" || tr.Review != "1y" || tr.NextReview != "2027-01-01" {
+		t.Errorf("after the un-fire: %+v", tr)
+	}
+	if got := e.files(triggerToday)["a"]; got.Status != StatusWaiting {
+		t.Errorf("a after the un-fire: %+v", got.Status)
+	}
+	want := []string{"description car-sold >the V5C is sent 0", "next car-sold 2027-03-06>2027-01-01 0",
+		"fired car-sold >2026-12-01 1", "review car-sold 3m>1y 0", "fired car-sold 2026-12-01> 1"}
+	if h := e.triggerHistory(); !slices.Equal(h, want) {
+		t.Errorf("history:\n got %v\nwant %v", h, want)
+	}
+}
+
 // TestMoveTrigger is scenario E1: into a new name a rename, the files keeping their dates; into an existing trigger
 // a merge, the files taking its state, worked out again, with a review row each, and the old trigger removed.
 func TestMoveTrigger(t *testing.T) {
