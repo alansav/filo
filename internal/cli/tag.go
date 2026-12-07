@@ -206,11 +206,19 @@ func tagNote(ts []tags.Tag) string {
 	if len(ts) == 0 {
 		return "no tags"
 	}
+	return strings.Join(tagWords(ts), "; ")
+}
+
+// tagWords is each tag as typed (key:value or bare); nil for none.
+func tagWords(ts []tags.Tag) []string {
+	if len(ts) == 0 {
+		return nil
+	}
 	names := make([]string, len(ts))
 	for i, t := range ts {
 		names[i] = t.String()
 	}
-	return strings.Join(names, "; ")
+	return names
 }
 
 // tagMisfits says why the tags given were refused for not fitting their keys' definitions, nothing changed

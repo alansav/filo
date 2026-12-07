@@ -359,7 +359,8 @@ var commandHelps = map[string]commandHelp{
 				"files kept as separate files) and what it won't touch, then asks: yes, select group by group, list, or no [y/s/l/N]. A " +
 				"copy is deleted only while a copy kept is still there with the same content, and only if a copy " +
 				"kept lasts at least as long (its keep_until; a copy waiting for a trigger lasts as long as it may, " +
-				"and a kept one only by its retention, unless both wait for the same trigger). A CSV can be edited " +
+				"and a kept one only by its retention, unless both wait for the same trigger). Each copy deleted " +
+				"gives its tags to the copies kept, shown under each before it asks. A CSV can be edited " +
 				"further and applied again: groups " +
 				"done are reported, and only what is still as exported is acted on. Exit code 1 if the CSV refuses " +
 				"a group. A CSV exported on another device is refused: carry it out there. A fired trigger whose " +
