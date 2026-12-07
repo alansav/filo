@@ -21,7 +21,7 @@ func (e *env) triggers(ctx context.Context, dbBefore string, args []string) erro
 	fl := e.flags("triggers")
 	db := dbFlag(fl, dbBefore)
 	var filter store.TriggerFilter
-	var description, review, next, fired string
+	var description, frequency, next, fired string
 	yes, dry := new(bool), new(bool)
 	switch sub {
 	case "":
@@ -30,8 +30,8 @@ func (e *env) triggers(ctx context.Context, dbBefore string, args []string) erro
 		fl.BoolVar(&filter.Fired, "fired", false, "")
 	case "add", "set":
 		fl.StringVar(&description, "description", "", "")
-		fl.StringVar(&review, "review", "", "")
-		fl.StringVar(&next, "next", "", "")
+		fl.StringVar(&frequency, "frequency", "", "")
+		fl.StringVar(&next, "next-review", "", "")
 		if sub == "set" {
 			fl.StringVar(&fired, "fired", "", "")
 			yes, dry = yesFlag(fl), dryRunFlag(fl)
@@ -59,11 +59,12 @@ func (e *env) triggers(ctx context.Context, dbBefore string, args []string) erro
 	var change triggerChange
 	switch sub {
 	case "add":
-		if nt, err = newTrigger(pos[0], description, review, next, given, today); err != nil {
+		if nt, err = newTrigger(pos[0], description, frequency, next, given, today); err != nil {
 			return err
 		}
 	case "set":
-		values := map[string]string{"fired": fired, "next": next, "description": description, "review": review}
+		values := map[string]string{"fired": fired, "next-review": next, "description": description,
+			"frequency": frequency}
 		if change, err = setChange(values, given, today); err != nil {
 			return err
 		}
@@ -108,46 +109,55 @@ func triggersSub(args []string) (string, []string) {
 
 // triggerValueFlags are the flags of filo triggers that take their value as the next argument. --fired is not one:
 // on the list it takes none, and set's comes after set.
-var triggerValueFlags = map[string]bool{"db": true, "description": true, "review": true, "next": true}
+var triggerValueFlags = map[string]bool{"db": true, "description": true, "frequency": true, "next-review": true}
 
-// triggerChange is what filo triggers set changes: one field, and its new value as stored.
+// triggerChange is what filo triggers set changes: a fired date, given alone, or any of the description, the
+// frequency and the next review, as stored.
 type triggerChange struct {
-	field string // fired, next, description or review
-	value string
+	fired string
+	store.TriggerChange
 }
 
-// setChange reads the one change filo triggers set is given, checked: a fired date, a next review, a description
-// or a review period.
+// setChange reads the changes filo triggers set is given, checked: a fired date alone, or any of a description, a
+// frequency and a next review (docs/design/triggers.md).
 func setChange(values map[string]string, given map[string]bool, today string) (triggerChange, error) {
 	var c triggerChange
-	for _, f := range []string{"fired", "next", "description", "review"} {
-		if !given[f] {
-			continue
-		}
-		if c.field != "" {
-			return c, usageError{"--" + c.field + " and --" + f + " cannot be given together: one change at a time"}
-		}
-		c.field, c.value = f, values[f]
+	others := given["description"] || given["frequency"] || given["next-review"]
+	switch {
+	case given["fired"] && others:
+		return c, usageError{"--fired cannot be given with --description, --frequency or --next-review: a fire is " +
+			"a change of its own"}
+	case given["fired"]:
+		var err error
+		c.fired, err = store.FiredDate(values["fired"], today)
+		return c, err
+	case !others:
+		return c, usageError{"triggers set needs --fired DATE, or any of --description TEXT, --frequency PERIOD " +
+			"and --next-review DATE|PERIOD"}
 	}
-	var err error
-	switch c.field {
-	case "":
-		return c, usageError{"triggers set needs --fired DATE, --next DATE|PERIOD, --description TEXT or " +
-			"--review PERIOD"}
-	case "fired":
-		c.value, err = store.FiredDate(c.value, today)
-	case "next":
-		c.value, err = store.NextReview(c.value, today)
-	case "review":
-		c.value, err = store.ReviewPeriod(c.value)
-	case "description":
-		c.value = strings.TrimSpace(c.value)
+	if given["description"] {
+		d := strings.TrimSpace(values["description"])
+		c.Description = &d
 	}
-	return c, err
+	if given["frequency"] {
+		p, err := store.ReviewPeriod(values["frequency"])
+		if err != nil {
+			return c, err
+		}
+		c.Review = &p
+	}
+	if given["next-review"] {
+		n, err := store.NextReview(values["next-review"], today)
+		if err != nil {
+			return c, err
+		}
+		c.NextReview = &n
+	}
+	return c, nil
 }
 
-// newTrigger checks a trigger to add as typed: its name, and the review period and next review given.
-func newTrigger(name, description, review, next string, given map[string]bool, today string) (store.NewTrigger,
+// newTrigger checks a trigger to add as typed: its name, and the frequency and next review given.
+func newTrigger(name, description, frequency, next string, given map[string]bool, today string) (store.NewTrigger,
 	error) {
 	nt := store.NewTrigger{Name: name, Description: description}
 	n, err := store.TriggerName(name)
@@ -155,12 +165,12 @@ func newTrigger(name, description, review, next string, given map[string]bool, t
 		return nt, err
 	}
 	nt.Name = n
-	if given["review"] {
-		if nt.Review, err = store.ReviewPeriod(review); err != nil {
+	if given["frequency"] {
+		if nt.Review, err = store.ReviewPeriod(frequency); err != nil {
 			return nt, err
 		}
 	}
-	if given["next"] {
+	if given["next-review"] {
 		if nt.NextReview, err = store.NextReview(next, today); err != nil {
 			return nt, err
 		}
@@ -203,10 +213,10 @@ func filterWords(f store.TriggerFilter) string {
 	return strings.Join(w, " or ")
 }
 
-// dueNext is the Next line for a trigger due for review: the two answers, the "not yet" with its own review period.
+// dueNext is the Next line for a trigger due for review: the two answers, the "not yet" with its own frequency.
 func dueNext(t store.Trigger) string {
 	return "Next: has " + t.Name + " happened? filo triggers set " + t.Name + " --fired DATE, or if not yet, " +
-		"filo triggers set " + t.Name + " --next " + t.Review
+		"filo triggers set " + t.Name + " --next-review " + t.Review
 }
 
 // dueTriggersNext is the Next line for the triggers due for review: one's own (dueNext), or for several, where to
@@ -216,7 +226,7 @@ func dueTriggersNext(due []store.Trigger) string {
 		return dueNext(due[0])
 	}
 	return "Next: filo triggers --due; for each, filo triggers set NAME --fired DATE, or if not yet, " +
-		"filo triggers set NAME --next PERIOD"
+		"filo triggers set NAME --next-review PERIOD"
 }
 
 // flagDueTriggers writes the triggers due for review, if any, at the end of a run (filo dispose): the one due, or how
@@ -376,13 +386,13 @@ func (e *env) triggerInfo(ctx context.Context, s *store.Store, name, today strin
 		fields = append(fields, next)
 	}
 	r.Fields(0, fields)
-	// Devices that disagree on a description or a review period each keep their own (docs/design/triggers.md).
+	// Devices that disagree on a description or a frequency each keep their own (docs/design/triggers.md).
 	sides, err := share.TriggerDisagreement(ctx, s, t.Name)
 	if err != nil {
 		return err
 	}
-	for _, f := range []struct{ field, flag string }{{"description", "--description TEXT"},
-		{"review", "--review PERIOD"}} {
+	for _, f := range []struct{ field, word, flag string }{{"description", "description", "--description TEXT"},
+		{"review", "frequency", "--frequency PERIOD"}} {
 		if len(sides[f.field]) == 0 {
 			continue
 		}
@@ -390,7 +400,7 @@ func (e *env) triggerInfo(ctx context.Context, s *store.Store, name, today strin
 		for _, side := range sides[f.field] {
 			each = append(each, side.Device+" "+strconv.Quote(side.Value))
 		}
-		r.Count(view.Attention, "devices disagree on the "+f.field+" ("+strings.Join(each, ", ")+"); each keeps "+
+		r.Count(view.Attention, "devices disagree on the "+f.word+" ("+strings.Join(each, ", ")+"); each keeps "+
 			"its own until it is set again (filo triggers set "+t.Name+" "+f.flag+")")
 	}
 	if len(rows) > 0 {
@@ -422,42 +432,86 @@ func noneWord(v string) string {
 
 func (e *env) triggerSet(ctx context.Context, s *store.Store, name string, c triggerChange, yes bool,
 	today string) error {
-	switch c.field {
-	case "fired":
-		return e.triggerFire(ctx, s, name, c.value, yes, today)
-	case "next":
-		return e.triggerNext(ctx, s, name, c.value, yes, today)
+	if c.fired != "" {
+		return e.triggerFire(ctx, s, name, c.fired, yes, today)
 	}
 	t, err := s.Trigger(ctx, name)
 	if err != nil {
 		return err
 	}
-	old := t.Description
-	if c.field == "review" {
-		old = t.Review
+	var given []string      // each field given, with its value: for Unchanged
+	var fields []view.Field // each field that changes: old -> new
+	var labels []string     // and its label, for the question
+	field := func(label, old string, v *string) {
+		if v == nil {
+			return
+		}
+		given = append(given, label+" "+noneWord(*v))
+		if old != *v {
+			fields = append(fields, view.Field{Label: label, Value: noneWord(old) + " -> " + noneWord(*v)})
+			labels = append(labels, label)
+		}
 	}
+	field("description", t.Description, c.Description)
+	field("frequency", t.Review, c.Review)
+	if c.NextReview != nil && t.Fired != "" {
+		return e.triggerTakeBack(ctx, s, t, c.TriggerChange, fields, labels, yes, today)
+	}
+	field("next review", t.NextReview, c.NextReview)
 	r := e.view
-	if old == c.value {
-		r.Outcome("Unchanged", t.Name+"'s "+c.field+" is "+noneWord(c.value)+" already")
+	if len(fields) == 0 {
+		r.Outcome("Unchanged", append([]string{t.Name}, given...)...)
 		return nil
 	}
-	change := c.field + ": " + noneWord(old) + " -> " + noneWord(c.value)
 	if e.dryRun {
-		r.Heading("Change "+t.Name, view.Where{}, change)
+		r.Heading("Change "+t.Name, view.Where{})
+		r.Blank()
+		r.Fields(0, fields)
 		r.Blank()
 		r.Next("Dry run: nothing changed.")
 		return nil
 	}
-	if c.field == "review" {
-		_, err = s.SetTriggerReview(ctx, t.Name, c.value, now())
-	} else {
-		_, err = s.SetTriggerDescription(ctx, t.Name, c.value, now())
+	if _, err := s.ChangeTrigger(ctx, t.Name, c.TriggerChange, now()); err != nil {
+		return err
 	}
+	r.Outcome("Done", t.Name)
+	r.Blank()
+	r.Fields(0, fields)
+	return nil
+}
+
+// triggerTakeBack is filo triggers set --next-review on a fired trigger: the fire was recorded in error, so it waits
+// again and its files lose the date the fire gave them, asked first, with the other changes given (fields) in the
+// same question.
+func (e *env) triggerTakeBack(ctx context.Context, s *store.Store, t store.Trigger, c store.TriggerChange,
+	fields []view.Field, labels []string, yes bool, today string) error {
+	next := *c.NextReview
+	p, err := s.PreviewNext(ctx, t.Name, next, today)
 	if err != nil {
 		return err
 	}
-	r.Outcome("Done", t.Name, change)
-	return nil
+	r := e.view
+	files := view.Plural(int64(p.Files), "file", "files")
+	r.Heading("Take back "+t.Name, view.Where{Roots: triggerPreviewRoots(p)}, "fired on "+t.Fired+" -> waiting",
+		files)
+	if len(fields) > 0 {
+		r.Blank()
+		r.Fields(0, fields)
+	}
+	question := fmt.Sprintf("Take back %s's fire on %s, for %s, and review it on %s", t.Name, t.Fired, files, next)
+	if len(labels) > 0 {
+		question += ", changing its " + joinAnd(labels)
+	}
+	ok, err := e.askTriggerChange(ctx, p, question+"?", yes)
+	if err != nil || !ok {
+		return err
+	}
+	if _, err := s.ChangeTrigger(ctx, t.Name, c, now()); err != nil {
+		return err
+	}
+	r.Outcome("Done", t.Name+" is waiting again", "next review "+next,
+		view.Plural(int64(len(p.Sooner)+len(p.Later)), "file", "files")+" with a new date")
+	return e.showTriggerShared(ctx, s, t.Name, "waits again")
 }
 
 // triggerRows are the files of a preview as file rows: their trigger cell, their end before and after.
@@ -576,48 +630,6 @@ func (e *env) triggerFire(ctx context.Context, s *store.Store, name, date string
 		r.Next("Nothing has been deleted. Next: filo dispose")
 	}
 	return nil
-}
-
-func (e *env) triggerNext(ctx context.Context, s *store.Store, name, next string, yes bool, today string) error {
-	p, err := s.PreviewNext(ctx, name, next, today)
-	if err != nil {
-		return err
-	}
-	r := e.view
-	t := p.From
-	if t.Fired == "" { // not yet: only the next review moves, so nothing is asked
-		if t.NextReview == next {
-			r.Outcome("Unchanged", t.Name+"'s next review is "+next+" already")
-			return nil
-		}
-		change := "next review: " + t.NextReview + " -> " + next
-		if e.dryRun {
-			r.Heading("Change "+t.Name, view.Where{}, change)
-			r.Blank()
-			r.Next("Dry run: nothing changed.")
-			return nil
-		}
-		if _, err := s.SetTriggerNext(ctx, t.Name, next, now()); err != nil {
-			return err
-		}
-		r.Outcome("Done", t.Name, change)
-		return nil
-	}
-	// A fired trigger waits again: the fire was recorded in error.
-	files := view.Plural(int64(p.Files), "file", "files")
-	r.Heading("Take back "+t.Name, view.Where{Roots: triggerPreviewRoots(p)}, "fired on "+t.Fired+" -> waiting",
-		files)
-	ok, err := e.askTriggerChange(ctx, p,
-		fmt.Sprintf("Take back %s's fire on %s, for %s, and review it on %s?", t.Name, t.Fired, files, next), yes)
-	if err != nil || !ok {
-		return err
-	}
-	if _, err := s.SetTriggerNext(ctx, t.Name, next, now()); err != nil {
-		return err
-	}
-	r.Outcome("Done", t.Name+" is waiting again", "next review "+next,
-		view.Plural(int64(len(p.Sooner)+len(p.Later)), "file", "files")+" with a new date")
-	return e.showTriggerShared(ctx, s, t.Name, "waits again")
 }
 
 // showTriggerShared says where else a change to trigger name applies (docs/design/triggers.md, Sharing): on the

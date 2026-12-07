@@ -48,7 +48,7 @@ var overview = struct {
 				Text: "list the triggers: events files are kept until, such as a car sold, and those due for review"},
 			{Name: "triggers add NAME [flags]", Text: "create a trigger, waiting until it fires"},
 			{Name: "triggers set NAME --fired DATE", Text: "record that it fired: its files get their end, after asking"},
-			{Name: "triggers set NAME --next DATE|PERIOD", Text: "not yet: review it again then"},
+			{Name: "triggers set NAME --next-review DATE|PERIOD", Text: "not yet: review it again then"},
 			{Name: "triggers rename|remove NAME …",
 				Text: "rename a trigger or merge it into another, or remove it from its files, after asking"},
 			{Name: "triggers info NAME", Text: "show a trigger and list its files"},
@@ -412,12 +412,11 @@ var commandHelps = map[string]commandHelp{
 	"triggers": {
 		usage: []string{
 			"filo triggers [--waiting] [--due] [--fired]",
-			"filo triggers add NAME [--description TEXT] [--review PERIOD]",
-			"          [--next DATE|PERIOD]",
+			"filo triggers add NAME [--description TEXT] [--frequency PERIOD]",
+			"          [--next-review DATE|PERIOD]",
 			"filo triggers set NAME --fired DATE [-y] [--dry-run]",
-			"filo triggers set NAME --next DATE|PERIOD [-y] [--dry-run]",
-			"filo triggers set NAME --description TEXT",
-			"filo triggers set NAME --review PERIOD",
+			"filo triggers set NAME [--description TEXT] [--frequency PERIOD]",
+			"          [--next-review DATE|PERIOD] [-y] [--dry-run]",
 			"filo triggers rename OLD NEW [-y] [--dry-run]",
 			"filo triggers remove NAME [-y] [--dry-run]",
 			"filo triggers info NAME",
@@ -433,9 +432,11 @@ var commandHelps = map[string]commandHelp{
 				"--fired list only those (given together, any of them). add creates one, waiting; info shows one " +
 				"and lists its files.",
 			"set --fired records that it happened, on a date (today, or one before): every file using it is " +
-				"worked out again, and it asks first if any would get an earlier end, listing them. set --next is " +
-				"\"not yet, ask me then\": on a waiting trigger it only moves the next review; on a fired one it " +
-				"takes the fire back, after asking. set --description and --review change those, and no file's date.",
+				"worked out again, and it asks first if any would get an earlier end, listing them. set " +
+				"--next-review is \"not yet, ask me then\": on a waiting trigger it only moves the next review; on a " +
+				"fired one it takes the fire back, after asking. set --description and --frequency change those, and " +
+				"no file's date. set takes --description, --frequency and --next-review together, in one change; " +
+				"--fired only alone.",
 			"rename moves every file to NEW: into a new name it is a rename, into an existing trigger a merge " +
 				"(for a typo), its files taking NEW's state and OLD removed. remove takes the trigger off its " +
 				"files, which fall back to their retention (a blank one needs a retention again): how a trigger " +
@@ -443,16 +444,16 @@ var commandHelps = map[string]commandHelp{
 			"In a synced directory (filo journal), a trigger its files use is shared with the other devices, as " +
 				"a file's trigger is: fired, taken back, renamed or removed on one device, it is on all of them, " +
 				"their other files included (removed only where no file uses it). Where they disagree on its " +
-				"description or review period, each keeps its own, and info shows both.",
+				"description or frequency, each keeps its own, and info shows both.",
 		},
 		flags: []view.Term{
 			{Name: "--waiting", Text: "list: the waiting triggers, due or not"},
 			{Name: "--due", Text: "list: the waiting triggers due for review"},
 			{Name: "--fired", Text: "list: the fired triggers, with the files left to dispose of"},
 			{Name: "--description TEXT", Text: "add and set: what it waits for (when the sale of the car is confirmed)"},
-			{Name: "--review PERIOD", Text: "add and set: how often to review it while it waits (default 3m)"},
-			{Name: "--next DATE|PERIOD",
-				Text: "add: its first review, a date or a period from today (default: the review period from today); " +
+			{Name: "--frequency PERIOD", Text: "add and set: how often to review it while it waits (default 3m)"},
+			{Name: "--next-review DATE|PERIOD",
+				Text: "add: its first review, a date or a period from today (default: the frequency from today); " +
 					"set: its next review"},
 			{Name: "--fired DATE", Text: "set: the date it happened, YYYY-MM-DD or today"},
 			{Name: "-y, --yes", Text: "set, rename and remove: go ahead without asking"},
