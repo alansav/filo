@@ -154,7 +154,7 @@ rules, the listing before the question and the check at the moment of deleting b
   had them. So each copy `filo duplicates apply` deletes gives its tags to every copy kept in its group (one, or each
   of a set of records, since any of them may be the one looked for later): the union, as a new copy takes its
   copies' tags (see [Tags](tags.md), "A copy keeps the tags"), each tag a kept copy does not have yet added to it.
-  - **Shown before it is asked:** in "Will delete", under each kept copy, `-> takes the tags type:bill; urgent from
+  - **Shown before it is asked:** in "Will delete", under each kept copy, `-> takes the tags urgent; type:bill from
     the copies deleted` (only the tags it does not have; the line left out when there are none), the same with
     `--dry-run`; and in the result, how many kept copies took tags.
   - **Only from a copy deleted**, at the moment it is: the tags are added in the same register transaction that
