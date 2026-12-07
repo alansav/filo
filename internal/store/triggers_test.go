@@ -354,7 +354,7 @@ func TestAddTrigger(t *testing.T) {
 
 // TestFireTrigger is scenarios C1 to C3: firing works every file out again, the earlier of its retention's date and
 // the trigger's; a date long past puts files past their date at once; changing the date works them out again, and
-// --next-review takes the fire back.
+// a next review takes the fire back.
 func TestFireTrigger(t *testing.T) {
 	e := newReviewEnv(t)
 	e.apply(Changes{New: []NewFile{f("blank", "h1"), f("later", "h2"), f("earlier", "h3"), f("forever", "h4"),
@@ -437,7 +437,7 @@ func TestFireTrigger(t *testing.T) {
 		t.Errorf("after the date changed: %v", got)
 	}
 
-	// Take the fire back with --next-review: the files lose the date it gave them.
+	// Take the fire back with a next review: the files lose the date it gave them.
 	p, err = e.s.PreviewNext(e.ctx, "car-sold", "2027-03-06", triggerToday)
 	if err != nil {
 		t.Fatal(err)
@@ -463,7 +463,7 @@ func TestFireTrigger(t *testing.T) {
 }
 
 // TestTriggerNextAndFields is scenario D1 and the plain fields: a waiting trigger is due from its next review until
-// answered; --next-review moves it on and changes no file; the description and review period are recorded old to new.
+// answered; a next review moves it on and changes no file; the description and review period are recorded old to new.
 func TestTriggerNextAndFields(t *testing.T) {
 	e := newReviewEnv(t)
 	e.addTrigger(NewTrigger{Name: "car-sold", NextReview: "2026-12-01"})
@@ -476,7 +476,7 @@ func TestTriggerNextAndFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	if tr, _ = e.s.Trigger(e.ctx, "car-sold"); tr.NextReview != "2027-03-06" || tr.Due(triggerToday) {
-		t.Errorf("after --next-review 3m: %+v", tr)
+		t.Errorf("after a next review in 3m: %+v", tr)
 	}
 	if old, err := e.s.SetTriggerDescription(e.ctx, "car-sold", "when the sale of the car is confirmed", triggerNow); err != nil ||
 		old.Description != "" {
