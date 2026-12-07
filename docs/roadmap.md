@@ -90,7 +90,9 @@ of the queue, and each feature built changes what is left), so the roadmap holds
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
 Picked on 2026-12-06, in this order: 57 (package tests for the logic moved out of the CLI) and 55 (reviewing files
-in force); a third is to be picked.
+in force). On 2026-12-07 the person filled the third with 59 (`filo triggers set` takes several changes at once, and
+its flags become `--frequency` and `--next-review`), found in use and built first; its design is in
+`design/triggers.md`.
 
 ## Items
 

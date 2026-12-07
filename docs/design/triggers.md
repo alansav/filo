@@ -33,15 +33,16 @@ them on 2026-12-05/06, topic by topic.
   file with a waiting trigger and a retention date is *kept*, *changed* or *expired* by that date, as without the
   trigger. In the CSV, its `keep_until` cell is `after NAME` (display only, like the rest of `keep_until`).
 - **What a trigger holds**: its name, a description (as long as needed: "when the sale of the car is
-  confirmed"), how often to review it (a period, default `3m`), the date of its next review, and, once it has
-  fired, the date it fired. Two states only: **waiting** (no fired date) and **fired**. There is no "called off":
-  removing the trigger is that (below), and there is no expected date: the next review is the date to be asked on.
+  confirmed"), how often to review it (its frequency: a period, default `3m`), the date of its next review, and,
+  once it has fired, the date it fired. Two states only: **waiting** (no fired date) and **fired**. There is no
+  "called off": removing the trigger is that (below), and there is no expected date: the next review is the date to
+  be asked on.
 - **Reviewing a waiting trigger** (the reminder; item 10 will later only count the triggers due). A waiting trigger
   is **due** from its next-review date, and stays due until the person answers; it never moves on by itself. The
-  answers are: it fired (`set NAME --fired DATE`), not yet (`set NAME --next DATE|PERIOD`, a period counted from
-  the day answered: "ask me then"), or remove it. A due trigger is flagged in `filo report` (the Retention section's
-  triggers line), at the end of `filo dispose`, and in `filo triggers`; no other command mentions it. The flag's
-  `Next:` spells out the "not yet" with the trigger's own review period (`filo triggers set car-sold --next 3m`).
+  answers are: it fired (`set NAME --fired DATE`), not yet (`set NAME --next-review DATE|PERIOD`, a period counted
+  from the day answered: "ask me then"), or remove it. A due trigger is flagged in `filo report` (the Retention
+  section's triggers line), at the end of `filo dispose`, and in `filo triggers`; no other command mentions it. The
+  flag's `Next:` spells out the "not yet" with the trigger's own frequency (`filo triggers set car-sold --next-review 3m`).
 - **`filo triggers`** (a group of its own: a trigger is not a retention policy; see [Commands and
   scheduling](commands.md)):
   - `filo triggers` lists each trigger: its name, state (waiting, with its next review, or fired, with the date),
@@ -52,17 +53,26 @@ them on 2026-12-05/06, topic by topic.
     Given together they list the triggers matching any of them (`--due --fired` is everything needing action); with
     none, every trigger. A trigger with no description is flagged in any list, filtered or not; it is not a state,
     so it has no flag of its own.
-  - `add NAME [--description TEXT] [--review PERIOD] [--next DATE|PERIOD]` creates a waiting trigger: review every
-    `3m` unless given, next review the date given, or today plus the period given, or today plus the review period.
+  - `add NAME [--description TEXT] [--frequency PERIOD] [--next-review DATE|PERIOD]` creates a waiting trigger:
+    reviewed every `3m` unless given, next review the date given, or today plus the period given, or today plus the
+    frequency.
     Refused if it exists or the name is not valid. Only adds, so it does not ask.
   - `set NAME --fired DATE` (`today` accepted; a past date is accepted, a future one refused): the trigger fires.
     Every file using it is worked out again; it lists the files that get a date (the first ten, then a count) and
     those put past their date, and asks. On a fired trigger it changes the date, asked the same way.
-  - `set NAME --next DATE|PERIOD`: "not yet, ask me then", the period counted from today. On a waiting trigger it
-    only moves its next review, so it does not ask. On a fired trigger it un-fires it (a fire recorded in error):
-    its files lose the date the fire gave them, listed, and it asks.
-  - `set NAME --description TEXT` and `set NAME --review PERIOD` change those, with an `old -> new` line and no
-    question: neither changes a file's date.
+  - `set NAME --next-review DATE|PERIOD`: "not yet, ask me then", the period counted from today. On a waiting
+    trigger it only moves its next review, so it does not ask. On a fired trigger it un-fires it (a fire recorded in
+    error): its files lose the date the fire gave them, listed, and it asks.
+  - `set NAME --description TEXT` and `set NAME --frequency PERIOD` change those, with an `old -> new` line and no
+    question: neither changes a file's date. A new frequency does not move the next review.
+  - `--description`, `--frequency` and `--next-review` may be given together, in any combination (item 59, asked for
+    by the person on 2026-12-07); `--fired` only alone, refused with any of them. Each changes only its own value,
+    with an `old -> new` line for each that changes (one already at the value given is not shown; none: Unchanged).
+    It asks only when `--next-review` takes back a fire, and then the other changes are part of that question. The
+    whole change is one transaction, so one snapshot and one publish, each field still its own trigger change and
+    its own journal setting.
+  - The frequency is shown as `frequency` (in `set`'s output and `info`), but keeps its name inside: the `review`
+    column and change kind, and the journal settings `:review` and `:next` (a journal another build reads too).
   - `info NAME` shows its fields and every file using it (cell, retention, until, path), cut at 10 in a terminal with
     "… N more", all when piped, as `filo retention info` does.
   - `rename OLD NEW`: into a new name a rename (everything goes with it); into an existing trigger a merge, for a
@@ -147,9 +157,10 @@ them on 2026-12-05/06, topic by topic.
   | B4 a policy with no value, waiting trigger | *undated* |
   | C1 fire a trigger: blank retention, a later and an earlier retention date | the fire's date (plus the period); the earlier of the two |
   | C2 fire with a date long past | the files past their date are listed and asked about; `-y`; no terminal changes nothing |
-  | C3 change the fired date; un-fire with `--next` | worked out again, asked |
-  | D1 due trigger | flagged by `filo report`, `filo dispose` and `filo triggers`; `--next 3m` clears it |
+  | C3 change the fired date; un-fire with `--next-review` | worked out again, asked |
+  | D1 due trigger | flagged by `filo report`, `filo dispose` and `filo triggers`; `--next-review 3m` clears it |
   | D2 `filo triggers --waiting`, `--due`, `--fired`, `--due --fired` | the waiting; the due; the fired; due or fired |
+  | D3 `set` with `--description`, `--frequency` and `--next-review` together; on a fired trigger; with `--fired` | each changed, one transaction, not asked; asked, as one; refused |
   | E1 `rename` into a new and into an existing trigger | a rename; a merge, asked, OLD removed |
   | E2 `remove` a waiting and a fired trigger in use | its files fall back to their retention, asked |
   | E3 dispose deletes the last file of a fired trigger; of a waiting one | removed, with a line; kept |
