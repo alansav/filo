@@ -348,8 +348,8 @@ var commandHelps = map[string]commandHelp{
 			"export scans every root first, then writes each duplicate group (two or more copies of the same " +
 				"content; hard links to one file are one copy) with a copy under DIR (or under every root), with all " +
 				"its copies, as CSV to FILE, as filo export does (filo help export: replacing FILE, git repositories " +
-				"and synced directories). Columns: id, export, group, copies, directory, name, link, size, modified, " +
-				"file_date, retention, trigger, keep_until, action (link opens the copy, or its directory if it could run). In each group you decide on, write keep for the copy to " +
+				"and synced directories). Columns: group, copies, action, link, directory, name, keep_until, " +
+				"modified, size, export, id (link opens the copy, or its directory if it could run). In each group you decide on, write keep for the copy to " +
 				"keep and delete for the rest (or k and d); keep on two or more copies keeps them as separate files, " +
 				"each with its own retention; always on every row means the content belongs everywhere. A group left " +
 				"blank is left alone.",
