@@ -557,7 +557,8 @@ CREATE TABLE tag_index_files (
 // each tag once in any case. The spelling is the tag's, the same for every file (the store gives a new file the
 // spelling the tag has already). Rows of a file deleted by filo stay, and are left out of every listing. tag_changes
 // is the history: every tag added or removed, by which command ('tag', 'untag', 'rename', 'update', 'scan' for the
-// tags a new file took from its copies), for the journal of decisions shared between devices (roadmap item 9c).
+// tags a new file took from its copies, 'duplicates apply' for the tags a copy kept took from a copy deleted), for the
+// journal of decisions shared between devices (roadmap item 9c).
 const tagsSQL = `
 CREATE TABLE tags (
     file_id INTEGER NOT NULL REFERENCES files(id),
