@@ -90,7 +90,7 @@ func (r *Renderer) Dups(groups []DupGroup, max int) {
 // arrow is "↳" in colour, "->" plain.
 func (r *Renderer) arrow() string { return r.pick("↳", "->") }
 
-// takesText is the line under a copy kept that takes tags: "takes the tags type:bill; urgent from the copies deleted"
+// takesText is the line under a copy kept that takes tags: "takes the tags urgent; type:bill from the copies deleted"
 // (docs/design/duplicates.md, "Tags of a deleted copy").
 func takesText(tags []string) string {
 	word := "tags"
