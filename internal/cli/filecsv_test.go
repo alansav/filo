@@ -233,7 +233,6 @@ func TestRenameGolden(t *testing.T) {
 	step("update again.csv (refused)", "", ExitError, "update", again)
 	got := strings.ReplaceAll(out.String(), work, "<work>")
 	got = regexp.MustCompile(`\d{4}-\d\d-\d\d \d\d:\d\d`).ReplaceAllString(got, "<time>")
-	got = regexp.MustCompile(`files seen \. [^.]+ s \.`).ReplaceAllString(got, "files seen . <elapsed> .")
 	golden(t, "rename.txt", ct.root, got)
 }
 

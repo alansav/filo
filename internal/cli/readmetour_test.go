@@ -110,6 +110,5 @@ func TestReadmeTour(t *testing.T) {
 		return day0 + " 09:30"
 	})
 	out = scanDay.ReplaceAllString(out, "${1}"+day0)
-	out = took.ReplaceAllString(out, "under 0.1 s")
 	golden(t, "readme-tour.txt", ct.root, strings.ReplaceAll(out, ct.root, "/home/you"))
 }
