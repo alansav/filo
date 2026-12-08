@@ -1904,3 +1904,34 @@ Built on branch `csv-columns` on 2026-12-07, in four slices, reviewed once at th
   `TestDuplicatesApplyGivesTags` and `TestDuplicatesApplyTagsGoThroughTheJournal` (end to end), and the expected
   CSVs, headers and cells by position of the exports changed for the new orders. Tested on Linux only; the new
   column orders were not opened in a spreadsheet.
+
+## Several changes at once in `filo triggers set`: how item 59 was built
+
+Found in use and agreed with the person on 2026-12-07, in the same design session as item 58 (its last two points);
+built at once as item 59, never on the roadmap (it took the third place of Next three). `filo triggers set` takes
+`--description`, `--frequency` and `--next-review` in any combination, `--fired` only alone; each field that
+changes is shown as an `old -> new` line, none changed: Unchanged; it asks only when `--next-review` takes back a
+fire, the other changes in the same question; the whole change is one transaction (one snapshot, one publish), each
+field still its own trigger change and journal setting. `--review` became `--frequency` and `--next` became
+`--next-review`, on `add` and `set`, with no hint for the old names. The person chose to keep the internal names
+(the `review` column and change kind, the journal settings `:review` and `:next`, which another build reads too).
+
+Built on branch `trigger-flags` on 2026-12-07, in one slice, reviewed once at the end (medium):
+
+- **Design**: `triggers.md` (set's flags, scenario D3), and a long line of it rewrapped in a commit of its own.
+- **Slice 1**: the store's `ChangeTrigger` (any of the three fields in one transaction, a next review on a fired
+  trigger taking the fire back with the others; `SetTriggerNext`, `SetTriggerDescription` and `SetTriggerReview`
+  go through it, `JournalTriggerNext` keeps its own write and never takes a fire back); the CLI (the flags renamed,
+  the combined `set`, help, completion, the due trigger's `Next:` line and `info`'s disagreement line). An output
+  choice made in the slice and confirmed by the person: the changes shown as a field list under `Done   NAME`
+  (aligned `label  old -> new` lines, as `info`), for one change too, not the old one-line form.
+- **Before the review**, main (item 58) was merged into the branch: no conflict, the checks green.
+- **Review findings** (no bugs), fixed: the design carried a build note (the item and date on the combined-flags
+  line); its frequency sentence said `info` shows a `frequency` field, which it does not (it is labelled
+  `frequency` in `set`'s `old -> new` line and `info`'s disagreement line, worded `every 3m` beside the next review);
+  the store tests' comments named the `--next-review` flag. Left as they are: the `Done` line after taking back a
+  fire does not list the other changes again (they are listed before the question, with `-y` too); `set`'s usage
+  line shows every flag in brackets though one is needed, as `roots set` does, and `set NAME` alone says what it
+  needs.
+- **Tests**: `TestChangeTrigger` (store), `TestTriggersSetTogether` (end to end), and the tests, golden help and
+  output changed for the new flag names. Tested on Linux only.

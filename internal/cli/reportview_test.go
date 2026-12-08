@@ -190,12 +190,12 @@ func TestRenderTriggers(t *testing.T) {
 		{"one due", report.Report{Status: kept, Triggers: 2, TriggersDue: []store.Trigger{car}}, []string{
 			"  [!] 2 triggers, 1 due for review (filo triggers)",
 			"    Next: has car-sold happened? filo triggers set car-sold --fired DATE, or if not yet, " +
-				"filo triggers set car-sold --next 3m",
+				"filo triggers set car-sold --next-review 3m",
 		}},
 		{"two due, no files", report.Report{Triggers: 2, TriggersDue: []store.Trigger{car, terms}}, []string{
 			"  [!] 2 triggers, 2 due for review (filo triggers)",
 			"    Next: filo triggers --due; for each, filo triggers set NAME --fired DATE, or if not yet, " +
-				"filo triggers set NAME --next PERIOD",
+				"filo triggers set NAME --next-review PERIOD",
 		}},
 	}
 	for _, tc := range tests {

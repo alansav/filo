@@ -230,7 +230,7 @@ func TestTriggerIsShared(t *testing.T) {
 		t.Fatal("b wrote a's fire to its own journal")
 	}
 
-	// b takes the fire back (filo triggers set --next): a waits again, and takes the next review.
+	// b takes the fire back (filo triggers set --next-review): a waits again, and takes the next review.
 	if _, err := b.s.SetTriggerNext(ctx, "car-sold", "2027-02-01", t0.Add(6*time.Minute)); err != nil {
 		t.Fatal(err)
 	}

@@ -1,10 +1,9 @@
 filo triggers [--waiting] [--due] [--fired]
-filo triggers add NAME [--description TEXT] [--review PERIOD]
-          [--next DATE|PERIOD]
+filo triggers add NAME [--description TEXT] [--frequency PERIOD]
+          [--next-review DATE|PERIOD]
 filo triggers set NAME --fired DATE [-y] [--dry-run]
-filo triggers set NAME --next DATE|PERIOD [-y] [--dry-run]
-filo triggers set NAME --description TEXT
-filo triggers set NAME --review PERIOD
+filo triggers set NAME [--description TEXT] [--frequency PERIOD]
+          [--next-review DATE|PERIOD] [-y] [--dry-run]
 filo triggers rename OLD NEW [-y] [--dry-run]
 filo triggers remove NAME [-y] [--dry-run]
 filo triggers info NAME
@@ -24,9 +23,11 @@ filo triggers info NAME
 
   set --fired records that it happened, on a date (today, or one before): every
   file using it is worked out again, and it asks first if any would get an
-  earlier end, listing them. set --next is "not yet, ask me then": on a waiting
-  trigger it only moves the next review; on a fired one it takes the fire back,
-  after asking. set --description and --review change those, and no file's date.
+  earlier end, listing them. set --next-review is "not yet, ask me then": on a
+  waiting trigger it only moves the next review; on a fired one it takes the
+  fire back, after asking. set --description and --frequency change those, and
+  no file's date. set takes --description, --frequency and --next-review
+  together, in one change; --fired only alone.
 
   rename moves every file to NEW: into a new name it is a rename, into an
   existing trigger a merge (for a typo), its files taking NEW's state and OLD
@@ -38,7 +39,7 @@ filo triggers info NAME
   the other devices, as a file's trigger is: fired, taken back, renamed or
   removed on one device, it is on all of them, their other files included
   (removed only where no file uses it). Where they disagree on its description
-  or review period, each keeps its own, and info shows both.
+  or frequency, each keeps its own, and info shows both.
 
 Flags
   --waiting                list: the waiting triggers, due or not
@@ -47,11 +48,12 @@ Flags
                            dispose of
   --description TEXT       add and set: what it waits for (when the sale of the
                            car is confirmed)
-  --review PERIOD          add and set: how often to review it while it waits
+  --frequency PERIOD       add and set: how often to review it while it waits
                            (default 3m)
-  --next DATE|PERIOD       add: its first review, a date or a period from today
-                           (default: the review period from today); set: its
-                           next review
+  --next-review DATE|PERIOD
+                           add: its first review, a date or a period from today
+                           (default: the frequency from today); set: its next
+                           review
   --fired DATE             set: the date it happened, YYYY-MM-DD or today
   -y, --yes                set, rename and remove: go ahead without asking
   --dry-run                set, rename and remove: show what would change, and

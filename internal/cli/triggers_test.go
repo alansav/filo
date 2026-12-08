@@ -23,7 +23,7 @@ func newTriggerTest(t *testing.T) triggerTest {
 	}
 	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
 	ct.filo(ExitOK, "", false, "triggers", "add", "car-sold", "--description",
-		"when the sale of the car is confirmed", "--next", "2026-12-01")
+		"when the sale of the car is confirmed", "--next-review", "2026-12-01")
 	ct.filo(ExitOK, "", false, "file", "set", ct.in("car/v5c.pdf"), "--trigger", "car-sold")
 	ct.filo(ExitOK, "", false, "file", "set", ct.in("car/insurance.pdf"), "--file-date", "2026-01-15",
 		"--retention", "7y", "--trigger", "car-sold")
@@ -40,16 +40,16 @@ func TestTriggersAdd(t *testing.T) {
 	tt.contains("defaults", tt.filo(ExitOK, "", false, "triggers", "add", "Boiler-Replaced").stdout,
 		"Added   boiler-replaced . waiting . review every 3m . next on 2027-03-06",
 		"Next: filo triggers set boiler-replaced --description TEXT, to say what it waits for")
-	out := tt.filo(ExitOK, "", false, "triggers", "add", "lease-ends", "--review", "1Y", "--next", "6w",
+	out := tt.filo(ExitOK, "", false, "triggers", "add", "lease-ends", "--frequency", "1Y", "--next-review", "6w",
 		"--description", "the flat's lease").stdout
 	tt.contains("given", out, "Added   lease-ends . waiting . review every 1y . next on 2027-01-17")
 	tt.lacks("given", out, "Next:")
 	tt.contains("exists", tt.filo(ExitError, "", false, "triggers", "add", "CAR-SOLD").stderr,
 		"car-sold: a trigger of that name exists already (filo triggers set car-sold changes it)")
 	tt.contains("a period", tt.filo(ExitError, "", false, "triggers", "add", "7y").stderr, "starting with a letter")
-	tt.contains("a bad review", tt.filo(ExitError, "", false, "triggers", "add", "x", "--review", "soon").stderr,
+	tt.contains("a bad review", tt.filo(ExitError, "", false, "triggers", "add", "x", "--frequency", "soon").stderr,
 		`"soon" is not a period`)
-	tt.contains("a bad next", tt.filo(ExitError, "", false, "triggers", "add", "x", "--next", "soon").stderr,
+	tt.contains("a bad next", tt.filo(ExitError, "", false, "triggers", "add", "x", "--next-review", "soon").stderr,
 		`"soon" is not a date or a period`)
 }
 
@@ -61,7 +61,7 @@ func TestTriggersList(t *testing.T) {
 		"car-sold   waiting   review on 2026-12-01   3 files   [!] due: has it happened?",
 		"terms-v2   waiting   review on 2027-03-06   0 files   [!] no description",
 		"Next: has car-sold happened? filo triggers set car-sold --fired DATE, or if not yet, "+
-			"filo triggers set car-sold --next 3m")
+			"filo triggers set car-sold --next-review 3m")
 	tt.contains("due", tt.filo(ExitOK, "", false, "triggers", "--due").stdout, "Triggers   1 due . 2 in all",
 		"car-sold")
 	tt.lacks("due", tt.filo(ExitOK, "", false, "triggers", "--due").stdout, "terms-v2")
@@ -137,16 +137,16 @@ func TestTriggersSetFired(t *testing.T) {
 // trigger (C3) it takes the fire back, after asking.
 func TestTriggersSetNext(t *testing.T) {
 	tt := newTriggerTest(t)
-	r := tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--next", "3m")
-	tt.contains("not yet", r.stdout, "Done   car-sold . next review: 2026-12-01 -> 2027-03-06")
+	r := tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--next-review", "3m")
+	tt.contains("not yet", r.stdout, "Done   car-sold\n\n    next review  2026-12-01 -> 2027-03-06")
 	tt.lacks("not yet", tt.filo(ExitOK, "", false, "triggers").stdout, "due: has it happened?")
-	tt.contains("unchanged", tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--next",
-		"2027-03-06").stdout, "Unchanged   car-sold's next review is 2027-03-06 already")
-	tt.contains("dry run", tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--next", "1y",
-		"--dry-run").stdout, "Change car-sold   next review: 2027-03-06 -> 2027-12-06", "Dry run: nothing changed.")
+	tt.contains("unchanged", tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--next-review",
+		"2027-03-06").stdout, "Unchanged   car-sold . next review 2027-03-06")
+	tt.contains("dry run", tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--next-review", "1y",
+		"--dry-run").stdout, "Change car-sold\n\n    next review  2027-03-06 -> 2027-12-06", "Dry run: nothing changed.")
 
 	tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--fired", "2026-03-01", "-y")
-	take := []string{"triggers", "set", "car-sold", "--next", "2027-01-31"}
+	take := []string{"triggers", "set", "car-sold", "--next-review", "2027-01-31"}
 	r = tt.filo(ExitOK, "", false, take...)
 	tt.contains("take back", r.stdout, "Take back car-sold   fired on 2026-03-01 -> waiting . 3 files",
 		"- 3 files would end later, or not by this trigger:",
@@ -159,20 +159,59 @@ func TestTriggersSetNext(t *testing.T) {
 	tt.contains("waiting", tt.filo(ExitOK, "", false, "triggers", "--waiting").stdout, "car-sold   waiting")
 }
 
-// TestTriggersSetFields: a description and a review period change without a question, with old -> new.
+// TestTriggersSetFields: a description and a frequency change without a question, with old -> new.
 func TestTriggersSetFields(t *testing.T) {
 	tt := newTriggerTest(t)
 	tt.contains("description", tt.filo(ExitOK, "", false, "triggers", "set", "terms-v2", "--description",
-		" new terms published ").stdout, "Done   terms-v2 . description: none -> new terms published")
+		" new terms published ").stdout, "Done   terms-v2\n\n    description  none -> new terms published")
 	tt.lacks("described", tt.filo(ExitOK, "", false, "triggers").stdout, "no description")
-	tt.contains("review", tt.filo(ExitOK, "", false, "triggers", "set", "terms-v2", "--review", "6W").stdout,
-		"Done   terms-v2 . review: 3m -> 6w")
-	tt.contains("unchanged", tt.filo(ExitOK, "", false, "triggers", "set", "terms-v2", "--review", "6w").stdout,
-		"Unchanged   terms-v2's review is 6w already")
-	tt.contains("bad review", tt.filo(ExitError, "", false, "triggers", "set", "terms-v2", "--review",
+	tt.contains("frequency", tt.filo(ExitOK, "", false, "triggers", "set", "terms-v2", "--frequency", "6W").stdout,
+		"Done   terms-v2\n\n    frequency  3m -> 6w")
+	tt.contains("unchanged", tt.filo(ExitOK, "", false, "triggers", "set", "terms-v2", "--frequency", "6w").stdout,
+		"Unchanged   terms-v2 . frequency 6w")
+	tt.contains("bad frequency", tt.filo(ExitError, "", false, "triggers", "set", "terms-v2", "--frequency",
 		"2027-01-01").stderr, `"2027-01-01" is not a period`)
-	tt.contains("none", tt.filo(ExitError, "", false, "triggers", "set", "nope", "--review", "1m").stderr,
+	tt.contains("none", tt.filo(ExitError, "", false, "triggers", "set", "nope", "--frequency", "1m").stderr,
 		"nope: no such trigger (filo triggers lists them)")
+}
+
+// TestTriggersSetTogether is scenario D3: --description, --frequency and --next-review together change each, one
+// line each and no question, only those that change shown; on a fired trigger the take-back is asked, the other
+// changes in its question, and nothing changes unless it is answered; --fired with any of them is refused.
+func TestTriggersSetTogether(t *testing.T) {
+	tt := newTriggerTest(t)
+	all := []string{"triggers", "set", "car-sold", "--description", "the V5C is sent", "--frequency", "1m",
+		"--next-review", "2027-01-31"}
+	tt.contains("dry run", tt.filo(ExitOK, "", false, append(all, "--dry-run")...).stdout, "Change car-sold\n\n"+
+		"    description  when the sale of the car is confirmed -> the V5C is sent\n"+
+		"    frequency    3m -> 1m\n"+
+		"    next review  2026-12-01 -> 2027-01-31\n", "Dry run: nothing changed.")
+	tt.contains("together", tt.filo(ExitOK, "", false, all...).stdout, "Done   car-sold\n\n"+
+		"    description  when the sale of the car is confirmed -> the V5C is sent\n"+
+		"    frequency    3m -> 1m\n"+
+		"    next review  2026-12-01 -> 2027-01-31\n")
+	r := tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--description", "the V5C is sent",
+		"--frequency", "2m")
+	tt.contains("only what changes", r.stdout, "Done   car-sold\n\n    frequency  1m -> 2m\n")
+	tt.lacks("only what changes", r.stdout, "description")
+	tt.contains("unchanged", tt.filo(ExitOK, "", false, append(all[:6:6], "2m")...).stdout,
+		"Unchanged   car-sold . description the V5C is sent . frequency 2m")
+
+	tt.filo(ExitOK, "", false, "triggers", "set", "car-sold", "--fired", "2026-03-01", "-y")
+	take := []string{"triggers", "set", "car-sold", "--next-review", "2027-01-31", "--description", "agreed"}
+	r = tt.filo(ExitOK, "n\n", true, take...)
+	tt.contains("asked", r.stdout, "Take back car-sold   fired on 2026-03-01 -> waiting . 3 files",
+		"    description  the V5C is sent -> agreed", "Take back car-sold's fire on 2026-03-01, for 3 files, and "+
+			"review it on 2027-01-31, changing its description?")
+	tt.contains("not answered", tt.filo(ExitOK, "", false, "triggers", "info", "car-sold").stdout,
+		"description  the V5C is sent", "fired        2026-03-01")
+	tt.contains("taken back", tt.filo(ExitOK, "", false, append(take, "-y")...).stdout,
+		"Done   car-sold is waiting again . next review 2027-01-31 . 3 files with a new date")
+	tt.contains("answered", tt.filo(ExitOK, "", false, "triggers", "info", "car-sold").stdout,
+		"description  agreed", "next review  2027-01-31")
+
+	tt.contains("refused", tt.filo(ExitUsage, "", false, "triggers", "set", "car-sold", "--fired", "today",
+		"--description", "x").stderr, "--fired cannot be given with --description, --frequency or --next-review")
 }
 
 // TestTriggersRename: E1: into a new name a rename, asked; into an existing trigger a merge, its files taking that
@@ -235,10 +274,10 @@ func TestTriggersRemove(t *testing.T) {
 func TestTriggersUsage(t *testing.T) {
 	ct := newCLITest(t)
 	for _, args := range [][]string{{"triggers", "x"}, {"triggers", "add"}, {"triggers", "add", "a", "b"},
-		{"triggers", "info"}, {"triggers", "--next", "3m"}, {"triggers", "add", "a", "--fired"},
+		{"triggers", "info"}, {"triggers", "--next-review", "3m"}, {"triggers", "add", "a", "--fired"},
 		{"triggers", "info", "a", "--due"}, {"triggers", "set", "a"}, {"triggers", "set", "a", "--fired", "today",
-			"--next", "3m"}, {"triggers", "add", "a", "-y"}, {"triggers", "set", "a", "--due"}, {"triggers", "rename", "a"},
-		{"triggers", "remove"}, {"triggers", "remove", "a", "--next", "3m"}} {
+			"--next-review", "3m"}, {"triggers", "add", "a", "-y"}, {"triggers", "set", "a", "--due"}, {"triggers", "rename", "a"},
+		{"triggers", "remove"}, {"triggers", "remove", "a", "--next-review", "3m"}} {
 		ct.filo(ExitUsage, "", false, args...)
 	}
 	ct.contains("-h", ct.filo(ExitOK, "", false, "triggers", "-h").stdout, "filo triggers add NAME")
@@ -251,7 +290,7 @@ func TestTriggersGolden(t *testing.T) {
 	run := func(stdin string, terminal bool, args ...string) {
 		out += "$ filo " + strings.Join(args, " ") + "\n\n" + tt.filo(ExitOK, stdin, terminal, args...).stdout + "\n"
 	}
-	run("", false, "triggers", "add", "lease-ends", "--review", "1y")
+	run("", false, "triggers", "add", "lease-ends", "--frequency", "1y")
 	run("", false, "triggers")
 	run("", false, "triggers", "info", "car-sold")
 	run("y\n", true, "triggers", "set", "car-sold", "--fired", "2026-03-01")
@@ -268,16 +307,16 @@ func TestTriggersGolden(t *testing.T) {
 func TestTriggersDueFlagged(t *testing.T) {
 	tt := newTriggerTest(t)
 	next := "Next: has car-sold happened? filo triggers set car-sold --fired DATE, or if not yet, " +
-		"filo triggers set car-sold --next 3m"
+		"filo triggers set car-sold --next-review 3m"
 	tt.contains("report", tt.filo(ExitOK, "", false, "report").stdout, "  - 2 waiting for a trigger",
 		"  [!] 2 triggers, 1 due for review (filo triggers)", "    "+next)
 	tt.contains("nothing past", tt.filo(ExitOK, "", false, "dispose").stdout,
 		"No files are past their retention.\n\n[!] car-sold is due for review: has it happened?\n"+next)
 
 	tt.filo(ExitOK, "", false, "file", "set", tt.in("notes.txt"), "--retention", "2020-01-01")
-	tt.filo(ExitOK, "", false, "triggers", "add", "boiler-replaced", "--next", "2026-11-01")
+	tt.filo(ExitOK, "", false, "triggers", "add", "boiler-replaced", "--next-review", "2026-11-01")
 	several := "[!] 2 triggers are due for review: boiler-replaced, car-sold\nNext: filo triggers --due; for " +
-		"each, filo triggers set NAME --fired DATE, or if not yet, filo triggers set NAME --next PERIOD"
+		"each, filo triggers set NAME --fired DATE, or if not yet, filo triggers set NAME --next-review PERIOD"
 	tt.contains("dry run", tt.filo(ExitOK, "", false, "dispose", "--dry-run").stdout,
 		"Dry run: nothing deleted.\n\n"+several)
 	tt.contains("no terminal", tt.filo(ExitOK, "", false, "dispose").stdout, "Nothing deleted: there is no "+
@@ -285,7 +324,7 @@ func TestTriggersDueFlagged(t *testing.T) {
 	tt.contains("declined", tt.filo(ExitOK, "n\n", true, "dispose").stdout, "Nothing deleted.\n\n"+several)
 
 	for _, n := range []string{"car-sold", "boiler-replaced"} {
-		tt.filo(ExitOK, "", false, "triggers", "set", n, "--next", "3m")
+		tt.filo(ExitOK, "", false, "triggers", "set", n, "--next-review", "3m")
 	}
 	tt.contains("answered", tt.filo(ExitOK, "", false, "report").stdout, "  - 3 triggers (filo triggers)")
 	out := tt.filo(ExitOK, "", false, "dispose", "-y").stdout

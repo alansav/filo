@@ -528,7 +528,7 @@ func flagSource(cmd, sub string, f complete.Flag) srcKind {
 		return srcDecisions
 	case f.Name == "--trigger":
 		return srcTriggers
-	case cmd == "triggers" && (f.Name == "--description" || f.Name == "--review" || f.Name == "--next"):
+	case cmd == "triggers" && (f.Name == "--description" || f.Name == "--frequency" || f.Name == "--next-review"):
 		return srcNothing
 	case cmd == "rules" && f.Name == "--directory" && sub != "add":
 		return srcRuleDirs

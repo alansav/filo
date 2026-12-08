@@ -90,7 +90,7 @@ of the queue, and each feature built changes what is left), so the roadmap holds
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
 Picked on 2026-12-06, in this order: 57 (package tests for the logic moved out of the CLI) and 55 (reviewing files
-in force); a third is to be picked.
+in force). The third is still to pick.
 
 ## Items
 

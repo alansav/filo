@@ -1,4 +1,4 @@
-$ filo triggers add lease-ends --review 1y
+$ filo triggers add lease-ends --frequency 1y
 
 Added   lease-ends . waiting . review every 1y . next on 2027-12-06
 
@@ -12,7 +12,7 @@ Triggers   3 . 3 need attention
   lease-ends   waiting   review on 2027-12-06   0 files   [!] no description
   terms-v2     waiting   review on 2027-03-06   0 files   [!] no description
 
-Next: has car-sold happened? filo triggers set car-sold --fired DATE, or if not yet, filo triggers set car-sold --next 3m
+Next: has car-sold happened? filo triggers set car-sold --fired DATE, or if not yet, filo triggers set car-sold --next-review 3m
 
 $ filo triggers info car-sold
 
@@ -26,7 +26,7 @@ Trigger car-sold   waiting . 3 files . <root>
     1y after car-sold   forever     after car-sold   car/service.pdf
     car-sold                        after car-sold   car/v5c.pdf
 
-Next: has car-sold happened? filo triggers set car-sold --fired DATE, or if not yet, filo triggers set car-sold --next 3m
+Next: has car-sold happened? filo triggers set car-sold --fired DATE, or if not yet, filo triggers set car-sold --next-review 3m
 
 $ filo triggers set car-sold --fired 2026-03-01
 
@@ -48,7 +48,9 @@ Nothing has been deleted. Next: filo dispose
 
 $ filo triggers set terms-v2 --description new terms and conditions published
 
-Done   terms-v2 . description: none -> new terms and conditions published
+Done   terms-v2
+
+    description  none -> new terms and conditions published
 
 $ filo triggers
 

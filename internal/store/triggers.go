@@ -649,10 +649,28 @@ func (s *Store) FireTrigger(ctx context.Context, name, date string, now time.Tim
 	return t.Files, s.commit(tx)
 }
 
-// SetTriggerNext sets the next review (YYYY-MM-DD, as NextReview reads it): "not yet, ask me then". On a fired
-// trigger it takes the fire back, so the trigger waits again and its files are worked out again. It returns the
-// trigger as it was.
-func (s *Store) SetTriggerNext(ctx context.Context, name, next string, now time.Time) (Trigger, error) {
+// TriggerChange is what ChangeTrigger changes on a trigger: each field given (not nil), and only that one. A next
+// review given on a fired trigger takes the fire back.
+type TriggerChange struct {
+	Description *string // as typed; spaces around it are trimmed
+	Review      *string // a period, as ReviewPeriod reads it
+	NextReview  *string // YYYY-MM-DD, as NextReview reads it
+}
+
+// ChangeTrigger changes the fields c gives, in one transaction, each recorded as its own change (description,
+// review, then the fire taken back and next), and returns the trigger as it was. A field already at the value given
+// records nothing; when none changes, nothing is written. A description or a review period changes no file's date,
+// and a new review period does not move the next review; a next review on a fired trigger takes the fire back (a
+// fire recorded in error), so the trigger waits again and its files are worked out again (docs/design/triggers.md).
+func (s *Store) ChangeTrigger(ctx context.Context, name string, c TriggerChange, now time.Time) (Trigger, error) {
+	var review string
+	if c.Review != nil {
+		p, err := ReviewPeriod(*c.Review)
+		if err != nil {
+			return Trigger{}, err
+		}
+		review = p
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Trigger{}, err
@@ -662,56 +680,74 @@ func (s *Store) SetTriggerNext(ctx context.Context, name, next string, now time.
 	if err != nil {
 		return Trigger{}, err
 	}
-	if t.NextReview == next && t.Fired == "" {
+	changed := false
+	set := func(column, kind, old, value string) error {
+		if old == value {
+			return nil
+		}
+		changed = true
+		if _, err := tx.ExecContext(ctx, `UPDATE triggers SET `+column+` = ?, changed_utc = ? WHERE id = ?`, value,
+			utc(now), t.ID); err != nil {
+			return fmt.Errorf("set trigger %s: %w", t.Name, err)
+		}
+		return recordTriggerChange(ctx, tx, kind, t.Name, old, value, 0, now)
+	}
+	if c.Description != nil {
+		if err := set("description", "description", t.Description, strings.TrimSpace(*c.Description)); err != nil {
+			return Trigger{}, err
+		}
+	}
+	if c.Review != nil {
+		if err := set("review", "review", t.Review, review); err != nil {
+			return Trigger{}, err
+		}
+	}
+	if c.NextReview != nil {
+		if t.Fired != "" {
+			changed = true
+			if _, err := tx.ExecContext(ctx, `UPDATE triggers SET fired = NULL, changed_utc = ? WHERE id = ?`,
+				utc(now), t.ID); err != nil {
+				return Trigger{}, fmt.Errorf("set trigger %s: %w", t.Name, err)
+			}
+			files, err := workOutTrigger(ctx, tx, t.ID)
+			if err != nil {
+				return Trigger{}, fmt.Errorf("set trigger %s: %w", t.Name, err)
+			}
+			if err := recordTriggerChange(ctx, tx, "fired", t.Name, t.Fired, "", files, now); err != nil {
+				return Trigger{}, err
+			}
+		}
+		if err := set("next_review", "next", t.NextReview, *c.NextReview); err != nil {
+			return Trigger{}, err
+		}
+	}
+	if !changed {
 		return t, nil
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE triggers SET next_review = ?, fired = NULL, changed_utc = ? WHERE id = ?`,
-		next, utc(now), t.ID); err != nil {
-		return Trigger{}, fmt.Errorf("set trigger %s: %w", t.Name, err)
-	}
-	if t.Fired != "" {
-		changed, err := workOutTrigger(ctx, tx, t.ID)
-		if err != nil {
-			return Trigger{}, fmt.Errorf("set trigger %s: %w", t.Name, err)
-		}
-		if err := recordTriggerChange(ctx, tx, "fired", t.Name, t.Fired, "", changed, now); err != nil {
-			return Trigger{}, err
-		}
-	}
-	if t.NextReview != next {
-		if err := recordTriggerChange(ctx, tx, "next", t.Name, t.NextReview, next, 0, now); err != nil {
-			return Trigger{}, err
-		}
 	}
 	return t, s.commit(tx)
 }
 
-// SetTriggerDescription changes the trigger's description, and returns the trigger as it was. Neither it nor the
-// review period changes a file's date.
+// SetTriggerNext sets the next review (YYYY-MM-DD, as NextReview reads it): "not yet, ask me then", taking back a
+// fire as ChangeTrigger does. It returns the trigger as it was.
+func (s *Store) SetTriggerNext(ctx context.Context, name, next string, now time.Time) (Trigger, error) {
+	return s.ChangeTrigger(ctx, name, TriggerChange{NextReview: &next}, now)
+}
+
+// SetTriggerDescription changes the trigger's description, and returns the trigger as it was.
 func (s *Store) SetTriggerDescription(ctx context.Context, name, description string, now time.Time) (Trigger,
 	error) {
-	return s.setTriggerField(ctx, name, "description", strings.TrimSpace(description), now)
+	return s.ChangeTrigger(ctx, name, TriggerChange{Description: &description}, now)
 }
 
 // SetTriggerReview changes how often the trigger is reviewed (a period, as ReviewPeriod reads it), and returns the
 // trigger as it was. The next review stays as it is.
 func (s *Store) SetTriggerReview(ctx context.Context, name, review string, now time.Time) (Trigger, error) {
-	p, err := ReviewPeriod(review)
-	if err != nil {
-		return Trigger{}, err
-	}
-	return s.setTriggerField(ctx, name, "review", p, now)
+	return s.ChangeTrigger(ctx, name, TriggerChange{Review: &review}, now)
 }
 
 // JournalTriggerNext sets the next review (YYYY-MM-DD) as another device decided it, and returns the trigger as it
 // was. Unlike SetTriggerNext it never takes a fire back: the device that did so shares that as its own setting.
 func (s *Store) JournalTriggerNext(ctx context.Context, name, next string, now time.Time) (Trigger, error) {
-	return s.setTriggerField(ctx, name, "next_review", next, now)
-}
-
-// setTriggerField sets column (description, review or next_review) to value, recorded as a change of that kind
-// (next for next_review).
-func (s *Store) setTriggerField(ctx context.Context, name, column, value string, now time.Time) (Trigger, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return Trigger{}, err
@@ -721,21 +757,14 @@ func (s *Store) setTriggerField(ctx context.Context, name, column, value string,
 	if err != nil {
 		return Trigger{}, err
 	}
-	old, kind := t.Description, column
-	switch column {
-	case "review":
-		old = t.Review
-	case "next_review":
-		old, kind = t.NextReview, "next"
-	}
-	if old == value {
+	if t.NextReview == next {
 		return t, nil
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE triggers SET `+column+` = ?, changed_utc = ? WHERE id = ?`, value,
+	if _, err := tx.ExecContext(ctx, `UPDATE triggers SET next_review = ?, changed_utc = ? WHERE id = ?`, next,
 		utc(now), t.ID); err != nil {
 		return Trigger{}, fmt.Errorf("set trigger %s: %w", t.Name, err)
 	}
-	if err := recordTriggerChange(ctx, tx, kind, t.Name, old, value, 0, now); err != nil {
+	if err := recordTriggerChange(ctx, tx, "next", t.Name, t.NextReview, next, 0, now); err != nil {
 		return Trigger{}, err
 	}
 	return t, s.commit(tx)
