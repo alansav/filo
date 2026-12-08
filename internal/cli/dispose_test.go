@@ -322,11 +322,12 @@ func TestDisposeFromDevNull(t *testing.T) {
 // updateGolden rewrites the golden files: go test ./internal/cli -run Golden -update-golden
 var updateGolden = flag.Bool("update-golden", false, "rewrite the golden files in testdata")
 
-// golden compares out, with root shown as <root>, with testdata/name, or rewrites it with -update-golden.
+// golden compares out, with root shown as <root> and every scan's time as under 0.1 s (a slow machine, such as a CI
+// runner, takes longer), with testdata/name, or rewrites it with -update-golden.
 func golden(t *testing.T, name, root, out string) {
 	t.Helper()
 	useGolden(name)
-	got := strings.ReplaceAll(out, root, "<root>")
+	got := took.ReplaceAllString(strings.ReplaceAll(out, root, "<root>"), "under 0.1 s")
 	path := filepath.Join("testdata", name)
 	if *updateGolden {
 		if err := os.MkdirAll("testdata", 0o755); err != nil {
