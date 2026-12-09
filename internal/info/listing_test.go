@@ -2,15 +2,27 @@ package info
 
 import (
 	"context"
+	"os"
+	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/alansav/filo/internal/store"
 )
 
-// noon is a stored UTC time whose local date is 2026-11-30 in any time zone within 11 hours of UTC.
+// noon is a stored UTC time, and noonDay its local date (2026-11-30 or 2026-12-01, by the time zone).
 const noon = "2026-11-30T12:00:00Z"
+
+var noonDay = func() string {
+	t, err := time.Parse(time.RFC3339, noon)
+	if err != nil {
+		panic(err)
+	}
+	return t.Local().Format("2006-01-02")
+}()
 
 func TestParent(t *testing.T) {
 	tests := []struct{ rel, want string }{
@@ -45,7 +57,7 @@ func TestEntryStatus(t *testing.T) {
 		{present(store.StatusUnreadable, store.DupNone), "unreadable", "", true},
 		{present(store.Status("other"), store.DupNone), "other", "", false},
 		{store.DirEntry{GoneUTC: noon, FileItem: store.FileItem{Status: store.StatusKept}},
-			"missing since 2026-11-30", "", true}, // missing: its status is not looked at
+			"missing since " + noonDay, "", true}, // missing: its status is not looked at
 	}
 	for _, tc := range tests {
 		st, dup, a := EntryStatus(tc.e)
@@ -63,7 +75,7 @@ func dirOf(dir string, paths ...string) Dir {
 	for _, p := range paths {
 		e := store.DirEntry{FileItem: store.FileItem{Path: p, Kind: "file", Size: 10, Status: store.StatusKept},
 			Present: true}
-		if filepath.Base(p)[0] == 'u' {
+		if strings.HasPrefix(path.Base(p), "u") {
 			e.Status, e.Size = store.StatusUndated, 1
 		}
 		d.Files = append(d.Files, e)
@@ -141,8 +153,8 @@ func TestSummary(t *testing.T) {
 		want           string
 		needsAttention bool
 	}{
-		{File{Shown: store.Shown{DeletedUTC: noon}}, "deleted by filo on 2026-11-30", false},
-		{File{Shown: store.Shown{GoneUTC: noon, GoneScan: 7}}, "missing since 2026-11-30 (scan #7)", true},
+		{File{Shown: store.Shown{DeletedUTC: noon}}, "deleted by filo on " + noonDay, false},
+		{File{Shown: store.Shown{GoneUTC: noon, GoneScan: 7}}, "missing since " + noonDay + " (scan #7)", true},
 		{present(store.StatusKept), "kept until 2029-01-31", false},
 		{present(store.StatusForever), "kept forever", false},
 		{present(store.StatusWaiting), "waiting for car-sold", false},
@@ -164,20 +176,26 @@ func TestSummary(t *testing.T) {
 }
 
 func TestDate(t *testing.T) {
-	for in, want := range map[string]string{noon: "2026-11-30", "not a time": "not a time", "": ""} {
+	for in, want := range map[string]string{noon: noonDay, "not a time": "not a time", "": ""} {
 		if got := Date(in); got != want {
 			t.Errorf("Date(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
 
+// TestSharedOfNoDecisions covers only SharedOf's early return; its list of decisions is tested end to end, with synced
+// directories.
 func TestSharedOfNoDecisions(t *testing.T) {
-	s, err := store.Open(context.Background(), store.Options{DBPath: filepath.Join(t.TempDir(), "filo.db")})
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil { // the store refuses a directory others can write to (umask 002)
+		t.Fatal(err)
+	}
+	s, err := store.Open(context.Background(), store.Options{DBPath: filepath.Join(dir, "filo.db")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	// A file outside every synced directory (here, none in the register) has no shared decisions.
+	// A register with no shared decisions: none for any file.
 	got, err := SharedOf(context.Background(), s, 1)
 	if err != nil || got != nil {
 		t.Errorf("SharedOf = %v, %v, want nil, nil", got, err)
