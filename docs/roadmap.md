@@ -52,7 +52,6 @@ Kept in step with the headings: an item added, renamed or removed changes its li
   - [Bugs](#bugs)
   - [Documentation](#documentation)
   - [Development](#development)
-    - [57. Package tests for the logic moved out of the CLI (V3, C2)](#57-package-tests-for-the-logic-moved-out-of-the-cli-v3-c2)
     - [50. macOS support (V4, C5)](#50-macos-support-v4-c5)
 - [Deferred improvements](#deferred-improvements)
 - [Rejected](#rejected)
@@ -109,8 +108,7 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
-Picked on 2026-12-06, in this order: 57 (package tests for the logic moved out of the CLI) and 55 (reviewing files
-in force). The third is still to pick.
+Picked on 2026-12-06: 55 (reviewing files in force). The other two are still to pick.
 
 Agreed in the review of 2026-12-06, not done yet (a change of its own): group the items by goal, the problem they
 solve, with the kind (feature, improvement, bug, docs, development) as a tag, since grouping by kind did not help pick
@@ -122,7 +120,7 @@ headings; the Later items are numbered. A first guess at the groups, to go over 
 - **Running without the person:** 10, 28, 60, Later e.
 - **Finding things:** Later a, 18b, 55.
 - **The register itself:** 35, 61, 23, 24, 46 (15 could go here instead).
-- **Development:** 57, 50, 21. Bugs stay a group of their own.
+- **Development:** 50, 21. Bugs stay a group of their own.
 
 ## Items
 
@@ -369,14 +367,6 @@ None planned.
 ### Development
 
 How Filo is built, tested and shipped, rather than what it does.
-
-#### 57. Package tests for the logic moved out of the CLI (V3, C2)
-Found on 2026-12-06. Item 53 moved decisions out of `internal/cli` into internal packages, but some of their tests
-stayed end to end in the CLI, so the packages' own tests leave them uncovered: `internal/report` 31.8% (`Build`,
-`PolicyAttention`, `StatusLabel`, `EventParts`), `internal/info` 50.8% (`Index`, `Subdirs`, `EntryStatus`, `Parent`,
-`Summary`, `SharedOf`), `internal/export` 56.5% (`Files`, `Duplicates`, `LastScan`, `FilesExport`, `LostColumn`).
-A thick client or web server would call these directly, so their contract needs its own tests: table-driven unit
-tests in each package, no change in behaviour.
 
 #### 50. macOS support (V4, C5)
 Raised 2026-12-01, when the check workflow first ran the tests on macOS (item 22's pull request): they failed, so
