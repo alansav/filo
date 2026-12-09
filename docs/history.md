@@ -1935,3 +1935,24 @@ Built on branch `trigger-flags` on 2026-12-07, in one slice, reviewed once at th
   needs.
 - **Tests**: `TestChangeTrigger` (store), `TestTriggersSetTogether` (end to end), and the tests, golden help and
   output changed for the new flag names. Tested on Linux only.
+
+## Package tests for the logic moved out of the CLI: how item 57 was built
+
+Found on 2026-12-06: item 53 had moved decisions out of `internal/cli` into internal packages, but some of their tests
+stayed end to end, so the packages' own tests left them uncovered. Built on branch `restructure-tests` on 2026-12-09,
+tests only, no change in behaviour and no design to move (tests are not design), in one slice, reviewed once at the
+end (medium):
+
+- **Slice 1**, one commit per package: `internal/report` (`Build` on a scanned temp register, `StatusLabel`,
+  `PolicyAttention`, `EventParts`), 31.8% to 83.7%; `internal/info` (`Parent`, `EntryStatus`, `Index`, `Subdirs`,
+  `Summary`, `Date`, `SharedOf`'s early return; its list of decisions stays tested end to end, with synced
+  directories), 50.8% to 92.3%; `internal/export` (`Files`, `Duplicates`, `FilesExport`, `LostColumn`, `LastScan`),
+  56.5% to 84.1%.
+- **Review findings**, fixed: the info tests expected a fixed local date for a UTC time, so they failed at UTC+12 and
+  later (the expected date now follows the local time zone); the report and info tests opened the register in a plain
+  `t.TempDir()`, which the store refuses under a umask of 002 (now a directory only this user can write to);
+  `TestBuild` checked `NeedDateIn` and `RuleSet` only empty (`TestBuildRuleNeedsDate` added); `SharedOf`'s test claimed
+  more than its early return; the test helper `dirOf` read register paths with `filepath.Base` (now `path.Base`);
+  `TestLastScan`'s filters became a case table. Left as it is: `TestNothingToExport` and `TestBuildEmpty` stay
+  straight checks, one state each.
+- **Tests**: the three packages' new tests; run under several time zones and umask 002. Tested on Linux only.
