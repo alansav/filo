@@ -16,10 +16,10 @@ code"); a design decision that changes during the work is changed there on the s
 nothing of it is left in `roadmap.md`, and its build notes (dates, slices, review findings, test lists) go to
 `history.md`, never into the design. So `roadmap.md` only lists work not done, and the design only what exists.
 
-`history.md` is append-only: a new entry goes at the end, dated, and an old one is never rewritten (a correction is a
-new, dated note). A roadmap item holds its value and complexity and a few lines of what and why until it is picked;
-its detailed design is written only then, so the roadmap stays a list to scan and reorder (an item found holding more
-is trimmed when it is reviewed).
+`history.md` is append-only: a new entry goes at the very end, after "Notes on decisions" (appended with `cat >>`),
+dated, and an old one is never rewritten (a correction is a new, dated note). A roadmap item holds its value and
+complexity and a few lines of what and why until it is picked; its detailed design is written only then, so the
+roadmap stays a list to scan and reorder (an item found holding more is trimmed when it is reviewed).
 
 ## Current state
 
@@ -125,9 +125,10 @@ branch, never on `main`:
    project memory, report the commits, each with a one-line summary, and stop; the user starts a new session for the
    next slice. A design discussion is a session of its own.
 3. One review per item, not per slice: after the last slice, in a session of its own, run one code review over the
-   whole branch (the `code-review` skill, level `medium`, on `main..HEAD`), fix what it finds, run the checks again,
-   and commit the fixes as separate commits, one "Review fixes for <subject>" commit per commit they belong to, so
-   each can be read next to what it fixes. One review round only: do not review the fixes again.
+   whole branch (the `code-review` skill, level `medium`, on `main..HEAD`; it also checks that each query the branch
+   adds or changes has its index in `internal/store/schema.go`, created by the upgrade too), fix what it finds, run the
+   checks again, and commit the fixes as separate commits, one "Review fixes for <subject>" commit per commit they
+   belong to, so each can be read next to what it fixes. One review round only: do not review the fixes again.
 4. When the item is complete, after the review fixes, one last commit removes what is left of it from
    `docs/roadmap.md` and adds its build notes (slices, review findings, tests) to `docs/history.md`; it is not
    reviewed. Stop and report the commits, each with a one-line summary.
