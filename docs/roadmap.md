@@ -25,10 +25,12 @@ Kept in step with the headings: an item added, renamed or removed changes its li
     - [55. Reviewing files in force (V4, C4)](#55-reviewing-files-in-force-v4-c4)
     - [17a. Suggested directory rules (V3, C5)](#17a-suggested-directory-rules-v3-c5)
     - [17b. File rules (V6, C5)](#17b-file-rules-v6-c5)
+    - [60. Expected files (V5, C3)](#60-expected-files-v5-c3)
     - [18b. Project notes and packages, notes and tasks (V5, C9)](#18b-project-notes-and-packages-notes-and-tasks-v5-c9)
     - [21. Script mode (V4, C7)](#21-script-mode-v4-c7)
     - [27a. `filo revert`: undo a rearrangement (V5, C7)](#27a-filo-revert-undo-a-rearrangement-v5-c7)
     - [46. Which device made each change (V4, C3)](#46-which-device-made-each-change-v4-c3)
+    - [61. Pruning old exports (V3, C2)](#61-pruning-old-exports-v3-c2)
     - [35. Forgetting deleted files (V6, C4)](#35-forgetting-deleted-files-v6-c4)
     - [15. Where the space goes (V5, C3)](#15-where-the-space-goes-v5-c3)
     - [54. Files that change (V4, C3)](#54-files-that-change-v4-c3)
@@ -117,9 +119,9 @@ Direction); a "Quick wins" line lists items of V5 or more and C3 or less; the co
 headings; the Later items are numbered. A first guess at the groups, to go over one at a time:
 - **Getting through the files, the initial import:** 5a, 5b, 17b, 17a, 16, 13, 27b, 15.
 - **Trusting the files are intact:** 7a, 7b, 7c, 8, 54.
-- **Running without the person:** 10, 28, Later e.
+- **Running without the person:** 10, 28, 60, Later e.
 - **Finding things:** Later a, 18b, 55.
-- **The register itself:** 35, 23, 24, 46 (15 could go here instead).
+- **The register itself:** 35, 61, 23, 24, 46 (15 could go here instead).
 - **Development:** 57, 50, 21. Bugs stay a group of their own.
 
 ## Items
@@ -177,6 +179,20 @@ it: they read the CSV, correct it, and `filo update` lists every rename and move
   export shows each row's missing keys, and `filo update` refuses a row that clears one. No prompting file by file: the
   CSV stays where the work is done. Directory rules could carry the same (`club-secretary/` gives `custodian:club`), one
   mechanism for both.
+- **A rule learned from an update** (raised by the person, 2026-12-09). Rather than writing the pattern by hand, the
+  person files one file through the CSV and Filo offers the rule it shows: `acme_statement-1234567-20261130` renamed
+  to `2026-11-30 Acme Bank Statement for Nov 2026`, with `file_date` 2026-11-30, covers 2026-11,
+  `issuer:Acme;type:Statement` and its directory, gives `acme_statement-1234567-YYYYMMDD` and a name, covers and
+  directory built from the date. Next month's `acme_statement-1234567-20261231` then arrives pre-filled. Offered and
+  confirmed, never made on its own (never guess). Working out which parts of the new name come from the date
+  (`Nov 2026`, `2026-11`) is the hard part; it may raise this item to about C6–7.
+
+#### 60. Expected files (V5, C3)
+Raised by the person on 2026-12-09; builds on 17b. A file rule for something that arrives on a schedule (a monthly
+bank statement) also says how often, and Filo reports when one has not arrived ("Acme statement for December 2026
+not seen yet"), catching a statement lost to a spam filter or an account that stopped sending. Probably the
+triggers' review pattern again (a period, due items counted in the report; `design/triggers.md`), as for 55. Shared
+through the journal like the rule itself.
 
 #### 18b. Project notes and packages, notes and tasks (V5, C9)
 Pull a project's files together. By the direction above, Filo writes the list and a standard tool does the copying
@@ -216,6 +232,12 @@ unreadable, another filesystem) are reported and skipped, never resolved.
 Raised on 2026-11-29 with per-journal trust (45). Show who made a decision, for example in `filo info`'s history
 ("retention set to bills by laptop"), and record it for local decisions too. Shared decisions already carry it:
 every journal line is signed by the device that wrote it.
+
+#### 61. Pruning old exports (V3, C2)
+Raised by the person on 2026-12-09: with an export at every sitting, every export keeps its rows in `export_rows`
+forever (only `filo roots remove` deletes them), estimated, not measured, at 1–1.5 MB per full export. Removing old
+exports is safe: an old CSV whose export is gone is refused by `filo update`. To decide: which to keep (the last N,
+those younger than an age, those not yet given back to `update`), and whether it is a command or done on its own.
 
 #### 35. Forgetting deleted files (V6, C4)
 Raised 2026-11-19, while designing tags. A file Filo deletes keeps its register row forever (`design/disposal.md`:
