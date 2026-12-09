@@ -285,6 +285,8 @@ var commandHelps = map[string]commandHelp{
 				"period counted from file_date (7y, 18m, 6w, 30d), forever, or a date (YYYY-MM-DD); file_date is " +
 				"a date. keep_until is worked out by filo: leave it alone. Dates in the past are fine: the file is " +
 				"then past its retention (see filo dispose). Rows can be sorted, filtered or deleted, but not added. " +
+				"The link column is never read: a spreadsheet that saves it as plain text (LibreOffice Calc keeps " +
+				"only the word open) changes nothing, and a new export has working links again. " +
 				"Each tags cell replaces its file's tags, so an untouched cell changes nothing and an emptied one " +
 				"removes them all. A row is refused, with one line saying why, if a value does not parse, a period " +
 				"has no file_date, the file changed since the export, its retention or tags were changed after " +

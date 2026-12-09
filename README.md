@@ -153,7 +153,8 @@ Until a trigger fires, Filo reminds you every few months to say whether it has (
 **7. Many files at once.** `filo export` writes a CSV of files, one row each, for any spreadsheet: fill in the
 `retention`, `file_date` and `tags` columns (or change a `name` or a `directory` to rename or move a file), save it
 as CSV, and give it back. The `link` column opens each file (in LibreOffice Calc, tick "Evaluate formulas" when
-opening the CSV, then Ctrl+click it). Filo shows what it will change and asks:
+opening the CSV, then Ctrl+click it; saving the CSV keeps only the word `open`, which `filo update` ignores, and a new
+export has working links again). Filo shows what it will change and asks:
 
 ```
 $ filo export ~/Downloads -o ~/downloads.csv
