@@ -172,15 +172,21 @@ func TestLastScan(t *testing.T) {
 	if _, err := reconcile.Scan(ctx, s, reconcile.Options{Target: filepath.Join(r.Path, "docs")}); err != nil {
 		t.Fatal(err)
 	}
-	if never, _, err := LastScan(ctx, s, store.Filter{}); never != r.Path || err != nil {
-		t.Errorf("only docs scanned: the root as a whole was never scanned, got %q, %v", never, err)
-	}
-	if never, oldest, err := LastScan(ctx, s, store.Filter{RootID: r.ID, Scope: "docs"}); never != "" ||
-		oldest == "" || err != nil {
-		t.Errorf("docs, scanned: %q, %q, %v, want its scan", never, oldest, err)
-	}
-	if never, _, err := LastScan(ctx, s, store.Filter{RootID: r.ID + 1}); never != "" || err != nil {
-		t.Errorf("another root's filter: %q, %v, want nothing", never, err)
+	// Only docs scanned: the root as a whole was never scanned, docs was.
+	for _, c := range []struct {
+		name       string
+		f          store.Filter
+		never      string
+		wantOldest bool
+	}{
+		{"every root", store.Filter{}, r.Path, false},
+		{"docs", store.Filter{RootID: r.ID, Scope: "docs"}, "", true},
+		{"another root", store.Filter{RootID: r.ID + 1}, "", false},
+	} {
+		never, oldest, err := LastScan(ctx, s, c.f)
+		if never != c.never || (oldest != "") != c.wantOldest || err != nil {
+			t.Errorf("%s: %q, %q, %v, want %q and a date: %v", c.name, never, oldest, err, c.never, c.wantOldest)
+		}
 	}
 	if _, err := reconcile.Scan(ctx, s, reconcile.Options{Target: r.Path}); err != nil {
 		t.Fatal(err)
