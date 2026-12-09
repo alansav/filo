@@ -15,8 +15,9 @@ combined CSV".)
     or the formula; the label is a fixed word, never the name. The paths are this device's, which is right: a CSV is
     read back only on the device that exported it. The path is absolute, not relative to the CSV, which is usually
     saved elsewhere and moved; a very long path (percent-encoding makes a non-ASCII name three times longer or more)
-    may be past what some spreadsheets open. The update never reads it: a spreadsheet saving it back as text, or the
-    column deleted, is fine. Calc evaluates the cell only with "Evaluate formulas" ticked in the Text Import dialog
+    may be past what some spreadsheets open. The update never reads it: a spreadsheet saving it back as text (Calc
+    saves only the label, `open`, so the saved CSV has no links left; a new export has them again), or the column
+    deleted, is fine. Calc evaluates the cell only with "Evaluate formulas" ticked in the Text Import dialog
     (otherwise it shows the formula as text, which is harmless), and Ctrl+click then opens the file without a
     question. `,` separates the arguments: Calc takes it as well as `;`, and it is the other spreadsheets' separator
     in their default locale (in a locale whose decimal separator is `,` they may want `;`).
