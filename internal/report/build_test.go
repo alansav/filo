@@ -30,7 +30,7 @@ func scanned(t *testing.T, files map[string]string) (*store.Store, string) {
 			t.Fatal(err)
 		}
 	}
-	s, err := store.Open(ctx, store.Options{DBPath: filepath.Join(t.TempDir(), "filo.db")})
+	s, err := store.Open(ctx, store.Options{DBPath: filepath.Join(privateDir(t), "filo.db")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,6 +42,17 @@ func scanned(t *testing.T, files map[string]string) (*store.Store, string) {
 		t.Fatal(err)
 	}
 	return s, root
+}
+
+// privateDir is a temp dir only this user can write to: the store refuses a database directory others can write to,
+// which a t.TempDir is under a umask of 002.
+func privateDir(t *testing.T) string {
+	t.Helper()
+	d := t.TempDir()
+	if err := os.Chmod(d, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return d
 }
 
 func TestBuild(t *testing.T) {
@@ -119,7 +130,7 @@ func TestBuild(t *testing.T) {
 }
 
 func TestBuildEmpty(t *testing.T) {
-	s, err := store.Open(context.Background(), store.Options{DBPath: filepath.Join(t.TempDir(), "filo.db")})
+	s, err := store.Open(context.Background(), store.Options{DBPath: filepath.Join(privateDir(t), "filo.db")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,5 +141,33 @@ func TestBuildEmpty(t *testing.T) {
 	}
 	if len(r.Roots) != 0 || r.Undecided != 0 || r.Policies != 0 || r.Triggers != 0 || r.Status == nil {
 		t.Errorf("empty register: %+v", r)
+	}
+}
+
+// TestBuildRuleNeedsDate: a rule giving files a duration policy counts them as set by a rule and names the policy
+// among those needing a file_date.
+func TestBuildRuleNeedsDate(t *testing.T) {
+	ctx := context.Background()
+	now := time.Now()
+	s, _ := scanned(t, map[string]string{"a.txt": "a", "bank/b.txt": "b", "bank/c.txt": "c"})
+	if err := s.AddPolicy(ctx, "bills", "7y", now); err != nil {
+		t.Fatal(err)
+	}
+	roots, err := s.Roots(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := s.AddRule(ctx, roots[0].ID, "bank", "", "bills", "2026-11-16", now); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Build(ctx, s, 10, "2027-01-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.RuleSet != 2 || r.Status[store.StatusNeedsFileDate] != 2 {
+		t.Errorf("RuleSet = %d, Status = %v, want 2 set by the rule, both needing a file_date", r.RuleSet, r.Status)
+	}
+	if len(r.NeedDateIn) != 1 || r.NeedDateIn[0] != "bills, 7y" {
+		t.Errorf("NeedDateIn = %v, want [bills, 7y]", r.NeedDateIn)
 	}
 }
