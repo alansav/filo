@@ -3,7 +3,7 @@
 **The present.** Of three documents, this is the present: `design.md` (what Filo is), `roadmap.md` (the future:
 what it is not yet) and `history.md` (the past: how it got here).
 
-Filo as built: schema version 28. Last updated: 2026-12-06.
+Filo as built: schema version 28. Last updated: 2026-12-09.
 
 This file and the subject files under `design/` (listed below) record what Filo does and why, as built. Work not done
 yet, ideas, open questions and ideas rejected are in `roadmap.md`, where designs are worked out; a design moves into
@@ -44,6 +44,10 @@ Principles. These are not negotiable:
    setting) as well as what the person set, since a system that only partly syncs is a poor experience. Each
    feature's design says from the start what the journal carries, how two devices that disagree are settled, and
    what the upgrade writes for what existed before.
+8. **Filo manages files, not only their retention** (the person, 2026-11-27). Retention was the first problem it was
+   built for; renaming, moving, dating, tagging, finding and indexing files are in its scope too, always inside the
+   safety model above. Triage of the inbox through the combined CSV (export, fill in, `filo update`) is a primary
+   way of working.
 
 ## 2. Subjects
 
