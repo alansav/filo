@@ -16,6 +16,7 @@ Kept in step with the headings: an item added, renamed or removed changes its li
 
 - [Direction](#direction)
   - [The goal: finding files by tags, not by directories](#the-goal-finding-files-by-tags-not-by-directories)
+  - [The next problem: the initial import](#the-next-problem-the-initial-import)
 - [Next three](#next-three)
 - [Items](#items)
   - [New features](#new-features)
@@ -83,6 +84,23 @@ what each device observes (roots, inodes, scan history) stays its own. Tags and 
 on the other device: a retention by content hash (an edited file needs a new decision), a tag by hash and then path
 (an edit keeps it; see 9, and `design/tags.md`).
 
+### The next problem: the initial import
+Named on 2026-12-06: the first big pass over the files already there (5,236 files, 4,853 with no retention), many
+without a `file_date`, covers, tags or a retention. The daily inbox is lighter and gains from the same work. The plan:
+a working session with the export's `link` column (item 29) first, to see what comes up, before building anything.
+
+- **Not the friction:** the size of the CSV (filtered in the spreadsheet), repeated decisions (fill-down), progress
+  (the count falls). Two screens make it easy; on one it is fiddly, which only a UI would fix (Later c). A target
+  date or a daily number was judged overkill.
+- **The friction:** choosing tag keys (`issuer` or `sender`, `about` or `subject`) and whether reference numbers are
+  tags, which makes the work easy to put off. A rule of thumb (not a Filo rule): a tag is for finding several files,
+  so a recurring account number is a tag (`account:`) and a one-off invoice number goes in the name or nowhere. Keys
+  can be renamed later with `filo tags rename`.
+- **Parked until after that session:** notes on each key (a tagging guide shown in `filo tags`, shared through the
+  journal), and a warning, never a refusal, when `update` or `tag` brings in a key no file has yet, listing the keys
+  in use (about C3). Checks for near-duplicate values and closed lists of values rank lower: the doubts are about
+  keys.
+
 ## Next three
 
 Agreed in the review of 2026-12-01. A single priority order kept going stale (a need found in use rightly goes ahead
@@ -91,6 +109,18 @@ grouped by kind (see Items), in no order, and the next three are picked again wh
 
 Picked on 2026-12-06, in this order: 57 (package tests for the logic moved out of the CLI) and 55 (reviewing files
 in force). The third is still to pick.
+
+Agreed in the review of 2026-12-06, not done yet (a change of its own): group the items by goal, the problem they
+solve, with the kind (feature, improvement, bug, docs, development) as a tag, since grouping by kind did not help pick
+the next three. Next three becomes a short numbered list, one line each with V and C (its reasoning moves to
+Direction); a "Quick wins" line lists items of V5 or more and C3 or less; the contents list keeps only the group
+headings; the Later items are numbered. A first guess at the groups, to go over one at a time:
+- **Getting through the files, the initial import:** 5a, 5b, 17b, 17a, 16, 13, 27b, 15.
+- **Trusting the files are intact:** 7a, 7b, 7c, 8, 54.
+- **Running without the person:** 10, 28, Later e.
+- **Finding things:** Later a, 18b, 55.
+- **The register itself:** 35, 23, 24, 46 (15 could go here instead).
+- **Development:** 57, 50, 21. Bugs stay a group of their own.
 
 ## Items
 
