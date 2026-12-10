@@ -147,9 +147,9 @@ func TestCoversConflictTakesTheLaterEnd(t *testing.T) {
 	}
 }
 
-// TestRetentionConflictOnAFileInForce: a file in force has no end yet, so in a conflict of retentions a period
+// TestRetentionConflictOnAFileWithNoEnd: a file in force has no end yet, so in a conflict of retentions a period
 // outlasts any date, as forever does: the cover is counted when the two are compared.
-func TestRetentionConflictOnAFileInForce(t *testing.T) {
+func TestRetentionConflictOnAFileWithNoEnd(t *testing.T) {
 	a, b := pair(t, map[string]string{"policy.pdf": "p"})
 	a.setCovers("policy.pdf", "2026-11-01..", t0.Add(time.Minute))
 	syncFilo(t, a, b)

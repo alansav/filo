@@ -165,8 +165,8 @@ func TestCoversStatus(t *testing.T) {
 		status Status
 		keep   string
 	}{
-		"open":          {StatusInForce, ""},
-		"policy-open":   {StatusInForce, ""},
+		"open":          {StatusNoEnd, ""},
+		"policy-open":   {StatusNoEnd, ""},
 		"policy-closed": {StatusKept, "2028-04-05"},
 		"dated":         {StatusKept, "2030-01-01"},
 		"forever":       {StatusForever, Forever},
@@ -179,7 +179,7 @@ func TestCoversStatus(t *testing.T) {
 			t.Errorf("%s: %s, keep_until %q; want %s, %q", n, got.Status, got.KeepUntil, want[n].status, want[n].keep)
 		}
 	}
-	if StatusInForce.NeedsDecision() {
+	if StatusNoEnd.NeedsDecision() {
 		t.Error("in force needs a decision")
 	}
 	if c := fs["open"].Cover(); c.String() != "2026-12-06.." || !c.Open() {
@@ -188,8 +188,8 @@ func TestCoversStatus(t *testing.T) {
 	// In the combined CSV and a trigger's lists, a file in force reads "in force"; any other its keep_until.
 	for _, n := range names {
 		cell := want[n].keep
-		if want[n].status == StatusInForce {
-			cell = KeepUntilInForce
+		if want[n].status == StatusNoEnd {
+			cell = KeepUntilNoEnd
 		}
 		if got := fs[n].KeepUntilCell(); got != cell {
 			t.Errorf("%s: keep_until cell %q, want %q", n, got, cell)
@@ -241,11 +241,11 @@ func TestRetentionsCountFromTheCover(t *testing.T) {
 	set("set-open", "", "1y")
 	// filo dispose's new retention on the file in force says so.
 	if got, err := e.s.SetRetention(e.ctx, k["set-open"].FileID, "2y", coversNow); err != nil ||
-		got != (RetentionSet{Value: "2y"}) || !got.InForce() {
+		got != (RetentionSet{Value: "2y"}) || !got.NoEnd() {
 		t.Fatalf("set-open: %+v, %v; want in force with 2y", got, err)
 	}
 	set("set-open", "", "1y")
-	if set, err := e.s.SetRetention(e.ctx, k["dispose"].FileID, "6y", coversNow); err != nil || set.InForce() {
+	if set, err := e.s.SetRetention(e.ctx, k["dispose"].FileID, "6y", coversNow); err != nil || set.NoEnd() {
 		t.Fatalf("dispose: %+v, %v; want a keep_until", set, err)
 	}
 	if err := e.s.AddPolicy(e.ctx, "bills", "7y", coversNow); err != nil {
@@ -299,7 +299,7 @@ func TestRetentionsCountFromTheCover(t *testing.T) {
 			t.Errorf("%s: keep_until %q, want %q", p, got, w)
 		}
 	}
-	if got := fs["set-open"].Status; got != StatusInForce {
+	if got := fs["set-open"].Status; got != StatusNoEnd {
 		t.Errorf("set-open: %s, want in force", got)
 	}
 
@@ -406,13 +406,13 @@ func TestSetCovers(t *testing.T) {
 	}
 	// Another cover replaces it: asked, and declined writes nothing.
 	res = set("dated", SetValues{Covers: when("2026-12-06.."), SetCovers: true}, false)
-	if !res.Replacing() || res.Applied || asked != 1 || res.Rows[0].Until != KeepUntilInForce {
+	if !res.Replacing() || res.Applied || asked != 1 || res.Rows[0].Until != KeepUntilNoEnd {
 		t.Errorf("replace declined: replacing %v, applied %v, asked %d, until %q", res.Replacing(), res.Applied,
 			asked, res.Rows[0].Until)
 	}
 	check("dated", "2028-12-13", StatusKept, "2026-12-14..2027-12-13")
 	set("dated", SetValues{Covers: when("2026-12-06.."), SetCovers: true}, true)
-	check("dated", "", StatusInForce, "2026-12-06..")
+	check("dated", "", StatusNoEnd, "2026-12-06..")
 	// Cleared: asked, and the period counts from the file_date again.
 	res = set("dated", SetValues{SetCovers: true}, true)
 	if !res.Applied || !res.Replacing() {
@@ -483,7 +483,7 @@ func TestUpdateCovers(t *testing.T) {
 	ex, items := e.export(coversToday, coversNow)
 	var exported string
 	if err := e.s.db.QueryRow(`SELECT keep_until FROM export_rows WHERE export_id = ? AND file_id = ?`, ex,
-		k["open"].FileID).Scan(&exported); err != nil || exported != KeepUntilInForce {
+		k["open"].FileID).Scan(&exported); err != nil || exported != KeepUntilNoEnd {
 		t.Fatalf("open: exported keep_until %q, %v", exported, err)
 	}
 	// Untouched: nothing happens, the "in force" cell included.

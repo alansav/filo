@@ -25,10 +25,10 @@ const (
 	// StatusNeedsFileDate: its policy is a period, and it has no file_date to count from
 	// (docs/design/named-retention-policies.md). Never a deletion candidate.
 	StatusNeedsFileDate Status = "needs_file_date"
-	// StatusInForce: its retention is a period and its cover has no end, so it has no keep_until yet
-	// (FileItem.InForce): needs no decision, and is never a deletion candidate until the cover is closed
+	// StatusNoEnd: its retention is a period and its cover has no end, so it has no keep_until yet
+	// (FileItem.NoEnd): needs no decision, and is never a deletion candidate until the cover is closed
 	// (docs/design/covers.md).
-	StatusInForce Status = "in_force"
+	StatusNoEnd Status = "in_force"
 	// StatusWaiting: kept by a waiting trigger alone (FileItem.Waiting): needs no decision, and is never a deletion
 	// candidate until the trigger fires (docs/design/triggers.md).
 	StatusWaiting Status = "waiting"
@@ -46,7 +46,7 @@ const (
 )
 
 // Statuses lists every status in priority order.
-var Statuses = []Status{StatusUnreadable, StatusPossibleMove, StatusNeedsFileDate, StatusInForce, StatusWaiting,
+var Statuses = []Status{StatusUnreadable, StatusPossibleMove, StatusNeedsFileDate, StatusNoEnd, StatusWaiting,
 	StatusUndated, StatusForever,
 	StatusChanged, StatusExpired, StatusKept}
 
@@ -151,8 +151,8 @@ func classify(r fileRow, today string) Status {
 	if it.NeedsFileDate() {
 		return StatusNeedsFileDate
 	}
-	if it.InForce() {
-		return StatusInForce
+	if it.NoEnd() {
+		return StatusNoEnd
 	}
 	if it.Waiting() {
 		return StatusWaiting

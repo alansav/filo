@@ -526,7 +526,7 @@ func KeepNote(c store.Candidate) string {
 		return ""
 	case k == store.Forever:
 		return "forever"
-	case c.Waiting(), c.InForce():
+	case c.Waiting(), c.NoEnd():
 		return k
 	}
 	return "until " + c.KeepUntil

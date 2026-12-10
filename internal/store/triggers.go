@@ -190,18 +190,18 @@ func ParseTriggerCell(s string) (name, after string, err error) {
 // shown in the combined CSV for display only.
 func KeepUntilAfter(name string) string { return "after " + name }
 
-// KeepUntilInForce is the keep_until cell of a file in force (status in force: a period and a cover with no end),
+// KeepUntilNoEnd is the keep_until cell of a file in force (status in force: a period and a cover with no end),
 // shown in the combined CSV for display only (docs/design/covers.md).
-const KeepUntilInForce = "in force"
+const KeepUntilNoEnd = "in force"
 
 // KeepUntilCell is the file's keep_until as the combined CSV shows it: KeepUntilAfter its trigger while it is
-// waiting (FileItem.Waiting), KeepUntilInForce while it is in force (FileItem.InForce), its keep_until otherwise.
+// waiting (FileItem.Waiting), KeepUntilNoEnd while it is in force (FileItem.NoEnd), its keep_until otherwise.
 func (f FileItem) KeepUntilCell() string {
 	switch {
 	case f.Waiting():
 		return KeepUntilAfter(f.Trigger)
-	case f.InForce():
-		return KeepUntilInForce
+	case f.NoEnd():
+		return KeepUntilNoEnd
 	}
 	return f.KeepUntil
 }

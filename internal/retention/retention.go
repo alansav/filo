@@ -72,15 +72,15 @@ func ParseRetention(s string) (string, error) {
 
 // parseKeepUntil reads the display-only keep_until cell, so that a cell a spreadsheet merely reformatted compares
 // equal to what was exported: "" , forever (any case), after NAME (any case, store.KeepUntilAfter), in force (any
-// case, store.KeepUntilInForce) or a date. A value
+// case, store.KeepUntilNoEnd) or a date. A value
 // that is none of these is refused with the same hint as the other date columns.
 func parseKeepUntil(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if strings.EqualFold(s, store.Forever) {
 		return store.Forever, nil
 	}
-	if strings.EqualFold(strings.Join(strings.Fields(s), " "), store.KeepUntilInForce) {
-		return store.KeepUntilInForce, nil
+	if strings.EqualFold(strings.Join(strings.Fields(s), " "), store.KeepUntilNoEnd) {
+		return store.KeepUntilNoEnd, nil
 	}
 	if f := strings.Fields(s); len(f) == 2 && strings.EqualFold(f[0], "after") {
 		if name, err := store.TriggerName(f[1]); err == nil {

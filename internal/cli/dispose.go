@@ -381,7 +381,7 @@ func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c 
 		}
 		keep := set.KeepUntil
 		switch {
-		case set.InForce():
+		case set.NoEnd():
 			r.Result(view.Done, "in force: its cover has no end yet, so its "+set.Value+" counts from when it is "+
 				"closed")
 		case keep == "":

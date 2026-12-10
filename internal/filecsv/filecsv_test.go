@@ -71,7 +71,7 @@ func TestWriteAndParse(t *testing.T) {
 	if r := p.Rows[0]; !r.HasCovers || r.Covers != items[0].Cover() {
 		t.Errorf("row 1 covers = %+v", r.Covers)
 	}
-	if r := p.Rows[4]; r.Covers != items[4].Cover() || r.KeepUntil != store.KeepUntilInForce {
+	if r := p.Rows[4]; r.Covers != items[4].Cover() || r.KeepUntil != store.KeepUntilNoEnd {
 		t.Errorf("row 5 = %+v", r)
 	}
 }

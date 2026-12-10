@@ -296,10 +296,10 @@ func LastsAtLeast(kept, other string) bool {
 // it lasts as forever; kept, only until the earliest its end can be (earliestEnd).
 func CopyLastsAtLeast(kept, other FileItem) bool {
 	k, o := kept.KeepUntil, other.KeepUntil
-	if kept.InForce() {
+	if kept.NoEnd() {
 		k = kept.earliestEnd()
 	}
-	if other.InForce() {
+	if other.NoEnd() {
 		o = Forever
 	}
 	if !waitsForTrigger(other) {
