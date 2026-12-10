@@ -42,7 +42,6 @@ Kept in step with the headings: an item added, renamed or removed changes its li
     - [Later e. A watcher (V3, C8)](#later-e-a-watcher-v3-c8)
   - [Improvements to existing features](#improvements-to-existing-features)
     - [5a. Progress line in the report (V6, C2)](#5a-progress-line-in-the-report-v6-c2)
-    - [5b. `filo export --needing-retention` (V6, C2)](#5b-filo-export---needing-retention-v6-c2)
     - [16. Undoing an update batch (V5, C6)](#16-undoing-an-update-batch-v5-c6)
     - [27b. Confirming a possible move (V3, C3)](#27b-confirming-a-possible-move-v3-c3)
     - [13. Removing empty directories (V5, C4)](#13-removing-empty-directories-v5-c4)
@@ -100,7 +99,8 @@ a working session with the export's `link` column (item 29) first, to see what c
 - **Parked until after that session:** notes on each key (a tagging guide shown in `filo tags`, shared through the
   journal), and a warning, never a refusal, when `update` or `tag` brings in a key no file has yet, listing the keys
   in use (about C3). Checks for near-duplicate values and closed lists of values rank lower: the doubts are about
-  keys.
+  keys. To judge again once 17b is built (2026-12-10): rules that pre-fill tags should settle most of the key
+  choices, so the warning may not be needed.
 
 ## Next three
 
@@ -108,14 +108,15 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
-Picked on 2026-12-06: 55 (reviewing files in force). The other two are still to pick.
+Picked on 2026-12-06: 55 (reviewing files in force). Picked on 2026-12-10, after it: 17b (file rules), then 28
+(setting up scheduled scans, a design discussion first, which may reshape it). The third is still to pick.
 
 Agreed in the review of 2026-12-06, not done yet (a change of its own): group the items by goal, the problem they
 solve, with the kind (feature, improvement, bug, docs, development) as a tag, since grouping by kind did not help pick
 the next three. Next three becomes a short numbered list, one line each with V and C (its reasoning moves to
 Direction); a "Quick wins" line lists items of V5 or more and C3 or less; the contents list keeps only the group
 headings; the Later items are numbered. A first guess at the groups, to go over one at a time:
-- **Getting through the files, the initial import:** 5a, 5b, 17b, 17a, 16, 13, 27b, 15.
+- **Getting through the files, the initial import:** 5a, 17b, 17a, 16, 13, 27b, 15.
 - **Trusting the files are intact:** 7a, 7b, 7c, 8, 54.
 - **Running without the person:** 10, 28, 60, Later e.
 - **Finding things:** Later a, 18b, 55.
@@ -311,10 +312,6 @@ What extends or completes something Filo already does.
 A line in `filo report` showing how far dating has got: files with a `file_date`, files with a retention, and per
 directory what is left. The report's "Where most need one" list already covers part of the last.
 
-#### 5b. `filo export --needing-retention` (V6, C2)
-Writes only the files the report counts as needing a retention, so each CSV is shorter and holds only work still to
-do.
-
 #### 16. Undoing an update batch (V5, C6)
 Undo a retention CSV applied by mistake. Every batch is already recorded (`review_batches`, `reviews`), so most of
 what it needs is there.
@@ -490,3 +487,6 @@ contradicts one of them is a discussion when the roadmap is reviewed.
   Its uses went elsewhere: the decision journals to `.filo/` of each synced directory (9), project pages to the tag
   index (38), and snapshots off the machine to a sync or backup tool (9d, see
   `design/register-snapshots.md`); so Filo needs no extra place to write.
+- **`filo export --needing-retention`** (item 5b, rejected 2026-12-10): a full export is the reference while working
+  through it: the tags a similar file was given are looked up in the other rows, and Calc auto-fills from them as one
+  types. An export of only the files still to do would lose that, and the spreadsheet already filters.
