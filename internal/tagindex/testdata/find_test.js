@@ -107,6 +107,54 @@ test('matches by cover: files whose cover overlaps, open ends reaching as far as
   assert.deepEqual(Find.suggest(model, state({ covers: '2026-10' }), 'zap', 8), [], 'ZAP sent nothing covering October');
 });
 
+test('parseCoverSearch: the words as written, today the local date, any other text a WHEN or nothing', () => {
+  // 23:30 local on 2026-12-10: today is that day wherever the phone is, never the UTC date.
+  const now = new Date(2026, 11, 10, 23, 30);
+  const cases = {
+    'today': 'today 2026-12-10 2026-12-10',
+    ' open ': 'open  ',
+    'none': 'none  ',
+    '2026-10': ' 2026-10-01 2026-10-31',
+    '2026-03-20..': ' 2026-03-20 9999-12-31',
+    // Refused: another case, a misspelling, a word in a range, nothing.
+    'Today': null, 'OPEN': null, 'opne': null, 'today..2027': null, 'open..': null, '': null, 'never': null,
+  };
+  for (const [typed, want] of Object.entries(cases)) {
+    const c = Find.parseCoverSearch(typed, now);
+    assert.equal(c === null ? null : c.word + ' ' + c.from + ' ' + c.to, want, JSON.stringify(typed));
+  }
+  assert.equal(Find.parseCoverSearch('today', new Date(2026, 0, 5, 0, 15)).from, '2026-01-05', 'padded');
+});
+
+test('matches by word: today with open covers or not, open only with no end, none only with no cover', () => {
+  const at = (day) => new Date(day + 'T12:00:00');
+  const cases = [
+    { covers: 'today', now: '2026-10-15', want: ['gas-oct.pdf', 'Welcome Letter.pdf'] },
+    { covers: 'today', now: '2024-12-31', want: [] },
+    { covers: 'open', now: '2026-10-15', want: ['Welcome Letter.pdf'] },
+    { covers: 'none', now: '2026-10-15', want: ['zap-sep.pdf', 'notes.txt'] },
+  ];
+  for (const c of cases) {
+    assert.deepEqual(names(Find.matches(model, state({ covers: c.covers, now: at(c.now) }))), c.want,
+      c.covers + ' on ' + c.now);
+  }
+  // An open start has an end: only open ends are found by open.
+  const starts = Find.prepare(Object.assign({}, data, { files: [
+    { n: 'until.pdf', d: '', h: './until.pdf', t: '2026-01-01', g: [], c: { f: '0001-01-01', t: '2026-12-06', s: '..2026-12-06' } },
+    { n: 'since.pdf', d: '', h: './since.pdf', t: '2026-01-01', g: [], c: { f: '2026-03-20', t: '9999-12-31', s: '2026-03-20..' } },
+  ] }));
+  assert.deepEqual(names(Find.matches(starts, state({ covers: 'open' }))), ['since.pdf']);
+  // A word narrows the counts and the directories as a date does.
+  const view = (fs) => fs.map((k) => k.key + ' ' + k.values.map((v) => v.label + '=' + v.count).join(','));
+  assert.deepEqual(view(Find.facets(model, state({ covers: 'none' }))), [
+    'sender sender:ZAP=1',
+    'type type:bill=1',
+    ' paid=1',
+  ]);
+  assert.deepEqual(Find.subdirs(model, state({ dir: 'received', covers: 'open' })).map((d) => d.dir + '=' + d.count),
+    ['received/2025=1']);
+});
+
 test('facets: counts narrow, other values of a selected key stay offered, selected tags are left out', () => {
   const view = (fs) => fs.map((k) => k.key + ' ' + k.values.map((v) => v.label + '=' + v.count).join(','));
   assert.deepEqual(view(Find.facets(model, state({}))), [
@@ -197,6 +245,12 @@ test('the address: written and read back; unknown tags and directories ignored; 
   assert.equal(Find.parseAddress(model, '#covers=%202026%20').covers, '2026', 'trimmed');
   assert.equal(Find.parseAddress(model, '#covers=10%2F2026').covers, '');
   assert.equal(Find.parseAddress(model, '#covers=..').covers, '');
+  // A word: written and read back as it is, the page's data unchanged; one in another case is ignored.
+  for (const word of ['today', 'open', 'none']) {
+    assert.equal(Find.formatAddress(model, state({ covers: word })), '#covers=' + word);
+    assert.equal(Find.parseAddress(model, '#covers=' + word).covers, word);
+  }
+  assert.equal(Find.parseAddress(model, '#covers=Open').covers, '');
 });
 
 test('previewKind: by extension, ignoring case; nothing for an unknown one, a hidden file or no extension', () => {
@@ -378,4 +432,22 @@ test('the page: drawn from the data, and the box, a suggestion, a chip and the a
   dom.loc.hash = '#covers=2025';
   dom.win.listeners.get('hashchange')();
   assert.equal($('counts').textContent, '1 of 5 files \u00b7 6 tags', 'read from the address');
+  // A word is chosen as a WHEN is: a chip, kept in the address; a misspelt one says how to spell a cover.
+  dom.loc.hash = '';
+  dom.win.listeners.get('hashchange')();
+  $('covers').value = 'opne';
+  $('covers').fire('change');
+  assert.equal($('covers-bad').hidden, false);
+  assert.equal(dom.loc.hash, '');
+  $('covers').value = 'open';
+  $('covers').fire('change');
+  assert.equal($('covers-bad').hidden, true);
+  assert.equal(dom.loc.hash, '#covers=open');
+  assert.match($('chips').text(), /covers open/);
+  assert.equal($('counts').textContent, '1 of 5 files \u00b7 6 tags');
+  $('chips').children[0].fire('click');
+  $('covers').value = 'none';
+  $('covers').fire('change');
+  assert.equal(dom.loc.hash, '#covers=none');
+  assert.equal($('counts').textContent, '2 of 5 files \u00b7 6 tags');
 });
