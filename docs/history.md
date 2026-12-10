@@ -1957,6 +1957,14 @@ end (medium):
   straight checks, one state each.
 - **Tests**: the three packages' new tests; run under several time zones and umask 002. Tested on Linux only.
 
+## Go 1.27.5 (2026-12-10)
+
+govulncheck failed the checks of the item 55 PR, and would have failed any branch: GO-2026-7038, excessive memory
+use from unused JSON errors when decoding in `encoding/json`, published against Go 1.27.4 and reachable from Filo.
+`9e89762` requires Go 1.27.5 in `go.mod`, the container image and the README, as `bd5a6dc` did for 1.27.4. The checks
+and govulncheck were run with the 1.27.5 toolchain downloaded into the module cache; the dev container must be
+rebuilt, since with `GOTOOLCHAIN=local` its 1.27.4 refuses the new `go.mod`.
+
 ## Finding covers with no end: how item 55 was built
 
 Added to the roadmap on 2026-12-06 as a periodic review of the files *in force* (a cover with no end, kept until it
