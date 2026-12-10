@@ -258,7 +258,8 @@ func TestFileSetCovers(t *testing.T) {
 	}
 	contains("a copy with no end", filo(ExitOK, "", false, "info", gas).stdout, "backup/2022-01.pdf   no end")
 	contains("directory", filo(ExitOK, "", false, "info", in("backup")).stdout, "no end")
-	contains("report", filo(ExitOK, "", false, "report").stdout, "  - 1 with no end")
+	contains("report", filo(ExitOK, "", false, "report").stdout, "  - 1 with no end\n"+
+		"    Next: filo find --covers open\n")
 
 	// Usage errors.
 	for _, args := range [][]string{{"--covers", "10/2026"}, {"--covers", "2026", "--no-covers"}, {"--covers", ""}} {

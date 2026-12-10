@@ -75,6 +75,7 @@ func TestRenderRetention(t *testing.T) {
 				"  - 3 kept until a later date",
 				"  - 1 kept forever",
 				"  - 4 with no end",
+				"    Next: filo find --covers open",
 				"  - 2 waiting for a trigger",
 			}},
 		{"undecided and expired", report.Report{
