@@ -109,10 +109,10 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
-Picked on 2026-12-06: 55 (reviewing files in force). Picked on 2026-12-10, after it: 17b (file rules), then 28
-(setting up scheduled scans, a design discussion first, which may reshape it), then 62 (scheduled checks, one Go
-version, the dispose question). After these three, the next two: 61 (pruning old exports), then 35 (forgetting
-deleted files).
+Picked on 2026-12-06: 55 (reviewing files in force). Picked on 2026-12-10, after it: 62 (scheduled checks, one Go
+version, the dispose question; first, as it is small), then 17b (file rules), then 28 (setting up scheduled scans, a
+design discussion first, which may reshape it). After these three, the next two: 61 (pruning old exports), then 35
+(forgetting deleted files).
 
 Agreed in the review of 2026-12-06, not done yet (a change of its own): group the items by goal, the problem they
 solve, with the kind (feature, improvement, bug, docs, development) as a tag, since grouping by kind did not help pick
