@@ -41,7 +41,6 @@ Kept in step with the headings: an item added, renamed or removed changes its li
     - [Later e. A watcher (V3, C8)](#later-e-a-watcher-v3-c8)
   - [Improvements to existing features](#improvements-to-existing-features)
     - [5a. Progress line in the report (V6, C2)](#5a-progress-line-in-the-report-v6-c2)
-    - [5b. `filo export --needing-retention` (V6, C2)](#5b-filo-export---needing-retention-v6-c2)
     - [16. Undoing an update batch (V5, C6)](#16-undoing-an-update-batch-v5-c6)
     - [27b. Confirming a possible move (V3, C3)](#27b-confirming-a-possible-move-v3-c3)
     - [13. Removing empty directories (V5, C4)](#13-removing-empty-directories-v5-c4)
@@ -51,6 +50,7 @@ Kept in step with the headings: an item added, renamed or removed changes its li
   - [Bugs](#bugs)
   - [Documentation](#documentation)
   - [Development](#development)
+    - [62. Scheduled checks, one Go version, the dispose question (V5, C3)](#62-scheduled-checks-one-go-version-the-dispose-question-v5-c3)
     - [50. macOS support (V4, C5)](#50-macos-support-v4-c5)
 - [Deferred improvements](#deferred-improvements)
 - [Rejected](#rejected)
@@ -99,7 +99,8 @@ a working session with the export's `link` column (item 29) first, to see what c
 - **Parked until after that session:** notes on each key (a tagging guide shown in `filo tags`, shared through the
   journal), and a warning, never a refusal, when `update` or `tag` brings in a key no file has yet, listing the keys
   in use (about C3). Checks for near-duplicate values and closed lists of values rank lower: the doubts are about
-  keys.
+  keys. To judge again once 17b is built (2026-12-10): rules that pre-fill tags should settle most of the key
+  choices, so the warning may not be needed.
 
 ## Next three
 
@@ -107,19 +108,21 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
-None picked yet.
+Picked on 2026-12-10: 62 (scheduled checks, one Go version, the dispose question; first, as it is small), then 17b
+(file rules), then 28 (setting up scheduled scans, a design discussion first, which may reshape it). After these
+three, the next two: 61 (pruning old exports), then 35 (forgetting deleted files).
 
 Agreed in the review of 2026-12-06, not done yet (a change of its own): group the items by goal, the problem they
 solve, with the kind (feature, improvement, bug, docs, development) as a tag, since grouping by kind did not help pick
 the next three. Next three becomes a short numbered list, one line each with V and C (its reasoning moves to
 Direction); a "Quick wins" line lists items of V5 or more and C3 or less; the contents list keeps only the group
 headings; the Later items are numbered. A first guess at the groups, to go over one at a time:
-- **Getting through the files, the initial import:** 5a, 5b, 17b, 17a, 16, 13, 27b, 15.
+- **Getting through the files, the initial import:** 5a, 17b, 17a, 16, 13, 27b, 15.
 - **Trusting the files are intact:** 7a, 7b, 7c, 8, 54.
 - **Running without the person:** 10, 28, 60, Later e.
 - **Finding things:** Later a, 18b.
 - **The register itself:** 35, 61, 23, 24, 46 (15 could go here instead).
-- **Development:** 50, 21. Bugs stay a group of their own.
+- **Development:** 62, 50, 21. Bugs stay a group of their own.
 
 ## Items
 
@@ -303,10 +306,6 @@ What extends or completes something Filo already does.
 A line in `filo report` showing how far dating has got: files with a `file_date`, files with a retention, and per
 directory what is left. The report's "Where most need one" list already covers part of the last.
 
-#### 5b. `filo export --needing-retention` (V6, C2)
-Writes only the files the report counts as needing a retention, so each CSV is shorter and holds only work still to
-do.
-
 #### 16. Undoing an update batch (V5, C6)
 Undo a retention CSV applied by mistake. Every batch is already recorded (`review_batches`, `reviews`), so most of
 what it needs is there.
@@ -360,6 +359,22 @@ None planned.
 
 How Filo is built, tested and shipped, rather than what it does.
 
+#### 62. Scheduled checks, one Go version, the dispose question (V5, C3)
+Three small things, one item (agreed 2026-12-10):
+- **A scheduled govulncheck.** The checks run only on pull requests, so a Go security release (GO-2026-7038 on
+  2026-12-10) first showed as a failure on an unrelated PR. A weekly run on `main` (and by hand) would show it first.
+- **One Go version.** `go.mod`, the dev container's image and the README each name it; a check that fails when they
+  disagree stops a half-done bump.
+- **The `filo dispose` question** (raised by the person, 2026-12-02, after answering *a* to see the list, which
+  deleted the one file at once): offer *l* only when the list was cut (everything is on screen otherwise: `Delete
+  all 3, select one by one, or none? [a/s/N]`); when offered, word it `list every file`, so "all" is not in two
+  choices; and for one file, `Delete it, give it a new retention, or neither? [d/r/N]` instead of "Delete all 1"
+  (*d* as in the one-by-one step's `d delete`; *r* asks for the retention at once, as that step does). Every key is
+  the first letter of its word. To discuss when picked up: the person's suggestion of the keys bracketed in the
+  sentence (`[d]elete it, give it a new [r]etention, or [N]either?`), the default the one capitalised (never
+  `[D]elete`); it would be one style for every question, so a change to `internal/view`'s prompt and to
+  `design/terminal-output.md`, not to this question alone.
+
 #### 50. macOS support (V4, C5)
 Raised 2026-12-01, when the check workflow first ran the tests on macOS (item 22's pull request): they failed, so
 releases and checks are Linux only until this is done (see `design/releases.md`). Filo builds for macOS, but:
@@ -408,17 +423,6 @@ Smaller improvements to what exists, noted while it was built. Not prioritised.
 - **Dates:** reading `file_date` from photos' EXIF data (needs a library).
 - **Deleting:** opening each directory from the root and unlinking relative to it, so a directory swapped in the
   microseconds after the last look is not followed (today the directories on the path are checked by name).
-  The `filo dispose` question (raised by the person, 2026-12-02, after answering *a* to see the list, which deleted
-  the one file at once): offer *l* only when the list was cut (everything is on screen otherwise: `Delete all 3,
-  select one by one, or none? [a/s/N]`); when offered, word it `list every file`, so "all" is not in two choices;
-  and for one file, `Delete it, give it a new retention, or neither? [d/r/N]` instead of "Delete all 1" (*d* as in
-  the one-by-one step's `d delete`; *r* asks for the retention at once, as that step does, which adds nothing else
-  for one file). Every key is the first letter of its word. To discuss when picked up: the person's suggestion
-  of the keys bracketed in the sentence instead of listed at the end (`[d]elete it, give it a new [r]etention, or
-  [N]either?`), which shows the key even where it is not the phrase's first letter; the default stays the one
-  capitalised (never `[D]elete`), and it would be one style for every question (`Delete [a]ll 25, [s]elect one by
-  one, [l]ist every file, or [N]one?`, `[y/N]`, the duplicates questions, the one-by-one step's keys), so a
-  change to `internal/view`'s prompt and to `design/terminal-output.md`, not to this question alone.
 - **Hashing:** partial hashing of very large files (size plus first and last megabyte, full hash on demand), if first
   scans of large media are too slow; it would need a "partial" marker per hash and a full hash before any disposal.
 - **"Last verified":** a file's last verified time, derived as the latest completed scan whose scope covers its
@@ -482,3 +486,6 @@ contradicts one of them is a discussion when the roadmap is reviewed.
   Its uses went elsewhere: the decision journals to `.filo/` of each synced directory (9), project pages to the tag
   index (38), and snapshots off the machine to a sync or backup tool (9d, see
   `design/register-snapshots.md`); so Filo needs no extra place to write.
+- **`filo export --needing-retention`** (item 5b, rejected 2026-12-10): a full export is the reference while working
+  through it: the tags a similar file was given are looked up in the other rows, and Calc auto-fills from them as one
+  types. An export of only the files still to do would lose that, and the spreadsheet already filters.
