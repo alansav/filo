@@ -34,11 +34,17 @@ func renderFind(v *view.Renderer, files []find.File, q find.Query, where view.Wh
 	for _, t := range q.NotTagged {
 		facts = append(facts, "not tagged "+t.String())
 	}
-	if !q.Covers.IsZero() {
-		facts = append(facts, "covering "+q.Covers.String())
-	}
-	if q.NoCovers {
+	switch q.Covers.Word {
+	case find.CoversNone:
 		facts = append(facts, "covering no dates")
+	case find.CoversOpen:
+		facts = append(facts, "covering dates with no end")
+	case find.CoversToday:
+		facts = append(facts, "covering today")
+	case "":
+		if !q.Covers.IsZero() {
+			facts = append(facts, "covering "+q.Covers.When.String())
+		}
 	}
 	v.Heading("Found", where, facts...)
 	if notScanned != "" {
@@ -54,7 +60,7 @@ func renderFind(v *view.Renderer, files []find.File, q find.Query, where view.Wh
 			v.Next("Next: check the name: * matches any run of characters, and case is ignored")
 		case len(q.Tagged)+len(q.NotTagged) > 0:
 			v.Next("Next: check the tags: filo tags lists them; key: finds any value, and * any run of characters")
-		case !q.Covers.IsZero():
+		case !q.Covers.When.IsZero():
 			v.Next("Next: check the dates: a file is found when the dates it covers share a day with them; " +
 				"filo file set --covers gives a file its dates")
 		}

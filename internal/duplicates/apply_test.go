@@ -170,10 +170,10 @@ func TestKeepNote(t *testing.T) {
 	if got := KeepNote(waiting); got != "until 2027-12-31" {
 		t.Errorf("KeepNote of a waiting copy with a date = %q, want until 2027-12-31", got)
 	}
-	var inForce store.Candidate
-	inForce.Retention, inForce.CoversFrom, inForce.CoversTo = "1y", "2026-12-06", covers.OpenEnd
-	if got := KeepNote(inForce); got != "in force" {
-		t.Errorf("KeepNote of a copy in force = %q, want in force", got)
+	var noEnd store.Candidate
+	noEnd.Retention, noEnd.CoversFrom, noEnd.CoversTo = "1y", "2026-12-06", covers.OpenEnd
+	if got := KeepNote(noEnd); got != "no end" {
+		t.Errorf("KeepNote of a copy with no end = %q, want no end", got)
 	}
 }
 

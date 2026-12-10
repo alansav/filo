@@ -139,20 +139,32 @@ func isLiteral(t string) bool {
 }
 
 // isPlaceholder reports a placeholder word, as a flag's value: upper-case letters (FILE, N, NAME), or such words
-// between | for a value of either kind (DATE|PERIOD).
+// between | for a value of either kind (DATE|PERIOD), among which literal words may stand, lower case
+// (WHEN|today|open|none), as long as one is a placeholder.
 func isPlaceholder(t string) bool {
 	t = strings.TrimSuffix(t, "...")
 	if t == "" {
 		return false
 	}
+	upper := false
 	for _, w := range strings.Split(t, "|") { // DATE|PERIOD: a value of either kind
-		if w == "" {
+		switch {
+		case w == "":
+			return false
+		case allIn(w, 'A', 'Z'):
+			upper = true
+		case !allIn(w, 'a', 'z'):
 			return false
 		}
-		for _, r := range w {
-			if r < 'A' || r > 'Z' {
-				return false
-			}
+	}
+	return upper
+}
+
+// allIn reports whether every character of w is from lo to hi.
+func allIn(w string, lo, hi rune) bool {
+	for _, r := range w {
+		if r < lo || r > hi {
+			return false
 		}
 	}
 	return true

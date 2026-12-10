@@ -389,7 +389,7 @@ func checkSet(ctx context.Context, tx *sql.Tx, id int64, v SetValues, policies p
 }
 
 // untilCell is a keep_until as the combined CSV shows it, from a file's retention (a policy's name when policy, with
-// its value), keep_until, trigger and its cover's last day: after NAME while the trigger keeps it, in force while the
+// its value), keep_until, trigger and its cover's last day: after NAME while the trigger keeps it, no end while the
 // cover has no end (FileItem.KeepUntilCell).
 func untilCell(retention string, policy bool, policyValue, keepUntil, trigger, fired, coversTo string) string {
 	it := FileItem{Retention: retention, PolicyValue: policyValue, KeepUntil: keepUntil, Trigger: trigger,

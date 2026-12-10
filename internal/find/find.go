@@ -4,8 +4,12 @@ package find
 
 import (
 	"cmp"
+	"errors"
+	"fmt"
 	"path"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/store"
@@ -32,8 +36,68 @@ type Query struct {
 	Name      string        // the base name, with * the one wildcard; "" matches every name
 	Tagged    []tags.Search // each must find one of the file's tags
 	NotTagged []tags.Search // none may find one
-	Covers    covers.Cover  // the file's cover must share a day with it; the zero Cover is no condition
-	NoCovers  bool          // the file must have no cover; never with Covers
+	Covers    CoverSearch   // what the file's cover must be; the zero CoverSearch is no condition
+}
+
+// The words a search by cover takes beside dates (docs/design/covers.md, "filo find --covers WHEN"). They are search
+// words only: a cover is always set as dates, so covers.Parse refuses them.
+const (
+	CoversToday = "today" // the covers that include today, whether they end or not
+	CoversOpen  = "open"  // the covers with no end (an open start has an end)
+	CoversNone  = "none"  // the files with no cover
+)
+
+// CoverSearch is what a search by cover looks for: the covers that share a day with some dates, those with no end,
+// or no cover at all. The zero CoverSearch is no condition.
+type CoverSearch struct {
+	Word string       // CoversToday, CoversOpen or CoversNone as asked; "" for dates
+	When covers.Cover // the dates a cover must share a day with: those typed, or today's for CoversToday
+}
+
+// ErrNoCoverSearch is a search by cover with nothing typed.
+var ErrNoCoverSearch = errors.New("give dates, such as 2026-03 or 2026-03-15, or today, open or none")
+
+// ParseCoverSearch reads what a search by cover was given: one of the words, or dates spelled as a cover is (WHEN,
+// covers.Parse). today is the local date, which CoversToday stands for. Nothing typed is ErrNoCoverSearch; a word
+// is matched as written, lower case, and anything else that is not a cover is refused with how to spell one (and,
+// when it holds no digit, so was likely meant as a word, the words).
+func ParseCoverSearch(s string, today time.Time) (CoverSearch, error) {
+	s = strings.TrimSpace(s)
+	switch s {
+	case "":
+		return CoverSearch{}, ErrNoCoverSearch
+	case CoversOpen, CoversNone:
+		return CoverSearch{Word: s}, nil
+	case CoversToday:
+		y, m, d := today.Date()
+		day := time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
+		return CoverSearch{Word: s, When: covers.Cover{From: day, To: day}}, nil
+	}
+	c, err := covers.Parse(s)
+	if err != nil {
+		if !strings.ContainsAny(s, "0123456789") {
+			return CoverSearch{}, fmt.Errorf("%w; or a word: today, open or none", err)
+		}
+		return CoverSearch{}, err
+	}
+	return CoverSearch{When: c}, nil
+}
+
+// IsZero reports whether c is no condition.
+func (c CoverSearch) IsZero() bool { return c == CoverSearch{} }
+
+// Matches reports whether a file with these covers (none, or one per hard link that has one) is one c finds: any of
+// them sharing a day with its dates, any with no end for CoversOpen, none at all for CoversNone.
+func (c CoverSearch) Matches(cs []covers.Cover) bool {
+	switch {
+	case c.IsZero():
+		return true
+	case c.Word == CoversNone:
+		return len(cs) == 0
+	case c.Word == CoversOpen:
+		return slices.ContainsFunc(cs, covers.Cover.Open)
+	}
+	return slices.ContainsFunc(cs, c.When.Overlaps)
 }
 
 // Matches reports whether a file with this base name, these tags and these covers (none, or one per hard link that
@@ -42,10 +106,7 @@ func (q Query) Matches(name string, ts []tags.Tag, cs []covers.Cover) bool {
 	if q.Name != "" && !Match(q.Name, name) {
 		return false
 	}
-	if !q.Covers.IsZero() && !slices.ContainsFunc(cs, q.Covers.Overlaps) {
-		return false
-	}
-	if q.NoCovers && len(cs) > 0 {
+	if !q.Covers.Matches(cs) {
 		return false
 	}
 	for _, s := range q.Tagged {
@@ -65,9 +126,9 @@ func (q Query) Matches(name string, ts []tags.Tag, cs []covers.Cover) bool {
 // with tagsOf their tags by file id, in the same order. Paths that are one file, hard links (the same inode, size and
 // modified time in the same root, as store.FindFiles counts them), are listed once, at the first whose name matches,
 // if any does. The register keeps each link as a file with tags of its own, so a file's tags are those of all its
-// links: tagging it through one link tags the file. Its covers are those of its links too: it is found by --covers if
-// one link's cover overlaps, and by --no-covers only if no link has one; each is listed with the file. A stale inode
-// reused by a file of another size or time is another file, listed too.
+// links: tagging it through one link tags the file. Its covers are those of its links too: it is found by a search by
+// cover if one link's cover matches, and by CoversNone only if no link has one; each is listed with the file. A
+// stale inode reused by a file of another size or time is another file, listed too.
 func Select(fs []store.FoundFile, q Query, tagsOf map[int64][]tags.Tag) []File {
 	type key struct{ root, ino, size, mtime int64 }
 	keyOf := func(f store.FoundFile) (key, bool) {

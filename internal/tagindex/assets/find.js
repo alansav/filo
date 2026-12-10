@@ -24,7 +24,8 @@
     return { title: data.title, browse: data.browse, tags: tags, files: files, types: data.types };
   }
 
-  // emptyState is no tag, no directory, no search and no cover (covers: the WHEN chosen, as typed, or '').
+  // emptyState is no tag, no directory, no search and no cover (covers: the WHEN or word chosen, as typed, or ''). A
+  // state may also carry now, the Date that today stands for (the tests set it; the page leaves it to the clock).
   function emptyState() {
     return { tags: [], dir: '', q: '', covers: '' };
   }
@@ -100,13 +101,50 @@
     return c.from <= c.to ? c : null;
   }
 
-  // covered reports whether file's cover shares at least one day with c (from parseCover), open ends reaching as far
-  // as they go; with no c, every file is. A file with no cover never matches one.
+  // The words the Covers box takes beside a WHEN, as filo find --covers does (internal/find): the covers that include
+  // today (the local date), whether they end or not; those with no end (an open start has an end); no cover at all.
+  const TODAY = 'today';
+  const OPEN = 'open';
+  const NONE = 'none';
+
+  // parseCoverSearch reads what the Covers box was given as { word, from, to }: a word matched as written, lower
+  // case (today with now's local date as from and to; open and none with no dates), or a WHEN as parseCover reads
+  // it, with word ''. Anything else is null.
+  function parseCoverSearch(text, now) {
+    const s = text.trim();
+    if (s === OPEN || s === NONE) {
+      return { word: s, from: '', to: '' };
+    }
+    if (s === TODAY) {
+      const day = pad(now.getFullYear(), 4) + '-' + pad(now.getMonth() + 1, 2) + '-' + pad(now.getDate(), 2);
+      return { word: s, from: day, to: day };
+    }
+    const c = parseCover(s);
+    return c ? { word: '', from: c.from, to: c.to } : null;
+  }
+
+  // coverSearch is the state's search by cover (from parseCoverSearch), or null for none.
+  function coverSearch(state) {
+    return parseCoverSearch(state.covers, state.now || new Date());
+  }
+
+  // covered reports whether file is one the search by cover c finds: for none, a file with no cover; for open, a
+  // cover with no end; otherwise a cover that shares at least one day with c's dates, open ends reaching as far as
+  // they go. With no c, every file is.
   function covered(file, c) {
     if (!c) {
       return true;
     }
-    return file.cover !== null && file.cover.from <= c.to && c.from <= file.cover.to;
+    if (c.word === NONE) {
+      return file.cover === null;
+    }
+    if (file.cover === null) {
+      return false;
+    }
+    if (c.word === OPEN) {
+      return file.cover.to === OPEN_END;
+    }
+    return file.cover.from <= c.to && c.from <= file.cover.to;
   }
 
   // groups are the selected tags as the conditions a file must meet: one group per key, whose values match either
@@ -167,7 +205,7 @@
   function matches(model, state) {
     const gs = groups(model, state);
     const ws = words(state.q);
-    const c = parseCover(state.covers);
+    const c = coverSearch(state);
     return model.files.filter(function (f) {
       return inDir(f, state.dir) && searched(f, ws) && covered(f, c) && meets(f, gs);
     });
@@ -180,7 +218,7 @@
   function facets(model, state) {
     const gs = groups(model, state);
     const ws = words(state.q);
-    const c = parseCover(state.covers);
+    const c = coverSearch(state);
     const base = model.files.filter(function (f) { return inDir(f, state.dir) && searched(f, ws) && covered(f, c); });
     const counts = new Map();
     for (const f of base) {
@@ -270,7 +308,7 @@
   function subdirs(model, state) {
     const gs = groups(model, state);
     const ws = words(state.q);
-    const c = parseCover(state.covers);
+    const c = coverSearch(state);
     const prefix = state.dir === '' ? '' : state.dir + '/';
     const counts = new Map();
     for (const f of model.files) {
@@ -288,7 +326,7 @@
 
   // parseAddress reads the state from the page address's fragment (#tag=type%3Abill&dir=received&q=gas&covers=2026-03).
   // It is only compared with the data: a tag the index does not have (ignoring case) is ignored, and so is a
-  // directory no file is in, and a cover that does not read as one.
+  // directory no file is in, and a cover that does not read as one (nor as a word).
   function parseAddress(model, hash) {
     const state = emptyState();
     const params = new URLSearchParams(hash.replace(/^#/, ''));
@@ -305,7 +343,7 @@
     }
     state.q = params.get('q') || '';
     const when = (params.get('covers') || '').trim();
-    if (parseCover(when)) {
+    if (parseCoverSearch(when, new Date())) {
       state.covers = when;
     }
     return state;
@@ -349,7 +387,8 @@
   }
 
   const Find = {
-    prepare: prepare, emptyState: emptyState, parseCover: parseCover, matches: matches, facets: facets,
+    prepare: prepare, emptyState: emptyState, parseCover: parseCover, parseCoverSearch: parseCoverSearch,
+    matches: matches, facets: facets,
     suggest: suggest, searchable: searchable, keyValues: keyValues, subdirs: subdirs, parseAddress: parseAddress,
     formatAddress: formatAddress, previewKind: previewKind,
   };
@@ -669,10 +708,10 @@
     });
     box.addEventListener('input', function () { update(function () { state.q = box.value; }); });
     // A cover is chosen when it is entered (Enter, or leaving the box), not at each key: 2026-1 on its way to 2026-10
-    // is no cover. One that does not read as one says how to spell it and changes nothing.
+    // is no cover. One that does not read as one (nor as a word) says how to spell it and changes nothing.
     coversBox.addEventListener('change', function () {
       const when = coversBox.value.trim();
-      const ok = when === '' || parseCover(when) !== null;
+      const ok = when === '' || parseCoverSearch(when, new Date()) !== null;
       $('covers-bad').hidden = ok;
       if (ok && when !== '') {
         coversBox.value = '';

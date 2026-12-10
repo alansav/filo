@@ -216,8 +216,7 @@ func matchShared(ctx context.Context, s *store.Store, sd store.SyncedDir, fid st
 // the decisions are applied (false: they wait for their content), and a problem for the person.
 func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur []store.Decision,
 	v store.FileValues, now time.Time, today string) (bool, next.Reason, error) {
-	// retKeep is the file's end with date, retention ret and cover c: a file in force (a period, and a cover with no
-	// end) has none yet, so it is the latest, as forever is.
+	// retKeep is the file's end with date, retention ret and cover c: a file with no end (a period, and a cover with none) has none yet, so it is the latest, as forever is.
 	retKeep := func(date, ret string, c covers.Cover) string {
 		if ret == "" {
 			return ""

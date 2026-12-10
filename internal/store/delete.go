@@ -410,8 +410,8 @@ type RetentionSet struct {
 	KeepUntil, Value string
 }
 
-// InForce reports whether the file is in force: a period counting from the end of a cover that has none yet.
-func (r RetentionSet) InForce() bool { return r.KeepUntil == "" && IsPeriod(r.Value) }
+// NoEnd reports whether the file has no end (status no end): a period counting from the end of a cover that has none yet.
+func (r RetentionSet) NoEnd() bool { return r.KeepUntil == "" && IsPeriod(r.Value) }
 
 // DeletedTotals is what filo has deleted, in all and in its last run that deleted anything.
 type DeletedTotals struct {

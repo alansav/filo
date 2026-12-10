@@ -1,9 +1,9 @@
 filo find [DIR] [--name PATTERN] [--tag TAG]... [--no-tag TAG]...
-          [--covers WHEN | --no-covers] [-0] [--no-scan] [--workers N]
+          [--covers WHEN|today|open|none] [-0] [--no-scan] [--workers N]
 
   Lists the files under DIR, a directory inside a root, or under every root,
   whose name matches PATTERN, whose tags match every --tag and no --no-tag, and
-  whose dates overlap --covers; with none of them, every file. Scans first, so a
+  whose cover matches --covers; with none of them, every file. Scans first, so a
   file saved since the last scan is found. Lists the files present now: not
   missing files, files deleted by filo or symlinks. A file with hard links is
   listed once.
@@ -23,12 +23,14 @@ Flags
                            matches any run of characters, and case is ignored
   --no-tag TAG             a tag the file lacks (repeatable): --no-tag sender:
                            lists the files with no sender
-  --covers WHEN            the dates the file covers share a day with WHEN:
+  --covers WHEN|today|open|none
+                           the dates the file covers share a day with WHEN:
                            2026-03-15 finds what was in force that day, 2026-03
                            anything for March, 2026-04-06..2027-04-05 a range
-                           (filo help file)
-  --no-covers              the file covers no dates: the files still to give
-                           theirs
+                           (filo help file); today what is in force today; open
+                           the covers with no end, to check they still have
+                           none; none the files that cover no dates, still to
+                           give theirs
   -0, --null               piped only: the paths as they are, each ended by a
                            NUL, for xargs -0
   --no-scan                skip the scan: list from the register as it is

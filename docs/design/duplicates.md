@@ -100,8 +100,8 @@ rules, the listing before the question and the check at the moment of deleting b
   cut a retention short.) It also means a kept copy that reaches its own date needs no rule: it outlasts every copy
   deleted, so by then every copy's retention has passed. A copy with a waiting trigger is compared as
   [Triggers](triggers.md), "Duplicates", says: its end is not known, so it counts as late as it can be when it is
-  deleted, and as early as its retention when it is kept, unless both copies wait for the same trigger. A copy *in
-  force* (its cover has no end) is compared the same way, as [The dates a file covers](covers.md), "Duplicates", says.
+  deleted, and as early as its retention when it is kept, unless both copies wait for the same trigger. A copy with
+  *no end* (its cover has none) is compared the same way, as [The dates a file covers](covers.md), "Duplicates", says.
 - **`filo duplicates apply FILE.csv [-y] [--dry-run]`** (`--dry-run`: the checks and the overview, then nothing deleted or recorded), in order:
   1. Read the CSV: a CSV from the first design (a `delete` column) is refused ("this CSV is from an older export;
      export again"); a combined CSV is refused; one exported on another device is refused (see [Lifespan](lifespan.md),

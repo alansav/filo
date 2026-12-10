@@ -108,6 +108,11 @@ func TestCompleteCommandsAndFlags(t *testing.T) {
 	wantCompletion(t, ct, "filo file set x --duplicates r", "words", "records ")
 	wantCompletion(t, ct, "filo file set x --duplicates=c", "words", "counted ")
 	wantCompletion(t, ct, "filo scan --workers ", "words") // a number: nothing to offer
+	// find --covers offers its words, never dates; file set --covers, which takes dates only, offers nothing.
+	wantCompletion(t, ct, "filo find --covers ", "words", "today ", "open ", "none ")
+	wantCompletion(t, ct, "filo find --covers=o", "words", "open ")
+	wantCompletion(t, ct, "filo find --no", "words", "--no-scan ", "--no-tag ")
+	wantCompletion(t, ct, "filo file set x --covers ", "words")
 }
 
 // TestCompletePaths: one level at a time, from the disk and the register (a file deleted since too), hidden entries

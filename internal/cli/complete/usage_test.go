@@ -23,6 +23,10 @@ func TestParseUsage(t *testing.T) {
 			Args: []Arg{{Name: "FILE", Repeat: true}, {Name: "TAG", Repeat: true}}}},
 		{"filo rules add DIR [PATTERN] POLICY [--dry-run]", Usage{Words: []string{"rules", "add"},
 			Args: []Arg{{Name: "DIR"}, {Name: "PATTERN", Optional: true}, {Name: "POLICY"}}, Flags: []Flag{{"--dry-run", ""}}}},
+		// Literal words may stand among a value's placeholders, never alone: date|string is an argument.
+		{"filo find [--covers WHEN|today|open|none] [--kind date|string]", Usage{Words: []string{"find"},
+			Flags: []Flag{{"--covers", "WHEN|today|open|none"}, {"--kind", ""}}, Args: []Arg{{Name: "date|string",
+				Optional: true}}}},
 		{"filo set FILE... [flags]", Usage{Words: []string{"set"}, Args: []Arg{{Name: "FILE", Repeat: true}}, AllFlags: true}},
 		{"filo get FILE... --FIELD...", Usage{Words: []string{"get"}, Args: []Arg{{Name: "FILE", Repeat: true}},
 			AllFlags: true}},
