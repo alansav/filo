@@ -341,7 +341,7 @@ func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c 
 	question := "new retention: a period from file_date " + c.FileDate + " (such as 7y), forever, YYYY-MM-DD, or a " +
 		"policy; blank to go back"
 	switch from := c.CoversTo; {
-	case from == covers.OpenEnd: // a period gives no date while the cover has no end: the file would be in force
+	case from == covers.OpenEnd: // a period gives no date while the cover has no end: the file would have no end
 		question = "new retention: forever, YYYY-MM-DD, a policy, or a period (such as 7y) from the end of its " +
 			"cover " + c.Cover().String() + ", which has none yet; blank to go back"
 	case from != "" && from > c.FileDate:
@@ -382,7 +382,7 @@ func (e *env) askRetention(ctx context.Context, pr *prompter, s *store.Store, c 
 		keep := set.KeepUntil
 		switch {
 		case set.NoEnd():
-			r.Result(view.Done, "in force: its cover has no end yet, so its "+set.Value+" counts from when it is "+
+			r.Result(view.Done, "no end: its cover is still open, so its "+set.Value+" counts from when it is "+
 				"closed")
 		case keep == "":
 			r.Result(view.Attention, "on policy "+rt+", which has no value yet: the file needs a retention until it "+

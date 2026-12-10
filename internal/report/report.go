@@ -60,7 +60,7 @@ func StatusLabel(s store.Status) string {
 	case store.StatusWaiting:
 		return "waiting for a trigger"
 	case store.StatusNoEnd:
-		return "in force, no end"
+		return "with no end"
 	}
 	return string(s)
 }

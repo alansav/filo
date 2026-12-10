@@ -45,14 +45,14 @@ func TestParseKeepUntil(t *testing.T) {
 		{"2027-03-14", "2027-03-14"},
 		{"FOREVER", store.Forever},
 		{"After car-sold", store.KeepUntilAfter("car-sold")},
-		{"in force", store.KeepUntilNoEnd},
-		{" In  Force ", store.KeepUntilNoEnd},
+		{"no end", store.KeepUntilNoEnd},
+		{" No  End ", store.KeepUntilNoEnd},
 	} {
 		if got, err := parseKeepUntil(tc.in); err != nil || got != tc.want {
 			t.Errorf("parseKeepUntil(%q) = %q, %v; want %q", tc.in, got, err, tc.want)
 		}
 	}
-	for _, in := range []string{"in", "forced", "in force now"} {
+	for _, in := range []string{"no", "ends", "no end now", "in force"} {
 		if got, err := parseKeepUntil(in); err == nil {
 			t.Errorf("parseKeepUntil(%q) = %q, want refused", in, got)
 		}

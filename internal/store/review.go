@@ -28,7 +28,7 @@ const (
 	// StatusNoEnd: its retention is a period and its cover has no end, so it has no keep_until yet
 	// (FileItem.NoEnd): needs no decision, and is never a deletion candidate until the cover is closed
 	// (docs/design/covers.md).
-	StatusNoEnd Status = "in_force"
+	StatusNoEnd Status = "no_end"
 	// StatusWaiting: kept by a waiting trigger alone (FileItem.Waiting): needs no decision, and is never a deletion
 	// candidate until the trigger fires (docs/design/triggers.md).
 	StatusWaiting Status = "waiting"

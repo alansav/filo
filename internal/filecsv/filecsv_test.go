@@ -31,7 +31,7 @@ func TestWriteAndParse(t *testing.T) {
 	items[3].Trigger, items[3].TriggerAfter = "car-sold", "1y"          // waiting: kept until after it (docs/design/triggers.md)
 	items[0].CoversFrom, items[0].CoversTo = "2026-09-01", "2026-09-30" // shown in its shortest spelling
 	items = append(items, item(11, "policy.pdf", "2026-12-06", "1y", ""))
-	items[4].CoversFrom, items[4].CoversTo = "2026-12-06", covers.OpenEnd // in force (docs/design/covers.md)
+	items[4].CoversFrom, items[4].CoversTo = "2026-12-06", covers.OpenEnd // no end (docs/design/covers.md)
 	var b bytes.Buffer
 	if err := WriteCSV(&b, testDev, 3, items, time.UTC); err != nil {
 		t.Fatal(err)
@@ -45,7 +45,7 @@ func TestWriteAndParse(t *testing.T) {
 		"," + lk("/home/u/Documents/car.pdf") + ",,car.pdf,,,,1y after car-sold,/home/u/Documents,2026-10-03 09:30,12," +
 		"after car-sold,D.3,10\n" +
 		"," + lk("/home/u/Documents/policy.pdf") + ",2026-12-06,policy.pdf,1y,,2026-12-06..,,/home/u/Documents,2026-10-03 09:30,12," +
-		"in force,D.3,11\n"
+		"no end,D.3,11\n"
 	if want = d(want); b.String() != want {
 		t.Errorf("CSV:\n%s\nwant:\n%s", b.String(), want)
 	}

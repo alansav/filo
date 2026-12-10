@@ -197,7 +197,7 @@ func retentionFields(f info.File, today string) []view.Field {
 		case store.StatusWaiting:
 			status.Value = "waiting for " + f.Trigger
 		case store.StatusNoEnd:
-			status.Value = "in force: its cover has no end yet"
+			status.Value = "no end: its cover is still open"
 		case store.StatusExpired:
 			status.Attention = "expired: a deletion candidate (filo dispose)"
 		case store.StatusChanged:

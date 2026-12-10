@@ -74,7 +74,7 @@ func TestRenderRetention(t *testing.T) {
 				"  [ok] no file needs a retention",
 				"  - 3 kept until a later date",
 				"  - 1 kept forever",
-				"  - 4 in force, no end",
+				"  - 4 with no end",
 				"  - 2 waiting for a trigger",
 			}},
 		{"undecided and expired", report.Report{

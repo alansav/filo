@@ -190,12 +190,12 @@ func ParseTriggerCell(s string) (name, after string, err error) {
 // shown in the combined CSV for display only.
 func KeepUntilAfter(name string) string { return "after " + name }
 
-// KeepUntilNoEnd is the keep_until cell of a file in force (status in force: a period and a cover with no end),
+// KeepUntilNoEnd is the keep_until cell of a file with no end (status no end: a period and a cover with no end),
 // shown in the combined CSV for display only (docs/design/covers.md).
-const KeepUntilNoEnd = "in force"
+const KeepUntilNoEnd = "no end"
 
 // KeepUntilCell is the file's keep_until as the combined CSV shows it: KeepUntilAfter its trigger while it is
-// waiting (FileItem.Waiting), KeepUntilNoEnd while it is in force (FileItem.NoEnd), its keep_until otherwise.
+// waiting (FileItem.Waiting), KeepUntilNoEnd while it has no end (FileItem.NoEnd), its keep_until otherwise.
 func (f FileItem) KeepUntilCell() string {
 	switch {
 	case f.Waiting():
@@ -207,7 +207,7 @@ func (f FileItem) KeepUntilCell() string {
 }
 
 // Until is a file's end as a trigger's lists show it: its keep_until cell (KeepUntilCell: a date, forever, "after
-// NAME" while it waits for a trigger alone, or "in force" while its cover has no end), or, with none, what it needs: StatusUndated (a retention) or
+// NAME" while it waits for a trigger alone, or "no end" while its cover has none), or, with none, what it needs: StatusUndated (a retention) or
 // StatusNeedsFileDate (a file_date its policy counts from).
 type Until struct {
 	Cell  string

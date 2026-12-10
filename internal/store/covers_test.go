@@ -132,8 +132,8 @@ func TestKeepUntilCovered(t *testing.T) {
 }
 
 // TestCoversStatus is scenarios B1, B2 and B4 in the statuses: a period with an open cover, its own or its policy's,
-// is in force, which needs no decision; a cover lets a policy's period count with no file_date; a fixed date or
-// forever with an open cover keeps its status; a fired trigger gives a file in force its date.
+// has no end, which needs no decision; a cover lets a policy's period count with no file_date; a fixed date or
+// forever with an open cover keeps its status; a fired trigger gives a file with no end its date.
 func TestCoversStatus(t *testing.T) {
 	e := newReviewEnv(t)
 	names := []string{"open", "policy-open", "policy-closed", "dated", "forever", "fired", "none"}
@@ -180,12 +180,12 @@ func TestCoversStatus(t *testing.T) {
 		}
 	}
 	if StatusNoEnd.NeedsDecision() {
-		t.Error("in force needs a decision")
+		t.Error("no end needs a decision")
 	}
 	if c := fs["open"].Cover(); c.String() != "2026-12-06.." || !c.Open() {
 		t.Errorf("open: cover %q", c)
 	}
-	// In the combined CSV and a trigger's lists, a file in force reads "in force"; any other its keep_until.
+	// In the combined CSV and a trigger's lists, a file with no end reads "no end"; any other its keep_until.
 	for _, n := range names {
 		cell := want[n].keep
 		if want[n].status == StatusNoEnd {
@@ -239,10 +239,10 @@ func TestRetentionsCountFromTheCover(t *testing.T) {
 	}
 	set("set", "2026-12-06", "1y")
 	set("set-open", "", "1y")
-	// filo dispose's new retention on the file in force says so.
+	// filo dispose's new retention on the file with no end says so.
 	if got, err := e.s.SetRetention(e.ctx, k["set-open"].FileID, "2y", coversNow); err != nil ||
 		got != (RetentionSet{Value: "2y"}) || !got.NoEnd() {
-		t.Fatalf("set-open: %+v, %v; want in force with 2y", got, err)
+		t.Fatalf("set-open: %+v, %v; want no end with 2y", got, err)
 	}
 	set("set-open", "", "1y")
 	if set, err := e.s.SetRetention(e.ctx, k["dispose"].FileID, "6y", coversNow); err != nil || set.NoEnd() {
@@ -300,7 +300,7 @@ func TestRetentionsCountFromTheCover(t *testing.T) {
 		}
 	}
 	if got := fs["set-open"].Status; got != StatusNoEnd {
-		t.Errorf("set-open: %s, want in force", got)
+		t.Errorf("set-open: %s, want no end", got)
 	}
 
 	// B3: the open cover closed in the past: worked out again, the file is past its date.
@@ -439,8 +439,8 @@ func TestSetCovers(t *testing.T) {
 
 // TestUpdateCovers is the store side of scenario D1: the combined CSV's covers cell. A cell as exported is no
 // decision; a new one sets the cover and works keep_until out again; a blank one where a cover is stored clears it
-// behind the update's one question, and is refused when a period counts from the cover alone. A file in force exports
-// its keep_until as "in force", which reads back as untouched.
+// behind the update's one question, and is refused when a period counts from the cover alone. A file with no end exports
+// its keep_until as "no end", which reads back as untouched.
 func TestUpdateCovers(t *testing.T) {
 	e := newReviewEnv(t)
 	e.apply(Changes{New: []NewFile{f("dated", "h1"), f("undated", "h2"), f("open", "h3")}})
@@ -486,7 +486,7 @@ func TestUpdateCovers(t *testing.T) {
 		k["open"].FileID).Scan(&exported); err != nil || exported != KeepUntilNoEnd {
 		t.Fatalf("open: exported keep_until %q, %v", exported, err)
 	}
-	// Untouched: nothing happens, the "in force" cell included.
+	// Untouched: nothing happens, the "no end" cell included.
 	res, err := e.update(rows(ex, items, nil), coversNow, coversToday, false, confirm(true))
 	if err != nil || res.Unchanged != 3 || len(res.Refusals) != 0 || len(asked) != 0 {
 		t.Fatalf("untouched: %+v, %v", res, err)

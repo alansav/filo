@@ -8,7 +8,7 @@ import (
 
 // TestFilesCSVCovers: the combined CSV's covers column through filo export and filo update (docs/design/covers.md,
 // scenarios A2 and D1): a new cell sets the cover, one a spreadsheet rewrote refuses its row with the hint, the
-// export shows the cover in its shortest spelling and in force for one with no end, a cell as exported is no
+// export shows the cover in its shortest spelling and no end for one with no end, a cell as exported is no
 // decision, and a blank cell clears a cover once confirmed.
 func TestFilesCSVCovers(t *testing.T) {
 	ct := newTagTest(t)
@@ -29,7 +29,7 @@ func TestFilesCSVCovers(t *testing.T) {
 	again := filepath.Join(work, "again.csv")
 	filo(ExitOK, "", false, "export", "-o", again, "--no-scan")
 	ct.contains("export", string(mustRead(t, again)), linkTail("/notes/ideas.txt")+",ideas.txt,,,2026-10,,", "/notes,",
-		oct+",1y,,2026-12-06..,,", ",12,in force,")
+		oct+",1y,,2026-12-06..,,", ",12,no end,")
 	ct.contains("again", filo(ExitOK, "", false, "update", again).stdout, "3 rows unchanged")
 
 	// A blank cell is asked about, then clears the cover.

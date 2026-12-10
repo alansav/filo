@@ -71,7 +71,7 @@ func ParseRetention(s string) (string, error) {
 }
 
 // parseKeepUntil reads the display-only keep_until cell, so that a cell a spreadsheet merely reformatted compares
-// equal to what was exported: "" , forever (any case), after NAME (any case, store.KeepUntilAfter), in force (any
+// equal to what was exported: "" , forever (any case), after NAME (any case, store.KeepUntilAfter), no end (any
 // case, store.KeepUntilNoEnd) or a date. A value
 // that is none of these is refused with the same hint as the other date columns.
 func parseKeepUntil(s string) (string, error) {

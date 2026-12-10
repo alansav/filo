@@ -41,7 +41,7 @@ func TestStatusLabel(t *testing.T) {
 		{store.StatusKept, "kept"},
 		{store.StatusForever, "kept forever"},
 		{store.StatusWaiting, "waiting for a trigger"},
-		{store.StatusNoEnd, "in force, no end"},
+		{store.StatusNoEnd, "with no end"},
 		{store.Status("something-new"), "something-new"}, // an unknown status is shown as it is
 	}
 	for _, tc := range tests {

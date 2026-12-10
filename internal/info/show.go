@@ -180,7 +180,7 @@ func (f File) Summary() (string, bool) {
 	case store.StatusWaiting:
 		return "waiting for " + f.Trigger, false
 	case store.StatusNoEnd:
-		return "in force, no end yet", false
+		return "no end yet", false
 	case store.StatusExpired:
 		return "expired " + f.KeepUntil, true
 	case store.StatusChanged:

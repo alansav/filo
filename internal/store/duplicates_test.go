@@ -36,7 +36,7 @@ func TestCopyLastsAtLeast(t *testing.T) {
 	}
 	dated := func(keep string) FileItem { return FileItem{KeepUntil: keep} }
 	fired := FileItem{KeepUntil: "2026-03-01", Trigger: "car-sold", TriggerFired: "2026-03-01"}
-	// In force from 2026-12-01, kept 1y: it ends no sooner than 2027-12-01.
+	// No end, from 2026-12-01, kept 1y: it ends no sooner than 2027-12-01.
 	noEndDated := func(fileDate string) FileItem {
 		return FileItem{FileDate: fileDate, Retention: "1y", CoversFrom: "2026-12-01", CoversTo: covers.OpenEnd}
 	}
@@ -64,15 +64,15 @@ func TestCopyLastsAtLeast(t *testing.T) {
 		{"another trigger", waits("", "lease-ends", ""), waits("", "car-sold", ""), false},
 		{"a fired copy compares by its date", dated("2027-01-01"), fired, true},
 		{"no trigger", dated("2027-01-01"), dated("2028-01-01"), false},
-		{"delete a copy in force, keep a dated one", dated("2099-01-01"), noEnd, false},
-		{"a copy in force lasts as forever", dated(Forever), noEnd, true},
-		{"a kept copy in force lasts from its cover's start", noEnd, dated("2027-12-01"), true},
+		{"delete a copy with no end, keep a dated one", dated("2099-01-01"), noEnd, false},
+		{"a copy with no end lasts as forever", dated(Forever), noEnd, true},
+		{"a kept copy with no end lasts from its cover's start", noEnd, dated("2027-12-01"), true},
 		{"... no further", noEnd, dated("2027-12-02"), false},
 		{"... nor from a file_date before it", noEndDated("2026-06-01"), dated("2027-12-02"), false},
 		{"... from a file_date after it", noEndDated("2027-01-01"), dated("2028-01-01"), true},
 		{"... its policy's period", noEndPolicy, dated("2028-12-01"), true},
-		{"keep one in force, delete another", noEnd, noEnd, false},
-		{"a copy in force with a fired trigger compares by its date", dated("2027-01-01"), firedNoEnd, true},
+		{"keep one with no end, delete another", noEnd, noEnd, false},
+		{"a copy with no end and a fired trigger compares by its date", dated("2027-01-01"), firedNoEnd, true},
 	}
 	for _, tt := range tests {
 		if got := CopyLastsAtLeast(tt.kept, tt.other); got != tt.want {

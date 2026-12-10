@@ -663,7 +663,7 @@ var commandHelps = map[string]commandHelp{
 						"A cover is the dates the document is about: a day 2026-10-03, a month 2026-10, a year 2026, or " +
 						"two of them joined by .. (2026-04-06..2027-04-05; either end may be left open, 2026-12-06..); a " +
 						"period counts from the later of file_date and the cover's end, so it needs no file_date, and " +
-						"with an open end the file is in force, with no keep_until until the cover is closed. " +
+						"with an open end the file has no keep_until (status no end) until the cover is closed. " +
 						"Several flags can be given together. " +
 						"keep_until is worked out again.",
 					"All or nothing: if any file cannot be set (a period with no file_date, " +
@@ -712,7 +712,7 @@ var commandHelps = map[string]commandHelp{
 					{Name: "--retention", Text: "as typed (7y, forever, a date) or a policy's name"},
 					{Name: "--trigger", Text: "its trigger cell: a trigger's name, or a period after it"},
 					{Name: "--keep-until", Text: "the date it is kept until, or forever"},
-					{Name: "--status", Text: "kept, forever, waiting, in_force, expired, changed, undated, needs_file_date, " +
+					{Name: "--status", Text: "kept, forever, waiting, no_end, expired, changed, undated, needs_file_date, " +
 						"possible_move, unreadable; missing or deleted for a file not present"},
 					{Name: "--duplicates", Text: "the content's decision: always, records or counted"},
 					{Name: "--size", Text: "in bytes"},
