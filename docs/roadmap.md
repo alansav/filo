@@ -22,7 +22,6 @@ Kept in step with the headings: an item added, renamed or removed changes its li
   - [New features](#new-features)
     - [10. A summary for scheduled scans (V3, C2)](#10-a-summary-for-scheduled-scans-v3-c2)
     - [28. Setting up scheduled scans (V5, C2)](#28-setting-up-scheduled-scans-v5-c2)
-    - [55. Finding covers with no end (V4, C3)](#55-finding-covers-with-no-end-v4-c3)
     - [17a. Suggested directory rules (V3, C5)](#17a-suggested-directory-rules-v3-c5)
     - [17b. File rules (V6, C5)](#17b-file-rules-v6-c5)
     - [60. Expected files (V5, C3)](#60-expected-files-v5-c3)
@@ -108,8 +107,7 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
-Picked on 2026-12-06: 55 (finding covers with no end, being built on `find-open-covers`). The other two are still
-to pick.
+None picked yet.
 
 Agreed in the review of 2026-12-06, not done yet (a change of its own): group the items by goal, the problem they
 solve, with the kind (feature, improvement, bug, docs, development) as a tag, since grouping by kind did not help pick
@@ -119,7 +117,7 @@ headings; the Later items are numbered. A first guess at the groups, to go over 
 - **Getting through the files, the initial import:** 5a, 5b, 17b, 17a, 16, 13, 27b, 15.
 - **Trusting the files are intact:** 7a, 7b, 7c, 8, 54.
 - **Running without the person:** 10, 28, 60, Later e.
-- **Finding things:** Later a, 18b, 55.
+- **Finding things:** Later a, 18b.
 - **The register itself:** 35, 61, 23, 24, 46 (15 could go here instead).
 - **Development:** 50, 21. Bugs stay a group of their own.
 
@@ -143,10 +141,6 @@ Perhaps with it, a finer split of exit codes.
 tested. Filo could print the unit files ready to install (`Persistent=true`, low CPU and I/O priority); by the
 direction above it does not install them itself.
 Several items lean on regular scans: 10, 27a, 9.
-
-#### 55. Finding covers with no end (V4, C3)
-Being built on branch `find-open-covers`; its design is in `design/covers.md` (`filo find --covers today|open|none`,
-the status *in force* renamed *no end*). Agreed on 2026-12-10 as a search, not the periodic review first proposed.
 
 #### 17a. Suggested directory rules (V3, C5)
 Point out directories where most files already share one policy and offer the `filo rules add` that would cover the
