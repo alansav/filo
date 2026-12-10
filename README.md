@@ -276,7 +276,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 `gpg` also warns that the key is not certified with a trusted signature; the fingerprint above is the check.
 
-**From source.** Filo is pure Go. It needs Go 1.27.4 or later, or Podman, which `scripts/install.sh` uses to build
+**From source.** Filo is pure Go. It needs Go 1.27.5 or later, or Podman, which `scripts/install.sh` uses to build
 in the dev container:
 
 ```sh
