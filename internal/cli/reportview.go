@@ -258,8 +258,9 @@ func renderRetention(v *view.Renderer, r report.Report) {
 	if n := r.Status[store.StatusForever]; n > 0 {
 		v.Count(view.Neutral, view.Count(n)+" kept forever")
 	}
-	if n := r.Status[store.StatusInForce]; n > 0 { // the pile stays visible (docs/design/covers.md)
-		v.Count(view.Neutral, view.Count(n)+" in force, no end")
+	if n := r.Status[store.StatusNoEnd]; n > 0 { // the pile stays visible, with how to list it (docs/design/covers.md)
+		v.Count(view.Neutral, view.Count(n)+" with no end")
+		v.Detail(4, "Next: filo find --covers open")
 	}
 	if n := r.Status[store.StatusWaiting]; n > 0 {
 		v.Count(view.Neutral, view.Count(n)+" waiting for a trigger")

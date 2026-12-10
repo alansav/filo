@@ -214,7 +214,7 @@ func TestInfoTrigger(t *testing.T) {
 
 // TestFileSetCovers is scenario D2: filo file set --covers sets a cover and works keep_until out from its end, with no
 // file_date needed; filo file get --covers prints it in its shortest spelling; filo info shows a covers line and says
-// where its keep_until came from; an open cover makes the file in force, counted by filo report; clearing a cover asks, and is refused where a
+// where its keep_until came from; an open cover gives the file no end, counted by filo report; clearing a cover asks, and is refused where a
 // period counts from it alone.
 func TestFileSetCovers(t *testing.T) {
 	ct := newShowTest(t)
@@ -249,16 +249,17 @@ func TestFileSetCovers(t *testing.T) {
 		t.Errorf("after clearing: %q", got)
 	}
 
-	// An open cover: in force, everywhere a file's end is shown.
+	// An open cover: no end, everywhere a file's end is shown.
 	filo(ExitOK, "", false, "file", "set", copyOf, "--retention", "1y", "--covers", "2026-11..")
-	contains("in force", filo(ExitOK, "", false, "info", copyOf).stdout, "2022-01.pdf   in force, no end yet",
-		"status      in force: its cover has no end yet", "covers      2026-11..", "keep_until  in force")
-	if got := filo(ExitOK, "", false, "file", "get", copyOf, "--status").stdout; got != "in_force\n" {
+	contains("no end", filo(ExitOK, "", false, "info", copyOf).stdout, "2022-01.pdf   no end yet",
+		"status      no end: its cover is still open", "covers      2026-11..", "keep_until  no end")
+	if got := filo(ExitOK, "", false, "file", "get", copyOf, "--status").stdout; got != "no_end\n" {
 		t.Errorf("get --status = %q", got)
 	}
-	contains("a copy in force", filo(ExitOK, "", false, "info", gas).stdout, "backup/2022-01.pdf   in force")
-	contains("directory", filo(ExitOK, "", false, "info", in("backup")).stdout, "in force")
-	contains("report", filo(ExitOK, "", false, "report").stdout, "  - 1 in force, no end")
+	contains("a copy with no end", filo(ExitOK, "", false, "info", gas).stdout, "backup/2022-01.pdf   no end")
+	contains("directory", filo(ExitOK, "", false, "info", in("backup")).stdout, "no end")
+	contains("report", filo(ExitOK, "", false, "report").stdout, "  - 1 with no end\n"+
+		"    Next: filo find --covers open\n")
 
 	// Usage errors.
 	for _, args := range [][]string{{"--covers", "10/2026"}, {"--covers", "2026", "--no-covers"}, {"--covers", ""}} {

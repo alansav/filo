@@ -27,7 +27,7 @@ dirs: .index
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;sha256-BfOJF3sgZJWzyAWvhc2wPcGM7ZbYC/nrDIRbw1zTHiQ=&#39;; style-src &#39;sha256-A9ynWqR809Uv&#43;K9LGQ9aFzKIREpHLyrBM3ICSMnxXKE=&#39;; img-src &#39;self&#39; file:; media-src &#39;self&#39; file:; frame-src &#39;self&#39; file:; object-src &#39;self&#39; file:; connect-src &#39;self&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; script-src &#39;sha256-wY9o7&#43;ezYgzz/toBFYdHZGEv8iAyOCHkov/lf&#43;X/aHw=&#39;; style-src &#39;sha256-A9ynWqR809Uv&#43;K9LGQ9aFzKIREpHLyrBM3ICSMnxXKE=&#39;; img-src &#39;self&#39; file:; media-src &#39;self&#39; file:; frame-src &#39;self&#39; file:; object-src &#39;self&#39; file:; connect-src &#39;self&#39;; base-uri &#39;none&#39;; form-action &#39;none&#39;">
 <meta name="generator" content="filo">
 <title>bills</title>
 [the inline styles]
@@ -46,7 +46,7 @@ dirs: .index
 </div>
 <div id="chips" class="chips"></div>
 <details id="dirs" class="dirs"><summary>Directory</summary><div id="crumbs" class="crumbs"></div><ul id="subdirs" class="rows"></ul></details>
-<details class="dirs"><summary>Covers</summary><input id="covers" class="key-search" type="search" placeholder="A day, month, year or range, as 2026-03" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Find the files covering a day, month, year or range"><p id="covers-bad" class="empty" hidden>Not a cover: type a day 2026-10-03, a month 2026-10, a year 2026, or two of them joined by .., as 2026-04-06..2027-04-05.</p></details>
+<details class="dirs"><summary>Covers</summary><input id="covers" class="key-search" type="search" placeholder="As 2026-03, or today, open, none" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="Find the files covering a day, month, year or range, or by a word: today, open or none"><p id="covers-bad" class="empty" hidden>Not a cover: type a day 2026-10-03, a month 2026-10, a year 2026, or two of them joined by .., as 2026-04-06..2027-04-05; or a word: today, open or none.</p></details>
 <div id="keys" class="keys"></div>
 <p id="none" class="empty" hidden>No file matches.</p>
 <ul id="results" class="files"></ul>

@@ -179,8 +179,8 @@ func (f File) Summary() (string, bool) {
 		return "kept forever", false
 	case store.StatusWaiting:
 		return "waiting for " + f.Trigger, false
-	case store.StatusInForce:
-		return "in force, no end yet", false
+	case store.StatusNoEnd:
+		return "no end yet", false
 	case store.StatusExpired:
 		return "expired " + f.KeepUntil, true
 	case store.StatusChanged:

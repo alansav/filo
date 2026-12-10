@@ -25,8 +25,8 @@ the register and the CSV file the user names; they never touch the files, except
      file; the new one is the file whose path opened at the event's path in that scan;
   3. *needs a file_date* (schema 9, see [Named retention policies](named-retention-policies.md)): its policy is a period
      and it has no `file_date` (and no `covers`);
-  4. *in force* (schema 28, see [The dates a file covers](covers.md)): no `keep_until`, since its retention is a period
-     and its `covers` has no end (a fired trigger gives it a date);
+  4. *no end* (schema 28, named *in force* until item 55, see [The dates a file covers](covers.md)): no
+     `keep_until`, since its retention is a period and its `covers` has no end (a fired trigger gives it a date);
   5. *waiting* (schema 27, see [Triggers](triggers.md)): its trigger has not fired and its retention is blank or
      `forever`;
   6. *undated*: no `keep_until` (a policy with no value included);

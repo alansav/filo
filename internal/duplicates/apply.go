@@ -519,14 +519,14 @@ func oneSet(cs []store.ExportedCopy) bool {
 }
 
 // KeepNote is a copy's retention as shown after its path: "until 2027-12-31", "forever", "after car-sold" (kept by
-// a waiting trigger alone), "in force" (a period and a cover with no end), or nothing.
+// a waiting trigger alone), "no end" (a period and a cover with none), or nothing.
 func KeepNote(c store.Candidate) string {
 	switch k := c.KeepUntilCell(); {
 	case k == "":
 		return ""
 	case k == store.Forever:
 		return "forever"
-	case c.Waiting(), c.InForce():
+	case c.Waiting(), c.NoEnd():
 		return k
 	}
 	return "until " + c.KeepUntil

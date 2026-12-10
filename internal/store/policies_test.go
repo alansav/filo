@@ -602,7 +602,7 @@ func TestSetRetentionPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	set, err := e.s.SetRetention(e.ctx, e.known()["a"].FileID, "bills", policyNow)
-	if err != nil || set != (RetentionSet{KeepUntil: "2026-03-14", Value: "7y"}) || set.InForce() {
+	if err != nil || set != (RetentionSet{KeepUntil: "2026-03-14", Value: "7y"}) || set.NoEnd() {
 		t.Fatalf("SetRetention bills: %+v, %v", set, err)
 	}
 	if a := e.files("2026-11-16")["a"]; a.Policy != "bills" || a.Retention != "bills" {

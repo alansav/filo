@@ -41,8 +41,8 @@ combined CSV".)
     - a date, `YYYY-MM-DD`: a fixed end date;
     - a policy name (see [Named retention policies](named-retention-policies.md)): the file takes that policy's value,
       whatever it is now or later becomes. `forever` is a reserved word, not a policy.
-  - `keep_until`: **display only**. The export fills in the end date Filo worked out (or `forever`, or `after
-    NAME` for a file kept until a trigger fires), so the
+  - `keep_until`: **display only**. The export fills in the end date Filo worked out (or `forever`, `after
+    NAME` for a file kept until a trigger fires, or `no end` for a file whose cover has no end), so the
     spreadsheet can sort and filter by it. The update only checks it was left alone, comparing it as a date (so
     surrounding spaces or `FOREVER` do not count as a change): a row whose `keep_until` holds another date is refused,
     "keep_until is worked out; change retention instead", and one holding a value that is not a date at all (a

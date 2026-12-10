@@ -18,13 +18,37 @@ Found   2 files . 26 B . named *bill* . covering 2026-09-30..2026-10-01 . <root>
     2026-10-03   12 B
       received/2026/10/2026-10-03 Acme Energy Bill.pdf   covers 2026-10
 
-$ filo find --no-covers --no-scan
+$ filo find --covers none --no-scan
 Found   2 files . 5 B . covering no dates . <root>
   - not scanned first: as of the last scan, <time>
 
     modified     size
     2026-10-21    0 B   notes/empty.txt
     2026-10-20    5 B   notes/ideas.txt
+
+$ filo find --covers open --no-scan
+Found   1 file . 11 B . covering dates with no end . <root>
+  - not scanned first: as of the last scan, <time>
+
+    modified     size
+    2026-10-14   11 B
+      house/energy performance certificate.pdf   covers 2026-10-14..
+
+$ filo find --covers today --no-scan (2026-10-20)
+Found   2 files . 23 B . covering today . <root>
+  - not scanned first: as of the last scan, <time>
+
+    modified     size
+    2026-10-14   11 B
+      house/energy performance certificate.pdf   covers 2026-10-14..
+    2026-10-03   12 B
+      received/2026/10/2026-10-03 Acme Energy Bill.pdf   covers 2026-10
+
+$ filo find --covers open --name '*bill*' --no-scan
+Found   no files . named *bill* . covering dates with no end . <root>
+  - not scanned first: as of the last scan, <time>
+
+Next: check the name: * matches any run of characters, and case is ignored
 
 $ filo find --covers 2025 --no-scan
 Found   no files . covering 2025 . <root>

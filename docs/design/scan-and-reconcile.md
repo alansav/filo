@@ -28,7 +28,7 @@
 
 `filo report` shows, under a heading with the register's totals: each root (as `filo roots` shows it); Retention
 (the files needing a retention by status and the directories, to depth 2, holding most of them; the files with a
-policy set by rules and the files two rules tie on; how many are kept until a later date, kept forever, in force with no end (see [The dates a file covers](covers.md)), waiting
+policy set by rules and the files two rules tie on; how many are kept until a later date, kept forever, with no end (`Next: filo find --covers open`; see [The dates a file covers](covers.md)), waiting
 for a trigger and past their retention; the "deleted by filo" line; the policies line; the triggers line, flagging the
 triggers due for review, see [Triggers](triggers.md)); the largest files; the duplicate groups with reclaimable
 space and the "not counted as duplicates" line; broken symlinks; unreadable files (path and the scan they became

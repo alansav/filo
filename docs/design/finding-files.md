@@ -1,7 +1,7 @@
 # Finding files
 `filo find` (roadmap item 19). Agreed with the person on 2026-11-21. Finds files in the register by name, to read
 in a terminal or to hand to standard tools (`xargs`, `tar`) through a pipe. It covers what the register holds, not
-file contents (see `roadmap.md`, Rejected, "Building search"); tags add `--tag` and `--no-tag` (see [Tags](tags.md)), and the dates a file covers `--covers` and `--no-covers` (see
+file contents (see `roadmap.md`, Rejected, "Building search"); tags add `--tag` and `--no-tag` (see [Tags](tags.md)), and the dates a file covers `--covers`, with its words `today`, `open` and `none` (see
 [The dates a file covers](covers.md)).
 
 - **`filo find [DIR] [--name PATTERN] [-0] [--no-scan] [--workers N]`.** Conditions combine with AND only; an OR is

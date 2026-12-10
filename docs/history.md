@@ -1964,3 +1964,37 @@ use from unused JSON errors when decoding in `encoding/json`, published against 
 `9e89762` requires Go 1.27.5 in `go.mod`, the container image and the README, as `bd5a6dc` did for 1.27.4. The checks
 and govulncheck were run with the 1.27.5 toolchain downloaded into the module cache; the dev container must be
 rebuilt, since with `GOTOOLCHAIN=local` its 1.27.4 refuses the new `go.mod`.
+
+## Finding covers with no end: how item 55 was built
+
+Added to the roadmap on 2026-12-06 as a periodic review of the files *in force* (a cover with no end, kept until it
+is closed). Designed with the person on 2026-12-10 as a search instead: forgetting to close an open cover only keeps
+a file longer, which is safe, so a list to pull when wanted beats a review cycle. `filo find --covers` takes `today`,
+`open` and `none` beside a WHEN, and find's `--no-covers` goes (no hint); the status *in force* is renamed *no end*
+(the report's `N with no end` line, followed by `Next: filo find --covers open`, `info`, `file get --status`, the
+combined CSV's `keep_until` cell); the find page's Covers box takes the same words. No schema or journal change. Two
+details taken as agreed when the build started: the words are search words only (`file set --covers today` is
+refused, a cover is set as dates), and an old CSV with `in force` in its `keep_until` cell has the row refused as a
+`keep_until` that is not a date, with no special handling.
+
+Built on branch `find-open-covers` on 2026-12-10, in four slices, reviewed once at the end (medium):
+
+- **Slice 1, design**: moved into `covers.md`, with the related wording in `lifespan`, `finding-files`, `commands`,
+  `tag-index-pages`, `bash-completion`, `retention-csv-columns`, `duplicates`, `data-model` and
+  `scan-and-reconcile`.
+- **Slice 2, the rename**: first the code's names (`StatusInForce`, `KeepUntilInForce` and the `InForce` methods
+  became `StatusNoEnd`, `KeepUntilNoEnd` and `NoEnd`), then, in a commit of its own, the words a person sees
+  (status id `no_end`, info "no end: its cover is still open", the listing's "no end yet", dispose's and
+  duplicates' lines, the CSV cell, help and goldens).
+- **Slice 3, the search**: `find.CoverSearch` and `find.ParseCoverSearch` (dates, or `today` with open covers
+  included, `open` with open starts left out, `none` a file only if none of its links has a cover; a refusal with no
+  digit names the words); the CLI words, the heading naming the search (covering today, covering dates with no end,
+  covering no dates), help, and completion (the usage parser takes literal words among a value's placeholders); then
+  the report's `Next` line.
+- **Slice 4, the find page**: `parseCoverSearch` and the matching in `find.js` (today the phone's local date, through
+  a `state.now` tests can set), a chip kept in the address (`#covers=open`), the placeholder and the "not a cover"
+  line naming the words; the page's data unchanged.
+- **Review findings**: none; the review over `main..HEAD` found nothing, so there are no fix commits.
+- **Tests**: `TestParseCoverSearch` and the search cases (find), `TestRetentionConflictOnAFileWithNoEnd` (retention),
+  the node tests of the page's parser and matching, and the tests, goldens and end-to-end output changed for the
+  rename and the words. Tested on Linux only.

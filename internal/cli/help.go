@@ -465,10 +465,10 @@ var commandHelps = map[string]commandHelp{
 	},
 	"find": {
 		usage: []string{"filo find [DIR] [--name PATTERN] [--tag TAG]... [--no-tag TAG]...",
-			"          [--covers WHEN | --no-covers] [-0] [--no-scan] [--workers N]"},
+			"          [--covers WHEN|today|open|none] [-0] [--no-scan] [--workers N]"},
 		before: []string{
 			"Lists the files under DIR, a directory inside a root, or under every root, whose name matches " +
-				"PATTERN, whose tags match every --tag and no --no-tag, and whose dates overlap --covers; with " +
+				"PATTERN, whose tags match every --tag and no --no-tag, and whose cover matches --covers; with " +
 				"none of them, every file. Scans first, " +
 				"so a file saved since the last scan is found. " +
 				"Lists the files present now: not missing files, files deleted by filo or symlinks. A file with " +
@@ -485,9 +485,10 @@ var commandHelps = map[string]commandHelp{
 				"characters, and case is ignored"},
 			{Name: "--no-tag TAG", Text: "a tag the file lacks (repeatable): --no-tag sender: lists the files with " +
 				"no sender"},
-			{Name: "--covers WHEN", Text: "the dates the file covers share a day with WHEN: 2026-03-15 finds what " +
-				"was in force that day, 2026-03 anything for March, 2026-04-06..2027-04-05 a range (filo help file)"},
-			{Name: "--no-covers", Text: "the file covers no dates: the files still to give theirs"},
+			{Name: "--covers WHEN|today|open|none", Text: "the dates the file covers share a day with WHEN: " +
+				"2026-03-15 finds what was in force that day, 2026-03 anything for March, 2026-04-06..2027-04-05 a " +
+				"range (filo help file); today what is in force today; open the covers with no end, to check they " +
+				"still have none; none the files that cover no dates, still to give theirs"},
 			{Name: "-0, --null", Text: "piped only: the paths as they are, each ended by a NUL, for xargs -0"},
 			{Name: "--no-scan", Text: "skip the scan: list from the register as it is"},
 			{Name: "--workers N", Text: "for the scan: files hashed in parallel, 1-64 (default 4; use 1 on a spinning disk)"},
@@ -663,7 +664,7 @@ var commandHelps = map[string]commandHelp{
 						"A cover is the dates the document is about: a day 2026-10-03, a month 2026-10, a year 2026, or " +
 						"two of them joined by .. (2026-04-06..2027-04-05; either end may be left open, 2026-12-06..); a " +
 						"period counts from the later of file_date and the cover's end, so it needs no file_date, and " +
-						"with an open end the file is in force, with no keep_until until the cover is closed. " +
+						"with an open end the file has no keep_until (status no end) until the cover is closed. " +
 						"Several flags can be given together. " +
 						"keep_until is worked out again.",
 					"All or nothing: if any file cannot be set (a period with no file_date, " +
@@ -712,7 +713,7 @@ var commandHelps = map[string]commandHelp{
 					{Name: "--retention", Text: "as typed (7y, forever, a date) or a policy's name"},
 					{Name: "--trigger", Text: "its trigger cell: a trigger's name, or a period after it"},
 					{Name: "--keep-until", Text: "the date it is kept until, or forever"},
-					{Name: "--status", Text: "kept, forever, waiting, in_force, expired, changed, undated, needs_file_date, " +
+					{Name: "--status", Text: "kept, forever, waiting, no_end, expired, changed, undated, needs_file_date, " +
 						"possible_move, unreadable; missing or deleted for a file not present"},
 					{Name: "--duplicates", Text: "the content's decision: always, records or counted"},
 					{Name: "--size", Text: "in bytes"},
