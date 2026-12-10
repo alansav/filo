@@ -2,7 +2,9 @@ package find
 
 import (
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/store"
@@ -168,9 +170,10 @@ func TestSelectTags(t *testing.T) {
 	}
 }
 
-// TestSelectCovers: --covers finds the files whose cover shares a day with WHEN, open ends reaching as far as they go
-// (docs/design/covers.md, scenario C1's table); --no-covers the files with none (C2). A file's hard links are one
-// file: found if one link's cover overlaps, and by --no-covers only if no link has one. With --name, both must hold.
+// TestSelectCovers: a search by cover finds the files whose cover shares a day with WHEN, open ends reaching as far as
+// they go (docs/design/covers.md, scenario C1's table); none the files with none (C2); open the covers with no end,
+// open starts left out, and today the covers that include today (2026-12-10), open or not (C3). A file's hard links
+// are one file: found if one link's cover matches, and by none only if no link has one. With a name, both must hold.
 func TestSelectCovers(t *testing.T) {
 	cover := func(s string) covers.Cover {
 		c, err := covers.Parse(s)
@@ -193,30 +196,42 @@ func TestSelectCovers(t *testing.T) {
 		{FileID: 10, RootID: 1, Rel: "both a.pdf", Inode: 8, Links: 2, Cover: cover("2026-11")},
 		{FileID: 11, RootID: 1, Rel: "both b.pdf", Inode: 8, Links: 2, Cover: cover("2026-10")},
 		{FileID: 12, RootID: 1, Rel: "both c.pdf", Inode: 8, Links: 2, Cover: cover("2026-11")},
+		{FileID: 13, RootID: 1, Rel: "five years.pdf", Cover: cover("2026-01..2031-01")},
+		// hard links, an open cover on one: open through the link that has it
+		{FileID: 14, RootID: 1, Rel: "policy a.pdf", Inode: 9, Links: 1, Cover: cover("2026-01")},
+		{FileID: 15, RootID: 1, Rel: "policy b.pdf", Inode: 9, Links: 1, Cover: cover("2026-12-01..")},
 	}
+	today := time.Date(2026, 12, 10, 23, 30, 0, 0, time.Local)
 	for _, tc := range []struct {
 		name, pattern, covers string
-		none                  bool
 		want                  []string
 	}{
-		{"a month", "", "2026-03", false, []string{"march.pdf 2026-03", "year.pdf 2026", "open.pdf 2026-03-20..",
-			"link one.pdf 2026-03-15"}},
-		{"across a month's end", "", "2026-03-31..2026-04-02", false, []string{"march.pdf 2026-03",
-			"april.pdf 2026-04", "year.pdf 2026", "open.pdf 2026-03-20.."}},
-		{"in force on a day", "", "2026-03-15", false, []string{"march.pdf 2026-03", "year.pdf 2026",
-			"link one.pdf 2026-03-15"}},
-		{"an open start", "", "..2025", false, []string{"until.pdf ..2026-01-15"}},
-		{"an open end", "", "2027..", false, []string{"open.pdf 2026-03-20.."}},
-		{"with a name", "*a*", "2026-03", false, []string{"march.pdf 2026-03", "year.pdf 2026"}},
-		{"links' covers: each once, earliest first", "both*", "2026-11", false,
+		{"a month", "", "2026-03", []string{"march.pdf 2026-03", "year.pdf 2026", "open.pdf 2026-03-20..",
+			"link one.pdf 2026-03-15", "five years.pdf 2026-01..2031-01"}},
+		{"across a month's end", "", "2026-03-31..2026-04-02", []string{"march.pdf 2026-03",
+			"april.pdf 2026-04", "year.pdf 2026", "open.pdf 2026-03-20..", "five years.pdf 2026-01..2031-01"}},
+		{"in force on a day", "", "2026-03-15", []string{"march.pdf 2026-03", "year.pdf 2026",
+			"link one.pdf 2026-03-15", "five years.pdf 2026-01..2031-01"}},
+		{"an open start", "", "..2025", []string{"until.pdf ..2026-01-15"}},
+		{"an open end", "", "2027..", []string{"open.pdf 2026-03-20..", "five years.pdf 2026-01..2031-01",
+			"policy a.pdf 2026-01 2026-12.."}},
+		{"with a name", "*a*", "2026-03", []string{"march.pdf 2026-03", "year.pdf 2026",
+			"five years.pdf 2026-01..2031-01"}},
+		{"links' covers: each once, earliest first", "both*", "2026-11",
 			[]string{"both a.pdf 2026-10 2026-11"}},
-		{"no covers: not one link has one", "", "", true, []string{"none.pdf"}},
+		{"none: not one link has one", "", "none", []string{"none.pdf"}},
+		{"open: no end, open starts left out", "", "open", []string{"open.pdf 2026-03-20..",
+			"policy a.pdf 2026-01 2026-12.."}},
+		{"open with a name", "policy*", "open", []string{"policy a.pdf 2026-01 2026-12.."}},
+		{"today: the local date, open or not", "", "today", []string{"year.pdf 2026", "open.pdf 2026-03-20..",
+			"five years.pdf 2026-01..2031-01", "policy a.pdf 2026-01 2026-12.."}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			q := Query{Name: tc.pattern, NoCovers: tc.none}
-			if tc.covers != "" {
-				q.Covers = cover(tc.covers)
+			c, err := ParseCoverSearch(tc.covers, today)
+			if err != nil {
+				t.Fatal(err)
 			}
+			q := Query{Name: tc.pattern, Covers: c}
 			var got []string
 			for _, f := range Select(fs, q, nil) {
 				got = append(got, f.Rel)
@@ -228,5 +243,43 @@ func TestSelectCovers(t *testing.T) {
 				t.Errorf("got %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestParseCoverSearch: what a search by cover takes: dates spelled as a cover, or one of the words, as written;
+// today stands for the local date; nothing typed, a cover that does not parse, and a word in another case are
+// refused, the words named when what was typed holds no digit.
+func TestParseCoverSearch(t *testing.T) {
+	today := time.Date(2026, 12, 10, 0, 30, 0, 0, time.Local)
+	for _, tc := range []struct {
+		typed string
+		want  CoverSearch
+		err   string
+	}{
+		{"2026-03", CoverSearch{When: covers.Cover{From: "2026-03-01", To: "2026-03-31"}}, ""},
+		{" 2026-12-06.. ", CoverSearch{When: covers.Cover{From: "2026-12-06", To: covers.OpenEnd}}, ""},
+		{"today", CoverSearch{Word: CoversToday, When: covers.Cover{From: "2026-12-10", To: "2026-12-10"}}, ""},
+		{"open", CoverSearch{Word: CoversOpen}, ""},
+		{" none ", CoverSearch{Word: CoversNone}, ""},
+		{"", CoverSearch{}, ErrNoCoverSearch.Error()},
+		{"  ", CoverSearch{}, ErrNoCoverSearch.Error()},
+		{"10/2026", CoverSearch{}, `"10/2026" is not a cover: use a day 2026-10-03`},
+		{"2026-12..2026-01", CoverSearch{}, "it ends before it starts"},
+		{"Open", CoverSearch{}, `"Open" is not a cover: use a day 2026-10-03, a month 2026-10, a year 2026, or two ` +
+			`of them joined by .., as 2026-04-06..2027-04-05; or a word: today, open or none`},
+		{"opne", CoverSearch{}, "; or a word: today, open or none"},
+	} {
+		got, err := ParseCoverSearch(tc.typed, today)
+		switch {
+		case tc.err == "" && err != nil:
+			t.Errorf("%q: %v", tc.typed, err)
+		case tc.err != "" && (err == nil || !strings.Contains(err.Error(), tc.err)):
+			t.Errorf("%q: error %v, want %q", tc.typed, err, tc.err)
+		case got != tc.want:
+			t.Errorf("%q: %+v, want %+v", tc.typed, got, tc.want)
+		}
+	}
+	if _, err := ParseCoverSearch("10/2026", today); strings.Contains(err.Error(), "or a word") {
+		t.Errorf("a cover with digits names the words: %v", err)
 	}
 }

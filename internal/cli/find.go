@@ -53,7 +53,10 @@ func (e *env) find(ctx context.Context, dbBefore string, args []string) error {
 	if err := checkTildes("DIR", pos...); err != nil {
 		return err
 	}
-	q := find.Query{Name: *name, NoCovers: *noCovers}
+	q := find.Query{Name: *name}
+	if *noCovers {
+		q.Covers = find.CoverSearch{Word: find.CoversNone}
+	}
 	coversGiven := false
 	fl.Visit(func(f *flag.Flag) { coversGiven = coversGiven || f.Name == "covers" })
 	if coversGiven {
@@ -67,7 +70,7 @@ func (e *env) find(ctx context.Context, dbBefore string, args []string) error {
 		if c.IsZero() {
 			return usageError{"--covers needs dates, such as 2026-03 or 2026-03-15"}
 		}
-		q.Covers = c
+		q.Covers = find.CoverSearch{When: c}
 	}
 	for _, l := range []struct {
 		flag  string
