@@ -236,11 +236,13 @@ func TestFindTags(t *testing.T) {
 	}
 }
 
-// TestFindCovers: filo find --covers and --no-covers (docs/design/covers.md, scenarios C1 and C2): the files whose
-// cover shares a day with WHEN, open ends included; the files with none; with --name both must hold; nothing found
-// gives the Next line about the dates; a WHEN that does not parse, an empty one, and both flags are usage errors.
+// TestFindCovers: filo find --covers (docs/design/covers.md, scenarios C1 to C4): the files whose cover shares a day
+// with WHEN, open ends included; with none; with no end; that include today; with --name both must hold; nothing
+// found by dates gives the Next line about them. A WHEN that does not parse, an empty one, --no-covers (gone from
+// find) and the words given to filo file set are refused.
 func TestFindCovers(t *testing.T) {
 	ct := newFindTest(t)
+	setNow(t, time.Date(2026, 10, 20, 12, 0, 0, 0, time.Local))
 	filo, in := ct.filo, ct.in
 	sep, oct := in("received/2026/09/2026-09-02 Acme Energy Bill.pdf"), in("received/2026/10/2026-10-03 Acme Energy Bill.pdf")
 	filo(ExitOK, "", false, "file", "set", sep, "--covers", "2026-09")
@@ -254,7 +256,10 @@ func TestFindCovers(t *testing.T) {
 	step("find --covers 2026-10 --no-scan", "find", "--covers", "2026-10", "--no-scan")
 	step("find --covers 2026-09-30..2026-10-01 --name '*bill*' --no-scan", "find", "--covers",
 		"2026-09-30..2026-10-01", "--name", "*bill*", "--no-scan")
-	step("find --no-covers --no-scan", "find", "--no-covers", "--no-scan")
+	step("find --covers none --no-scan", "find", "--covers", "none", "--no-scan")
+	step("find --covers open --no-scan", "find", "--covers", "open", "--no-scan")
+	step("find --covers today --no-scan (2026-10-20)", "find", "--covers", "today", "--no-scan")
+	step("find --covers open --name '*bill*' --no-scan", "find", "--covers", "open", "--name", "*bill*", "--no-scan")
 	step("find --covers 2025 --no-scan", "find", "--covers", "2025", "--no-scan")
 	golden(t, "find-covers.txt", ct.root, regexp.MustCompile(`as of the last scan, \d{4}-\d\d-\d\d \d\d:\d\d`).
 		ReplaceAllString(out.String(), "as of the last scan, <time>"))
@@ -268,9 +273,16 @@ func TestFindCovers(t *testing.T) {
 		want string
 	}{
 		{[]string{"find", "--covers", "10/2026"}, `--covers: "10/2026" is not a cover: use a day 2026-10-03`},
-		{[]string{"find", "--covers", " "}, "--covers needs dates, such as 2026-03"},
-		{[]string{"find", "--covers", "2026", "--no-covers"}, "--covers and --no-covers cannot be given together"},
+		{[]string{"find", "--covers", " "}, "--covers needs dates, such as 2026-03 or 2026-03-15, or today, open or none"},
+		{[]string{"find", "--covers", "opne"}, `--covers: "opne" is not a cover: use a day 2026-10-03, a month ` +
+			`2026-10, a year 2026, or two of them joined by .., as 2026-04-06..2027-04-05; or a word: today, open or none`},
+		{[]string{"find", "--no-covers"}, "flag provided but not defined: -no-covers"},
 	} {
 		ct.contains(strings.Join(tt.args, " "), filo(ExitUsage, "", false, tt.args...).stderr, tt.want)
 	}
+	for _, word := range []string{"today", "open", "none"} {
+		ct.contains("file set --covers "+word, filo(ExitUsage, "", false, "file", "set", oct, "--covers", word).stderr,
+			`"`+word+`" is not a cover`)
+	}
+	ct.contains("file set left the cover", filo(ExitOK, "", false, "file", "get", oct, "--covers").stdout, "2026-10")
 }

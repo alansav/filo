@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/alansav/filo/internal/covers"
 	"github.com/alansav/filo/internal/find"
 	"github.com/alansav/filo/internal/locate"
 	"github.com/alansav/filo/internal/reconcile"
@@ -18,11 +17,11 @@ import (
 	"github.com/alansav/filo/internal/view"
 )
 
-// find is filo find [DIR] [--name PATTERN] [--tag TAG]... [--no-tag TAG]... [--covers WHEN | --no-covers] [-0]
+// find is filo find [DIR] [--name PATTERN] [--tag TAG]... [--no-tag TAG]... [--covers WHEN|today|open|none] [-0]
 // [--no-scan] [--workers N] (docs/design/finding-files.md, docs/design/tags.md and docs/design/covers.md): a scan
 // first, then the files present under DIR (or every root) whose base name matches, whose tags match every --tag and
-// no --no-tag, and whose cover overlaps WHEN (or who have none), for reading in a terminal (with their tags) or,
-// piped, as a list of paths for other tools.
+// no --no-tag, and whose cover overlaps WHEN or today, has no end, or who have none, for reading in a terminal (with
+// their tags) or, piped, as a list of paths for other tools.
 func (e *env) find(ctx context.Context, dbBefore string, args []string) error {
 	fl := e.flags("find")
 	db := dbFlag(fl, dbBefore)
@@ -31,7 +30,6 @@ func (e *env) find(ctx context.Context, dbBefore string, args []string) error {
 	fl.Var(&tagged, "tag", "")
 	fl.Var(&notTagged, "no-tag", "")
 	when := fl.String("covers", "", "")
-	noCovers := fl.Bool("no-covers", false, "")
 	nul := new(bool)
 	fl.BoolVar(nul, "0", false, "")
 	fl.BoolVar(nul, "null", false, "")
@@ -54,23 +52,17 @@ func (e *env) find(ctx context.Context, dbBefore string, args []string) error {
 		return err
 	}
 	q := find.Query{Name: *name}
-	if *noCovers {
-		q.Covers = find.CoverSearch{Word: find.CoversNone}
-	}
 	coversGiven := false
 	fl.Visit(func(f *flag.Flag) { coversGiven = coversGiven || f.Name == "covers" })
 	if coversGiven {
-		if *noCovers {
-			return usageError{"--covers and --no-covers cannot be given together"}
+		c, err := find.ParseCoverSearch(*when, now())
+		if errors.Is(err, find.ErrNoCoverSearch) {
+			return usageError{"--covers needs dates, such as 2026-03 or 2026-03-15, or today, open or none"}
 		}
-		c, err := covers.Parse(*when)
 		if err != nil {
 			return usageError{fmt.Sprintf("--covers: %v", err)}
 		}
-		if c.IsZero() {
-			return usageError{"--covers needs dates, such as 2026-03 or 2026-03-15"}
-		}
-		q.Covers = find.CoverSearch{When: c}
+		q.Covers = c
 	}
 	for _, l := range []struct {
 		flag  string

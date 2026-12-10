@@ -451,6 +451,7 @@ const (
 	srcListValues                     // a list key's values in use and not allowed yet (tags add)
 	srcAllowedValues                  // a list key's allowed values, and key: for a key set (tags remove)
 	srcDecisions                      // always, records, counted (set --duplicates)
+	srcCoverWords                     // today, open, none (find --covers)
 	srcRootRelDirs                    // directories inside the root given, relative to it (roots ignore ENTRY)
 	srcIgnoreEntries                  // the ignore list of the root given (roots include ENTRY)
 )
@@ -526,6 +527,8 @@ func flagSource(cmd, sub string, f complete.Flag) srcKind {
 		return srcPolicies
 	case f.Name == "--duplicates":
 		return srcDecisions
+	case cmd == "find" && f.Name == "--covers":
+		return srcCoverWords
 	case f.Name == "--trigger":
 		return srcTriggers
 	case cmd == "triggers" && (f.Name == "--description" || f.Name == "--frequency" || f.Name == "--next-review"):
@@ -597,6 +600,8 @@ func (c *completer) fetch(k srcKind, typed string, args []string) (string, []can
 		return wordsMode, c.listValueCands(typed, true)
 	case srcDecisions:
 		return wordsMode, []cand{{text: "always", done: true}, {text: "records", done: true}, {text: "counted", done: true}}
+	case srcCoverWords:
+		return wordsMode, []cand{{text: "today", done: true}, {text: "open", done: true}, {text: "none", done: true}}
 	case srcRootRelDirs:
 		return wordsMode, c.rootRelDirs(typed, args)
 	case srcIgnoreEntries:

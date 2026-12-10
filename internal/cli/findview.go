@@ -34,10 +34,17 @@ func renderFind(v *view.Renderer, files []find.File, q find.Query, where view.Wh
 	for _, t := range q.NotTagged {
 		facts = append(facts, "not tagged "+t.String())
 	}
-	if q.Covers.Word == find.CoversNone {
+	switch q.Covers.Word {
+	case find.CoversNone:
 		facts = append(facts, "covering no dates")
-	} else if !q.Covers.IsZero() {
-		facts = append(facts, "covering "+q.Covers.When.String())
+	case find.CoversOpen:
+		facts = append(facts, "covering dates with no end")
+	case find.CoversToday:
+		facts = append(facts, "covering today")
+	case "":
+		if !q.Covers.IsZero() {
+			facts = append(facts, "covering "+q.Covers.When.String())
+		}
 	}
 	v.Heading("Found", where, facts...)
 	if notScanned != "" {
