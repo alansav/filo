@@ -22,7 +22,7 @@ Kept in step with the headings: an item added, renamed or removed changes its li
   - [New features](#new-features)
     - [10. A summary for scheduled scans (V3, C2)](#10-a-summary-for-scheduled-scans-v3-c2)
     - [28. Setting up scheduled scans (V5, C2)](#28-setting-up-scheduled-scans-v5-c2)
-    - [55. Reviewing files in force (V4, C4)](#55-reviewing-files-in-force-v4-c4)
+    - [55. Finding covers with no end (V4, C3)](#55-finding-covers-with-no-end-v4-c3)
     - [17a. Suggested directory rules (V3, C5)](#17a-suggested-directory-rules-v3-c5)
     - [17b. File rules (V6, C5)](#17b-file-rules-v6-c5)
     - [60. Expected files (V5, C3)](#60-expected-files-v5-c3)
@@ -108,7 +108,8 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
-Picked on 2026-12-06: 55 (reviewing files in force). The other two are still to pick.
+Picked on 2026-12-06: 55 (finding covers with no end, being built on `find-open-covers`). The other two are still
+to pick.
 
 Agreed in the review of 2026-12-06, not done yet (a change of its own): group the items by goal, the problem they
 solve, with the kind (feature, improvement, bug, docs, development) as a tag, since grouping by kind did not help pick
@@ -143,12 +144,9 @@ tested. Filo could print the unit files ready to install (`Persistent=true`, low
 direction above it does not install them itself.
 Several items lean on regular scans: 10, 27a, 9.
 
-#### 55. Reviewing files in force (V4, C4)
-Proposed by the person on 2026-12-06, with item 52: a file whose cover has no end (`2026-12-06..`, terms and
-conditions, a current policy schedule) stays correct only if the person notices when it is replaced, and nothing
-prompts them; `filo report` only counts such files (`design/covers.md`). A periodic "still current?" for them,
-oldest first: each confirmed (asked again later) or closed. Probably reuses the triggers' review pattern (a review
-period, due items counted in the report; `design/triggers.md`) rather than a new one.
+#### 55. Finding covers with no end (V4, C3)
+Being built on branch `find-open-covers`; its design is in `design/covers.md` (`filo find --covers today|open|none`,
+the status *in force* renamed *no end*). Agreed on 2026-12-10 as a search, not the periodic review first proposed.
 
 #### 17a. Suggested directory rules (V3, C5)
 Point out directories where most files already share one policy and offer the `filo rules add` that would cover the
@@ -189,7 +187,7 @@ it: they read the CSV, correct it, and `filo update` lists every rename and move
 Raised by the person on 2026-12-09; builds on 17b. A file rule for something that arrives on a schedule (a monthly
 bank statement) also says how often, and Filo reports when one has not arrived ("Acme statement for December 2026
 not seen yet"), catching a statement lost to a spam filter or an account that stopped sending. Probably the
-triggers' review pattern again (a period, due items counted in the report; `design/triggers.md`), as for 55. Shared
+triggers' review pattern again (a period, due items counted in the report; `design/triggers.md`). Shared
 through the journal like the rule itself.
 
 #### 18b. Project notes and packages, notes and tasks (V5, C9)

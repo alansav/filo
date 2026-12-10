@@ -46,7 +46,7 @@ CREATE TABLE files (
     retention TEXT,                     -- as given: a period (7y), 'forever' or YYYY-MM-DD; NULL = none or a policy
     keep_until TEXT,                    -- worked out from the retention, the cover and a fired trigger:
                                         -- YYYY-MM-DD or 'forever'; NULL = undated (waiting, with a waiting
-                                        -- trigger; in force, with a period and a cover with no end)
+                                        -- trigger; no end, with a period and a cover with no end)
     reviewed_utc TEXT,                  -- when the retention was last set; NULL = never
     reviewed_after_scan INTEGER REFERENCES scans(id), -- the latest scan the setting saw (an update: its export's)
     reviewed_hash TEXT,                 -- the content the retention was set on
