@@ -70,6 +70,13 @@ signed with Filo's release key.
   run goroutines; the binary itself stays static), `govulncheck ./...` (a pinned version, installed like
   staticcheck, never in `go.mod`), and `go mod tidy` and `go mod verify`, failing if `go.mod` or `go.sum` would
   change.
+- **The vulnerability workflow**, `.github/workflows/vulncheck.yml` (item 62), runs `govulncheck ./...` (the same
+  pinned version) on `main` once a week and by hand (`workflow_dispatch`), so a Go security release shows there
+  first, not as a failure on an unrelated pull request (GO-2026-7038 did, on 2026-12-10).
+- **One Go version.** `go.mod` (`go X`) names it, and the workflows read it from there (`go-version-file`); the dev
+  container's image (`GO_IMAGE` in `.devcontainer/Containerfile`, `golang:X`) and the README's Install (`Go X or
+  later`) name it too, and a test (`TestGoVersionAgrees` in `internal/cli`, beside the other guards over the whole
+  repo) fails when they disagree, naming each file and its version, so a half-done bump does not pass.
 - **`make check`** runs the four checks every commit passes, chained so the first failure stops it: gofmt (`test -z
   "$(gofmt -l .)"`), `go vet`, `staticcheck` and `go test ./...`.
 - **Fuzz targets** (Go's own fuzzing, no dependency; item 53) for the parsers of what Filo reads from outside: the

@@ -360,20 +360,9 @@ None planned.
 How Filo is built, tested and shipped, rather than what it does.
 
 #### 62. Scheduled checks, one Go version, the dispose question (V5, C3)
-Three small things, one item (agreed 2026-12-10):
-- **A scheduled govulncheck.** The checks run only on pull requests, so a Go security release (GO-2026-7038 on
-  2026-12-10) first showed as a failure on an unrelated PR. A weekly run on `main` (and by hand) would show it first.
-- **One Go version.** `go.mod`, the dev container's image and the README each name it; a check that fails when they
-  disagree stops a half-done bump.
-- **The `filo dispose` question** (raised by the person, 2026-12-02, after answering *a* to see the list, which
-  deleted the one file at once): offer *l* only when the list was cut (everything is on screen otherwise: `Delete
-  all 3, select one by one, or none? [a/s/N]`); when offered, word it `list every file`, so "all" is not in two
-  choices; and for one file, `Delete it, give it a new retention, or neither? [d/r/N]` instead of "Delete all 1"
-  (*d* as in the one-by-one step's `d delete`; *r* asks for the retention at once, as that step does). Every key is
-  the first letter of its word. To discuss when picked up: the person's suggestion of the keys bracketed in the
-  sentence (`[d]elete it, give it a new [r]etention, or [N]either?`), the default the one capitalised (never
-  `[D]elete`); it would be one style for every question, so a change to `internal/view`'s prompt and to
-  `design/terminal-output.md`, not to this question alone.
+Being built on branch `checks-and-prompts`; its design is in `design/releases.md` (the weekly govulncheck, one Go
+version), `design/disposal.md` (the question) and `design/terminal-output.md`, Prompts (each key underlined in the
+sentence, agreed 2026-12-11).
 
 #### 50. macOS support (V4, C5)
 Raised 2026-12-01, when the check workflow first ran the tests on macOS (item 22's pull request): they failed, so

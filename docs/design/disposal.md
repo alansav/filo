@@ -11,16 +11,20 @@ three files that handle only Filo's own files: the register's snapshots, an `-o`
   check below, are what keep it safe.
 - **`filo dispose [DIR] [-y] [--dry-run]`** (`--dry-run`: the list, then nothing deleted) lists the candidates (expired files) under DIR, or under every root, with their end date,
   size and path, and their total size; `filo dispose DIR` narrows it. In a terminal the list is cut at 10 (see [Terminal
-  output](terminal-output.md), Long lists), and it asks `Delete all N, select one by one, list them all, or none?
-  [a/s/l/N]`:
+  output](terminal-output.md), Long lists), and it asks `Delete all N, select one by one, or none? [a/s/N]`, or, when
+  the list was cut, `Delete all N, select one by one, list every file, or none? [a/s/l/N]` (*l* is offered only then:
+  otherwise every file is on screen already; and "every", not "all", so the word is not in two choices):
   - *a* deletes them all, each through the check below. If the list was cut, it first shows every file and asks once
     more (`Delete these N files? [y/N]`), so nothing is deleted that was not on screen;
   - *s* goes file by file: `d delete · r new retention · s skip · q quit`. *r* asks for a new retention (a date, a
     period counted from `file_date`, `forever`, or a policy, as in the CSV), saves it at once and drops the file from
     the list; a period on a file without a `file_date` is refused and asked again. *s* leaves it a candidate. *q* stops:
     what was deleted stays deleted, the rest is untouched;
-  - *l* lists every file and asks again;
+  - *l* lists every file and asks again, without *l*;
   - *n*, Enter or end of input: nothing (an unrecognised answer asks again).
+  One file asks `Delete it, give it a new retention, or neither? [d/r/N]` instead (item 62: answering *a*, meant as
+  "list them all", once deleted the one file at once): *d* deletes it through the check below, as in the one-by-one
+  step; *r* asks for its new retention at once, as that step does; *n*, Enter or end of input leaves it.
   Without a terminal it only lists. **`-y`** deletes them all without asking, in a terminal or not, so deletion can
   be run from a script: that is the person's choice, never Filo's.
 - **The check at the moment of deleting** (one check; decided 2026-11-12). Each file is re-read and re-hashed just

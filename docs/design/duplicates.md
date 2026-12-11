@@ -125,9 +125,10 @@ rules, the listing before the question and the check at the moment of deleting b
      a scan saw skips its group ("moved since the export"). A copy to delete with another hard link skips its group.
   3. List, under the Terminal output rules: "Will delete" (per group, `keep` and `delete` lines, symlinks that would
      break, and under a kept copy the tags it will take from the copies deleted, below), "Will record" (contents always, sets of records), "Won't touch" (each refused or skipped group with its
-     line and reason; groups not decided as a count), and ask once: `Delete 9 copies and record 2 decisions?
-     [y/s/l/N]`. `s` goes group by group (`d do it · s skip · q quit`); `-y` does all of it without asking; without a
-     terminal nothing is done and one line says so.
+     line and reason; groups not decided as a count), and ask once: `Delete 9 copies and record 2 decisions: yes,
+     select group by group, or no? [y/s/N]`, or, when the list was cut, `…, list every group, or no? [y/s/l/N]` (the
+     keys underlined, and `l` only for a cut list, as for `filo dispose`; item 62). `s` goes group by group (`d do it · s skip · q
+     quit`); `-y` does all of it without asking; without a terminal nothing is done and one line says so.
   4. Carry it out a group at a time, each with the check at the moment of deleting (below); records and always are
      stored as their group is reached.
   5. The result: the "Done" summary, then anything skipped at the last moment, with its reason.
