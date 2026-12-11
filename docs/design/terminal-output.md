@@ -185,7 +185,7 @@ Past their retention                                             3 files . 20 B
     2025-09-01    5 B
       video/2015/summer holiday in the south of France with the whole family, day 3.mp4
 
-Delete all 3, select one by one, list them all, or none? [a/s/l/N]
+Delete all 3, select one by one, or none? [a/s/N]
 ```
 
 ```

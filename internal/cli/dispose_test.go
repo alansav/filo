@@ -59,10 +59,13 @@ func TestDisposeRoundTrip(t *testing.T) {
 		"    until        size", "    2026-11-01    1 B   old/sub/b.txt", "    2026-11-01    5 B   link",
 		"Nothing deleted: there is no terminal to ask in")
 	contains("declined", filo(ExitOK, "n\n", true, "dispose").stdout,
-		"Delete all 7, select one by one, list them all, or none? [a/s/l/N] ", "Nothing deleted.")
+		"Delete all 7, select one by one, or none? [a/s/N] ", "Nothing deleted.")
 	contains("enter", filo(ExitOK, "\n", true, "dispose").stdout, "Nothing deleted.")
 	contains("unknown answer", filo(ExitOK, "maybe\n", true, "dispose").stdout,
-		"answer a (all), s (select), l (list) or n (none)", "Nothing deleted.")
+		"answer a (all), s (select) or n (none)", "Nothing deleted.")
+	// Every file is on screen, so l is not offered.
+	contains("l when not cut", filo(ExitOK, "l\n", true, "dispose").stdout,
+		"answer a (all), s (select) or n (none)", "Nothing deleted.")
 	gone("declined", map[string]bool{"old/a.txt": false, "e.txt": false})
 
 	// File by file under keep/: c gets a new retention (a period is refused without a file_date), d changed since its
@@ -409,7 +412,15 @@ func TestDisposeCutList(t *testing.T) {
 	ct.filo(ExitOK, "", false, "update", csvPath)
 	plain := map[string]string{"FILO_DB": ct.db, "NO_COLOR": "1"}
 
-	code, out := runTerm(t, ct, plain, "a\nn\n", true, "dispose")
+	// Cut, the question offers l; once everything is listed, it asks again without l.
+	code, out := runTerm(t, ct, plain, "l\nl\n", true, "dispose")
+	if want := "Delete all 12, select one by one, list every file, or none? [a/s/l/N] "; code != ExitOK ||
+		strings.Count(out, want) != 1 || strings.Count(out, "f11.txt") != 1 ||
+		!strings.Contains(out, "Delete all 12, select one by one, or none? [a/s/N]   answer a (all), s (select) or n "+
+			"(none)") {
+		t.Errorf("list, then list again (code %d):\n%s", code, out)
+	}
+	code, out = runTerm(t, ct, plain, "a\nn\n", true, "dispose")
 	if code != ExitOK || !strings.Contains(out, "... 2 more files") || !strings.Contains(out, "f11.txt") ||
 		!strings.Contains(out, "Delete these 12 files? [y/N]") || !strings.Contains(out, "Nothing deleted.") {
 		t.Errorf("all, then no (code %d):\n%s", code, out)
@@ -436,6 +447,44 @@ func TestDisposeCutList(t *testing.T) {
 	code, out = runTerm(t, ct, plain, "a\ny\n", true, "dispose")
 	if code != ExitOK || !strings.Contains(out, "Done   deleted 12 files") {
 		t.Errorf("all, then yes (code %d):\n%s", code, out)
+	}
+}
+
+// TestDisposeOneFile: one file past its retention is asked about as one: d deletes it, r gives it a new retention at
+// once (a blank one asks the question again), n or Enter leaves it, and a, which once deleted it, is not an answer.
+func TestDisposeOneFile(t *testing.T) {
+	const question = "Delete it, give it a new retention, or neither? [d/r/N] "
+	tests := []struct {
+		name, input string
+		kept        bool
+		want        []string
+	}{
+		{"neither", "n\n", true, []string{question + "Nothing deleted."}},
+		{"enter", "\n", true, []string{question + "Nothing deleted."}},
+		{"a is not an answer", "a\n", true, []string{"answer d (delete), r (retention) or n (neither)",
+			"Nothing deleted."}},
+		{"delete", "d\n", false, []string{question, "Done   deleted 1 file . freed 1 B"}},
+		{"new retention", "r\n2030-01-01\n", true, []string{question + "        new retention: ",
+			"[ok] kept until 2030-01-01", "  - 1 file given a new retention"}},
+		{"blank retention asks again", "r\n\nn\n", true, []string{"blank to go back  > " + question +
+			"Nothing deleted."}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ct := newCLITest(t)
+			setNow(t, time.Date(2026, 11, 13, 12, 0, 0, 0, time.Local))
+			ct.write("a.txt", "a")
+			ct.filo(ExitOK, "", false, "roots", "add", ct.root)
+			csvPath := filepath.Join(ct.work, "r.csv")
+			ct.filo(ExitOK, "", false, "export", "-o", csvPath)
+			editCSV(t, csvPath, setRetention(map[string]string{"a.txt": "2026-11-01"}))
+			ct.filo(ExitOK, "", false, "update", csvPath)
+
+			ct.contains(tt.name, ct.filo(ExitOK, tt.input, true, "dispose").stdout, tt.want...)
+			if ct.exists("a.txt") != tt.kept {
+				t.Errorf("a.txt kept = %v, want %v", !tt.kept, tt.kept)
+			}
+		})
 	}
 }
 

@@ -189,7 +189,7 @@ Past their retention                                             2 files . 55 B
     2026-11-30   27 B   Downloads/printer-driver.zip
     2026-11-30   28 B   Downloads/setup.exe
 
-Delete all 2, select one by one, list them all, or none? [a/s/l/N]
+Delete all 2, select one by one, or none? [a/s/N]
 Done   deleted 2 files . freed 55 B
 ```
 

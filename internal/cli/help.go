@@ -315,9 +315,9 @@ var commandHelps = map[string]commandHelp{
 		usage: []string{"filo dispose [DIR] [-y] [--dry-run]"},
 		before: []string{
 			"Lists the files past their retention under DIR (inside a root), or under every root, whose content " +
-				"has not changed since the retention was set, then asks: all, select one by one, list them all, or " +
-				"none [a/s/l/N]. In a terminal the list shows 10 entries; l lists every one. Select goes file by " +
-				"file: d delete, r new retention, s skip or q quit. Enter, or an answer filo does not know, never deletes anything. Without a terminal it only " +
+				"has not changed since the retention was set, then asks: all, select one by one, or none " +
+				"[a/s/N]. In a terminal the list shows 10 entries, and when it is cut, l lists every file. One file " +
+				"asks: delete it, give it a new retention, or neither [d/r/N]. Select goes file by file: d delete, r new retention, s skip or q quit. Enter, or an answer filo does not know, never deletes anything. Without a terminal it only " +
 				"lists. Disposing of a file deletes it, permanently: there is no recycle bin, so keep backups.",
 		},
 		flags: []view.Term{
