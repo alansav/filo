@@ -100,7 +100,7 @@ func (e *env) dispose(ctx context.Context, dbBefore string, args []string) (retE
 		total := len(cands)
 		choices := []view.Choice{{Key: "a", Word: "all"}, {Key: "s", Word: "select"}, {Key: "l", Word: "list"},
 			{Key: "n", Word: "none"}}
-		question := fmt.Sprintf("Delete all %s, select one by one, list them all, or none?", view.Count(int64(total)))
+		question := fmt.Sprintf("Delete %%c %s, %%c one by one, %%c them all, or %%c?", view.Count(int64(total)))
 		yesNo := []view.Choice{{Key: "y", Word: "yes"}, {Key: "n", Word: "no"}}
 	ask:
 		for {
@@ -116,8 +116,8 @@ func (e *env) dispose(ctx context.Context, dbBefore string, args []string) (retE
 				// Everything deleted is on screen right before the last question (docs/design/terminal-output.md).
 				r.Blank()
 				list.draw(r, 0)
-				sure, err := e.askChoice(ctx, pr, fmt.Sprintf("Delete these %s?", view.Plural(int64(total), "file",
-					"files")), yesNo, "n")
+				sure, err := e.askConfirm(ctx, pr, fmt.Sprintf("Delete these %s?", view.Plural(int64(total), "file",
+					"files")), yesNo)
 				if err != nil {
 					return interrupted(err)
 				}

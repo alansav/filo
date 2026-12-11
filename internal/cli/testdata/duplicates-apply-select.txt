@@ -14,7 +14,7 @@ Won't touch
   - group 2   LICENSE: already done: the content is marked always
   - group 3   contract.pdf: already done: the copies to delete are gone (deleted by filo)
 
-Delete 2 copies? [y/s/l/N] 
+Delete 2 copies: yes, select group by group, list every group, or no? [y/s/l/N] 
 [1/2]  notes.txt . 5 B each
           keep     <root>/a/notes.txt
           delete   <root>/b/notes.txt

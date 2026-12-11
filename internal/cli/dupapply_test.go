@@ -379,7 +379,7 @@ func TestDuplicatesApplyAsking(t *testing.T) {
 	d.contains("no terminal", d.filo(ExitOK, "", false, "duplicates", "apply", p).stdout, "Will delete", "Nothing deleted")
 	d.there("no terminal", all)
 	d.contains("declined", d.filo(ExitOK, "n\n", true, "duplicates", "apply", p).stdout,
-		"Delete 2 copies? [y/s/l/N]", "Nothing deleted")
+		"Delete 2 copies: yes, select group by group, list every group, or no? [y/s/l/N]", "Nothing deleted")
 	d.there("declined", all)
 
 	r := filepath.Join(d.work, "r.csv")

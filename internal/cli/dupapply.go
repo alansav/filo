@@ -93,7 +93,8 @@ func (e *env) applyDuplicates(ctx context.Context, s *store.Store, csvPath strin
 				parts = append(parts, "Record "+rec)
 			}
 		}
-		question := strings.Join(parts, " and ") + "?"
+		effect := strings.Join(parts, " and ")
+		question := effect + ": %c, %c group by group, %c every group, or %c?"
 		choices := []view.Choice{{Key: "y", Word: "yes"}, {Key: "s", Word: "select"}, {Key: "l", Word: "list"},
 			{Key: "n", Word: "no"}}
 	ask:
@@ -110,8 +111,8 @@ func (e *env) applyDuplicates(ctx context.Context, s *store.Store, csvPath strin
 				// Everything deleted is on screen right before the last question (docs/design/terminal-output.md).
 				r.Blank()
 				l.draw(r, 0)
-				sure, err := e.askChoice(ctx, pr, question, []view.Choice{{Key: "y", Word: "yes"},
-					{Key: "n", Word: "no"}}, "n")
+				sure, err := e.askConfirm(ctx, pr, effect+"?", []view.Choice{{Key: "y", Word: "yes"},
+					{Key: "n", Word: "no"}})
 				if err != nil {
 					return interrupted(err)
 				}

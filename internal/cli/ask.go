@@ -11,12 +11,25 @@ import (
 // terminal. With stdout in a file, the question could not be seen (docs/design/terminal-output.md).
 func (e *env) canPrompt() bool { return realTerminal(e.stdin) && e.view.Terminal() }
 
-// askChoice asks question until the answer is one of choices (a key or its word, any case); an answer it does not
-// know shows the choices and asks again. Enter, or the end of input, is def: always the safe choice.
-func (e *env) askChoice(ctx context.Context, pr *prompter, question string, choices []view.Choice,
+// askChoice asks the question template (view.Ask: each choice's word marked with %c) until the answer is one of
+// choices (a key or its word, any case); an answer it does not know shows the choices and asks again. Enter, or the
+// end of input, is def: always the safe choice.
+func (e *env) askChoice(ctx context.Context, pr *prompter, template string, choices []view.Choice,
+	def string) (string, error) {
+	return e.askUntil(ctx, pr, func() { e.view.Ask(template, choices, def) }, choices, def)
+}
+
+// askConfirm is askChoice for a yes/no question (view.Confirm: plain text, the choices y, n and maybe l), Enter
+// being no.
+func (e *env) askConfirm(ctx context.Context, pr *prompter, question string, choices []view.Choice) (string, error) {
+	return e.askUntil(ctx, pr, func() { e.view.Confirm(question, choices, "n") }, choices, "n")
+}
+
+// askUntil shows a question with show until the answer is one of choices.
+func (e *env) askUntil(ctx context.Context, pr *prompter, show func(), choices []view.Choice,
 	def string) (string, error) {
 	for {
-		ans, ok, err := pr.ask(ctx, func() { e.view.Ask(question, choices, def) })
+		ans, ok, err := pr.ask(ctx, show)
 		if err != nil {
 			return def, err
 		}
@@ -39,7 +52,7 @@ func (e *env) askYesNo(ctx context.Context, pr *prompter, question string, relis
 		choices = yesNoList
 	}
 	for {
-		key, err := e.askChoice(ctx, pr, question, choices, "n")
+		key, err := e.askConfirm(ctx, pr, question, choices)
 		if err != nil {
 			return false, err
 		}
