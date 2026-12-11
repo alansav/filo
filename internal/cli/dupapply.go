@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -94,11 +95,15 @@ func (e *env) applyDuplicates(ctx context.Context, s *store.Store, csvPath strin
 			}
 		}
 		effect := strings.Join(parts, " and ")
-		question := effect + ": %c, %c group by group, %c every group, or %c?"
-		choices := []view.Choice{{Key: "y", Word: "yes"}, {Key: "s", Word: "select"}, {Key: "l", Word: "list"},
-			{Key: "n", Word: "no"}}
 	ask:
 		for {
+			// l only for a cut list: otherwise every group is on screen already (docs/design/duplicates.md).
+			question := effect + ": %c, %c group by group, or %c?"
+			choices := []view.Choice{{Key: "y", Word: "yes"}, {Key: "s", Word: "select"}, {Key: "n", Word: "no"}}
+			if cut {
+				question = effect + ": %c, %c group by group, %c every group, or %c?"
+				choices = slices.Insert(choices, 2, view.Choice{Key: "l", Word: "list"})
+			}
 			key, err := e.askChoice(ctx, pr, question, choices, "n")
 			if err != nil {
 				return interrupted(err)

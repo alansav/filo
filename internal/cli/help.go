@@ -358,7 +358,8 @@ var commandHelps = map[string]commandHelp{
 			"apply carries out a duplicates CSV. Each group is checked against " +
 				"the disk: a group any of whose files changed or moved since the export is skipped, and a copy gone " +
 				"since is ignored. It lists what it will delete, what it will record (contents marked always, " +
-				"files kept as separate files) and what it won't touch, then asks: yes, select group by group, list, or no [y/s/l/N]. A " +
+				"files kept as separate files) and what it won't touch, then asks: yes, select group by group, or no [y/s/N] (l lists every group " +
+				"when the list was cut). A " +
 				"copy is deleted only while a copy kept is still there with the same content, and only if a copy " +
 				"kept lasts at least as long (its keep_until; a copy waiting for a trigger lasts as long as it may, " +
 				"and a kept one only by its retention, unless both wait for the same trigger). Each copy deleted " +
