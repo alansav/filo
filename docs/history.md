@@ -1998,3 +1998,34 @@ Built on branch `find-open-covers` on 2026-12-10, in four slices, reviewed once 
 - **Tests**: `TestParseCoverSearch` and the search cases (find), `TestRetentionConflictOnAFileWithNoEnd` (retention),
   the node tests of the page's parser and matching, and the tests, goldens and end-to-end output changed for the
   rename and the words. Tested on Linux only.
+
+## Scheduled checks, one Go version, the dispose question: how item 62 was built
+
+Three small development points grouped into one item, picked first of the next three on 2026-12-10 as it was small.
+Designed with the person on 2026-12-11. The open topic was how a question shows its keys: with the keys only in the
+list at the end, matching each key to its option was the person's concern, so every question with more choices than
+yes and no names each in the sentence, its key (the word's first letter) underlined by the Renderer (dropped with
+`NO_COLOR`), from a `%c` template (like reasons' `%p`), never text searched; the `[d/r/N]` list stays at the end,
+the default capitalised. Yes/no questions keep only the list. Every call site moved to it inside the item, which
+made it about C4 rather than C3.
+
+Built on branch `checks-and-prompts` on 2026-12-11, in one build session, reviewed once at the end (medium):
+
+- **Design**: moved into `releases.md` (the weekly govulncheck, one Go version), `terminal-output.md`, Prompts,
+  `disposal.md` and `duplicates.md`.
+- **govulncheck weekly**: `vulncheck.yml` runs on Mondays and by `workflow_dispatch`, with `check.yml`'s pinned
+  actions and Go from `go.mod`; govulncheck went to v1.11.0 in both workflows. Untested until it runs on GitHub.
+- **One Go version**: `TestGoVersionAgrees` compares `go.mod`, the Containerfile's `GO_IMAGE` and the README's "Go X
+  or later"; `check.yml` also runs for a change to the README or the Containerfile.
+- **Questions**: `view.Ask` takes the `%c` template and panics on markers that do not match its choices or a word
+  that does not start with its key; `view.Confirm` shows a yes/no question as plain text. Dispose, duplicates apply,
+  a rule above a synced directory and the journal's "restored or copied" question moved over.
+- **Dispose**: `l` is offered only when the list was cut ("list every file"), and asked again without it once all is
+  listed; one file asks "Delete it, give it a new retention, or neither? [d/r/N]", `r` asking for its retention at
+  once as select mode does.
+- **Duplicates apply**: the same rule for `l` (not in the plan, added during the build as the same rule; the person
+  was told).
+- **Review findings**: none; the review over `main..HEAD` found nothing, so there are no fix commits.
+- **Tests**: `TestAsk` (view), `TestDisposeOneFile`, `TestDuplicatesApplyCutList` (twelve groups),
+  `TestGoVersionAgrees`, and the goldens changed for the wordings (dispose and duplicates select, help, the README
+  tour). Tested on Linux only.

@@ -50,7 +50,6 @@ Kept in step with the headings: an item added, renamed or removed changes its li
   - [Bugs](#bugs)
   - [Documentation](#documentation)
   - [Development](#development)
-    - [62. Scheduled checks, one Go version, the dispose question (V5, C3)](#62-scheduled-checks-one-go-version-the-dispose-question-v5-c3)
     - [50. macOS support (V4, C5)](#50-macos-support-v4-c5)
 - [Deferred improvements](#deferred-improvements)
 - [Rejected](#rejected)
@@ -108,7 +107,7 @@ Agreed in the review of 2026-12-01. A single priority order kept going stale (a 
 of the queue, and each feature built changes what is left), so the roadmap holds only the next three; the rest is
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
-Picked on 2026-12-10: 62 (scheduled checks, one Go version, the dispose question; first, as it is small), then 17b
+Picked on 2026-12-10: 62 (scheduled checks, one Go version, the dispose question; done 2026-12-11), then 17b
 (file rules), then 28 (setting up scheduled scans, a design discussion first, which may reshape it). After these
 three, the next two: 61 (pruning old exports), then 35 (forgetting deleted files).
 
@@ -122,7 +121,7 @@ headings; the Later items are numbered. A first guess at the groups, to go over 
 - **Running without the person:** 10, 28, 60, Later e.
 - **Finding things:** Later a, 18b.
 - **The register itself:** 35, 61, 23, 24, 46 (15 could go here instead).
-- **Development:** 62, 50, 21. Bugs stay a group of their own.
+- **Development:** 50, 21. Bugs stay a group of their own.
 
 ## Items
 
@@ -358,11 +357,6 @@ None planned.
 ### Development
 
 How Filo is built, tested and shipped, rather than what it does.
-
-#### 62. Scheduled checks, one Go version, the dispose question (V5, C3)
-Being built on branch `checks-and-prompts`; its design is in `design/releases.md` (the weekly govulncheck, one Go
-version), `design/disposal.md` (the question) and `design/terminal-output.md`, Prompts (each key underlined in the
-sentence, agreed 2026-12-11).
 
 #### 50. macOS support (V4, C5)
 Raised 2026-12-01, when the check workflow first ran the tests on macOS (item 22's pull request): they failed, so
