@@ -412,7 +412,7 @@ func TestRestoredRegisterIsAskedAbout(t *testing.T) {
 		t.Fatalf("the restored register already has the retention: %q", got)
 	}
 	out := a.filo(0, "r\n", true, "report").stdout
-	a.contains("question", out, "holds lines this register does not", "Was this register restored, or copied?",
+	a.contains("question", out, "holds lines this register does not", "Was this register restored or copied, or decide later? [r/c/L]",
 		"taken in")
 	if got := strings.TrimSpace(a.filo(0, "", false, "file", "get", a.in("Sync/x.pdf"), "--retention").stdout); got != "forever" {
 		t.Fatalf("after taking its lines in: retention %q", got)
@@ -511,7 +511,7 @@ func TestRestoredRegisterCannotTakeItsLinesIn(t *testing.T) {
 	})()
 	res := a.filo(0, "l\n", true, "report")
 	a.contains("not taken in", res.stderr, "warning: ", "is not the register's")
-	a.contains("asked", res.stdout, "Was this register restored, or copied?")
+	a.contains("asked", res.stdout, "Was this register restored or copied, or decide later? [r/c/L]")
 	if res := a.filo(0, "", false, "report"); strings.Contains(res.stderr, "is not the register's") {
 		t.Errorf("the mark was not cleared: %q", res.stderr)
 	}

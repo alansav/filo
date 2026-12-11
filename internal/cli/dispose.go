@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -98,12 +99,22 @@ func (e *env) dispose(ctx context.Context, dbBefore string, args []string) (retE
 		pr.end, pr.check = r.Blank, e.outputErr
 		defer pr.close()
 		total := len(cands)
-		choices := []view.Choice{{Key: "a", Word: "all"}, {Key: "s", Word: "select"}, {Key: "l", Word: "list"},
-			{Key: "n", Word: "none"}}
-		question := fmt.Sprintf("Delete all %s, select one by one, list them all, or none?", view.Count(int64(total)))
+		if total == 1 {
+			deleteIt, err := e.askOneFile(ctx, pr, s, cands[0])
+			if err != nil || !deleteIt {
+				return err
+			}
+		}
 		yesNo := []view.Choice{{Key: "y", Word: "yes"}, {Key: "n", Word: "no"}}
 	ask:
-		for {
+		for total > 1 {
+			// l only for a cut list: otherwise every file is on screen already (docs/design/disposal.md).
+			choices := []view.Choice{{Key: "a", Word: "all"}, {Key: "s", Word: "select"}, {Key: "n", Word: "none"}}
+			question := "Delete %c " + view.Count(int64(total)) + ", %c one by one, or %c?"
+			if cut {
+				choices = slices.Insert(choices, 2, view.Choice{Key: "l", Word: "list"})
+				question = "Delete %c " + view.Count(int64(total)) + ", %c one by one, %c every file, or %c?"
+			}
 			key, err := e.askChoice(ctx, pr, question, choices, "n")
 			if err != nil {
 				return interrupted(err)
@@ -116,8 +127,8 @@ func (e *env) dispose(ctx context.Context, dbBefore string, args []string) (retE
 				// Everything deleted is on screen right before the last question (docs/design/terminal-output.md).
 				r.Blank()
 				list.draw(r, 0)
-				sure, err := e.askChoice(ctx, pr, fmt.Sprintf("Delete these %s?", view.Plural(int64(total), "file",
-					"files")), yesNo, "n")
+				sure, err := e.askConfirm(ctx, pr, fmt.Sprintf("Delete these %s?", view.Plural(int64(total), "file",
+					"files")), yesNo)
 				if err != nil {
 					return interrupted(err)
 				}
@@ -268,6 +279,36 @@ files:
 		return errReported
 	}
 	return nil
+}
+
+// askOneFile asks what to do with the one file past its retention: delete it (true), give it a new retention at
+// once, as select mode does, or leave it (docs/design/disposal.md). A blank retention asks the question again.
+func (e *env) askOneFile(ctx context.Context, pr *prompter, s *store.Store, c store.Candidate) (bool, error) {
+	r := e.view
+	choices := []view.Choice{{Key: "d", Word: "delete"}, {Key: "r", Word: "retention"}, {Key: "n", Word: "neither"}}
+	for {
+		key, err := e.askChoice(ctx, pr, "%c it, give it a new %c, or %c?", choices, "n")
+		if err != nil {
+			return false, interrupted(err)
+		}
+		switch key {
+		case "d":
+			return true, nil
+		case "r":
+			done, err := e.askRetention(ctx, pr, s, c)
+			if err != nil {
+				return false, interrupted(err)
+			}
+			if done {
+				r.Blank()
+				r.Count(view.Neutral, "1 file given a new retention")
+				return false, nil
+			}
+		default:
+			r.Next("Nothing deleted.")
+			return false, nil
+		}
+	}
 }
 
 // fileBytes is the space a candidate takes: its size if it is a regular file.

@@ -48,7 +48,7 @@ func (e *env) askRulesAbove(ctx context.Context, s *store.Store, sd store.Synced
 		}
 		pr := newPrompter(e.stdin)
 		pr.end, pr.check = r.Blank, e.outputErr
-		choice, err := e.askChoice(ctx, pr, "Copy it to the synced directory, move it there, or leave it?",
+		choice, err := e.askChoice(ctx, pr, "%c it to the synced directory, %c it there, or %c it?",
 			[]view.Choice{{Key: "c", Word: "copy"}, {Key: "m", Word: "move"}, {Key: "l", Word: "leave"}}, "l")
 		pr.close()
 		if err != nil {

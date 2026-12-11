@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -93,11 +94,16 @@ func (e *env) applyDuplicates(ctx context.Context, s *store.Store, csvPath strin
 				parts = append(parts, "Record "+rec)
 			}
 		}
-		question := strings.Join(parts, " and ") + "?"
-		choices := []view.Choice{{Key: "y", Word: "yes"}, {Key: "s", Word: "select"}, {Key: "l", Word: "list"},
-			{Key: "n", Word: "no"}}
+		effect := strings.Join(parts, " and ")
 	ask:
 		for {
+			// l only for a cut list: otherwise every group is on screen already (docs/design/duplicates.md).
+			question := effect + ": %c, %c group by group, or %c?"
+			choices := []view.Choice{{Key: "y", Word: "yes"}, {Key: "s", Word: "select"}, {Key: "n", Word: "no"}}
+			if cut {
+				question = effect + ": %c, %c group by group, %c every group, or %c?"
+				choices = slices.Insert(choices, 2, view.Choice{Key: "l", Word: "list"})
+			}
 			key, err := e.askChoice(ctx, pr, question, choices, "n")
 			if err != nil {
 				return interrupted(err)
@@ -110,8 +116,8 @@ func (e *env) applyDuplicates(ctx context.Context, s *store.Store, csvPath strin
 				// Everything deleted is on screen right before the last question (docs/design/terminal-output.md).
 				r.Blank()
 				l.draw(r, 0)
-				sure, err := e.askChoice(ctx, pr, question, []view.Choice{{Key: "y", Word: "yes"},
-					{Key: "n", Word: "no"}}, "n")
+				sure, err := e.askConfirm(ctx, pr, effect+"?", []view.Choice{{Key: "y", Word: "yes"},
+					{Key: "n", Word: "no"}})
 				if err != nil {
 					return interrupted(err)
 				}

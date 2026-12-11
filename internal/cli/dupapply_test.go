@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -379,13 +380,38 @@ func TestDuplicatesApplyAsking(t *testing.T) {
 	d.contains("no terminal", d.filo(ExitOK, "", false, "duplicates", "apply", p).stdout, "Will delete", "Nothing deleted")
 	d.there("no terminal", all)
 	d.contains("declined", d.filo(ExitOK, "n\n", true, "duplicates", "apply", p).stdout,
-		"Delete 2 copies? [y/s/l/N]", "Nothing deleted")
+		"Delete 2 copies: yes, select group by group, or no? [y/s/N]", "Nothing deleted")
 	d.there("declined", all)
+	// Every group is on screen, so l is not offered.
+	d.contains("l when not cut", d.filo(ExitOK, "l\n", true, "duplicates", "apply", p).stdout,
+		"answer y (yes), s (select) or n (no)", "Nothing deleted")
 
 	r := filepath.Join(d.work, "r.csv")
 	d.filo(ExitOK, "", false, "export", "-o", r)
 	d.contains("a CSV from filo export", d.filo(ExitError, "", false, "duplicates", "apply", r).stderr,
 		"this is a CSV from filo export")
+}
+
+// TestDuplicatesApplyCutList: with more groups than the overview shows, the question offers l, and once every group
+// is listed it asks again without l.
+func TestDuplicatesApplyCutList(t *testing.T) {
+	files, actions := map[string]string{}, map[string]string{}
+	for i := range 12 {
+		name := fmt.Sprintf("f%02d.txt", i)
+		files["a/"+name], files["b/"+name] = name, name
+		actions["a/"+name], actions["b/"+name] = "keep", "delete"
+	}
+	d := newDupTest(t, files)
+	p := d.export("d.csv")
+	d.decide(p, actions)
+	plain := map[string]string{"FILO_DB": d.db, "NO_COLOR": "1"}
+	code, out := runTerm(t, d.cliTest, plain, "l\nl\n", true, "duplicates", "apply", p)
+	if want := "Delete 12 copies: yes, select group by group, list every group, or no? [y/s/l/N] "; code != ExitOK ||
+		strings.Count(out, want) != 1 || !strings.Contains(out, "f11.txt") ||
+		!strings.Contains(out, "Delete 12 copies: yes, select group by group, or no? [y/s/N]   answer y (yes), s "+
+			"(select) or n (no)") {
+		t.Errorf("list, then list again (code %d):\n%s", code, out)
+	}
 }
 
 // TestDuplicatesApplyGolden: filo duplicates apply's whole plain output (docs/design/terminal-output.md): a run

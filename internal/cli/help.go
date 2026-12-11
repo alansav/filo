@@ -315,9 +315,9 @@ var commandHelps = map[string]commandHelp{
 		usage: []string{"filo dispose [DIR] [-y] [--dry-run]"},
 		before: []string{
 			"Lists the files past their retention under DIR (inside a root), or under every root, whose content " +
-				"has not changed since the retention was set, then asks: all, select one by one, list them all, or " +
-				"none [a/s/l/N]. In a terminal the list shows 10 entries; l lists every one. Select goes file by " +
-				"file: d delete, r new retention, s skip or q quit. Enter, or an answer filo does not know, never deletes anything. Without a terminal it only " +
+				"has not changed since the retention was set, then asks: all, select one by one, or none " +
+				"[a/s/N]. In a terminal the list shows 10 entries, and when it is cut, l lists every file. One file " +
+				"asks: delete it, give it a new retention, or neither [d/r/N]. Select goes file by file: d delete, r new retention, s skip or q quit. Enter, or an answer filo does not know, never deletes anything. Without a terminal it only " +
 				"lists. Disposing of a file deletes it, permanently: there is no recycle bin, so keep backups.",
 		},
 		flags: []view.Term{
@@ -358,7 +358,8 @@ var commandHelps = map[string]commandHelp{
 			"apply carries out a duplicates CSV. Each group is checked against " +
 				"the disk: a group any of whose files changed or moved since the export is skipped, and a copy gone " +
 				"since is ignored. It lists what it will delete, what it will record (contents marked always, " +
-				"files kept as separate files) and what it won't touch, then asks: yes, select group by group, list, or no [y/s/l/N]. A " +
+				"files kept as separate files) and what it won't touch, then asks: yes, select group by group, or no [y/s/N] (l lists every group " +
+				"when the list was cut). A " +
 				"copy is deleted only while a copy kept is still there with the same content, and only if a copy " +
 				"kept lasts at least as long (its keep_until; a copy waiting for a trigger lasts as long as it may, " +
 				"and a kept one only by its retention, unless both wait for the same trigger). Each copy deleted " +

@@ -286,8 +286,8 @@ func TestPrompts(t *testing.T) {
 	choices := []Choice{{Key: "a", Word: "all", Label: "do all"}, {Key: "s", Word: "select", Label: "select"},
 		{Key: "n", Word: "none", Label: "none"}}
 	r, b := plainView()
-	r.Ask("Delete all 5?", choices, "n")
-	if got, want := b.String(), "Delete all 5? [a/s/N] "; got != want {
+	r.Ask("Delete %c 5, %c one by one, or %c?", choices, "n")
+	if got, want := b.String(), "Delete all 5, select one by one, or none? [a/s/N] "; got != want {
 		t.Errorf("Ask = %q, want %q", got, want)
 	}
 	b.Reset()
@@ -299,6 +299,63 @@ func TestPrompts(t *testing.T) {
 	r.Choose(choices)
 	if got, want := b.String(), "        a do all . s select . n none  > "; got != want {
 		t.Errorf("Choose = %q, want %q", got, want)
+	}
+}
+
+// TestAsk: each choice's word is put where its %c is, its key underlined in colour (and not plain), the first
+// capitalised when it starts the question; a template that does not match its choices panics, and Confirm shows its
+// question as it is.
+func TestAsk(t *testing.T) {
+	dri := []Choice{{Key: "d", Word: "delete"}, {Key: "r", Word: "retention"}, {Key: "n", Word: "neither"}}
+	const u, bo, rs = "\x1b[1m\x1b[4m", "\x1b[1m", "\x1b[0m"
+	tests := []struct {
+		name, template string
+		color          bool
+		want           string
+	}{
+		{"plain", "%c it, give it a new %c, or %c?", false,
+			"Delete it, give it a new retention, or neither? [d/r/N] "},
+		{"colour", "%c it, give it a new %c, or %c?", true,
+			u + "D" + rs + bo + "elete" + rs + bo + " it, give it a new " + rs + u + "r" + rs + bo + "etention" + rs +
+				bo + ", or " + rs + u + "n" + rs + bo + "either" + rs + bo + "?" + rs + " [d/r/N] "},
+		{"escaped", "%c \x1b[31m, %c, or %c?", false,
+			"Delete \\x1b[31m, retention, or neither? [d/r/N] "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r, b := termView(80, tt.color)
+			r.Ask(tt.template, dri, "n")
+			if got := b.String(); got != tt.want {
+				t.Errorf("Ask = %q, want %q", got, tt.want)
+			}
+		})
+	}
+
+	panics := []struct {
+		name, template string
+		choices        []Choice
+	}{
+		{"too few markers", "%c it, or %c?", dri},
+		{"too many markers", "%c %c %c %c?", dri},
+		{"no markers", "Delete it?", dri},
+		{"word not starting with its key", "%c or %c?", []Choice{{Key: "a", Word: "all"}, {Key: "l", Word: "every"}}},
+	}
+	for _, tt := range panics {
+		t.Run(tt.name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("Ask(%q) did not panic", tt.template)
+				}
+			}()
+			r, _ := plainView()
+			r.Ask(tt.template, tt.choices, "n")
+		})
+	}
+
+	r, b := plainView()
+	r.Confirm("Replace 100%c.csv?", []Choice{{Key: "y", Word: "yes"}, {Key: "n", Word: "no"}}, "n")
+	if got, want := b.String(), "Replace 100%c.csv? [y/N] "; got != want {
+		t.Errorf("Confirm = %q, want %q", got, want)
 	}
 }
 

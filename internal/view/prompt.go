@@ -1,6 +1,9 @@
 package view
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // Choice is one answer to a question: its key (a letter), the word that also selects it, and what it does, for the
 // line that lists the choices.
@@ -9,9 +12,45 @@ type Choice struct {
 }
 
 // Ask writes a question and its choices, without a newline, for the answer to follow on the same line: "Delete all
-// 5, select one by one, list them all, or none? [a/s/l/N] ". The default is capitalised; it is always the safe
-// choice, and Enter or the end of input takes it.
-func (r *Renderer) Ask(question string, choices []Choice, def string) {
+// 5, select one by one, or none? [a/s/N] ". The question is a template marking each choice's word with %c, in the
+// order of the choices ("Delete %c 5, %c one by one, or %c?"); the word is shown with its key, its first letter,
+// underlined (docs/design/terminal-output.md, Prompts), and capitalised when it starts the question. The template is
+// never searched for a word, and its text is escaped as any text is. The default is capitalised in the list; it is
+// always the safe choice, and Enter or the end of input takes it. A template whose markers do not match the
+// choices, or a word that does not start with its key, is a programming error: Ask panics.
+func (r *Renderer) Ask(template string, choices []Choice, def string) {
+	parts := strings.Split(template, "%c")
+	if len(parts) != len(choices)+1 {
+		panic(fmt.Sprintf("view.Ask: %q has %d %%c markers for %d choices", template, len(parts)-1, len(choices)))
+	}
+	spans := []span{styled(parts[0], bold)}
+	for i, c := range choices {
+		if len(c.Key) != 1 || !strings.HasPrefix(c.Word, c.Key) {
+			panic(fmt.Sprintf("view.Ask: the word %q does not start with its key %q", c.Word, c.Key))
+		}
+		word := c.Word
+		if i == 0 && parts[0] == "" {
+			word = strings.ToUpper(word[:1]) + word[1:]
+		}
+		spans = append(spans, styled(word[:1], bold+underline), styled(word[1:], bold), styled(parts[i+1], bold))
+	}
+	r.prompt(append(spans, r.keys(choices, def))...)
+}
+
+// Confirm writes a yes/no question (its choices y and n, and l when the list above it was cut) and its choices,
+// without a newline: "Delete these 300 files? [y/N/l] ". The question is plain text, never read as a template, so a
+// name in it is shown as it is; its words are not in it, so only the list names the keys.
+func (r *Renderer) Confirm(question string, choices []Choice, def string) {
+	for _, c := range choices {
+		if c.Key != "y" && c.Key != "n" && c.Key != "l" {
+			panic(fmt.Sprintf("view.Confirm: %q is not a yes/no question's choice; use Ask", c.Key))
+		}
+	}
+	r.prompt(styled(question, bold), r.keys(choices, def))
+}
+
+// keys is the list of choices at the end of a question, " [a/s/N] ", the default capitalised.
+func (r *Renderer) keys(choices []Choice, def string) span {
 	keys := make([]string, len(choices))
 	for i, c := range choices {
 		keys[i] = c.Key
@@ -19,7 +58,7 @@ func (r *Renderer) Ask(question string, choices []Choice, def string) {
 			keys[i] = strings.ToUpper(c.Key)
 		}
 	}
-	r.prompt(styled(question, bold), plain(" ["+strings.Join(keys, "/")+"] "))
+	return plain(" [" + strings.Join(keys, "/") + "] ")
 }
 
 // Choose writes a select-mode item's choices on one line, indented under it, for the answer to follow: "d delete ·

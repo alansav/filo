@@ -912,7 +912,7 @@ func (e *env) askAhead(ctx context.Context, s *store.Store, rep share.Report) (s
 	}
 	pr := newPrompter(e.stdin)
 	pr.end, pr.check = r.Blank, e.outputErr
-	choice, err := e.askChoice(ctx, pr, "Was this register restored, or copied?", []view.Choice{
+	choice, err := e.askChoice(ctx, pr, "Was this register %c or %c, or decide %c?", []view.Choice{
 		{Key: "r", Word: "restored"}, {Key: "c", Word: "copied"}, {Key: "l", Word: "later"}}, "l")
 	pr.close()
 	if err != nil {

@@ -34,7 +34,8 @@ command's output with them. The examples here are excerpts of them.
   makes a command exit 1 with the reason, so a scheduled `filo report > log` that fails is not taken for success.
 - **Long lists**, three kinds:
   - *About to be deleted* (the `filo dispose` overview): in a terminal 10 per section, then `… N more`, and the
-    question gains `l` to list everything and ask again (`[a/s/l/N]`). If the list was cut, `a` first shows every
+    question gains `l`, `list every file`, to list everything and ask again without it (`[a/s/l/N]`; a list shown
+    whole offers no `l`). If the list was cut, `a` first shows every
     file and asks once more ("Delete these 300 files? [y/N]"), so nothing is deleted that was not on screen just
     before the last question (2026-11-16, from the code review: CLAUDE.md's "anything destructive shows what it will
     do"). Piped, with `-y`, or with no terminal to ask in: always the full list, since the output is then the record
@@ -64,8 +65,18 @@ command's output with them. The examples here are excerpts of them.
   width is read with the standard library's `syscall` behind a small Unix-specific function; 80 columns when it cannot
   be read.
 - **Prompts.** The question states the effect with the numbers ("Delete all 14"). The default is capitalised and
-  always the safe choice (`[y/N]`, `[a/s/l/N]`); Enter takes it. A word or its first letter, any case. An
-  unrecognised answer asks again with the choices. End of input means the safe default; Ctrl-C
+  always the safe choice (`[y/N]`, `[a/s/l/N]`); Enter takes it. A word or its first letter, any case. A question
+  with more choices than yes and no names each in the sentence, and the key of each is the first letter of its word,
+  underlined (`Delete all 14, select one by one, or none? [a/s/N]`, the a, s and n underlined; decided 2026-12-11,
+  item 62), so each key is matched to its choice where it is read, while the list at the end stays the one form every
+  question shares (a yes/no question keeps only the list: its words are not in the sentence). The question is a
+  template that marks each choice's word with `%c`, in the order of the choices (`%c it, give it a new %c, or %c?`,
+  the first word capitalised when it starts the sentence), like a reason's `%p`: the Renderer escapes the text and
+  adds the underline, never searching the text for a word, and with no colour (`NO_COLOR`, a pipe) the underline goes
+  like any other style. A template whose markers do not match its choices, or a word that does not start with its
+  key, is a programming error that the tests catch (`view.Ask` panics). A yes/no question is plain text, never read
+  as a template, so a name in it (`Replace files.csv?`) is shown as it is. An unrecognised answer asks again with
+  the choices. End of input means the safe default; Ctrl-C
   stops as before. Select mode shows `[3/14]`, what the item is and its full path, the choices on one line, and one
   result line after each answer; `q` goes to the summary. Filo asks only when both the question and the answer are in
   a terminal (stdin and stdout): with stdout in a file (`filo dispose > log`) the question could not be seen, so it is
@@ -174,7 +185,7 @@ Past their retention                                             3 files . 20 B
     2025-09-01    5 B
       video/2015/summer holiday in the south of France with the whole family, day 3.mp4
 
-Delete all 3, select one by one, list them all, or none? [a/s/l/N]
+Delete all 3, select one by one, or none? [a/s/N]
 ```
 
 ```
