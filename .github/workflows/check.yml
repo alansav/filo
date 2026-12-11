@@ -1,8 +1,8 @@
 # The checks every commit passes (see docs/design/releases.md): gofmt, go vet, staticcheck and the tests, on Linux
 # (macOS waits for roadmap item 50); then go.mod and go.sum tidy and verified, govulncheck, and the tests again with
-# the race detector. Run for a pull request that touches the Go sources, the files the tests read
-# (the tag index's assets, testdata, the scripts), the Makefile or the workflows, and by release.yml before it
-# builds a release.
+# the race detector. Run for a pull request that touches the Go sources, the files the tests read (the tag index's
+# assets, testdata, the scripts, the README and the Containerfile), the Makefile or the workflows, and by release.yml
+# before it builds a release.
 name: check
 
 on:
@@ -14,6 +14,8 @@ on:
       - internal/**/assets/**
       - "**/testdata/**"
       - scripts/**
+      - README.md # and the Containerfile: TestGoVersionAgrees reads the Go version in each
+      - .devcontainer/Containerfile
       - Makefile
       - .github/workflows/**
   workflow_call:

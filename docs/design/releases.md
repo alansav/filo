@@ -64,8 +64,8 @@ signed with Filo's release key.
   version), which adds the files to the release made in the web UI and keeps its notes. It checks out the whole
   history, so the tag is there for the build info. A release runs the workflow as it is in the tagged commit.
 - **The check workflow**, `.github/workflows/check.yml`, runs the same checks on Linux for a pull request that touches
-  `*.go`, `go.mod`, `go.sum`, the files the tests read (the tag index's assets, `testdata/`, `scripts/`), the
-  `Makefile` or the workflows themselves. Besides those four it runs (item 53) the tests again with the race
+  `*.go`, `go.mod`, `go.sum`, the files the tests read (the tag index's assets, `testdata/`, `scripts/`, and
+  `README.md` and the Containerfile for the Go version), the `Makefile` or the workflows themselves. Besides those four it runs (item 53) the tests again with the race
   detector (`CGO_ENABLED=1 go test -race ./...`: the hashing, the scan, `filo dispose` and the tag index's rendering
   run goroutines; the binary itself stays static), `govulncheck ./...` (a pinned version, installed like
   staticcheck, never in `go.mod`), and `go mod tidy` and `go mod verify`, failing if `go.mod` or `go.sum` would
