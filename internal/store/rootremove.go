@@ -78,7 +78,8 @@ func (s *Store) PreviewRootRemoval(ctx context.Context, rootID int64) (RootRemov
 			AND covers_from IS NOT NULL`},
 		{&res.Tagged, `SELECT count(DISTINCT t.file_id) FROM tags t JOIN files f ON f.id = t.file_id
 			WHERE t.file_id IN (` + forgetFiles + `) AND f.deleted_utc IS NULL`},
-		{&res.Rules, `SELECT count(*) FROM rules WHERE root_id = ?1`},
+		{&res.Rules, `SELECT (SELECT count(*) FROM rules WHERE root_id = ?1) +
+			(SELECT count(*) FROM filing_rules WHERE root_id = ?1)`},
 		{&res.Excluded, `SELECT count(*) FROM excluded_dirs WHERE root_id = ?1`},
 		{&res.FoundMarks, `SELECT count(*) FROM found_marks WHERE root_id = ?1`},
 		{&res.OutsideFiles, `SELECT count(DISTINCT file_id) FROM paths WHERE root_id = ?1
@@ -150,7 +151,10 @@ func (s *Store) RemoveRoot(ctx context.Context, rootID int64) error {
 		// Its rules: a file elsewhere that one dated keeps its policy, no longer counted as the rule's.
 		`UPDATE files SET rule_id = NULL WHERE rule_id IN (SELECT id FROM rules WHERE root_id = ?1)`,
 		`DELETE FROM rules WHERE root_id = ?1`,
+		`CREATE TEMP TABLE rm_filing AS SELECT id FROM filing_rules WHERE root_id = ?1`,
 	)
+	steps = append(steps, forgetFilingRules("rm_filing")...)
+	steps = append(steps, `DELETE FROM filing_declines WHERE root_id = ?1`)
 	// Its files, with everything recorded about them, and its scans' events.
 	steps = append(steps, forgetFileRows("rm_files", "rm_paths")...)
 	steps = append(steps, `DELETE FROM events WHERE scan_id IN rm_scans`)
@@ -181,7 +185,8 @@ func (s *Store) RemoveRoot(ctx context.Context, rootID int64) error {
 	steps = append(steps,
 		`DELETE FROM scans WHERE id IN rm_scans`,
 		`DELETE FROM roots WHERE id = ?1`,
-		`DROP TABLE rm_files`, `DROP TABLE rm_scans`, `DROP TABLE rm_paths`, `DROP TABLE rm_synced`)
+		`DROP TABLE rm_files`, `DROP TABLE rm_scans`, `DROP TABLE rm_paths`, `DROP TABLE rm_synced`,
+		`DROP TABLE rm_filing`)
 	for i, q := range steps {
 		if i == 3 { // rm_files, rm_scans and rm_paths are made: is there a scan to name instead of its own?
 			if err := noOtherScan(ctx, tx, rootID); err != nil {
@@ -227,11 +232,22 @@ func leaveSynced(table string) []string {
 	return append(out, `DELETE FROM synced_dirs WHERE id IN `+table)
 }
 
+// forgetFilingRules is the statements that remove the filing rules whose ids are in table, with their tags and the
+// questions they left waiting.
+func forgetFilingRules(table string) []string {
+	return []string{
+		`DELETE FROM filing_questions WHERE rule_id IN ` + table,
+		`DELETE FROM filing_rule_tags WHERE rule_id IN ` + table,
+		`DELETE FROM filing_rules WHERE id IN ` + table,
+	}
+}
+
 // forgetFileRows is the statements that forget the files whose ids are in table files with everything recorded about
-// them (tags, tag changes, reviews, export rows, duplicates records, events), and the path rows in table paths, which
+// them (questions waiting, tags, tag changes, reviews, export rows, duplicates records, events), and the path rows in table paths, which
 // must hold every path of those files.
 func forgetFileRows(files, paths string) []string {
 	return []string{
+		`DELETE FROM filing_questions WHERE file_id IN ` + files,
 		`DELETE FROM tags WHERE file_id IN ` + files,
 		`DELETE FROM tag_changes WHERE file_id IN ` + files,
 		`DELETE FROM reviews WHERE file_id IN ` + files,

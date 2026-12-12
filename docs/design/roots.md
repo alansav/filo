@@ -33,7 +33,8 @@
 - **`filo roots ignore ROOT ENTRY [-y] [--dry-run]`** adds an entry. ROOT must be a root. **The registered files the
   entry newly covers are removed from the register**, as `roots remove` forgets a root's files (what goes: the files'
   rows and paths, their events, retentions, file dates, covers, tags, export rows and review history; the directory
-  rules on or under a covered directory; the duplicates decisions about those files: records, and excluded
+  rules on or under a covered directory, and the filing rules and declined offers whose inbox is (see [File
+  rules](file-rules.md)); the duplicates decisions about those files: records, and excluded
   directories under a covered one). No file on disk is touched. Files an existing entry already covered were removed
   when that entry was added, so only the new ones count.
   - **It asks only when work would be lost**: a file with a retention, a tag, a cover, or a file date the person set
@@ -112,7 +113,8 @@
   `~/Documents` and `~/Pictures` are roots on the same filesystem merges them into `~` in the same transaction: their
   paths get the directory as a prefix (`a.txt` becomes `Documents/a.txt`), their scans become scans of `~` scoped to
   that directory, their event paths are prefixed (except a returned file's `other_path`, which is relative to the root
-  named in the event's detail), and the old root rows are deleted. Files keep their IDs, so history and keep-until
+  named in the event's detail), its rules are prefixed too (a directory rule's directory, a filing rule's inbox and
+  its `move to`, a declined offer's inbox), and the old root rows are deleted. Files keep their IDs, so history and keep-until
   dates are kept, and the first scan of `~` finds those files unchanged. Nothing on disk changes. The new root's
   settings apply to everything it absorbs, with one exception: an absorbed root's **path** entries in its ignore list
   are carried over with its directory in front (`old-vm/` of `~/Documents` becomes `Documents/old-vm/`), so they
@@ -129,7 +131,8 @@
   touched**: it is a register change only, so it works on a root that is not mounted. DIR must be a root (a directory
   inside one is refused, naming the root it is in).
   - **What goes**: the root's row and its scans, its files' rows and paths, their events, retentions, file dates,
-    covers, tags, export rows and review history, and the directory rules under it. **What stays**: the retention
+    covers, tags, export rows and review history, the directory rules under it, and its filing rules (with the
+    questions they left waiting) and declined offers. **What stays**: the retention
     policies and tag names (shared by every root; a policy left unused shows in `filo retention`, ready to remove),
     and the duplicates decisions about contents (a content is not a root's).
   - **Synced directories inside it**: this device leaves each one, as `filo journal remove` does, and **writes no

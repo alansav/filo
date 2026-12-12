@@ -333,10 +333,11 @@ func (s *Store) RemoveRule(ctx context.Context, rootID int64, dir, pattern strin
 	return r, s.commit(tx)
 }
 
-// rulesUsing counts the rules naming a policy, in q.
+// rulesUsing counts the rules naming a policy, in q: directory rules and filing rules.
 func rulesUsing(ctx context.Context, q querier, policyID int64) (int64, error) {
 	var n int64
-	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM rules WHERE policy_id = ?`, policyID).Scan(&n); err != nil {
+	if err := q.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM rules WHERE policy_id = ?1) +
+		(SELECT count(*) FROM filing_rules WHERE policy_id = ?1)`, policyID).Scan(&n); err != nil {
 		return 0, fmt.Errorf("count rules: %w", err)
 	}
 	return n, nil

@@ -390,6 +390,10 @@ func (s *Store) MovePolicy(ctx context.Context, from, to string, now time.Time) 
 			p.ID); err != nil {
 			return 0, fmt.Errorf("move policy %s: %w", p.Name, err)
 		}
+		if _, err := tx.ExecContext(ctx, `UPDATE filing_rules SET policy_id = ? WHERE policy_id = ?`, target.ID,
+			p.ID); err != nil {
+			return 0, fmt.Errorf("move policy %s: %w", p.Name, err)
+		}
 		if err := recordPolicyChange(ctx, tx, "move", p.Name, "", target.Name, p.Files, now); err != nil {
 			return 0, err
 		}
@@ -408,7 +412,7 @@ func (s *Store) MovePolicy(ctx context.Context, from, to string, now time.Time) 
 	return p.Files, s.commit(tx)
 }
 
-// RemovePolicy removes a policy that no present file and no directory rule uses (ErrPolicyInUse otherwise). Files filo deleted, and
+// RemovePolicy removes a policy that no present file and no rule (of either kind) uses (ErrPolicyInUse otherwise). Files filo deleted, and
 // missing files, that were on it keep their keep_until, with the policy's value as a retention of their own, so a
 // missing file that comes back still has one; except a period with no file_date and no cover to count from, which
 // would be a retention without a keep_until: those get none, and need a retention if they come back.
