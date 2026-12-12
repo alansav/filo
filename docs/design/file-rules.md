@@ -298,13 +298,22 @@ Filing rules
     field (`inbox`, the inbox relative to the synced directory's top, a blank one being the rule's removal; `matches`,
     `rename to`, `move to`, `file_date`, `covers`, `retention` (a policy, so the policy is shared, or `?`),
     `disabled`, and one per tag key and folded value); a directory rule's `disabled` is keyed as its rule is, by its
-    directory and pattern; a decline by the inbox and the shape. A device rebuilds a filing rule from all its fields
-    whenever one changes, so two devices changing different fields do not conflict. A question waiting is a file
+    directory and pattern; a decline by the inbox and the shape. The inbox and `move to` are written relative to the
+    synced directory's top (`.` for the top itself), so a device whose root holds the synced directory lower down
+    gives them its own start. A removal writes every field blank, so an edit made meanwhile on another device meets
+    it as a conflict, not a rule silently gone. A device rebuilds a filing rule from all its fields whenever one
+    changes, so two devices changing different fields do not conflict. Only a rule shared (its inbox and
+    destination inside the synced directory) is written; a declined offer is never taken back. A rule another
+    device adds that this one cannot (its inbox has a rule with the same `matches` already, as two devices
+    accepting one offer do) is reported, and each keeps its own. A question waiting is a file
     decision of a new kind, `question`, one per field, its value the rule's ID (blank once answered or dropped),
     finding its file by hash and path as a retention does; answering it on either device clears it on all. A build
     before this one skips both kinds (an unknown setting key would be reported on every run).
   - **Conflicts.** A filing rule with a field in conflict files nothing, and is reported (a removal against an edit
-    too); any new decision about that field resolves it. A directory rule's `disabled` in conflict is disabled (no
+    too): flagged `in conflict` in `filo rules` with the fields, and in `rules apply`'s list of files not filed. The
+    field keeps this device's value meanwhile (a rule this device does not have yet takes one of the values). `filo
+    rules set ID`, with or without a change, writes the whole rule as this device holds it, which settles each of its
+    conflicts (and a removal against an edit for the rule kept); `filo rules remove ID` settles them as a removal. A directory rule's `disabled` in conflict is disabled (no
     rule: new files stay undated). Two devices filing one file under the same rule make the same move, and a
     different result is two copies, reported as duplicates. To check once built: Syncthing, with the same move made
     on two devices before they sync.
