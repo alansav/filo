@@ -7,6 +7,7 @@ type TableRow struct {
 	Indent    int // further in than the table, by this many columns (a list key's values under it, in filo tags)
 	Name      string
 	Cells     []string
+	State     string   // a plain word at the end of the line, before Attention: a state chosen, not a problem
 	Attention string
 	Notes     []string // facts about the row, each a · line under it, before Below
 	Below     []string // what needs attention, each a [!] line under it
@@ -114,7 +115,7 @@ func (l layout) cellsWidth() int {
 func (r *Renderer) row(l layout, indent int, row TableRow, right []bool) {
 	spans := []span{spaces(indent + row.Indent), name(row.Name), spaces(l.nameWidth - row.Indent - width(name(row.Name)))}
 	cols := len(l.widths) // up to the last cell with text, unless a note comes after them: no trailing spaces
-	if row.Attention == "" {
+	if row.Attention == "" && row.State == "" {
 		for cols > 0 && (cols > len(row.Cells) || row.Cells[cols-1] == "") {
 			cols--
 		}
@@ -131,6 +132,9 @@ func (r *Renderer) row(l layout, indent int, row TableRow, right []bool) {
 		} else {
 			spans = append(spans, plain(v), spaces(pad))
 		}
+	}
+	if row.State != "" {
+		spans = append(spans, spaces(3), styled(row.State, dim))
 	}
 	if row.Attention != "" {
 		spans = append(spans, spaces(3), r.mark(Attention), plain(" "+row.Attention))
