@@ -339,3 +339,38 @@ func FuzzMatch(f *testing.F) {
 		}
 	})
 }
+
+func TestFixedStart(t *testing.T) {
+	sh, err := ParseShape("{issuer} bill {date:DD.MM.YYYY}.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct{ dir, start, moved, with string }{
+		{"Bills", "Bills", "Archive/Bills", "Archive/Bills"},
+		{"Bills/{YYYY}", "Bills", "Archive/Bills", "Archive/Bills/{YYYY}"},
+		{"Bills/Energy/{YYYY}/{MM}", "Bills/Energy", "Old", "Old/{YYYY}/{MM}"},
+		{"Bills/x{YYYY}", "Bills", "A", "A/x{YYYY}"},
+		{"{issuer}/{YYYY}", "", "A", ""},
+		{"Bills{YYYY}", "", "A", ""},
+		{"a{{b/{YYYY}", "a{b", "c{d", "c{{d/{YYYY}"},
+	}
+	for _, tc := range tests {
+		tm, err := ParseDir(tc.dir, sh)
+		if err != nil {
+			t.Fatalf("ParseDir(%q): %v", tc.dir, err)
+		}
+		if got := tm.FixedStart(); got != tc.start {
+			t.Errorf("FixedStart(%q) = %q, want %q", tc.dir, got, tc.start)
+		}
+		got, ok := tm.WithStart(tc.moved)
+		if ok != (tc.with != "") || got != tc.with {
+			t.Errorf("WithStart(%q, %q) = %q, %v, want %q", tc.dir, tc.moved, got, ok, tc.with)
+		}
+	}
+	tm, _ := ParseDir("Bills", sh)
+	for _, bad := range []string{"", "/a", "a/", "a//b", "a/../b", "."} {
+		if got, ok := tm.WithStart(bad); ok {
+			t.Errorf("WithStart(%q) = %q, want refused", bad, got)
+		}
+	}
+}

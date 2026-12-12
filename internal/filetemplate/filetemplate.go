@@ -525,3 +525,36 @@ func DateField(d time.Time, tok string) string {
 		return monthNames[d.Month()-1]
 	}
 }
+
+// FixedStart is a move-to template's fixed start: its literal directories before the first part or date field
+// (the whole directory when it has none), "" when the first name already has one. Where the template files is
+// always inside its fixed start.
+func (t Template) FixedStart() string {
+	var lit strings.Builder
+	for _, it := range t.items {
+		if it.kind != literal {
+			i := strings.LastIndex(lit.String(), "/")
+			if i < 0 {
+				return ""
+			}
+			return lit.String()[:i]
+		}
+		lit.WriteString(it.text)
+	}
+	return lit.String()
+}
+
+// WithStart is the template, as stored, with its fixed start replaced by the directory start, the parts kept; false
+// when it has no fixed start, or start is not a directory relative to the root.
+func (t Template) WithStart(start string) (string, bool) {
+	old := t.FixedStart()
+	if old == "" || start == "" || strings.HasPrefix(start, "/") || strings.HasSuffix(start, "/") {
+		return "", false
+	}
+	for name := range strings.SplitSeq(start, "/") {
+		if name == "" || name == "." || name == ".." || strings.ContainsRune(name, 0) {
+			return "", false
+		}
+	}
+	return Quote(start) + strings.TrimPrefix(t.String(), Quote(old)), true
+}
