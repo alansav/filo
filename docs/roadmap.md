@@ -23,7 +23,6 @@ Kept in step with the headings: an item added, renamed or removed changes its li
   - [New features](#new-features)
     - [10. A summary for scheduled scans (V3, C2)](#10-a-summary-for-scheduled-scans-v3-c2)
     - [28. Setting up scheduled scans (V5, C2)](#28-setting-up-scheduled-scans-v5-c2)
-    - [17b. File rules (V6, C7)](#17b-file-rules-v6-c7)
     - [60. Expected files (V5, C3)](#60-expected-files-v5-c3)
     - [18b. Project notes and packages, notes and tasks (V5, C9)](#18b-project-notes-and-packages-notes-and-tasks-v5-c9)
     - [21. Script mode (V4, C7)](#21-script-mode-v4-c7)
@@ -99,7 +98,7 @@ a working session with the export's `link` column (item 29) first, to see what c
 - **Parked until after that session:** notes on each key (a tagging guide shown in `filo tags`, shared through the
   journal), and a warning, never a refusal, when `update` or `tag` brings in a key no file has yet, listing the keys
   in use (about C3). Checks for near-duplicate values and closed lists of values rank lower: the doubts are about
-  keys. To judge again once 17b is built (2026-12-10): rules that pre-fill tags should settle most of the key
+  keys. To judge again now that 17b is built (noted 2026-12-10): rules that pre-fill tags should settle most of the key
   choices, so the warning may not be needed.
 
 ## Next three
@@ -109,7 +108,7 @@ of the queue, and each feature built changes what is left), so the roadmap holds
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
 Picked on 2026-12-10: 62 (scheduled checks, one Go version, the dispose question; done 2026-12-11), then 17b
-(file rules, being built on the branch `file-rules`), then 28 (setting up scheduled scans, a design discussion first,
+(file rules, done 2026-12-12), then 28 (setting up scheduled scans, a design discussion first,
 which may reshape it). After these three, the next two: 61 (pruning old exports), then 35 (forgetting deleted files).
 
 Agreed in the review of 2026-12-06, not done yet (a change of its own): group the items by goal, the problem they
@@ -117,7 +116,7 @@ solve, with the kind (feature, improvement, bug, docs, development) as a tag, si
 the next three. Next three becomes a short numbered list, one line each with V and C (its reasoning moves to
 Direction); a "Quick wins" line lists items of V5 or more and C3 or less; the contents list keeps only the group
 headings; the Later items are numbered. A first guess at the groups, to go over one at a time:
-- **Getting through the files, the initial import:** 5a, 17b, 16, 13, 27b, 15.
+- **Getting through the files, the initial import:** 5a, 16, 13, 27b, 15.
 - **Trusting the files are intact:** 7a, 7b, 7c, 8, 54.
 - **Running without the person:** 10, 28, 60, Later e.
 - **Finding things:** Later a, 18b.
@@ -144,14 +143,6 @@ Perhaps with it, a finer split of exit codes.
 tested. Filo could print the unit files ready to install (`Persistent=true`, low CPU and I/O priority); by the
 direction above it does not install them itself.
 Several items lean on regular scans: 10, 27a, 9.
-
-#### 17b. File rules (V6, C7)
-Being built on the branch `file-rules`; the design is in `design/file-rules.md`, with its parts in
-`design/directory-rules.md` (rule IDs, `disable` and `enable`), `design/commands.md` and `design/sharing.md`.
-Designed on 2026-12-11 and 2026-12-12; absorbs 34 (received documents). Slices: (1) the store: tables, IDs and
-prefixes for both kinds, questions, declines, `filo rules` listing both; (2) matching and templates; (3) learning and
-the offer prompt; (4) filing, interactive and `-y`, the questions, the waiting line; (5) managing rules: the edit
-walk, `set`, `remove`, `disable` and `enable`, `copy`, `add`; (6) the journal, and the moved destination.
 
 #### 60. Expected files (V5, C3)
 Raised by the person on 2026-12-09; builds on 17b. A file rule for something that arrives on a schedule (a monthly
