@@ -21,8 +21,9 @@ the files that arrive in an inbox.
   shared, only a rule accepted). `file_date` is the anchor proving which part of a name is a date; the date's format
   is learned per rule (separators, a 2- or 4-digit year, month names), and a reading that stays ambiguous
   (`03.04.2026`, day first or month first, in every example) files a file only while its readings agree. The parts of
-  a name are literal by default; the person marks a part "changes each time" when accepting, and a second file of the
-  same shape offers to widen the rule. Templates are shown, never a regular expression.
+  a name are literal by default; the person marks a part "changes each time", and names it, when accepting (see
+  Editing), and a file filed by hand that a rule of its inbox nearly matches offers to amend that rule (see A similar
+  rule). Templates are shown, never a regular expression.
   - **An example** is a file whose first path was directly in a directory (first seen after its root's first scan,
     there, not moved in) and that later had another path. What it was filed as is its first path outside that
     directory, or its last name if it never left it. A file of a shape a rule of the inbox already matches (enabled
@@ -42,8 +43,34 @@ the files that arrive in an inbox.
     one. `covers` is `?` if every example has one. The retention is the policy every example has, `?` if they differ
     (or one has a retention of its own), not set if none has one. Each tag every example has is the rule's; a key
     every example has with no value common to all is `key: ?`; a key only some have is left out.
+  - **A similar rule.** An offer whose examples differ from an enabled rule of the same inbox in one stretch of words
+    only, a rule that would have filed them as they were filed once that stretch is a part, is offered as an
+    amendment of that rule instead, or as a new rule for its name, the person's choice:
+
+    ```
+    [1/2]  Similar rule . a file arriving in inbox/ . British-Gas-Invoice_2026-12-15.pdf
+        You have a similar rule for this file:
+          c27   EDF-Invoice_{date}.pdf
+            - rename to {YYYY}-{MM}-{DD} EDF Invoice.pdf
+            - tags sender:EDF
+        Amended to take this file too:
+          c27   {1...}-Invoice_{date}.pdf
+            - rename to {YYYY}-{MM}-{DD} {1} Invoice.pdf
+            - tags sender:?
+    ```
+
+    It is similar when, its name and the rule's `matches` compared word by word (a word as in Editing) from each end,
+    what differs is one stretch of words and the separators between them, with no date or part in it, and at least
+    one word is the same that is not the extension; then the stretch becomes a part (a word part when both stretches
+    are one word, else `...`), and the rule's own text of it a part too in `rename to`, `move to` and the tags'
+    values, as when marked in the walk. The amended rule must file every example of the offer as it was filed: the
+    same name and directory, and the same retention (or the rule's is `?`). A tag value the examples do not all
+    have becomes `KEY: ?`. A rule disabled is never amended; more than one similar rule, and the offer is an
+    ordinary one. `m` asks the part's name (Enter keeps the number shown) and amends the rule, an ordinary change, so
+    the files it filed keep what they got; `n` makes the offer of a new rule for the name, asked as any offer; `e`
+    walks the amended rule first; `o` opens the file; Enter or `d` declines both, as an offer is declined.
   - **The offer** is made by `filo rules apply`, one at a time: `a` adds the rule (with a new ID), `e` walks its fields
-    first, `o` opens the most recent example (see Editing), and Enter or `d` declines it, recorded so it is not offered again; the end of input stops the run, and the offers
+    first (then the offer is asked again), `o` opens the most recent example (see Editing), and Enter or `d` declines it, recorded so it is not offered again; the end of input stops the run, and the offers
     left are made again next time. `o` is offered only where the file can be opened. Unattended
     (`-y`), no offer is accepted: they wait for an interactive run. `--dry-run` shows them and asks nothing.
 - **A rule's fields.** Each field is worked out (a value or a template), `?` (asked for each file) or not set. The
@@ -64,12 +91,16 @@ the files that arrive in an inbox.
   `matches` is always set. `covers` is only `?` or not set, never worked out (see [The dates a file
   covers](covers.md): a cover is never read from a name or set by a rule). The retention is a policy, set when the
   file is filed, so a directory rule at the destination leaves the file alone (the person's choice wins). A tag a
-  file must have is a `?` field: its key is asked for each file.
+  file must have is a `?` field: its key is asked for each file. A tag's value is a template, so a part of the name
+  can be a tag (`sender:{issuer}`).
 - **Templates** (`internal/filetemplate`). A template is literal text and parts in braces; `{{` is a literal `{`.
-  - In `matches`, `{date}` is the date (at most one) and `{1}`, `{2}`… a part that changes each time (one or more
-    characters, each number once); two of them are never side by side, since where one ends would be a guess. The
-    literal text matches whatever its case, as a directory rule's pattern does. A name the template matches in more
-    than one way (`{1} {2}.pdf` and `a b c.pdf`) is not filed, and is reported.
+  - In `matches`, `{date}` is the date (at most one), and a part that changes each time is named by the person:
+    `{issuer}` is a word (one or more letters or digits, no separator), `{issuer...}` any text (one or more
+    characters, separators too). A part's name is letters, digits and `_` (`{1}` is one), each name once, and not
+    `date` or a date token (in any case). Two parts (or a part and the date) are never side by side, nor two `...`
+    parts with only separators between them, since where one ends would be a guess. The literal text matches
+    whatever its case, as a directory rule's pattern does. A name the template still matches in more than one way
+    (`{a...} b {c...}.pdf` and `x b y b z.pdf`) is not filed, and is reported.
   - The date's format is kept in the template, `{date:DD.MM.YYYY}`, and shown as `{date}`. Its tokens are `YYYY`,
     `YY` (a year from 2000 to 2099), `MM` and `DD` (two digits), `M` and `D` (one or two, so never next to another
     number), and `Mon` and `Month` (an English month's name, its first three letters or in full, in any case), each
@@ -79,10 +110,12 @@ the files that arrive in an inbox.
     makes a date). A name that matches but whose readings make no date (`31.02.2026`), or different dates
     (`03.04.2026`), is not filed, and is reported.
   - In `rename to` and `move to`, `{YYYY}`, `{YY}`, `{MM}`, `{M}`, `{DD}`, `{D}`, `{Mon}` and `{Month}` are the
-    date's (from the name, or the date asked when `file_date` is `?`), and `{1}`, `{2}`… copy the part of the name
-    that `matches` numbers so. A rule uses the date only if it has one: `file_date` from the name needs `{date}` in
+    date's (from the name, or the date asked when `file_date` is `?`), and `{issuer}` copies the part of the name
+    that `matches` names so, as it is in the name (separators and case kept; a part with no `...` in these
+    templates). A rule uses the date only if it has one: `file_date` from the name needs `{date}` in
     `matches`, and a date token in `rename to` or `move to` needs that or `file_date` `?`. `rename to` makes one
-    name; `move to` a directory relative to the root, kept without a trailing `/`. A template that would make an
+    name; `move to` a directory relative to the root, kept without a trailing `/`; a tag's value is filled the same
+    way, and a value a tag cannot have is not given, and is reported. A template that would make an
     empty name, `.`, `..` or a name with a NUL (or, in `rename to`, a `/`) is refused when it is written, or, when
     only the filled parts make it so, the file is not filed.
 - **Rule IDs.** Every rule, of both kinds, has a shared ID, shown as its shortest unique prefix of at least 3
@@ -144,7 +177,7 @@ Filing rules
     (`set` changes the first).
   - The fields, for `add`, `set` and `copy`: `--rename-to TEMPLATE`, `--move-to TEMPLATE`, `--file-date name|?`,
     `--covers ?`, `--retention POLICY|?` (a new policy is created with no value, as for a directory rule),
-    `--tag KEY:VALUE` or `--tag KEY:?` (repeatable; a bare tag too), and `--untag TAG` as `filo untag` takes it
+    `--tag KEY:VALUE` (its value a template, `sender:{issuer}`) or `--tag KEY:?` (repeatable; a bare tag too), and `--untag TAG` as `filo untag` takes it
     (`KEY:` for every tag of the key, `KEY:VALUE` for one, a bare tag; a tag the rule does not have is refused);
     the tags removed first, then those given. `-` as a field's value drops it (`--move-to -`). `set` and `copy` also take
     `--matches TEMPLATE`. The rule as changed is checked as a whole (a `rename to` that uses the date needs
@@ -166,12 +199,34 @@ Filing rules
     the waiting line still counts them.
   - `filo rules` shows a disabled rule with `disabled` on the right, plain: a choice, not something that needs
     attention, so the heading does not count it.
-- **Editing.** One walk through the fields, for the offer's `e` and for `filo rules set ID` without flags: the
-  literal parts of the name are numbered, and Filo asks which change each time; then each field is shown in turn.
-  Enter keeps it; a typed template is checked as it is typed; `{2}` copies part 2; `?` makes the field asked; `-`
-  drops it. `o` opens the file, at the offer and at every field (`xdg-open`, not waited on, and only with a display;
-  an executable file opens its directory instead; where nothing can be opened, `o` is not offered), and the
-  question is asked again. With flags, `set` changes one field (`--move-to 'received/{YYYY}/{MM}/'`).
+- **Editing.** One walk through the fields, for the offer's `e` and for `filo rules set ID` without flags. First the
+  words of `matches` are numbered: a word is a run of letters or of digits, split too where a lower-case letter is
+  followed by a capital (`BritishGas` is two); the date, the extension and the parts already there are not numbered.
+
+  ```
+      matches    ABC British Gas Invoice {date}.pdf
+                 1   2       3   4
+  Which parts change each time? (numbers, a range like 2-3, commas between; Enter: none; o opens)
+  > 2-3, 4
+  Name for "British Gas" (Enter: 1): issuer
+  Name for "Invoice" (Enter: 2): type
+      matches    ABC {issuer...} {type} {date}.pdf
+  ```
+
+  A number makes a word part, a range a `...` part (its words and what is between them); a range stays within the
+  text between the date and other parts. A part already there stays (a part is taken away by `--matches`). The
+  text of a part chosen becomes the part in `rename to`, `move to` and the tags' values too, wherever it is whole
+  words in them (in any case): `{YYYY}-{MM}-{DD} ABC British Gas Invoice.pdf` is shown as
+  `{YYYY}-{MM}-{DD} ABC {issuer} {type}.pdf`. Then each field is shown in turn, `rename to`, `move to`,
+  `file_date`, `covers`, the retention, each tag, a field not set too: Enter keeps it; a typed value is checked as it
+  is typed, and asked again if refused; `?` makes the field asked; `-` drops it. Then `Add a tag (KEY:VALUE or
+  KEY:?)` is asked until Enter. The rule is then checked as a whole (a date in `rename to` needs `{date}` or
+  `file_date ?`): if refused, the walk goes round again from the values given. `o` opens the file, at the offer and
+  at every question (`xdg-open`, not waited on, and only with a display; an executable file opens its directory
+  instead; where nothing can be opened, `o` is not offered), and the question is asked again; for `set ID` the file
+  is the most recent one the rule filed that is still there. `set ID` saves the rule at the end of the walk (the end
+  of input before it changes nothing), and without a terminal is refused, its flags named. With flags, `set` changes
+  the fields given (`--move-to 'received/{YYYY}/{MM}/'`).
 - **Filing.** `filo rules apply` files, after its offers, each file waiting in an inbox: a regular file present
   directly in a directory that has an enabled filing rule, that an enabled rule of that inbox matches, that no rule
   has filed before and that has no question waiting. A file is filed once: the register keeps a `filed` event (with
@@ -227,6 +282,6 @@ Filing rules
     asked, or NULL for not set); `file_date` (`name`, `?` or NULL); `covers` (`?` or NULL); the retention as a
     policy (its ID, as a directory rule holds one, so `filo retention rename` takes it along and `remove` is refused
     while a rule names it) or asked.
-  - `filing_rule_tags`: a rule's tags, each a key and a value, or `?` for a key asked for each file.
+  - `filing_rule_tags`: a rule's tags, each a key and a value (a template), or `?` for a key asked for each file.
   - `filing_questions`: for a file filed with something left to ask, each field waiting, with its rule.
   - `filing_declines`: the offers declined in an inbox, by the shape of the name, so they are not offered again.

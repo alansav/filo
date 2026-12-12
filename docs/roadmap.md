@@ -367,6 +367,10 @@ releases and checks are Linux only until this is done (see `design/releases.md`)
 
 Smaller improvements to what exists, noted while it was built. Not prioritised.
 
+- **A part of a filing rule with its separators as spaces (from 17b):** a part copies its text as it is in the
+  name, so `British-Gas` gives `sender:British-Gas`; a way to write it with spaces (`{issuer: }`, for example) in
+  `rename to`, `move to` and the tags. Left out of 17b (the person, 2026-12-12).
+
 - **Sharing decisions (from 9):** devices on different Filo versions sharing a synced directory (raised by the
   person, 2026-11-28): a line of a kind an older build does not know is kept but skipped, and nothing applies it
   once that device is upgraded, while its own decisions meanwhile may overwrite what it said unseen. Replay the
