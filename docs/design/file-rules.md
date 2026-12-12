@@ -23,11 +23,32 @@ the files that arrive in an inbox.
   (`03.04.2026`, day first or month first, in every example) files a file only while its readings agree. The parts of
   a name are literal by default; the person marks a part "changes each time" when accepting, and a second file of the
   same shape offers to widen the rule. Templates are shown, never a regular expression.
+  - **An example** is a file whose first path was directly in a directory (first seen after its root's first scan,
+    there, not moved in) and that later had another path. What it was filed as is its first path outside that
+    directory, or its last name if it never left it. A file of a shape a rule of the inbox already matches (enabled
+    or disabled), or an offer declined matches (whatever its case), is no example for an offer.
+  - **Its shape.** The date in the name is the one place that reads as the file's `file_date` (three numbers or
+    month names between separators, or six or eight digits); a name with no such place, or more than one, has no
+    date, and its shape is the name itself. Examples are grouped by their shape, the literal text in any case; the
+    date's formats are those every example of the group reads its date by.
+  - **When an offer is made.** A shape with a date offers a rule from one example; a shape without one only from two
+    (the same name arriving again, `statement.pdf`), since one file filed by hand says nothing about the next.
+  - **Its fields**, from the examples: `rename to` and `move to` are what they were filed as, with the date written
+    as fields (`2026-10-03` as `{YYYY}-{MM}-{DD}`, when the rule has a date), not set when no example changed it, `?`
+    when the examples give no one template. A date field that could be written more than one way (the day the same as
+    the month, `10` as `MM` or `M`) is offered with two digits and in the order year, month, day; the person sees the
+    offer before accepting it. `file_date` is from the name when the shape has a date, else `?` if an example has
+    one. `covers` is `?` if every example has one. The retention is the policy every example has, `?` if they differ
+    (or one has a retention of its own), not set if none has one. Each tag every example has is the rule's; a key
+    every example has with no value common to all is `key: ?`; a key only some have is left out.
+  - **The offer** is made by `filo rules apply`, one at a time: `a` adds the rule (with a new ID), `e` walks its fields
+    first, `o` opens the most recent example (see Editing), and Enter or `d` declines it, recorded so it is not offered again. Unattended
+    (`-y`), no offer is accepted: they wait for an interactive run. `--dry-run` shows them and asks nothing.
 - **A rule's fields.** Each field is worked out (a value or a template), `?` (asked for each file) or not set (a
   sketch of the offer, until it is built and this becomes its golden output):
 
   ```text
-  Rule 3f9, files arriving in inbox/
+  New rule, files arriving in inbox/
     matches     Acme Energy Bill {date}.pdf                 the shape of an incoming file's name
     rename to   {YYYY}-{MM}-{DD} Acme Energy Bill.pdf        template for the new name
     move to     received/{YYYY}/{MM}/                        template for the directory it moves to
