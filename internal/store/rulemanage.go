@@ -30,37 +30,36 @@ func (s *Store) DirectoryRule(ctx context.Context, id int64) (Rule, error) {
 
 // SetFilingRule changes the fields of the filing rule with row r.ID to those of r, checked as a whole, as AddFilingRule
 // checks a new one; its inbox, ID and disabled stay. It returns the rule as stored, and whether its policy was created
-// with no value. A rule given with the fields it has already changes nothing (no write, so no snapshot). The files it
-// filed keep what they got: the change is for the files filed from now on.
-func (s *Store) SetFilingRule(ctx context.Context, r FilingRule, now time.Time) (FilingRule, bool, error) {
+// with no value, and changed whether the rule changed: one given with the fields it has already changes nothing (no
+// write, so no snapshot). The files it filed keep what they got: the change is for the files filed from now on.
+func (s *Store) SetFilingRule(ctx context.Context, r FilingRule, now time.Time) (rule FilingRule, created, changed bool,
+	err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return FilingRule{}, false, err
+		return FilingRule{}, false, false, err
 	}
 	defer tx.Rollback()
 	old, err := readFilingRule(ctx, tx, r.ID)
 	if err != nil {
-		return FilingRule{}, false, err
+		return FilingRule{}, false, false, err
 	}
 	r.RootID, r.Inbox = old.RootID, old.Inbox
 	if r, err = checkFilingRule(r); err != nil {
-		return FilingRule{}, false, err
+		return FilingRule{}, false, false, err
 	}
 	if sameFields(old, r) {
-		return old, false, nil
+		return old, false, false, nil
 	}
 	if err := checkMatchesFree(ctx, tx, r, r.ID); err != nil {
-		return FilingRule{}, false, err
+		return FilingRule{}, false, false, err
 	}
-	created, err := writeFilingFields(ctx, tx, r.ID, r, now)
-	if err != nil {
-		return FilingRule{}, false, fmt.Errorf("set filing rule: %w", err)
+	if created, err = writeFilingFields(ctx, tx, r.ID, r, now); err != nil {
+		return FilingRule{}, false, false, fmt.Errorf("set filing rule: %w", err)
 	}
-	out, err := readFilingRule(ctx, tx, r.ID)
-	if err != nil {
-		return FilingRule{}, false, err
+	if rule, err = readFilingRule(ctx, tx, r.ID); err != nil {
+		return FilingRule{}, false, false, err
 	}
-	return out, created, s.commit(tx)
+	return rule, created, true, s.commit(tx)
 }
 
 // sameFields says whether a filing rule as stored (old) already has the fields of r, checked: its templates and

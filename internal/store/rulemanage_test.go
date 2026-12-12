@@ -26,16 +26,16 @@ func TestManageFilingRules(t *testing.T) {
 	// Set: the fields given replace the rule's; inbox and ID stay.
 	ch := r
 	ch.Inbox, ch.MoveTo, ch.Policy, ch.Tags = "elsewhere", "", "statements", []FilingTag{{"type", "statement"}}
-	got, created, err := e.s.SetFilingRule(e.ctx, ch, policyNow.Add(1))
-	if err != nil || !created {
+	got, created, changed, err := e.s.SetFilingRule(e.ctx, ch, policyNow.Add(1))
+	if err != nil || !created || !changed {
 		t.Fatalf("SetFilingRule = %+v, %v, %v: want changed, its policy created", got, created, err)
 	}
 	if got.RID != r.RID || got.Inbox != "inbox" || got.MoveTo != "" || got.Policy != "statements" ||
 		len(got.Tags) != 1 || got.Tags[0].String() != "type:statement" || got.ChangedUTC == r.ChangedUTC {
 		t.Errorf("rule as set = %+v", got)
 	}
-	again, _, err := e.s.SetFilingRule(e.ctx, got, policyNow.Add(2))
-	if err != nil || again.ChangedUTC != got.ChangedUTC {
+	again, _, changed, err := e.s.SetFilingRule(e.ctx, got, policyNow.Add(2))
+	if err != nil || changed || again.ChangedUTC != got.ChangedUTC {
 		t.Errorf("the same fields again: %v, changed %s -> %s; want no write", err, got.ChangedUTC, again.ChangedUTC)
 	}
 	for _, tc := range []struct {
@@ -48,11 +48,11 @@ func TestManageFilingRules(t *testing.T) {
 	} {
 		x := got
 		tc.edit(&x)
-		if _, _, err := e.s.SetFilingRule(e.ctx, x, policyNow); !errors.Is(err, tc.want) {
+		if _, _, _, err := e.s.SetFilingRule(e.ctx, x, policyNow); !errors.Is(err, tc.want) {
 			t.Errorf("%s: err = %v, want %v", tc.name, err, tc.want)
 		}
 	}
-	if _, _, err := e.s.SetFilingRule(e.ctx, FilingRule{ID: 99, Matches: "x"}, policyNow); !errors.Is(err, ErrNoRuleID) {
+	if _, _, _, err := e.s.SetFilingRule(e.ctx, FilingRule{ID: 99, Matches: "x"}, policyNow); !errors.Is(err, ErrNoRuleID) {
 		t.Errorf("no such rule: err = %v, want ErrNoRuleID", err)
 	}
 
