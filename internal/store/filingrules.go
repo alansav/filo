@@ -9,14 +9,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/filetemplate"
 	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/ruleid"
 	"github.com/alansav/filo/internal/tags"
 )
 
 // Filing rules (docs/design/file-rules.md): a rule that files the files arriving in an inbox. This file keeps the
-// rules themselves, and finds a rule of either kind by its shared ID; matching a name and filling a template are
-// later work.
+// rules themselves, and finds a rule of either kind by its shared ID; its templates are internal/filetemplate's.
 
 // Asked is the value of a field asked for each file, in a FilingRule and in the register.
 const Asked = "?"
@@ -114,46 +114,73 @@ func (s *Store) FilingRules(ctx context.Context, rootID int64, dir string) ([]Fi
 	return readFilingRules(ctx, s.db, rootID, dir)
 }
 
-// checkFilingRule checks the fields of r that the store can check: the inbox's form, matches set, file_date and
-// covers, and each tag. The templates themselves are checked where they are written.
-func checkFilingRule(r FilingRule) error {
+// checkFilingRule checks the fields of r and returns it with its templates as stored: the inbox's form; matches, rename
+// to and move to as templates (internal/filetemplate), move to without a trailing /; file_date and covers; that the
+// rule uses the date only if it has one; and each tag.
+func checkFilingRule(r FilingRule) (FilingRule, error) {
 	if err := checkRuleDir(r.Inbox); err != nil {
-		return err
+		return FilingRule{}, err
 	}
-	field := func(name, v string) error {
-		return fmt.Errorf("%s %q: %w", name, v, ErrFilingField)
+	field := func(name, v string, err error) (FilingRule, error) {
+		if err != nil {
+			return FilingRule{}, fmt.Errorf("%s %q: %w: %w", name, v, ErrFilingField, err)
+		}
+		return FilingRule{}, fmt.Errorf("%s %q: %w", name, v, ErrFilingField)
 	}
 	switch {
-	case r.Matches == "" || r.Matches == Asked:
-		return field("matches", r.Matches)
 	case r.FileDate != "" && r.FileDate != Asked && r.FileDate != FileDateFromName:
-		return field("file_date", r.FileDate)
+		return field("file_date", r.FileDate, nil)
 	case r.Covers != "" && r.Covers != Asked:
-		return field("covers", r.Covers)
-	case r.MoveTo != "" && r.MoveTo != Asked:
-		if err := checkRuleDir(r.MoveTo); err != nil || r.MoveTo == "" {
-			return field("move to", r.MoveTo)
+		return field("covers", r.Covers, nil)
+	case r.Matches == Asked:
+		return field("matches", r.Matches, nil) // always set, never asked
+	}
+	shape, err := filetemplate.ParseShape(r.Matches)
+	if err != nil {
+		return field("matches", r.Matches, err)
+	}
+	r.Matches = shape.String()
+	if r.FileDate == FileDateFromName && !shape.HasDate() {
+		return field("file_date", r.FileDate, errors.New("matches has no {date} to read it from"))
+	}
+	templates := []struct {
+		name  string
+		v     *string
+		parse func(string, filetemplate.Shape) (filetemplate.Template, error)
+	}{{"rename to", &r.RenameTo, filetemplate.ParseName}, {"move to", &r.MoveTo, filetemplate.ParseDir}}
+	for _, tpl := range templates {
+		if *tpl.v == "" || *tpl.v == Asked {
+			continue
 		}
+		t, err := tpl.parse(*tpl.v, shape)
+		if err != nil {
+			return field(tpl.name, *tpl.v, err)
+		}
+		if t.UsesDate() && !shape.HasDate() && r.FileDate != Asked {
+			return field(tpl.name, *tpl.v, errors.New("the rule has no date: no {date} in matches, and file_date not asked"))
+		}
+		*tpl.v = t.String()
 	}
 	for _, t := range r.Tags {
 		if t.Value == Asked {
 			if !tags.ValidKey(t.Key) || t.Key != strings.ToLower(t.Key) {
-				return field("tags", t.String())
+				return field("tags", t.String(), nil)
 			}
 			continue
 		}
 		p, err := tags.Parse(t.String())
 		if err != nil || p.Key != t.Key {
-			return field("tags", t.String())
+			return field("tags", t.String(), nil)
 		}
 	}
-	return nil
+	return r, nil
 }
 
 // AddFilingRule adds a filing rule with a new random ID and returns it as stored. Its policy, if named, is created
 // with no value if there is none (as a directory rule's is); created says so.
 func (s *Store) AddFilingRule(ctx context.Context, r FilingRule, now time.Time) (FilingRule, bool, error) {
-	if err := checkFilingRule(r); err != nil {
+	r, err := checkFilingRule(r)
+	if err != nil {
 		return FilingRule{}, false, err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)

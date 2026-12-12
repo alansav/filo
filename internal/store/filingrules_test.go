@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/alansav/filo/internal/filetemplate"
 	"github.com/alansav/filo/internal/ruleid"
 )
 
@@ -141,10 +142,10 @@ func (e *reviewEnv) ruleAt(dir, pattern string) Rule {
 	return r
 }
 
-// filingRule is a filing rule in the env's root with every kind of field.
+// filingRule is a filing rule in the env's root with every kind of field, its date asked (so matches needs none).
 func (e *reviewEnv) filingRule(inbox, matches string) FilingRule {
 	return FilingRule{RootID: e.root.ID, Inbox: inbox, Matches: matches, RenameTo: "{YYYY}-{MM}-{DD} Acme Bill.pdf",
-		MoveTo: "received/{YYYY}/{MM}", FileDate: FileDateFromName, Policy: "bills",
+		MoveTo: "received/{YYYY}/{MM}", FileDate: Asked, Policy: "bills",
 		Tags: []FilingTag{{"type", "Bill"}, {"sender", "Acme  Energy"}, {"", "paper"}, {"due", Asked}}}
 }
 
@@ -157,17 +158,21 @@ func (e *reviewEnv) addFilingRule(r FilingRule) FilingRule {
 	return out
 }
 
-// TestAddFilingRule: a rule is stored with each field as given (a tag's value cleaned, as a tag's is), a random ID
-// and its policy, created with no value if new; each field asked, or not set, reads back the same; a field holding
-// what it cannot, a root that is not registered, and a policy name that cannot be one are refused; the rules are
+// TestAddFilingRule: a rule is stored with each field as given (its templates as stored, move to with no trailing /;
+// a tag's value cleaned, as a tag's is), a random ID and its policy, created with no value if new; each field asked,
+// or not set, reads back the same; a field holding what it cannot (a template that is not one, a date used by a rule
+// with none), a root that is not registered, and a policy name that cannot be one are refused; the rules are
 // listed by inbox at and below a directory.
 func TestAddFilingRule(t *testing.T) {
 	e := newReviewEnv(t)
-	r, created, err := e.s.AddFilingRule(e.ctx, e.filingRule("inbox", "Acme Bill {date}.pdf"), policyNow)
+	dated := e.filingRule("inbox", "Acme Bill {date:DD.MM.YYYY}.pdf")
+	dated.FileDate, dated.MoveTo = FileDateFromName, "received/{YYYY}/{MM}/"
+	r, created, err := e.s.AddFilingRule(e.ctx, dated, policyNow)
 	if err != nil || !created {
 		t.Fatalf("AddFilingRule = %+v, %v, %v: want added, its policy created", r, created, err)
 	}
-	if !ruleid.Valid(r.RID) || r.RootPath != e.root.Path || r.Inbox != "inbox" || r.Matches != "Acme Bill {date}.pdf" ||
+	if !ruleid.Valid(r.RID) || r.RootPath != e.root.Path || r.Inbox != "inbox" ||
+		r.Matches != "Acme Bill {date:DD.MM.YYYY}.pdf" ||
 		r.RenameTo != "{YYYY}-{MM}-{DD} Acme Bill.pdf" || r.MoveTo != "received/{YYYY}/{MM}" ||
 		r.FileDate != FileDateFromName || r.Covers != "" || r.Policy != "bills" || r.Disabled {
 		t.Errorf("rule as stored = %+v", r)
@@ -202,10 +207,12 @@ func TestAddFilingRule(t *testing.T) {
 		}
 		return out
 	}
-	if got, want := strings.Join(list(""), ", "), " Scan {1}.pdf, inbox Acme Bill {date}.pdf, inbox/sub a.pdf"; got != want {
+	want := " Scan {1}.pdf, inbox Acme Bill {date:DD.MM.YYYY}.pdf, inbox/sub a.pdf"
+	if got := strings.Join(list(""), ", "); got != want {
 		t.Errorf("FilingRules(root) = %s, want %s", got, want)
 	}
-	if got, want := strings.Join(list("inbox"), ", "), "inbox Acme Bill {date}.pdf, inbox/sub a.pdf"; got != want {
+	want = "inbox Acme Bill {date:DD.MM.YYYY}.pdf, inbox/sub a.pdf"
+	if got := strings.Join(list("inbox"), ", "); got != want {
 		t.Errorf("FilingRules(inbox) = %s, want %s", got, want)
 	}
 
@@ -218,8 +225,14 @@ func TestAddFilingRule(t *testing.T) {
 		{"matches asked", func(r *FilingRule) { r.Matches = Asked }, ErrFilingField},
 		{"a file_date of its own", func(r *FilingRule) { r.FileDate = "2026-01-01" }, ErrFilingField},
 		{"a cover", func(r *FilingRule) { r.Covers = "2026" }, ErrFilingField},
-		{"move to with a ..", func(r *FilingRule) { r.MoveTo = "../out" }, ErrFilingField},
-		{"move to ending in /", func(r *FilingRule) { r.MoveTo = "received/" }, ErrFilingField},
+		{"move to with a ..", func(r *FilingRule) { r.MoveTo = "../out" }, filetemplate.ErrTemplate},
+		{"matches not a template", func(r *FilingRule) { r.Matches = "a {" }, filetemplate.ErrTemplate},
+		{"a date with no format", func(r *FilingRule) { r.Matches = "a {date}" }, filetemplate.ErrTemplate},
+		{"file_date from a name with no date", func(r *FilingRule) { r.FileDate = FileDateFromName }, ErrFilingField},
+		{"the date used, but none", func(r *FilingRule) { r.FileDate = "" }, ErrFilingField},
+		{"rename to with a /", func(r *FilingRule) { r.RenameTo = "a/b.pdf" }, filetemplate.ErrTemplate},
+		{"rename to a part matches lacks", func(r *FilingRule) { r.RenameTo = "{1}.pdf" }, filetemplate.ErrTemplate},
+		{"move to starting with /", func(r *FilingRule) { r.MoveTo = "/received" }, filetemplate.ErrTemplate},
 		{"a tag that is not one", func(r *FilingRule) { r.Tags = []FilingTag{{"type", "a;b"}} }, ErrFilingField},
 		{"a key asked that is not one", func(r *FilingRule) { r.Tags = []FilingTag{{"", Asked}} }, ErrFilingField},
 		{"an inbox not in the register's form", func(r *FilingRule) { r.Inbox = "inbox/" }, ErrRuleDir},

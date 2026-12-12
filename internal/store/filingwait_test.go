@@ -57,10 +57,10 @@ func TestFilingQuestions(t *testing.T) {
 }
 
 // TestDeclineOffer: a declined offer is recorded once per inbox and shape, and listed for its inbox only; an inbox
-// not in the register's form, an empty shape and a root that is not registered are refused.
+// not in the register's form, a shape that is empty or not a template, and a root that is not registered are refused.
 func TestDeclineOffer(t *testing.T) {
 	e := newReviewEnv(t)
-	for _, m := range []string{"Scan {1}.pdf", "Acme {date}.pdf", "Scan {1}.pdf"} {
+	for _, m := range []string{"Scan {1}.pdf", "Acme {date:DD.MM.YYYY}.pdf", "Scan {1}.pdf"} {
 		if err := e.s.DeclineOffer(e.ctx, e.root.ID, "inbox", m, policyNow); err != nil {
 			t.Fatal(err)
 		}
@@ -69,7 +69,7 @@ func TestDeclineOffer(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := e.s.FilingDeclines(e.ctx, e.root.ID, "inbox")
-	if want := []string{"Acme {date}.pdf", "Scan {1}.pdf"}; err != nil || !slices.Equal(got, want) {
+	if want := []string{"Acme {date:DD.MM.YYYY}.pdf", "Scan {1}.pdf"}; err != nil || !slices.Equal(got, want) {
 		t.Errorf("FilingDeclines(inbox) = %q, %v: want %q", got, err, want)
 	}
 	for _, tc := range []struct {
@@ -80,6 +80,7 @@ func TestDeclineOffer(t *testing.T) {
 	}{
 		{"inbox not in the register's form", e.root.ID, "inbox/", "a", ErrRuleDir},
 		{"no shape", e.root.ID, "inbox", "", ErrFilingField},
+		{"a shape that is not a template", e.root.ID, "inbox", "a {date}", ErrFilingField},
 		{"no such root", 99, "inbox", "a", ErrRuleRoot},
 	} {
 		if err := e.s.DeclineOffer(e.ctx, tc.root, tc.inbox, tc.matches, policyNow); !errors.Is(err, tc.want) {

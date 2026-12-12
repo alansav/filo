@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/filetemplate"
 	"github.com/alansav/filo/internal/tags"
 )
 
@@ -127,9 +128,11 @@ func (s *Store) DeclineOffer(ctx context.Context, rootID int64, inbox, matches s
 	if err := checkRuleDir(inbox); err != nil {
 		return err
 	}
-	if matches == "" {
-		return fmt.Errorf("matches %q: %w", matches, ErrFilingField)
+	shape, err := filetemplate.ParseShape(matches)
+	if err != nil {
+		return fmt.Errorf("matches %q: %w: %w", matches, ErrFilingField, err)
 	}
+	matches = shape.String()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
