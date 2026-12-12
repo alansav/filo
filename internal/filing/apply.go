@@ -60,7 +60,7 @@ func (o Outcome) Moved() bool { return o.To != o.From }
 
 // File files f, or settles the questions left about it (f from Plan.Waiting): it moves it if its new place is known
 // and differs, then sets its date, retention and cover, adds its tags, and records it filed with the questions left
-// (or removes those settled). A move refused or not made does nothing else, and is the outcome's NotFiled. The error
+// (or removes those settled, recording it filed again where it is now if that moved it). A move refused or not made does nothing else, and is the outcome's NotFiled. The error
 // is for a cancelled run or a register that could not be written.
 func (fl *Filer) File(ctx context.Context, f *File) (Outcome, error) {
 	o := Outcome{RootPath: f.In.RootPath, From: f.In.Path, To: f.In.Path}
@@ -111,6 +111,13 @@ func (fl *Filer) File(ctx context.Context, f *File) (Outcome, error) {
 	for _, field := range f.waiting {
 		if !slices.Contains(o.Waiting, field) {
 			o.Settled = append(o.Settled, field)
+		}
+	}
+	if o.Moved() {
+		// Filed where it is now, so the next run does not take the move for one made by hand.
+		if err := fl.run.Filed(ctx, f.In.FileID, f.In.RootID, f.Arrived, f.In.Path, f.Rule, nil,
+			fl.now()); err != nil {
+			return o, fmt.Errorf("record %s as filed: %w", f.In.Path, err)
 		}
 	}
 	o.Dropped = f.moved && slices.ContainsFunc(o.Settled, func(field string) bool {

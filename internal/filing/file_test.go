@@ -518,6 +518,34 @@ func TestNameAndDirWaitTogether(t *testing.T) {
 	}
 }
 
+// TestSettledMoveIsFiled: a file moved by an answer to a question waiting is recorded filed where it went, so the
+// next run does not take it for one moved by hand: its questions left still fill its rule, and its rule's files are
+// where they were filed.
+func TestSettledMoveIsFiled(t *testing.T) {
+	e := newFilingEnv(t)
+	e.write("inbox/scan.pdf")
+	e.scan()
+	r := e.rule(store.FilingRule{Matches: "scan.pdf", FileDate: store.Asked, MoveTo: "Bills/{YYYY}",
+		Tags: []store.FilingTag{{Key: "who", Value: store.Asked}}})
+	e.file(e.plan().Files)
+	w := e.plan().Waiting[0]
+	if err := w.Answer(e.ctx, e.s, store.QuestionFileDate, "2026-03-04"); err != nil {
+		t.Fatal(err)
+	}
+	if o := e.file([]*File{w})[0]; o.To != "Bills/2026/scan.pdf" {
+		t.Fatalf("answered: %+v, want it moved to Bills/2026/", o)
+	}
+	p := e.plan()
+	if len(p.Waiting) != 1 || p.Waiting[0].moved {
+		t.Errorf("next run: %d waiting, moved by hand %v; want its tag waiting, not moved by hand", len(p.Waiting),
+			len(p.Waiting) == 1 && p.Waiting[0].moved)
+	}
+	fp, err := e.s.FiledPlaces(e.ctx, e.id, r.RID)
+	if err != nil || len(fp) != 1 || fp[0].Filed != "Bills/2026/scan.pdf" || fp[0].Now != fp[0].Filed {
+		t.Errorf("FiledPlaces = %+v, %v; want filed to Bills/2026/scan.pdf and still there", fp, err)
+	}
+}
+
 // synced marks dir of the env's root as a synced directory this device has joined.
 func (e *filingEnv) synced(dir string) {
 	e.t.Helper()
