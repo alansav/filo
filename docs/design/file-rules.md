@@ -133,6 +133,36 @@ Filing rules
       - retention receipts (no value)
 ```
 
+- **Managing rules** (agreed with the person on 2026-12-12). A rule is named by its ID prefix; a directory rule also
+  still by `--directory` and `--name`. None of these commands asks (nothing on disk changes, and the run's snapshot
+  keeps the register as it was), so none takes `-y`; each result line names the rule by its short ID and its
+  `matches` (or its pattern), `Done   c27 . Acme Energy Bill {date}.pdf . disabled`.
+  - `add --inbox DIR --matches TEMPLATE [FIELDS]` adds a filing rule by hand, checked as an accepted offer is, with
+    a new ID. An inbox's `matches` are unique, compared in any case: a second rule of the same `matches` is refused
+    (`set` changes the first).
+  - The fields, for `add`, `set` and `copy`: `--rename-to TEMPLATE`, `--move-to TEMPLATE`, `--file-date name|?`,
+    `--covers ?`, `--retention POLICY|?` (a new policy is created with no value, as for a directory rule),
+    `--tag KEY:VALUE` or `--tag KEY:?` (repeatable; a bare tag too), and `--untag KEY` (every tag of the key) or
+    `--untag KEY:VALUE`. `-` as a field's value drops it (`--move-to -`). `set` and `copy` also take
+    `--matches TEMPLATE`. The rule as changed is checked as a whole (a `rename to` that uses the date needs
+    `{date}` in `matches` or `file_date ?`).
+  - `set ID [FIELDS]` changes the fields named. On a directory rule only `--retention` is taken. A change is for
+    the files filed from then on: those already filed keep what they got. `set ID` without flags walks the fields
+    (see Editing).
+  - `copy ID --inbox DIR [--matches TEMPLATE] [FIELDS]` adds a copy of a filing rule, with a new ID, to another
+    inbox, or to the same inbox with another `matches`, the fields given changed on the copy. `copy OLD NEW` with
+    two directories stays the directory rules' copy.
+  - `remove ID` removes a rule. For a filing rule, the questions waiting about the files it filed go with it
+    (they fill in its fields), and the result says how many; the files it filed keep what they got; the declined
+    offers stay, as they are the inbox's, not the rule's.
+  - `disable ID` and `enable ID` act on one rule of either kind; `disable --all [DIR]` and `enable --all [DIR]` on
+    every rule at DIR and below (the directory rules there and the filing rules of the inboxes there; every rule
+    without DIR), DIR before or after `--all`, saying how many rules of each kind they changed. A rule already so
+    is not an error: the result says so. An argument that is no rule's ID is refused, saying that `--all DIR` acts
+    on the rules under a directory. A disabled rule's waiting questions stay, not asked while it is disabled, and
+    the waiting line still counts them.
+  - `filo rules` shows a disabled rule with `disabled` on the right, plain: a choice, not something that needs
+    attention, so the heading does not count it.
 - **Editing.** One walk through the fields, for the offer's `e` and for `filo rules set ID` without flags: the
   literal parts of the name are numbered, and Filo asks which change each time; then each field is shown in turn.
   Enter keeps it; a typed template is checked as it is typed; `{2}` copies part 2; `?` makes the field asked; `-`

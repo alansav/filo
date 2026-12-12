@@ -95,7 +95,9 @@ retention: the file becomes a candidate at its date and is deleted only through 
   - No `info`: `--dry-run` and the list cover it.
   - **Rule IDs, `disable` and `enable`** (item 17b, see [File rules](file-rules.md)): every directory rule has a
     shared ID, listed by `filo rules` as its shortest unique prefix of at least 3 characters, and `set`, `remove`,
-    `disable` and `enable` take it in place of `--directory` and `--name` (`filo rules disable 3f9`). A disabled
+    `disable` and `enable` take it in place of `--directory` and `--name` (`filo rules disable 3f9`; `set ID`
+    takes only `--retention`), and `disable --all [DIR]` and `enable --all [DIR]` act on every rule at DIR and
+    below (see [File rules](file-rules.md), "Managing rules"). A disabled
     rule sets no policy and counts as absent when a file's rule is looked for (the next directory up may then
     decide); the files it gave a policy keep it, and `enable` makes it apply again from the next scan.
 - **Directories that change**: a rule stores its root and its directory relative to the root, as files do.
