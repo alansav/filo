@@ -133,7 +133,7 @@ func TestRulesFilingGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, fr := range []store.FilingRule{
-		{Inbox: "inbox", Matches: "Acme Energy Bill {date}.pdf", RenameTo: "{YYYY}-{MM}-{DD} Acme Energy Bill.pdf",
+		{Inbox: "inbox", Matches: "Acme Energy Bill {date:DD.MM.YYYY}.pdf", RenameTo: "{YYYY}-{MM}-{DD} Acme Energy Bill.pdf",
 			MoveTo: "received/{YYYY}/{MM}", FileDate: store.FileDateFromName, Policy: "statements",
 			Tags: []store.FilingTag{{Key: "sender", Value: "Acme Energy"}, {Key: "type", Value: "bill"}}},
 		{Inbox: "inbox", Matches: "Scan {1}.pdf", MoveTo: store.Asked, FileDate: store.Asked, Covers: store.Asked,

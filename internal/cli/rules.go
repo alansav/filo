@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/alansav/filo/internal/filetemplate"
 	"github.com/alansav/filo/internal/locate"
 	"github.com/alansav/filo/internal/ruleid"
 	"github.com/alansav/filo/internal/rules"
@@ -545,7 +546,7 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 			sec.inbox = append(sec.inbox, g)
 			inboxes++
 		}
-		row := view.TableRow{Name: short[x.RID], Cells: []string{x.Matches}, Notes: filingFields(x)}
+		row := view.TableRow{Name: short[x.RID], Cells: []string{shownMatches(x.Matches)}, Notes: filingFields(x)}
 		if x.Policy != "" && x.Policy != store.Asked && x.PolicyValue == "" {
 			row.Attention = "needs a retention"
 			attention++
@@ -606,6 +607,14 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 
 // filingFields words each field of a filing rule that is set, past its matches, as the list shows it under the
 // rule: labelled as in the offer, ? for one asked for each file, the move to with the / of a directory.
+// shownMatches is a rule's matches as shown, its date as {date}; as stored if it is not a template.
+func shownMatches(m string) string {
+	if shape, err := filetemplate.ParseShape(m); err == nil {
+		return shape.Show()
+	}
+	return m
+}
+
 func filingFields(x store.FilingRule) []string {
 	var out []string
 	add := func(label, v string) {
