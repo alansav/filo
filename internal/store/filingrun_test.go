@@ -83,6 +83,13 @@ func TestInboxFiles(t *testing.T) {
 	if root, rel, err := e.s.LastFiled(e.ctx, "none"); err != nil || root != "" || rel != "" {
 		t.Errorf("LastFiled(no such rule) = %q, %q, %v; want none", root, rel, err)
 	}
+	if fp, err := e.s.FiledPlaces(e.ctx, e.root.ID, r.RID); err != nil || len(fp) != 1 ||
+		fp[0] != (FiledPlace{Filed: "inbox/b.pdf", Now: "inbox/b.pdf", SameRoot: true}) {
+		t.Errorf("FiledPlaces = %+v, %v; want b.pdf, filed there and still there", fp, err)
+	}
+	if fp, err := e.s.FiledPlaces(e.ctx, e.root.ID+1, r.RID); err != nil || len(fp) != 1 || fp[0].SameRoot {
+		t.Errorf("FiledPlaces(another root) = %+v, %v; want b.pdf, in another root", fp, err)
+	}
 }
 
 // TestFilingMove: a rename or move filing asks for is checked as filo update's is: the new path's rules, another

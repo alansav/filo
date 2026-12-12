@@ -47,6 +47,30 @@ func (s *Store) LastFiled(ctx context.Context, rid string) (rootPath, rel string
 	return rootPath, rel, nil
 }
 
+// FiledPlace is a file a filing rule filed that is still present: where it was filed to and where it is now, each
+// relative to its root ('/'-separated); SameRoot says whether it is still in the rule's root.
+type FiledPlace struct {
+	Filed, Now string
+	SameRoot   bool
+}
+
+// FiledPlaces returns where each present file the filing rule rid (in root rootID) filed was filed to and is now.
+func (s *Store) FiledPlaces(ctx context.Context, rootID int64, rid string) ([]FiledPlace, error) {
+	out, err := queryAll(ctx, s.db, func(rows *sql.Rows) (FiledPlace, error) {
+		var fp FiledPlace
+		return fp, rows.Scan(&fp.Filed, &fp.Now, &fp.SameRoot)
+	}, `SELECT e.path, p.path, p.root_id = ?
+		FROM events e
+		JOIN files f ON f.id = e.file_id
+		JOIN paths p ON p.file_id = f.id AND p.valid_to_scan IS NULL
+		WHERE e.kind = '`+EventFiled+`' AND e.detail = ? AND f.kind = 'file' AND f.deleted_utc IS NULL
+		ORDER BY e.id`, rootID, rid)
+	if err != nil {
+		return nil, fmt.Errorf("read the files rule %s filed: %w", rid, err)
+	}
+	return out, nil
+}
+
 // InboxFile is a present regular file directly in an inbox, with what filing reads of it.
 type InboxFile struct {
 	FileID       int64
