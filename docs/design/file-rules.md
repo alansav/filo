@@ -307,8 +307,11 @@ Filing rules
     device adds that this one cannot (its inbox has a rule with the same `matches` already, as two devices
     accepting one offer do) is reported, and each keeps its own. A question waiting is a file
     decision of a new kind, `question`, one per field, its value the rule's ID (blank once answered or dropped),
-    finding its file by hash and path as a retention does; answering it on either device clears it on all. A build
-    before this one skips both kinds (an unknown setting key would be reported on every run).
+    finding its file by hash and path as a retention does; answering it on either device clears it on all. Only a
+    question of a rule shared there is written, and one whose rule this device does not have yet waits for it.
+    Removing a rule writes its questions blank, as answering them does. Two devices disagreeing on one clear it
+    when either answered it (the answer given wins); two rules asking it keep this device's question. A build before this one skips both kinds
+    (an unknown setting key would be reported on every run).
   - **Conflicts.** A filing rule with a field in conflict files nothing, and is reported (a removal against an edit
     too): flagged `in conflict` in `filo rules` with the fields, and in `rules apply`'s list of files not filed. The
     field keeps this device's value meanwhile (a rule this device does not have yet takes one of the values). `filo
@@ -327,4 +330,7 @@ Filing rules
     while a rule names it) or asked.
   - `filing_rule_tags`: a rule's tags, each a key and a value (a template), or `?` for a key asked for each file.
   - `filing_questions`: for a file filed with something left to ask, each field waiting, with its rule.
+  - `filing_question_changes`: the history of the questions, as `tag_changes` is the tags': the file, the field,
+    the rule's ID (blank: answered or dropped) and the command (`journal` for another device's applied here), with
+    its publish cursor, so `Publish` writes this device's own to the journal.
   - `filing_declines`: the offers declined in an inbox, by the shape of the name, so they are not offered again.
