@@ -270,18 +270,44 @@ Filing rules
   apply)`: the files a rule matches and the files none does (the oldest of them by the scan that first saw them),
   and the files with a question waiting about them. `rules apply` ends with the same lines. There is no separate
   ageing setting.
-- **A destination moved afterwards.** When the files a rule filed have all moved together from its `move to` to one
-  new place, `rules apply` offers to change the field (y/N). Files gone to different places: nothing is offered.
-  The change is an ordinary edit of the rule.
+- **A destination moved afterwards.** When every file a rule filed that is still present has moved from where it
+  was filed by one change of the start of its directory, `rules apply` offers to change `move to` (y/N), once per
+  rule and run, before filing, so new files go to the new place. The start changed is the template's fixed start
+  (its literal directories before the first part or date), and the parts stay: `Bills/{YYYY}` whose files went from
+  `Bills/2024` and `Bills/2025` to `Archive/Bills/2024` and `Archive/Bills/2025` is offered `Archive/Bills/{YYYY}`.
+  Files gone to different places, or a `move to` with no fixed start: nothing is offered. Only files this device
+  filed count (the `filed` event is its own; a file another device filed arrives here as a move). `N` is not kept:
+  asked again on the next run while the files stay moved. The change is an ordinary edit of the rule, shared as one.
+  A destination outside the inbox's synced directory is not offered (see Sharing).
 - **Sharing** (see [Sharing decisions between devices](sharing.md)). Everything about a rule is shared: the rule,
   each field as a decision of its own, `disable` and `enable`, declined offers, and the questions waiting, for a rule
-  whose inbox and destination are both inside the synced directory. Any other rule stays on its device, flagged in
-  `filo rules`. The filing itself is not journaled: the device moves the file, the sync carries it, and the others
-  pair the move by hash, as a rename by `filo update` travels now. A rule with a field in conflict files nothing
-  (reported); a file still arriving is never filed; two devices filing one file under the same rule make the same
-  move, and a different result is two copies, reported as duplicates. To check once built: Syncthing, with the same
-  move made on two devices before they sync. The upgrade adds the tables and the IDs; a build before this one skips
-  the new journal kinds.
+  whose inbox is inside a synced directory. The filing itself is not journaled: the device moves the file, the sync
+  carries it, and the others pair the move by hash, as a rename by `filo update` travels now.
+  - **Inside stays inside** (agreed with the person 2026-12-12). A rule whose inbox is inside a synced directory may
+    only file inside that synced directory: on the other devices a move out is a delete, and a rule can run
+    unattended. A `move to` whose fixed start (its literal directories before the first part or date) is outside is
+    refused when the rule is added or set, and so is an answer to `move to ?` outside it; `?` and no `move to` are
+    inside. A rule made before its inbox's directory was marked, with a destination outside, files nothing until its
+    `move to` is changed (reported by `rules apply`, flagged in `filo rules`). When the synced directory is the whole
+    root, every destination is inside.
+  - **This device.** A rule whose inbox is outside every synced directory stays on its device. One whose destination
+    is inside a synced directory is marked `this device` in `filo rules` (it files into the synced directory, yet the
+    other devices do not have it); one with both outside is not marked, as a directory rule outside is not.
+  - **In the journal.** A rule's fields, a directory rule's `disabled` and an inbox's declined offers are lines of a
+    new kind, `rule-setting`, with a setting's body and the same replaces: a filing rule's key is its ID and the
+    field (`inbox`, the inbox relative to the synced directory's top, a blank one being the rule's removal; `matches`,
+    `rename to`, `move to`, `file_date`, `covers`, `retention` (a policy, so the policy is shared, or `?`),
+    `disabled`, and one per tag key and folded value); a directory rule's `disabled` is keyed as its rule is, by its
+    directory and pattern; a decline by the inbox and the shape. A device rebuilds a filing rule from all its fields
+    whenever one changes, so two devices changing different fields do not conflict. A question waiting is a file
+    decision of a new kind, `question`, one per field, its value the rule's ID (blank once answered or dropped),
+    finding its file by hash and path as a retention does; answering it on either device clears it on all. A build
+    before this one skips both kinds (an unknown setting key would be reported on every run).
+  - **Conflicts.** A filing rule with a field in conflict files nothing, and is reported (a removal against an edit
+    too); any new decision about that field resolves it. A directory rule's `disabled` in conflict is disabled (no
+    rule: new files stay undated). Two devices filing one file under the same rule make the same move, and a
+    different result is two copies, reported as duplicates. To check once built: Syncthing, with the same move made
+    on two devices before they sync.
 - **Register (schema version 29).**
   - `rules` (the directory rules) gains `rid`, the rule's shared ID, made by the upgrade for every rule, and
     `disabled`.
