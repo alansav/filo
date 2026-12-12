@@ -28,6 +28,8 @@ var (
 	// ErrFilingField means a field holding what it cannot: an empty matches, a file_date other than from the name or
 	// asked, a covers other than asked, or a tag that is not one.
 	ErrFilingField = errors.New("not a value this field of a filing rule can hold")
+	// ErrFilingRuleExists means the inbox has a filing rule with that matches already (in any case).
+	ErrFilingRuleExists = errors.New("the inbox has a filing rule with that matches already")
 	// ErrNoRuleID means no rule of either kind has the ID typed.
 	ErrNoRuleID = next.New("no rule has that ID", next.ListRules, "")
 )
@@ -98,11 +100,8 @@ func readFilingRules(ctx context.Context, q querier, rootID int64, dir string) (
 		return nil, fmt.Errorf("read filing rules: %w", err)
 	}
 	for i := range rs {
-		if rs[i].Tags, err = queryAll(ctx, q, func(rows *sql.Rows) (FilingTag, error) {
-			var t FilingTag
-			return t, rows.Scan(&t.Key, &t.Value)
-		}, `SELECT key, value FROM filing_rule_tags WHERE rule_id = ? ORDER BY key, folded`, rs[i].ID); err != nil {
-			return nil, fmt.Errorf("read filing rule tags: %w", err)
+		if rs[i].Tags, err = readFilingTags(ctx, q, rs[i].ID); err != nil {
+			return nil, err
 		}
 	}
 	return rs, nil
@@ -177,7 +176,8 @@ func checkFilingRule(r FilingRule) (FilingRule, error) {
 }
 
 // AddFilingRule adds a filing rule with a new random ID and returns it as stored. Its policy, if named, is created
-// with no value if there is none (as a directory rule's is); created says so.
+// with no value if there is none (as a directory rule's is); created says so. An inbox's matches are unique, in any
+// case (ErrFilingRuleExists).
 func (s *Store) AddFilingRule(ctx context.Context, r FilingRule, now time.Time) (FilingRule, bool, error) {
 	r, err := checkFilingRule(r)
 	if err != nil {
@@ -191,23 +191,15 @@ func (s *Store) AddFilingRule(ctx context.Context, r FilingRule, now time.Time) 
 	if err := checkRuleRoot(ctx, tx, r.RootID); err != nil {
 		return FilingRule{}, false, err
 	}
-	var policyID sql.NullInt64
-	created := false
-	if r.Policy != "" && r.Policy != Asked {
-		if policyID.Int64, created, err = rulePolicy(ctx, tx, r.Policy, now); err != nil {
-			return FilingRule{}, false, err
-		}
-		policyID.Valid = true
+	if err := checkMatchesFree(ctx, tx, r, 0); err != nil {
+		return FilingRule{}, false, err
 	}
 	rid, err := ruleid.New()
 	if err != nil {
 		return FilingRule{}, false, err
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO filing_rules (rid, root_id, inbox, matches, rename_to, move_to,
-		file_date, covers, policy_id, retention_asked, disabled, added_utc, changed_utc)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, rid, r.RootID, r.Inbox, r.Matches, nullString(r.RenameTo),
-		nullString(r.MoveTo), nullString(r.FileDate), nullString(r.Covers), policyID, r.Policy == Asked, r.Disabled,
-		utc(now), utc(now))
+	res, err := tx.ExecContext(ctx, `INSERT INTO filing_rules (rid, root_id, inbox, matches, disabled, added_utc,
+		changed_utc) VALUES (?, ?, ?, ?, ?, ?, ?)`, rid, r.RootID, r.Inbox, r.Matches, r.Disabled, utc(now), utc(now))
 	if err != nil {
 		return FilingRule{}, false, fmt.Errorf("add filing rule: %w", err)
 	}
@@ -215,29 +207,93 @@ func (s *Store) AddFilingRule(ctx context.Context, r FilingRule, now time.Time) 
 	if err != nil {
 		return FilingRule{}, false, err
 	}
+	created, err := writeFilingFields(ctx, tx, id, r, now)
+	if err != nil {
+		return FilingRule{}, false, fmt.Errorf("add filing rule: %w", err)
+	}
+	out, err := readFilingRule(ctx, tx, id)
+	if err != nil {
+		return FilingRule{}, false, err
+	}
+	return out, created, s.commit(tx)
+}
+
+// checkMatchesFree refuses r if another rule of its inbox (not the rule with row self) has its matches, in any case.
+func checkMatchesFree(ctx context.Context, tx *sql.Tx, r FilingRule, self int64) error {
+	others, err := queryAll(ctx, tx, func(rows *sql.Rows) (string, error) {
+		var m string
+		return m, rows.Scan(&m)
+	}, `SELECT matches FROM filing_rules WHERE root_id = ? AND inbox = ? AND id != ?`, r.RootID, r.Inbox, self)
+	if err != nil {
+		return fmt.Errorf("read filing rules: %w", err)
+	}
+	if slices.ContainsFunc(others, func(m string) bool { return strings.EqualFold(m, r.Matches) }) {
+		return fmt.Errorf("%s in %s: %w", r.Matches, dirName(r.Inbox), ErrFilingRuleExists)
+	}
+	return nil
+}
+
+// writeFilingFields writes the fields of r, checked, to the filing rule with row id in tx, its tags replacing those
+// it had, and stamps it changed. Its policy, if named, is created with no value if there is none; created says so.
+func writeFilingFields(ctx context.Context, tx *sql.Tx, id int64, r FilingRule, now time.Time) (bool, error) {
+	var policyID sql.NullInt64
+	created := false
+	if r.Policy != "" && r.Policy != Asked {
+		var err error
+		if policyID.Int64, created, err = rulePolicy(ctx, tx, r.Policy, now); err != nil {
+			return false, err
+		}
+		policyID.Valid = true
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE filing_rules SET matches = ?, rename_to = ?, move_to = ?, file_date = ?,
+		covers = ?, policy_id = ?, retention_asked = ?, changed_utc = ? WHERE id = ?`, r.Matches,
+		nullString(r.RenameTo), nullString(r.MoveTo), nullString(r.FileDate), nullString(r.Covers), policyID,
+		r.Policy == Asked, utc(now), id); err != nil {
+		return false, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM filing_rule_tags WHERE rule_id = ?`, id); err != nil {
+		return false, err
+	}
 	for _, t := range r.Tags {
 		value, folded := t.Value, Asked
 		if value != Asked {
-			p, _ := tags.Parse(t.String()) // checked above
+			p, _ := tags.Parse(t.String()) // checked by checkFilingRule
 			value, folded = p.Value, tags.Fold(p.Value)
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO filing_rule_tags (rule_id, key, value, folded)
 			VALUES (?, ?, ?, ?)`, id, t.Key, value, folded); err != nil {
-			return FilingRule{}, false, fmt.Errorf("add filing rule: %w", err)
+			return false, err
 		}
 	}
-	rs, err := queryAll(ctx, tx, scanFilingRule, filingRulesQuery+` WHERE fr.id = ?`, id)
-	if err != nil || len(rs) != 1 {
-		return FilingRule{}, false, fmt.Errorf("read filing rule: %w", err)
+	return created, nil
+}
+
+// readFilingRule reads the filing rule with row id, with its tags, through q (ErrNoRuleID if there is none).
+func readFilingRule(ctx context.Context, q querier, id int64) (FilingRule, error) {
+	rs, err := queryAll(ctx, q, scanFilingRule, filingRulesQuery+` WHERE fr.id = ?`, id)
+	if err != nil {
+		return FilingRule{}, fmt.Errorf("read filing rule: %w", err)
+	}
+	if len(rs) == 0 {
+		return FilingRule{}, ErrNoRuleID
 	}
 	out := rs[0]
-	if out.Tags, err = queryAll(ctx, tx, func(rows *sql.Rows) (FilingTag, error) {
+	if out.Tags, err = readFilingTags(ctx, q, id); err != nil {
+		return FilingRule{}, err
+	}
+	return out, nil
+}
+
+// readFilingTags reads the tags of the filing rule with row id, in the order key, then folded value.
+func readFilingTags(ctx context.Context, q querier, id int64) ([]FilingTag, error) {
+	ts, err := queryAll(ctx, q, func(rows *sql.Rows) (FilingTag, error) {
 		var t FilingTag
 		return t, rows.Scan(&t.Key, &t.Value)
-	}, `SELECT key, value FROM filing_rule_tags WHERE rule_id = ? ORDER BY key, folded`, id); err != nil {
-		return FilingRule{}, false, fmt.Errorf("read filing rule tags: %w", err)
+	}, `SELECT key, value FROM filing_rule_tags WHERE rule_id = ? ORDER BY key, folded`, id)
+	if err != nil {
+		return nil, fmt.Errorf("read filing rule tags: %w", err)
 	}
-	return out, created, s.commit(tx)
+	return ts, nil
 }
 
 // RuleKind is which kind of rule a RuleRef names.
