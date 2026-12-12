@@ -8,7 +8,8 @@ Filo does today is in `design.md` and the subject files under `design/`; how it 
 stays here while it is discussed and designed. When work on it starts, its design moves into its subject's file under
 `design/` (the first commit of its branch); when it is complete, nothing of it is left here. Items keep their numbers,
 so gaps in the numbering are work already done, or ideas rejected (see Rejected, at the end: 14 is deleting to the
-trash; 6 and 20 were rejected in the review of 2026-12-01). Last updated: 2026-12-06.
+trash; 6 and 20 were rejected in the review of 2026-12-01; 17a in 17b's design, 2026-12-12). Last updated:
+2026-12-12.
 
 ## Contents
 
@@ -22,8 +23,6 @@ Kept in step with the headings: an item added, renamed or removed changes its li
   - [New features](#new-features)
     - [10. A summary for scheduled scans (V3, C2)](#10-a-summary-for-scheduled-scans-v3-c2)
     - [28. Setting up scheduled scans (V5, C2)](#28-setting-up-scheduled-scans-v5-c2)
-    - [17a. Suggested directory rules (V3, C5)](#17a-suggested-directory-rules-v3-c5)
-    - [17b. File rules (V6, C5)](#17b-file-rules-v6-c5)
     - [60. Expected files (V5, C3)](#60-expected-files-v5-c3)
     - [18b. Project notes and packages, notes and tasks (V5, C9)](#18b-project-notes-and-packages-notes-and-tasks-v5-c9)
     - [21. Script mode (V4, C7)](#21-script-mode-v4-c7)
@@ -46,6 +45,7 @@ Kept in step with the headings: an item added, renamed or removed changes its li
     - [13. Removing empty directories (V5, C4)](#13-removing-empty-directories-v5-c4)
     - [23. All of a scan's events (V3, C2)](#23-all-of-a-scans-events-v3-c2)
     - [24. A root's last whole scan (V3, C1)](#24-a-roots-last-whole-scan-v3-c1)
+    - [63. Moving across roots and filesystems (V3, C3)](#63-moving-across-roots-and-filesystems-v3-c3)
     - [Later a. `filo find`, the query view (V6, C3)](#later-a-filo-find-the-query-view-v6-c3)
   - [Bugs](#bugs)
   - [Documentation](#documentation)
@@ -98,7 +98,7 @@ a working session with the export's `link` column (item 29) first, to see what c
 - **Parked until after that session:** notes on each key (a tagging guide shown in `filo tags`, shared through the
   journal), and a warning, never a refusal, when `update` or `tag` brings in a key no file has yet, listing the keys
   in use (about C3). Checks for near-duplicate values and closed lists of values rank lower: the doubts are about
-  keys. To judge again once 17b is built (2026-12-10): rules that pre-fill tags should settle most of the key
+  keys. To judge again now that 17b is built (noted 2026-12-10): rules that pre-fill tags should settle most of the key
   choices, so the warning may not be needed.
 
 ## Next three
@@ -108,15 +108,15 @@ of the queue, and each feature built changes what is left), so the roadmap holds
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
 Picked on 2026-12-10: 62 (scheduled checks, one Go version, the dispose question; done 2026-12-11), then 17b
-(file rules), then 28 (setting up scheduled scans, a design discussion first, which may reshape it). After these
-three, the next two: 61 (pruning old exports), then 35 (forgetting deleted files).
+(file rules, done 2026-12-12), then 28 (setting up scheduled scans, a design discussion first,
+which may reshape it). After these three, the next two: 61 (pruning old exports), then 35 (forgetting deleted files).
 
 Agreed in the review of 2026-12-06, not done yet (a change of its own): group the items by goal, the problem they
 solve, with the kind (feature, improvement, bug, docs, development) as a tag, since grouping by kind did not help pick
 the next three. Next three becomes a short numbered list, one line each with V and C (its reasoning moves to
 Direction); a "Quick wins" line lists items of V5 or more and C3 or less; the contents list keeps only the group
 headings; the Later items are numbered. A first guess at the groups, to go over one at a time:
-- **Getting through the files, the initial import:** 5a, 17b, 17a, 16, 13, 27b, 15.
+- **Getting through the files, the initial import:** 5a, 16, 13, 27b, 15.
 - **Trusting the files are intact:** 7a, 7b, 7c, 8, 54.
 - **Running without the person:** 10, 28, 60, Later e.
 - **Finding things:** Later a, 18b.
@@ -143,41 +143,6 @@ Perhaps with it, a finer split of exit codes.
 tested. Filo could print the unit files ready to install (`Persistent=true`, low CPU and I/O priority); by the
 direction above it does not install them itself.
 Several items lean on regular scans: 10, 27a, 9.
-
-#### 17a. Suggested directory rules (V3, C5)
-Point out directories where most files already share one policy and offer the `filo rules add` that would cover the
-rest. A suggestion only, never applied on its own. Worth less since records are filed by date
-(`00-records/YYYY/MM/`), where a directory no longer says what kind of file it holds.
-
-#### 17b. File rules (V6, C5)
-Rules on file names rather than directories: a rule matches a name pattern (`AcmeEnergy-*-YYYYMMDD.pdf` in
-`00-inbox`) and pre-fills the export with what it proposes: the `name` (`YYYY-MM-DD Acme Energy Bill Period.pdf`),
-the `directory` (`00-records/YYYY/MM`), the `file_date`, the retention and tags (also from the deferred improvements:
-rules that tag by name pattern, `*Acme Energy*` gives `sender:Acme Energy`). Nothing moves before the person has seen
-it: they read the CSV, correct it, and `filo update` lists every rename and move and asks, as today. Absorbs 34
-(received documents, from 2026-11-19), whose convention it serves:
-- **Inbox.** One directory where everything received lands. Each file is renamed `YYYY-MM-DD sender
-  description.ext` and filed. `file_date` is already read from a date in a name, and directory rules already match
-  name globs at any depth.
-- **Archive.** `received/YYYY/MM/` (now `00-records/YYYY/MM/`), the directory chosen from the date in the name when
-  the file is filed and never changed afterwards, so paths stay stable. A name with no date is not filed and stays
-  in the inbox.
-- **Inbox ageing.** A report line for files in the inbox longer than N days, from `first_seen_scan`, so the inbox
-  does not become a new pile. Needs a root setting that marks a directory as an inbox.
-- **Default and required attributes** (added 2026-12-01; builds on the tag key definitions, `design/tags.md`). A rule
-  names `key:value` tags with a default value (`sender:Acme Energy`), pre-filled in the export for the person to
-  correct, or keys a file must have (`period_from`, `period_to`). A missing required value is a reminder, never a
-  blocker, as "new, needs a date" is: the report counts the files that lack one ("12 files need `period_from`"), the
-  export shows each row's missing keys, and `filo update` refuses a row that clears one. No prompting file by file: the
-  CSV stays where the work is done. Directory rules could carry the same (`club-secretary/` gives `custodian:club`), one
-  mechanism for both.
-- **A rule learned from an update** (raised by the person, 2026-12-09). Rather than writing the pattern by hand, the
-  person files one file through the CSV and Filo offers the rule it shows: `acme_statement-1234567-20261130` renamed
-  to `2026-11-30 Acme Bank Statement for Nov 2026`, with `file_date` 2026-11-30, covers 2026-11,
-  `issuer:Acme;type:Statement` and its directory, gives `acme_statement-1234567-YYYYMMDD` and a name, covers and
-  directory built from the date. Next month's `acme_statement-1234567-20261231` then arrives pre-filled. Offered and
-  confirmed, never made on its own (never guess). Working out which parts of the new name come from the date
-  (`Nov 2026`, `2026-11`) is the hard part; it may raise this item to about C6–7.
 
 #### 60. Expected files (V5, C3)
 Raised by the person on 2026-12-09; builds on 17b. A file rule for something that arrives on a schedule (a monthly
@@ -285,7 +250,8 @@ weak signal (the backup may not have run, may have failed, or may predate the cu
 Borg's listing options to be checked against its documentation) against the register, giving each file a "last seen
 in a backup" date. It may only ever add warnings to `filo dispose` ("in no backup"), never make deleting easier.
 Open: reading Borg directly or through Vorta's settings, the cost of listing a large archive, the repository
-passphrase, and that Borg runs on another machine.
+passphrase, and that Borg runs on another machine. Also (from 17b's design, 2026-12-11): a rule that copies a file
+to an archive instead of moving it.
 
 #### Later c. A UI in place of the CSV (V8, C10)
 Including viewing and editing the register in place. Everything hangs off the stable file ID, so none of it needs the
@@ -332,6 +298,13 @@ Perhaps `filo report --scan N`.
 #### 24. A root's last whole scan (V3, C1)
 `filo roots` and the report show the last scan, which may have been partial (one directory), so a root can look
 recently checked when most of it was not. Showing the last whole-root scan as well needs one store query.
+
+#### 63. Moving across roots and filesystems (V3, C3)
+`filo update` and filing (17b) move a file only within its root, which today means one filesystem, so a move is a
+rename. Lifting the root limit: on the same filesystem still a rename; on another one, copy, flush, verify the hash,
+delete the original only if it is unchanged, and record the move in the register. Two limits kept apart: the
+filesystem decides how a move is done, the root what Filo may touch. Raised in 17b's design (2026-12-11); not needed
+by the person's layout now.
 
 #### Later a. `filo find`, the query view (V6, C3)
 Viewing the register: `filo find [DIR] [--name GLOB] [--larger SIZE] [--smaller SIZE] [--modified-before DATE]
@@ -384,6 +357,10 @@ releases and checks are Linux only until this is done (see `design/releases.md`)
 ## Deferred improvements
 
 Smaller improvements to what exists, noted while it was built. Not prioritised.
+
+- **A part of a filing rule with its separators as spaces (from 17b):** a part copies its text as it is in the
+  name, so `British-Gas` gives `sender:British-Gas`; a way to write it with spaces (`{issuer: }`, for example) in
+  `rename to`, `move to` and the tags. Left out of 17b (the person, 2026-12-12).
 
 - **Sharing decisions (from 9):** devices on different Filo versions sharing a synced directory (raised by the
   person, 2026-11-28): a line of a kind an older build does not know is kept but skipped, and nothing applies it
@@ -472,3 +449,7 @@ contradicts one of them is a discussion when the roadmap is reviewed.
 - **`filo export --needing-retention`** (item 5b, rejected 2026-12-10): a full export is the reference while working
   through it: the tags a similar file was given are looked up in the other rows, and Calc auto-fills from them as one
   types. An export of only the files still to do would lose that, and the spreadsheet already filters.
+- **Suggested directory rules** (item 17a, rejected 2026-12-12, in 17b's design): pointing out directories where
+  most files share one policy and offering the `filo rules add` for the rest. File rules (17b) carry the retention
+  of everything filed from an inbox, and directories filed by date (`00-records/YYYY/MM/`) say nothing about what
+  kind of file they hold; old trees not yet filed go through the CSV in the initial import.

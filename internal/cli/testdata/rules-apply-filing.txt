@@ -1,0 +1,63 @@
+$ filo rules apply --dry-run
+Filing rules   0 offers . <root>
+
+Filing   2 files to file
+
+[1/2]  inbox/Acme Energy Bill 05.11.2026.pdf . rule <id>
+    to         received/2026/11/2026-11-05 Acme Energy Bill.pdf
+    file_date  2026-11-05
+    retention  statements (7y)
+    tags       sender:Acme Energy, type:bill
+
+[2/2]  inbox/statement.pdf . rule <id>
+    asks   rename to
+    waits  move to
+
+Not filed: rename them, or change the rule (filo rules)
+  [!] inbox/Acme Energy Bill 31.02.2026.pdf: the date in the name is not a date
+
+Dry run: nothing changed. Each file would be asked about, then filed if you say so.
+
+$ filo rules apply -y
+Filing rules   0 offers . <root>
+
+Filing   2 files to file
+
+[1/2]  inbox/Acme Energy Bill 05.11.2026.pdf . rule <id>
+    to         received/2026/11/2026-11-05 Acme Energy Bill.pdf
+    file_date  2026-11-05
+    retention  statements (7y)
+    tags       sender:Acme Energy, type:bill
+        [ok] filed as received/2026/11/2026-11-05 Acme Energy Bill.pdf
+
+[2/2]  inbox/statement.pdf . rule <id>
+    asks   rename to
+    waits  move to
+        - waiting: rename to, move to
+
+Not filed: rename them, or change the rule (filo rules)
+  [!] inbox/Acme Energy Bill 31.02.2026.pdf: the date in the name is not a date
+
+Done   1 file filed . 1 waiting for an answer
+
+  [!] inbox/: 1 that cannot be filed, the oldest under a day; 1 waiting for an answer
+
+$ filo rules apply 
+Filing rules   0 offers . <root>
+
+Filing                                                          0 files to file
+
+Not filed: rename them, or change the rule (filo rules)
+  [!] inbox/Acme Energy Bill 31.02.2026.pdf: the date in the name is not a date
+
+Questions                                          1 file waiting for an answer
+
+[1/1]  inbox/statement.pdf . rule <id>
+    asks   rename to
+    waits  move to
+        rename to: the new name (Enter leaves it waiting)  >         [ok] filed as statements/st-3.pdf
+
+Done   1 file settled
+
+  [!] inbox/: 1 that cannot be filed, the oldest under a day
+

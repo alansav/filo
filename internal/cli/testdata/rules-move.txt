@@ -1,10 +1,10 @@
 $ filo rules 
 Rules   2 . 2 directories . 3 need attention . <root>
 
-  bank                                              [!] no such directory
-    *Statement*   statements   7y         3 files
-  bank/2024                                         [!] no such directory
-    *             tax          no value   0 files   [!] needs a retention
+  bank                                                    [!] no such directory
+    d70   *Statement*   statements   7y         3 files
+  bank/2024                                               [!] no such directory
+    fd3   *             tax          no value   0 files   [!] needs a retention
 
 Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove --directory DIR [--name PATTERN]
 
@@ -30,20 +30,20 @@ Next: filo retention set tax VALUE
 $ filo rules move <root>/banking <root>/personal
 [!] personal has rules already
   personal/home
-    *.pdf   bills
+    8c8   *.pdf   bills
 filo: personal: 1 rule at or below it already: remove it first, or add the rules by hand
 
 $ filo rules 
 Rules   4 . 4 directories . 3 need attention . <root>
 
   banking
-    *Statement*   statements   7y         4 files
+    d70   *Statement*   statements   7y         4 files
   banking/2024
-    *             tax          no value   0 files   [!] needs a retention
+    fd3   *             tax          no value   0 files   [!] needs a retention
   banking/2025
-    *             tax          no value    1 file   [!] needs a retention
+    d74   *             tax          no value    1 file   [!] needs a retention
   personal/home
-    *.pdf         bills        no value    1 file   [!] needs a retention
+    8c8   *.pdf         bills        no value    1 file   [!] needs a retention
 
 Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove --directory DIR [--name PATTERN]
 

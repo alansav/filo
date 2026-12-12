@@ -52,11 +52,14 @@ var overview = struct {
 			{Name: "triggers rename|remove NAME …",
 				Text: "rename a trigger or merge it into another, or remove it from its files, after asking"},
 			{Name: "triggers info NAME", Text: "show a trigger and list its files"},
-			{Name: "rules [DIR]", Text: "list the directory rules, at DIR and below"},
+			{Name: "rules [DIR]", Text: "list the directory rules and the filing rules, at DIR and below"},
 			{Name: "rules add --directory DIR [--name PATTERN] --retention POLICY",
 				Text: "give POLICY to the files under DIR with no retention, now and as they arrive"},
-			{Name: "rules set|remove --directory DIR …", Text: "change the policy a rule gives new files, or remove it"},
+			{Name: "rules add --directory DIR --matches TEMPLATE …", Text: "file the files arriving in DIR by a rule"},
+			{Name: "rules set|remove ID …", Text: "change a rule (for new files), or remove it"},
+			{Name: "rules disable|enable ID|--all …", Text: "stop a rule, or rules, from acting, or start again"},
 			{Name: "rules move|copy OLD NEW", Text: "move or copy the rules at OLD and below it to NEW"},
+			{Name: "rules apply [DIR]", Text: "learn filing rules, and file the files waiting in the inboxes"},
 			{Name: "dispose [DIR] [-y]", Text: "dispose of the files whose retention has run out, after asking"},
 		}},
 		{"Duplicates", []view.Term{
@@ -751,10 +754,25 @@ var commandHelps = map[string]commandHelp{
 		usage: []string{
 			"filo rules [DIR]",
 			"filo rules add --directory DIR [--name PATTERN] --retention POLICY [--dry-run]",
+			"filo rules add --directory DIR --matches TEMPLATE [--rename-to TEMPLATE]",
+			"          [--move-to TEMPLATE] [--file-date VALUE] [--covers VALUE]",
+			"          [--retention POLICY] [--tag TAG]...",
+			"filo rules set ID [--matches TEMPLATE] [--rename-to TEMPLATE]",
+			"          [--move-to TEMPLATE] [--file-date VALUE] [--covers VALUE]",
+			"          [--retention POLICY] [--tag TAG]... [--untag TAG]...",
 			"filo rules set --directory DIR [--name PATTERN] --retention POLICY",
+			"filo rules remove ID",
 			"filo rules remove --directory DIR [--name PATTERN]",
+			"filo rules disable ID",
+			"filo rules disable --all [DIR]",
+			"filo rules enable ID",
+			"filo rules enable --all [DIR]",
 			"filo rules move OLD NEW [--dry-run]",
 			"filo rules copy OLD NEW [--dry-run]",
+			"filo rules copy ID --directory DIR [--matches TEMPLATE] [--rename-to TEMPLATE]",
+			"          [--move-to TEMPLATE] [--file-date VALUE] [--covers VALUE]",
+			"          [--retention POLICY] [--tag TAG]... [--untag TAG]...",
+			"filo rules apply [DIR] [-y] [--dry-run]",
 		},
 		before: []string{
 			"A rule names a policy (--retention) for the files under a directory (--directory), at any depth, or " +
@@ -770,24 +788,65 @@ var commandHelps = map[string]commandHelp{
 				"flags a directory that is gone and a policy with no value. add adds a rule and sets the policy of " +
 				"the files it decides now, and says how many; a policy that does not exist is created with no value. set changes the " +
 				"policy a rule gives from now on: the files it set one on keep theirs. remove removes a rule: the " +
-				"files it set a policy on keep it. set and remove name the rule by its directory and its pattern " +
-				"exactly as the rule has it.",
+				"files it set a policy on keep it. set and remove name the rule by its ID (as filo rules lists it, " +
+				"or more of it), or by its directory and its pattern exactly as the rule has it.",
 			"move puts the rules at OLD and the directories below it in the same places under NEW (bank/2024 " +
 				"goes to banking/2024), as after renaming a directory; copy does the same and keeps them at OLD " +
 				"(copy bank/2024 bank/2025 for a new year). Both set the policy of the files under NEW they now " +
 				"decide, as add does. Rules are never merged: both are refused if NEW or a directory below it has " +
 				"rules already. NEW may be in another root.",
+			"A filing rule files the files that arrive in a directory, its inbox. apply learns them from how you " +
+				"filed the files that arrived in a directory earlier (moved or renamed them), and offers each, " +
+				"one at a time: accept it, open the latest file it was learned from, or decline it (Enter), so it " +
+				"is not offered again. A name with a date (the file's file_date) is offered from one file, one " +
+				"without from two of the same name. Each field shows what the files had in common: ? where they " +
+				"differ, asked for each file. With DIR, only the inboxes at DIR or below it.",
+			"Then apply files each file waiting in an inbox that one rule matches, one at a time: it shows where " +
+				"the file goes and what it gets, asks each ? field (Enter leaves it waiting), then asks whether to " +
+				"file it (Enter leaves it in the inbox, asked again next time). A date, retention or cover the file " +
+				"has already is kept. Last it asks the questions left about files filed before, wherever they " +
+				"are now. A file is filed once; a file no rule matches stays where it is.",
+			"add with --matches adds a filing rule by hand, for the directory its files arrive in. matches is the shape of the names it files: literal text " +
+				"(in any case), {date} written as its format ({date:DD.MM.YYYY}), and named parts that change " +
+				"each time: {issuer} a word, {issuer...} any text. rename to, move to (a directory relative to the " +
+				"root) and a tag's value use {YYYY}, {MM}, {DD} and the like, and {issuer}. --file-date is name (from the date in the name) or ?, --covers only " +
+				"?, --retention a policy or ?; ? asks for each file, and - drops a field. --tag KEY:? asks for the " +
+				"key's value. set ID changes the fields given, for the files filed from then on, or with none walks " +
+				"each field in a terminal (as e does at an offer); an inbox's matches " +
+				"are its own. copy ID adds a copy of a filing rule to an inbox, with the fields given changed. " +
+				"remove ID removes it, and the questions waiting about the files it filed. A filing rule whose " +
+				"inbox is in a synced directory is shared with the devices there; one they changed otherwise while " +
+				"out of contact is in conflict and files nothing until set ID (with or without a change) writes it " +
+				"as this device has it, or remove ID removes it.",
+			"disable stops a rule acting, enable starts it again; either keeps its fields, and what it did. A " +
+				"disabled directory rule counts as absent (a directory above may decide); a disabled filing rule " +
+				"offers and files nothing. --all acts on every rule at DIR and below, or every rule.",
 		},
 		flags: []view.Term{
-			{Name: "--directory DIR", Text: "add, set and remove: the rule's directory, a root or inside one"},
+			{Name: "--directory DIR", Text: "add, set and remove: the rule's directory, a root or inside one; " +
+				"add and copy ID of a filing rule: the directory its files arrive in"},
 			{Name: "--name PATTERN", Text: "add, set and remove: the rule's pattern on file names (default *)"},
-			{Name: "--retention POLICY", Text: "add and set: the policy the rule gives"},
-			{Name: "--dry-run", Text: "add, move and copy: show the files they would set a policy on, and change nothing"},
+			{Name: "--retention POLICY", Text: "add, set and copy ID: the policy the rule gives (a filing rule: or ?, " +
+				"or - to drop it)"},
+			{Name: "--matches TEMPLATE", Text: "add, set ID and copy ID: the shape of the names a filing rule files"},
+			{Name: "--rename-to TEMPLATE", Text: "the new name of a file it files (? asks, - drops)"},
+			{Name: "--move-to TEMPLATE", Text: "the directory it moves a file to, relative to the root (? asks, - drops)"},
+			{Name: "--file-date VALUE", Text: "name: from the date in the name; ? asks; - drops"},
+			{Name: "--covers VALUE", Text: "?: asked for each file; - drops"},
+			{Name: "--tag TAG", Text: "a tag the filing rule gives (KEY:? asks for the key's value); repeatable"},
+			{Name: "--untag TAG", Text: "set ID and copy ID: a tag to take off the rule (KEY: every one of the key); " +
+				"repeatable"},
+			{Name: "--all", Text: "disable and enable: every rule at DIR and below, or every rule"},
+			{Name: "--dry-run", Text: "add, move and copy: show the files they would set a policy on, and change nothing; " +
+				"apply: show the offers and the files to file, and ask nothing"},
+			{Name: "-y, --yes", Text: "apply: ask nothing; an offer is accepted only when asked, so none is; each file " +
+				"is filed as far as its rule says, the ? fields left waiting"},
 		},
 		after: []string{
 			"Every scan applies the rules to the files it sees with no retention, and says what they did; filo " +
 				"report counts the files with a policy set by rules.",
-			"Nothing is asked: a rule only sets a retention. Nothing is deleted except by filo dispose, which asks.",
+			"Only apply asks: a directory rule only sets a retention. apply moves or renames a file only to file " +
+				"it, within its root, never over another. Nothing is deleted except by filo dispose, which asks.",
 		},
 	},
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/alansav/filo/internal/device"
 	"github.com/alansav/filo/internal/journal"
 	"github.com/alansav/filo/internal/retention"
+	"github.com/alansav/filo/internal/ruleid"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tags"
 )
@@ -21,6 +22,7 @@ const (
 	KindTag       = "tag"       // one tag on a file, added or removed
 	KindTrigger   = "trigger"   // a file's trigger cell: NAME or PERIOD after NAME ("": none)
 	KindCovers    = "covers"    // the dates a file covers, in their shortest spelling ("": none)
+	KindQuestion  = "question"  // a question waiting about a file: the rule's shared ID ("": answered or dropped)
 )
 
 // coversVersion is the journal format a covers line is written in, and at least the one it must be read in: a build
@@ -43,6 +45,8 @@ const (
 	keyTrigger   = "trigger"
 	keyCovers    = "covers"
 	keyTagPrefix = "tag:"
+	// keyQuestionPrefix and the field (as the register spells it: store.QuestionCovers, "tag:due") is a question's.
+	keyQuestionPrefix = "question:"
 )
 
 // Ref names a line in a journal: a decision a new one replaces.
@@ -62,13 +66,14 @@ type FileBody struct {
 	Replaces []Ref  `json:"replaces"`
 	Value    string `json:"value"`
 	Tag      string `json:"tag,omitempty"`
-	What     string `json:"what,omitempty"` // a fact line: place or deleted
+	What     string `json:"what,omitempty"`  // a fact line: place or deleted
+	Field    string `json:"field,omitempty"` // a question line: the field waiting
 }
 
 // IsFileKind reports whether a line of kind is a file decision.
 func IsFileKind(kind string) bool {
 	return kind == KindDate || kind == KindRetention || kind == KindTag || kind == KindFact || kind == KindTrigger ||
-		kind == KindCovers
+		kind == KindCovers || kind == KindQuestion
 }
 
 // tagKey is the key a tag's decisions share: its key and folded value, so one tag in any case is one thing decided.
@@ -142,6 +147,14 @@ func readDecision(id int64, l journal.Line) (store.Decision, []store.LineRef, er
 		default:
 			return store.Decision{}, nil, errors.New("not a fact")
 		}
+	case KindQuestion:
+		if !store.ValidQuestionField(b.Field) {
+			return store.Decision{}, nil, fmt.Errorf("not a field a question waits on: %q", b.Field)
+		}
+		if b.Value != "" && !ruleid.Valid(b.Value) {
+			return store.Decision{}, nil, fmt.Errorf("not a rule's shared ID: %q", b.Value)
+		}
+		d.Key = keyQuestionPrefix + b.Field
 	case KindTag:
 		t, err := tags.Parse(b.Tag)
 		if err != nil {
@@ -177,7 +190,8 @@ func validHash(s string) bool {
 // for a date or a retention, none wins (the file then needs a decision, and is never deletable), unless the file's
 // cover gives no date an end, then the latest keep until, forever latest of all; for a trigger cell, none wins (the file falls back to its retention, never sooner),
 // then the latest end, a waiting trigger's latest of all; for a cover, the one that ends latest, an open end latest
-// of all, and any cover wins over none (docs/design/covers.md, Sharing); for a tag, added wins over removed.
+// of all, and any cover wins over none (docs/design/covers.md, Sharing); for a tag, added wins over removed; for a
+// question, answered wins over waiting (docs/design/file-rules.md, Sharing), and of two rules the first.
 // keepUntil works a date, a retention or a trigger cell out to the date the file would be kept until ("" when it
 // cannot be: then none wins too).
 func effective(key string, ds []store.Decision, keepUntil func(key, value string) string) (string, bool) {
@@ -193,6 +207,14 @@ func effective(key string, ds []store.Decision, keepUntil func(key, value string
 	}
 	if !conflict {
 		return ds[0].Value, false
+	}
+	if strings.HasPrefix(key, keyQuestionPrefix) {
+		for _, d := range ds {
+			if d.Value == "" {
+				return "", true
+			}
+		}
+		return ds[0].Value, true
 	}
 	if key == keyCovers {
 		best, bestTo := "", ""

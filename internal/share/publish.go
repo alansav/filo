@@ -58,7 +58,7 @@ func Publish(ctx context.Context, s *store.Store, now time.Time) ([]next.Reason,
 		dc[sd.ID] = c
 		low.Reviews, low.TagChanges = min(low.Reviews, c.Reviews), min(low.TagChanges, c.TagChanges)
 		low.PolicyChanges, low.Events = min(low.PolicyChanges, c.PolicyChanges), min(low.Events, c.Events)
-		low.TriggerChanges = min(low.TriggerChanges, c.TriggerChanges)
+		low.TriggerChanges, low.Questions = min(low.TriggerChanges, c.TriggerChanges), min(low.Questions, c.Questions)
 	}
 	reviews, err := s.ReviewsSince(ctx, low.Reviews)
 	if err != nil {
@@ -76,11 +76,18 @@ func Publish(ctx context.Context, s *store.Store, now time.Time) ([]next.Reason,
 	if err != nil {
 		return nil, err
 	}
+	questionEvs, err := s.QuestionChangesSince(ctx, low.Questions)
+	if err != nil {
+		return nil, err
+	}
 	var ids []int64
 	for _, e := range reviews {
 		ids = append(ids, e.FileID)
 	}
 	for _, e := range tagEvs {
+		ids = append(ids, e.FileID)
+	}
+	for _, e := range questionEvs {
 		ids = append(ids, e.FileID)
 	}
 	places, err := s.FilePlaces(ctx, ids)
@@ -154,6 +161,24 @@ func Publish(ctx context.Context, s *store.Store, now time.Time) ([]next.Reason,
 		}
 		p := places[e.FileID]
 		if err := pb.decide(ctx, s, e.FileID, p, KindTag, tagKey(t), value, t.String(), p.Hash, now); err != nil {
+			return problems, err
+		}
+	}
+	// Questions: one waiting is written only where its rule is shared; one answered or dropped wherever one waits.
+	var shared map[string]int64
+	if len(questionEvs) > 0 {
+		if shared, err = sharedRules(ctx, s); err != nil {
+			return problems, err
+		}
+	}
+	for _, e := range questionEvs {
+		sd, pb, ok := dirOf(e.FileID)
+		if !ok || pb == nil || e.ID <= dc[sd.ID].Questions || (e.RID != "" && shared[e.RID] != sd.ID) {
+			continue
+		}
+		p := places[e.FileID]
+		if err := pb.decide(ctx, s, e.FileID, p, KindQuestion, keyQuestionPrefix+e.Field, e.RID, "", p.Hash,
+			now); err != nil {
 			return problems, err
 		}
 	}
@@ -232,6 +257,25 @@ func Publish(ctx context.Context, s *store.Store, now time.Time) ([]next.Reason,
 		}
 	}
 	return problems, nil
+}
+
+// sharedRules returns the filing rules shared through a journal, by their shared ID: each with its synced directory.
+func sharedRules(ctx context.Context, s *store.Store) (map[string]int64, error) {
+	dirs, err := s.SyncedDirs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	frs, err := s.FilingRules(ctx, 0, "")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]int64{}
+	for _, r := range frs {
+		if reach, sd := r.Reach(dirs); reach == store.ReachShared {
+			out[r.RID] = sd.ID
+		}
+	}
+	return out, nil
 }
 
 // joinedDirs returns the joined synced directories.
@@ -346,8 +390,11 @@ func (pb *pub) decide(ctx context.Context, s *store.Store, fileID int64, p store
 	for i, r := range replaces {
 		refs[i] = Ref{Dev: r.Dev, Seq: r.Seq}
 	}
-	raw, err := pb.w.AddVersion(lineVersion(kind), kind, FileBody{File: fid, Hash: hash, Path: rel, Replaces: refs,
-		Value: value, Tag: tag}, now)
+	body := FileBody{File: fid, Hash: hash, Path: rel, Replaces: refs, Value: value, Tag: tag}
+	if kind == KindQuestion {
+		body.Field = strings.TrimPrefix(key, keyQuestionPrefix)
+	}
+	raw, err := pb.w.AddVersion(lineVersion(kind), kind, body, now)
 	if err != nil {
 		return err
 	}

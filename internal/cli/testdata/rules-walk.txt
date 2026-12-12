@@ -1,0 +1,99 @@
+$ filo rules apply
+Filing rules   1 offer . <root>
+
+[1/1]  New rule . files arriving in inbox/ . learned from 1 file
+    matches    ABC British Gas Invoice {date}.pdf
+    rename to  {YYYY}-{MM}-{DD} ABC British Gas Invoice.pdf
+    move to    bills/British Gas/
+    file_date  from the date in the name
+    retention  statements (7y)
+    tags       sender:British Gas, type:invoice
+Accept, edit or decline? [a/e/D]     matches    ABC British Gas Invoice {date}.pdf
+               1   2       3   4
+        Which parts change each time? (numbers, a range like 2-3, commas between; Enter: none)  >         [refused] "x" is not a part: a number from 1 to 4, or a range like 2-3
+    matches    ABC British Gas Invoice {date}.pdf
+               1   2       3   4
+        Which parts change each time? (numbers, a range like 2-3, commas between; Enter: none)  >         Name for "British Gas" (Enter: 1)  >         Name for "Invoice" (Enter: 1)  >     matches    ABC {issuer...} {type} {date}.pdf
+    rename to  {YYYY}-{MM}-{DD} ABC {issuer} {type}.pdf
+        Enter keeps it, or a template (? asks it for each file, - drops it)  >     move to    bills/{issuer}/
+        Enter keeps it, or a directory in the root (a template) (? asks it for each file, - drops it)  >     file_date  from the date in the name
+        Enter keeps it, or name for the date in the name (? asks it for each file, - drops it)  >     covers     not set
+        Enter keeps it (? asks it for each file, - drops it)  >     retention  statements (7y)
+        Enter keeps it, or a policy (? asks it for each file, - drops it)  >     tag        sender:{issuer}
+        Enter keeps it, or a value (? asks it for each file, - drops it)  >     tag        type:{type}
+        Enter keeps it, or a value (? asks it for each file, - drops it)  >         Add a tag (KEY:VALUE or KEY:?; Enter: none)  >         Add a tag (KEY:VALUE or KEY:?; Enter: none)  > 
+[1/1]  New rule . files arriving in inbox/ . learned from 1 file
+    matches    ABC {issuer...} {type} {date}.pdf
+    rename to  {YYYY}-{MM}-{DD} ABC {issuer} {type}.pdf
+    move to    bills/{issuer}/
+    file_date  from the date in the name
+    covers     ?
+    retention  statements (7y)
+    tags       sender:{issuer}, type:{type}, year:{YYYY}
+Accept, edit or decline? [a/e/D]         [ok] added as rule <id>
+
+Done   1 rule added . 0 offers declined
+Next: filo rules lists them
+
+$ filo rules apply -y
+Filing rules   0 offers . <root>
+
+Filing                                                           1 file to file
+
+[1/1]  inbox/ABC EDF Energy Bill 20261216.pdf . rule c27
+    to         bills/EDF Energy/2026-12-16 ABC EDF Energy Bill.pdf
+    file_date  2026-12-16
+    retention  statements (7y)
+    tags       sender:EDF Energy, type:Bill, year:2026
+    asks       covers
+        [ok] filed as bills/EDF Energy/2026-12-16 ABC EDF Energy Bill.pdf
+        - waiting: covers
+
+Done   1 file filed
+
+  [!] inbox/: 1 waiting for an answer
+
+$ filo rules
+Rules   1 . 1 inbox . <root>
+
+Filing rules
+  inbox
+    c27   ABC {issuer...} {type} {date}.pdf
+      - rename to {YYYY}-{MM}-{DD} ABC {issuer} {type}.pdf
+      - move to bills/{issuer}/
+      - file_date from the date in the name
+      - covers ?
+      - retention statements (7y)
+      - tags sender:{issuer}, type:{type}, year:{YYYY}
+
+Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove --directory DIR [--name PATTERN]
+
+$ filo rules set c27
+Rule   c27 . inbox
+    matches    ABC {issuer...} {type} {date}.pdf
+               1
+        Which parts change each time? (numbers, a range like 2-3, commas between; Enter: none)  >     rename to  {YYYY}-{MM}-{DD} ABC {issuer} {type}.pdf
+        Enter keeps it, or a template (? asks it for each file, - drops it)  >     move to    bills/{issuer}/
+        Enter keeps it, or a directory in the root (a template) (? asks it for each file, - drops it)  >     file_date  from the date in the name
+        Enter keeps it, or name for the date in the name (? asks it for each file, - drops it)  >     covers     ?
+        Enter keeps it (? asks it for each file, - drops it)  >     retention  statements (7y)
+        Enter keeps it, or a policy (? asks it for each file, - drops it)  >     tag        sender:{issuer}
+        Enter keeps it, or a value (? asks it for each file, - drops it)  >     tag        type:{type}
+        Enter keeps it, or a value (? asks it for each file, - drops it)  >     tag        year:{YYYY}
+        Enter keeps it, or a value (? asks it for each file, - drops it)  >         Add a tag (KEY:VALUE or KEY:?; Enter: none)  > Done   c27 . inbox . changed: for the files filed from now on
+    matches    ABC {issuer...} {type} {date}.pdf
+    rename to  {YYYY}-{MM}-{DD} ABC {issuer} {type}.pdf
+    move to    bills/{issuer}/{YYYY}/
+    file_date  from the date in the name
+    covers     ?
+    retention  statements (7y)
+    tags       sender:{issuer}, type:{type}, year:{YYYY}
+
+$ filo rules set c27
+Rule   c27 . inbox
+    matches    ABC {issuer...} {type} {date}.pdf
+               1
+        Which parts change each time? (numbers, a range like 2-3, commas between; Enter: none)  > 
+
+Stopped: nothing changed.
+

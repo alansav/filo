@@ -2029,3 +2029,64 @@ Built on branch `checks-and-prompts` on 2026-12-11, in one build session, review
 - **Tests**: `TestAsk` (view), `TestDisposeOneFile`, `TestDuplicatesApplyCutList` (twelve groups),
   `TestGoVersionAgrees`, and the goldens changed for the wordings (dispose and duplicates select, help, the README
   tour). Tested on Linux only.
+
+## File rules: how item 17b was built
+
+A rule that files what arrives in an inbox directory: a name template it matches (`{date} Acme {issuer} Bill.pdf`),
+and what to do with a match (rename to, move to, the file's date from the name, a cover, a retention, tags), learned
+from files the person has already filed by hand and offered as a rule to accept. Designed with the person in two
+sessions on 2026-12-11 and 2026-12-12; it absorbed 34 (received documents), and 17a (suggested directory rules) was
+rejected in the same design, as file rules carry the retention. Directory rules and file rules became two kinds of
+one `filo rules`, each rule with a shared ID shown short (`c27`).
+
+Built on branch `file-rules` on 2026-12-12, in six slices (the fifth and sixth split as they grew), reviewed once at
+the end, at level high (at the person's request, for this large item only):
+
+- **Slice 1, the store**: `internal/ruleid` (a rule's ID, its short form, resolving a prefix); schema 29 (rule IDs
+  and `disabled` on directory rules, filing rules and their tags, questions, declines); `filo rules` lists both kinds.
+  Agreed: `disable` and `enable` apply to directory rules too, and a disabled directory rule counts as absent.
+- **Slice 2, templates**: `internal/filetemplate` (shapes, matching, the name and directory templates, filling,
+  quoting); the date format kept in the rule (`{date:DD.MM.YYYY|MM.DD.YYYY}`), shown `{date}`. Decided alone: `YY`
+  reads as 2000-2099, English month names only, a reading invalid under one of an ambiguous pair of formats is read by
+  the other.
+- **Slice 3, learning**: `internal/filing` learns shapes and fields from examples and makes offers; `internal/opener`
+  opens a file to look at; `filo rules apply` offers rules (accept, open, decline). Agreed: an undated name is offered
+  only from two examples; fields the examples disagree on are `?`.
+- **Slice 4, filing**: the store's inbox files and filing move (the new-path check shared with `update`), a `filed`
+  event (no schema change); planning, filing one file at a time ("File it? y/o/N", agreed), `-y`, questions for `?`
+  fields; the waiting line in `scan` and `report`. Decided alone: filing never replaces a date, retention or cover and
+  only adds tags; two rules matching one file means it is not filed, and is reported.
+- **Slice 5a, rules by ID**: `disable`, `enable` (an ID or `--all [DIR]`), `remove ID`, `set ID` by flags, filing
+  rules' `add` and `copy ID`; an inbox's `matches` unique. After the slice, the person replaced `--inbox` with
+  `--directory`; "inbox" stays the word in output and docs.
+- **Slice 5b, the edit walk**: named parts (`{issuer}`, `{issuer...}`), tag values as templates (`sender:{issuer}`),
+  the walk through a rule's fields (from an offer's `e` and `set ID` without flags), and the "Similar rule" offer
+  that widens a rule or makes one for the new name. A part with its separators as spaces went to Deferred
+  improvements. The design's untagged sketches failed `TestDesignExamples` at first: the checks now run before a
+  docs-only commit too.
+- **Slice 6a, inside stays inside**: a rule whose inbox is in a synced directory files only inside it (refused at
+  `add` and `set`, and for an answer); `this device` marks a rule filing from outside into a synced directory; the
+  moved-destination offer when files a rule filed were moved by hand.
+- **Slice 6b, rules in the journal**: a filing rule's settings, its `disabled` and the declines shared by rule ID;
+  a disagreement is a conflict that keeps this device's value, blocks the rule and is settled by `set ID` or
+  `remove ID`.
+- **Slice 6c, questions in the journal**: a shared rule's questions written as file decisions (`question:FIELD`, the
+  rule's ID, blank once answered or dropped), with a history of question changes and its publish cursor (in schema
+  29, not yet released); an answer wins a disagreement.
+- **Review findings** (five, fixed in their own commits next to what they fix): `--dry-run -y` filed files; quotes
+  before a `move to` were not absorbed into it; a waiting file of a rule blocked from filing (outside its synced
+  directory, or in conflict) was taken as settled instead of reported; where a file was filed was its first `filed`
+  event, not its last; a move settled by an answer was not recorded as filed, so it was taken for a move by hand. One
+  nit, settled with the person: a file that could run is never handed to `xdg-open`; text opens in the text editor
+  through `gio launch` (its directory if there is none), anything else opens its directory.
+- **Tests**: `FuzzMatch` and the template tests (`TestParseShape`, `TestMatch`, `TestFill`, `TestWiden`,
+  `TestWords`, ...); the IDs (`TestNew`, `TestShort`, `TestResolve`); the store's (`TestFilingRulesSchema`,
+  `TestFilingMove`, `TestFilingQuestions`, `TestFilingConflicts`, `TestQuestionHistory`, ...); filing's
+  (`TestPlanFiling`, `TestFile`, `TestFileNeverReplaces`, `TestAnswer`, `TestOffers`, `TestSimilar`, `TestMovedTo`,
+  `TestSettledMoveIsFiled`, ...); the opener's `TestWayOf`; the journal's (`TestRuleSettingLines`,
+  `TestQuestionConflict`, `TestSeedingWritesQuestions`, ...); the end-to-end tests (rules shared and questions
+  answered across two devices, `--dry-run` winning over `-y`, the moved destination); and the goldens
+  `rules-apply.txt`, `rules-apply-filing.txt`, `rules-filing.txt`, `rules-manage.txt`, `rules-walk.txt`,
+  `rules-similar.txt` and the help. Tested on Linux only. Untested: `o` at "File it?" and inside the walk, Ctrl-C
+  during filing and the walk, `e` on a similar offer, the real `gio`/`xdg-open` launch (no desktop in the container),
+  and the Syncthing check between two devices, which stays manual (the design's "To check once built").

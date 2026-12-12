@@ -1,0 +1,41 @@
+$ filo rules 
+Rules   5 . 1 directory . 3 inboxes . 2 need attention . <root>
+
+  bank
+    d70   *Statement*   statements   7y   3 files
+
+Filing rules
+  gone                                  [!] no such directory
+    436   a.pdf
+      - rename to b.pdf
+  inbox
+    c27   Acme Energy Bill {date}.pdf
+      - rename to {YYYY}-{MM}-{DD} Acme Energy Bill.pdf
+      - move to received/{YYYY}/{MM}/
+      - file_date from the date in the name
+      - retention statements (7y)
+      - tags sender:Acme Energy, type:bill
+    00c   Scan {1}.pdf
+      - move to ?
+      - file_date ?
+      - covers ?
+      - retention ?
+      - tags sender:?
+  scans/inbox
+    1b3   IMG_{1}.jpg                   [!] needs a retention
+      - move to scans/
+      - retention receipts (no value)
+
+Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove --directory DIR [--name PATTERN]
+
+$ filo rules <root>/scans
+Rules   1 . 1 inbox . 1 needs attention . <root>, under scans/
+
+Filing rules
+  scans/inbox
+    1b3   IMG_{1}.jpg   [!] needs a retention
+      - move to scans/
+      - retention receipts (no value)
+
+Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove --directory DIR [--name PATTERN]
+

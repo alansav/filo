@@ -708,6 +708,23 @@ func TestGroups(t *testing.T) {
 	}
 }
 
+// TestTableState: a row's state is a plain word at the end of its line, before its attention note.
+func TestTableState(t *testing.T) {
+	r, b := plainView()
+	r.Groups([]TableGroup{{Name: "bank", Rows: []TableRow{
+		{Name: "d70", Cells: []string{"*Statement*", "statements", "7y"}, State: "disabled"},
+		{Name: "8c8", Cells: []string{"*", "tax"}, State: "disabled", Attention: "needs a retention"},
+		{Name: "fd3", Cells: []string{"*bank*", "banking", "7y"}}}}})
+	want := "" +
+		"  bank\n" +
+		"    d70   *Statement*   statements   7y   disabled\n" +
+		"    8c8   *             tax               disabled   [!] needs a retention\n" +
+		"    fd3   *bank*        banking      7y\n"
+	if got := b.String(); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
 // TestHeadedTable: a table under a section, indented by four, below its dimmed headers, the columns lined up with
 // them; a column with no header has none.
 func TestHeadedTable(t *testing.T) {

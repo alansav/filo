@@ -69,6 +69,7 @@ func TestEventsLookupsUseTheirIndexes(t *testing.T) {
 		{"a scan's events", eventsOfScanQuery, "ix_events_scan", []any{1}},
 		{"seen since", seenSinceQuery, "ix_events_file", []any{1, 1, 1}},
 		{"forgetting files", forgetEvents, "ix_events_file", nil},
+		{"the files a rule filed", lastFiledQuery, "ix_events_filed", []any{"rid"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.query == "" {

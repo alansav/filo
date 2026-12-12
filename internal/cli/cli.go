@@ -466,6 +466,9 @@ func (e *env) report(ctx context.Context, dbBefore string, args []string) error 
 		return err
 	}
 	renderReport(e.view, r)
+	if err := e.inboxLines(ctx, s, 0, "", applyHint); err != nil {
+		return err
+	}
 	return e.syncedReport(ctx, s)
 }
 

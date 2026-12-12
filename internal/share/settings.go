@@ -219,8 +219,14 @@ func localSettings(ctx context.Context, s *store.Store, me store.Device, sd stor
 			local[keyIndex+r+"//"+ix.Name] = indexKept
 		}
 	}
+	ruleHolds, err := ruleSettings(ctx, s, sd, local)
+	if err != nil {
+		return nil, nil, err
+	}
 	holds := func(key, seen string, me store.Device) bool {
 		switch {
+		case isRuleSetting(key):
+			return ruleHolds(key)
 		case strings.HasPrefix(key, keyTriggerPrefix):
 			return triggerHolds(key)
 		case strings.HasPrefix(key, keyAlways):
@@ -315,7 +321,7 @@ func (pb *pub) publishSettings(ctx context.Context, s *store.Store, me store.Dev
 				refs = append(refs, Ref{Dev: r.Dev, Seq: r.Seq})
 			}
 		}
-		raw, err := pb.w.Add(KindSetting, SettingBody{Key: k, Value: value, Replaces: refs}, now)
+		raw, err := pb.w.Add(settingKind(k), SettingBody{Key: k, Value: value, Replaces: refs}, now)
 		if err != nil {
 			return err
 		}
@@ -373,9 +379,9 @@ func settingDecisions(ctx context.Context, s *store.Store, lines []journal.Line,
 	var problems []next.Reason
 	for _, l := range lines {
 		switch l.Kind {
-		case KindSetting:
+		case KindSetting, KindRuleSetting:
 			var b SettingBody
-			if err := l.Body(&b); err != nil || !validSettingKey(b.Key) {
+			if err := l.Body(&b); err != nil || !validSettingKey(b.Key) || settingKind(b.Key) != l.Kind {
 				problems = append(problems, next.Text(fmt.Sprintf("line %d of %s's journal is not applied: not a setting",
 					l.Seq, name(l.Dev))))
 				continue
@@ -437,6 +443,8 @@ func validSettingKey(k string) bool {
 	// A directory in a key is relative to the synced directory's top: checked as a line's path ("" for the top).
 	dirOK := func(rel string) bool { return rel == "" || journal.CheckPath(rel) == nil }
 	switch {
+	case isRuleSetting(k):
+		return validRuleSettingKey(k)
 	case strings.HasPrefix(k, keyTriggerPrefix):
 		_, _, ok := parseTriggerKey(k)
 		return ok
@@ -546,6 +554,10 @@ func settingEffective(key string, ds []store.Decision) (string, bool) {
 // applied (false: it waits, as records whose files are not all here yet), and a problem for the person.
 func applySetting(ctx context.Context, s *store.Store, me store.Device, sd store.SyncedDir, key string,
 	ds []store.Decision, now time.Time, today string) (bool, next.Reason, error) {
+	if _, _, ok := store.ParseFilingSettingKey(key); ok {
+		problem, err := applyRuleSetting(ctx, s, sd, key, ds, now) // records what it holds as seen itself
+		return err == nil, problem, err
+	}
 	done, problem, err := applySettingValue(ctx, s, me, sd, key, ds, now, today)
 	if err != nil || !done {
 		return done, problem, err
@@ -577,6 +589,9 @@ func applySettingValue(ctx context.Context, s *store.Store, me store.Device, sd 
 		}
 		problem, err := applyTrigger(ctx, s, name, field, ds, now, today)
 		return err == nil, problem, err
+	case isRuleSetting(key):
+		problem, err := applyRuleSetting(ctx, s, sd, key, ds, now)
+		return err == nil, problem, err
 	case strings.HasPrefix(key, keyPolicy):
 		return applyPolicy(ctx, s, strings.TrimPrefix(key, keyPolicy), value, now)
 	case strings.HasPrefix(key, keyRule):
@@ -596,6 +611,15 @@ func applySettingValue(ctx context.Context, s *store.Store, me store.Device, sd 
 		if _, _, err := s.SetRule(ctx, sd.RootID, dir, spelled, policy, now); errors.Is(err, store.ErrNoRule) {
 			if _, _, _, err := s.AddRule(ctx, sd.RootID, dir, spelled, policy, today, now); err != nil {
 				return true, next.Because(fmt.Sprintf("rule %s in %s not added here: ", spelled, dir), err), nil
+			}
+			// Its disabled, decided with it, may have been applied before the rule was here.
+			off, err := s.CurrentDecisions(ctx, sd.ID, store.SettingsFID, ruleDisabledKey(rel, pattern))
+			if err != nil {
+				return false, next.Reason{}, err
+			}
+			if v, _ := settingEffective(ruleDisabledKey(rel, pattern), off); v != "" {
+				problem, err := applyRuleDisabled(ctx, s, sd, dir, spelled, true, now)
+				return err == nil, problem, err
 			}
 		} else if err != nil {
 			return true, next.Because(fmt.Sprintf("rule %s in %s not set here: ", spelled, dir), err), nil

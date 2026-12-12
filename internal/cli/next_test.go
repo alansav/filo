@@ -142,6 +142,8 @@ var hintsAllowed = map[string]string{
 	"filo dispose":                   "store: a batch's command",
 	"renamed by filo update":         "store: an event's detail",
 	"moved by filo update":           "store: an event's detail",
+	"renamed by filo rules apply":    "store: an event's detail",
+	"moved by filo rules apply":      "store: an event's detail",
 	"filo file set":                  "store: an event's detail",
 	"filo file\x00":                  "share: the domain of a file's shared ID",
 	"not a filo duplicates CSV: the header needs id, export, group and action columns": "duplicates: the CSV's kind",

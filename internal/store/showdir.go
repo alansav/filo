@@ -190,6 +190,8 @@ func (s *Store) dirRules(ctx context.Context, rootID int64, dir string) (tried, 
 	}
 	for _, r := range all {
 		switch {
+		case r.Disabled && (r.Dir == dir || r.Dir == "" || strings.HasPrefix(dir, r.Dir+"/")):
+			// counts as absent: never tried
 		case r.Dir == dir || r.Dir == "" || strings.HasPrefix(dir, r.Dir+"/"):
 			tried = append(tried, r)
 		case isAtOrUnder(r.Dir, dir):

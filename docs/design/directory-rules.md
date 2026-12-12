@@ -93,6 +93,13 @@ retention: the file becomes a candidate at its date and is deleted only through 
     has no rules at or below it. NEW may be in another root, whose rules they then are. Files dated by a moved rule keep
     their policy and still count as dated by it.
   - No `info`: `--dry-run` and the list cover it.
+  - **Rule IDs, `disable` and `enable`** (item 17b, see [File rules](file-rules.md)): every directory rule has a
+    shared ID, listed by `filo rules` as its shortest unique prefix of at least 3 characters, and `set`, `remove`,
+    `disable` and `enable` take it in place of `--directory` and `--name` (`filo rules disable 3f9`; `set ID`
+    takes only `--retention`), and `disable --all [DIR]` and `enable --all [DIR]` act on every rule at DIR and
+    below (see [File rules](file-rules.md), "Managing rules"). A disabled
+    rule sets no policy and counts as absent when a file's rule is looked for (the next directory up may then
+    decide); the files it gave a policy keep it, and `enable` makes it apply again from the next scan.
 - **Directories that change**: a rule stores its root and its directory relative to the root, as files do.
   - A directory renamed or removed on disk: its files are moves or missing, as before; the rule stays and is flagged,
     never followed (pairing a directory that went with one that came is a guess, principle 6). `filo rules move`
@@ -102,8 +109,8 @@ retention: the file becomes a candidate at its date and is deleted only through 
   - A root added above an existing one (Roots): the old root's rules get the same prefix as its files, in the same
     transaction.
 - **Output** (under the Terminal output rules; from `internal/cli/testdata/rules.txt`, plain form). The list: one root
-  in the heading, or a sub-heading per root; each rule with its policy's value, so a policy with no value shows; the
-  flags on the right.
+  in the heading, or a sub-heading per root; each rule with its short ID first (see [File rules](file-rules.md),
+  "Rule IDs") and its policy's value, so a policy with no value shows; the flags on the right; then the filing rules.
 
 ```
 $ filo rules add --directory <root>/bank --name *Statement* --retention statements --dry-run
@@ -131,13 +138,13 @@ $ filo rules
 Rules   5 . 3 directories . 4 need attention . <root>
 
   bank
-    *Statement*   statements   7y         3 files
-    *2024*        tax          no value   0 files   [!] needs a retention
-    *bank*        banking      no value    1 file   [!] needs a retention
+    d70   *Statement*   statements   7y         3 files
+    8c8   *2024*        tax          no value   0 files   [!] needs a retention
+    fd3   *bank*        banking      no value    1 file   [!] needs a retention
   bank/2024
-    *             tax          no value   0 files   [!] needs a retention
-  scans/old                                         [!] no such directory
-    *             statements   7y         0 files
+    d74   *             tax          no value   0 files   [!] needs a retention
+  scans/old                                               [!] no such directory
+    820   *             statements   7y         0 files
 
 [!] Not applied   1 file matches 2 rules of bank equally (*2024*, *bank*)
     bank/new-2024-bank.pdf
@@ -145,14 +152,14 @@ Rules   5 . 3 directories . 4 need attention . <root>
 Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove --directory DIR [--name PATTERN]
 
 $ filo rules set --directory <root>/bank --name *statement* --retention financial
-Done   bank . *Statement* -> financial (was statements)
+Done   d70 . bank . *Statement* -> financial (was statements)
   - 3 files keep the policy it set: the change is for new files
   - policy financial was created with no value: its files need a retention until it has one
 
 Next: filo retention set financial VALUE
 
 $ filo rules remove --directory <root>/bank --name *bank*
-Removed   bank . *bank* -> banking
+Removed   fd3 . bank . *bank* -> banking
   - 1 file keeps the policy it set
 ```
 
@@ -207,7 +214,8 @@ Retention   8 files and symlinks
   pattern as typed, its length (column `letters`: every character but `*`; a `?` counted from 2026-11-17), policy, when
   added; the root, directory and lowercased pattern unique); `files.rule_id` (the rule that dated the file, NULL once
   that rule is removed) and `files.rule_dated_utc` (when; set once, and while it is set no rule dates the file again).
-  The upgrade only creates the table and the columns.
+  The upgrade only creates the table and the columns. Schema 29 (item 17b) adds `rules.rid`, the shared ID, and
+  `rules.disabled`.
 - **The scenarios** (the test list):
 
   | scenario | outcome |

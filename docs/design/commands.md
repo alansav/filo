@@ -7,7 +7,8 @@
     `indexes`, `journal`, `device`, `snapshots`).
   - **A group's bare name lists** what it holds (`filo roots`, `filo retention`, `filo journal`); its verbs are the
     same everywhere: `add`, `set`, `remove`, `info` (the details of one), `rename`, `move`, `copy`; a verb that is
-    undone has its pair (`tag` and `untag`, `trust` and `untrust`). `OLD NEW` names what is renamed, moved or copied.
+    undone has its pair (`tag` and `untag`, `trust` and `untrust`, `disable` and `enable`). `OLD NEW` names what is
+    renamed, moved or copied.
   - **The names say what they act on.** `dispose` (not `delete`, which could mean Filo or its register) disposes of
     the files whose retention has run out: the records-management word for the end of a retention, and the name of
     `internal/dispose`; a later way of disposing of files joins it. `retention` (not `policies`, a word other kinds of
@@ -24,8 +25,8 @@
   - **Every command that asks takes `-y`/`--yes` and `--dry-run`**: `--dry-run` shows what the question would show,
     then changes nothing, and needs no terminal, so a script can look first. They are `update`, `dispose`,
     `duplicates apply`, `roots remove`, `retention set` and `rename`, `triggers set`, `rename` and `remove`, `file set`, `tags rename` (when it merges),
-    `indexes remove`, `journal add`, `remove`, `trust`, `untrust`, `retire` and `restore`, `device new`, and
-    `snapshots restore`. A
+    `indexes remove`, `journal add`, `remove`, `trust`, `untrust`, `retire` and `restore`, `device new`,
+    `snapshots restore`, and `rules apply`. A
     command that only adds, filling a blank rather than replacing anything, does not ask; of those, `rules add`,
     `move` and `copy` take `--dry-run`, since one rule can date many files. The one question `-y` does not answer
     is replacing an existing `-o` file (see [Lifespan](lifespan.md)).
@@ -120,8 +121,9 @@
   tells the kind from the CSV's header, and refuses a duplicates CSV, which `filo duplicates apply` carries out.
 - `filo retention [NAME]`, `add`, `set`, `rename`, `remove`, `info`: see [Named retention
   policies](named-retention-policies.md). `filo triggers`, `add`, `set`, `rename`, `remove`, `info`: see
-  [Triggers](triggers.md). `filo rules [DIR]`, `add`, `set`, `remove`, `move`, `copy`: see [Directory
-  rules](directory-rules.md).
+  [Triggers](triggers.md). `filo rules [DIR]`, `add`, `set`, `remove`, `move`, `copy`, `disable`, `enable`: see [Directory
+  rules](directory-rules.md); `filo rules apply [DIR] [-y] [--dry-run]` and the filing rules: see [File
+  rules](file-rules.md).
 - `filo dispose [DIR] [-y] [--dry-run]`: lists the files past their keep-until date and deletes the ones chosen (see
   [Disposal](disposal.md)).
 - `filo duplicates`, `filo duplicates exclude DIR`, `filo duplicates include PATH`: what is not counted as
