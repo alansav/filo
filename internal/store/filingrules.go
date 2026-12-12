@@ -202,6 +202,9 @@ func (s *Store) AddFilingRule(ctx context.Context, r FilingRule, now time.Time) 
 	if err := checkMatchesFree(ctx, tx, r, 0); err != nil {
 		return FilingRule{}, false, err
 	}
+	if err := checkStaysInside(ctx, tx, r); err != nil {
+		return FilingRule{}, false, err
+	}
 	rid, err := ruleid.New()
 	if err != nil {
 		return FilingRule{}, false, err

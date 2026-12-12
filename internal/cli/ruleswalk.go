@@ -81,7 +81,7 @@ func (w *walker) walk(ctx context.Context, x store.FilingRule) (store.FilingRule
 		if x, err = w.tags(ctx, x); err != nil {
 			return x, err
 		}
-		checked, err := store.CheckFilingRule(x)
+		checked, err := w.s.CheckFilingRuleHere(ctx, x)
 		if err == nil {
 			checked.PolicyValue = ""
 			if checked.Policy != "" && checked.Policy != store.Asked {

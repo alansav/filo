@@ -53,6 +53,9 @@ func (s *Store) SetFilingRule(ctx context.Context, r FilingRule, now time.Time) 
 	if err := checkMatchesFree(ctx, tx, r, r.ID); err != nil {
 		return FilingRule{}, false, false, err
 	}
+	if err := checkStaysInside(ctx, tx, r); err != nil {
+		return FilingRule{}, false, false, err
+	}
 	if created, err = writeFilingFields(ctx, tx, r.ID, r, now); err != nil {
 		return FilingRule{}, false, false, fmt.Errorf("set filing rule: %w", err)
 	}
