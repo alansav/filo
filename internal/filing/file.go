@@ -132,9 +132,17 @@ func (f *File) retention() (string, bool) {
 // not a policy), so a period can be told.
 const answeredValue = "\x00retention value"
 
-// Tags is the tags filing adds: the rule's, and each key asked that was answered; not one the file has already.
+// Tags is the tags filing adds: the rule's, each value filled from the name and the date, and each key asked that was
+// answered; not one the file has already.
 func (f *File) Tags() []tags.Tag {
+	out, _ := f.tags()
+	return out
+}
+
+// tags is Tags, and why each tag of the rule whose value cannot be filled, or is no tag once filled, is not given.
+func (f *File) tags() ([]tags.Tag, []string) {
 	var out []tags.Tag
+	var unfit []string
 	has := func(t tags.Tag) bool {
 		return slices.ContainsFunc(f.In.Tags, func(o tags.Tag) bool {
 			return o.Key == t.Key && tags.Fold(o.Value) == tags.Fold(t.Value)
@@ -151,13 +159,21 @@ func (f *File) Tags() []tags.Tag {
 			v = a
 		} else if f.waiting != nil {
 			continue // given when it was filed
+		} else if filled, err := f.fill(v, filetemplate.ParseValue); err != nil {
+			unfit = append(unfit, fmt.Sprintf("%s: %v", rt, err))
+			continue
+		} else {
+			v = filled
 		}
 		t, err := tags.Parse(store.FilingTag{Key: rt.Key, Value: v}.String())
-		if err == nil && !has(t) {
+		switch {
+		case err != nil:
+			unfit = append(unfit, err.Error())
+		case !has(t):
 			out = append(out, t)
 		}
 	}
-	return out
+	return out, unfit
 }
 
 // hasKey reports whether the file has a tag with key.
@@ -190,24 +206,30 @@ func (f *File) part(field, rule, now string, parse func(string, filetemplate.Sha
 	if f.moved {
 		return now, true // moved by hand since: its rename or move is dropped
 	}
-	shape, err := filetemplate.ParseShape(f.Rule.Matches)
+	out, err := f.fill(rule, parse)
 	if err != nil {
 		return now, false
 	}
-	t, err := parse(rule, shape)
+	return out, true
+}
+
+// fill fills a template of the rule from the name the file arrived with and its date.
+func (f *File) fill(tpl string, parse func(string, filetemplate.Shape) (filetemplate.Template, error)) (string,
+	error) {
+	shape, err := filetemplate.ParseShape(f.Rule.Matches)
 	if err != nil {
-		return now, false
+		return "", err
+	}
+	t, err := parse(tpl, shape)
+	if err != nil {
+		return "", err
 	}
 	v := f.values
 	if d := f.Date(); d != "" {
 		v.Date, _ = time.Parse(time.DateOnly, d)
 		v.HasDate = true
 	}
-	out, err := t.Fill(v)
-	if err != nil {
-		return now, false
-	}
-	return out, true
+	return t.Fill(v)
 }
 
 // Asks is the fields the person is asked, in order: those the rule asks that the file has no value for and that are

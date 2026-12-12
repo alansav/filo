@@ -162,7 +162,10 @@ const setCommand = "filing"
 
 // addTags adds the tags filing gives the file; one its key's definition will not take is left out, with why.
 func (fl *Filer) addTags(ctx context.Context, f *File, o *Outcome) error {
-	add := f.Tags()
+	add, unfit := f.tags()
+	for _, why := range unfit {
+		o.Misfits = append(o.Misfits, store.Misfit{FileID: f.In.FileID, Why: why})
+	}
 	if len(add) == 0 {
 		return nil
 	}
@@ -181,7 +184,7 @@ func (fl *Filer) addTags(ctx context.Context, f *File, o *Outcome) error {
 				fit = append(fit, t)
 			}
 		}
-		o.Misfits, add = misfits, fit
+		o.Misfits, add = append(o.Misfits, misfits...), fit
 	}
 	if len(add) == 0 {
 		return nil

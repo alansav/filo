@@ -151,3 +151,12 @@ func TestOfferOpen(t *testing.T) {
 		t.Errorf("Open with every example gone = %q", got)
 	}
 }
+
+// TestCommonTagsQuoted: a tag value learned is a template, so a { in it is written {{.
+func TestCommonTagsQuoted(t *testing.T) {
+	xs := []store.FilingExample{ex("a.pdf", "", "b.pdf", tagged("note:{x}")), ex("a.pdf", "", "b.pdf", tagged("note:{x}"))}
+	got := commonTags(xs)
+	if len(got) != 1 || got[0].Value != "{{x}" {
+		t.Errorf("commonTags = %v, want note:{{x}", got)
+	}
+}

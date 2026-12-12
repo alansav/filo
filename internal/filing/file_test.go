@@ -234,6 +234,33 @@ func TestFile(t *testing.T) {
 	}
 }
 
+// TestFileTagValues: a tag's value is filled from the name's parts and its date; one that cannot be a tag once
+// filled is not given, and is reported.
+func TestFileTagValues(t *testing.T) {
+	e := newFilingEnv(t)
+	e.write("inbox/British-Gas-Invoice_2026-12-15.pdf")
+	e.write("inbox/A*B-Invoice_2026-12-16.pdf")
+	e.scan()
+	e.rule(store.FilingRule{Matches: "{issuer...}-Invoice_{date:YYYY-MM-DD}.pdf", FileDate: store.FileDateFromName,
+		Tags: []store.FilingTag{{Key: "sender", Value: "{issuer}"}, {Key: "year", Value: "{YYYY}"},
+			{Key: "type", Value: "{{bill}"}}})
+	os := e.file(e.plan().Files)
+	if len(os) != 2 {
+		t.Fatalf("outcomes = %d, want 2", len(os))
+	}
+	got := e.shown("inbox/British-Gas-Invoice_2026-12-15.pdf")
+	if want := "2026-12-15 |  | sender:British-Gas,type:{bill},year:2026"; got != want {
+		t.Errorf("filed file = %q, want %q", got, want)
+	}
+	o := os[0]
+	if !strings.HasPrefix(o.From, "inbox/A*B") {
+		o = os[1]
+	}
+	if len(o.Misfits) != 1 || len(o.Tagged) != 2 {
+		t.Errorf("a value that is no tag: tagged %v, misfits %+v; want 2 and 1", o.Tagged, o.Misfits)
+	}
+}
+
 // TestFileNeverReplaces: a file that has a date and a retention keeps them; its own date fills the templates.
 func TestFileNeverReplaces(t *testing.T) {
 	e := newFilingEnv(t)

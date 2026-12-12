@@ -281,7 +281,7 @@ func commonTags(xs []store.FilingExample) []store.FilingTag {
 	has := map[string]bool{}
 	for k, n := range count {
 		if n == len(xs) {
-			out = append(out, store.FilingTag{Key: k.key, Value: spelled[k]})
+			out = append(out, store.FilingTag{Key: k.key, Value: filetemplate.Quote(spelled[k])}) // a value is a template
 			has[k.key] = true
 		}
 	}
