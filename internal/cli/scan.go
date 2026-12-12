@@ -131,6 +131,9 @@ func (e *env) scanAll(ctx context.Context, s *store.Store, opt reconcile.Options
 		return err
 	}
 	e.syncedAfterScan(ctx, s, scanned)
+	if err := e.inboxLines(ctx, s, 0, "", applyHint); err != nil {
+		return err
+	}
 	var failedRoots []string
 	for _, r := range failed {
 		failedRoots = append(failedRoots, r.Path)
@@ -172,6 +175,13 @@ func (e *env) scanTarget(ctx context.Context, s *store.Store, opt reconcile.Opti
 	}
 	attention := renderScan(e.view, sum, time.Since(start))
 	e.syncedAfterScan(ctx, s, []share.Scanned{share.ScannedOf(sum)})
+	root, err := s.RootAt(ctx, sum.Root)
+	if err != nil {
+		return err
+	}
+	if err := e.inboxLines(ctx, s, root.ID, sum.Scope, applyHint); err != nil {
+		return err
+	}
 	if attention {
 		e.view.Blank()
 		e.view.Next("Next: filo report")

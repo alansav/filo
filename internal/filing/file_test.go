@@ -431,3 +431,21 @@ func TestFileMisfit(t *testing.T) {
 		t.Errorf("filed: %+v, want type:bill given and sender refused", o)
 	}
 }
+
+// TestOldestDays: whole days since the oldest file waiting was first seen; none, or a time to come, is 0.
+func TestOldestDays(t *testing.T) {
+	at := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		oldest string
+		want   int
+	}{
+		{"2026-11-01T11:00:00Z", 41},
+		{"2026-12-12T01:00:00.5Z", 0},
+		{"2026-12-13T00:00:00Z", 0},
+		{"", 0},
+	} {
+		if got := (InboxCount{OldestUTC: c.oldest}).OldestDays(at); got != c.want {
+			t.Errorf("OldestDays(%q) = %d, want %d", c.oldest, got, c.want)
+		}
+	}
+}

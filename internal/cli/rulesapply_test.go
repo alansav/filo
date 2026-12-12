@@ -123,3 +123,24 @@ func TestRulesApplyAnswers(t *testing.T) {
 		rt.contains("-y elsewhere", r.stderr, "-y is for rules apply")
 	}
 }
+
+// TestInboxWaitingLine: once an inbox has a rule, filo scan and filo report show its waiting line: the files its
+// rules match, and those none does; nothing while no file waits.
+func TestInboxWaitingLine(t *testing.T) {
+	rt := newApplyTest(t)
+	rt.filo(ExitOK, "a\n", true, "rules", "apply")
+	r := rt.filo(ExitOK, "", false, "scan")
+	rt.lacks("nothing waiting", r.stdout, "inbox/:")
+	rt.write("inbox/Acme Energy Bill 05.11.2026.pdf", "bill 2")
+	rt.write("inbox/unknown.pdf", "?")
+	rt.write("inbox/sub/deeper.pdf", "deeper")
+	line := "[!] inbox/: 1 to file, 1 no rule matches, the oldest under a day (filo rules apply)"
+	r = rt.filo(ExitOK, "", false, "scan")
+	rt.contains("scan", r.stdout, line)
+	r = rt.filo(ExitOK, "", false, "scan", rt.in("inbox"))
+	rt.contains("scan of the inbox", r.stdout, line)
+	r = rt.filo(ExitOK, "", false, "scan", rt.in("received"))
+	rt.lacks("scan elsewhere", r.stdout, "inbox/:")
+	r = rt.filo(ExitOK, "", false, "report")
+	rt.contains("report", r.stdout, line)
+}

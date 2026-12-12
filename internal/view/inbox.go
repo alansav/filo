@@ -32,7 +32,11 @@ func (r *Renderer) Inboxes(ls []InboxLine) {
 		if l.NoRule > 0 {
 			files = append(files, Count(int64(l.NoRule))+" no rule matches")
 		}
-		if len(files) > 0 {
+		switch {
+		case len(files) == 0:
+		case l.OldestDays == 0:
+			files = append(files, "the oldest under a day")
+		default:
 			files = append(files, "the oldest "+Plural(int64(l.OldestDays), "day", "days"))
 		}
 		parts := []string{}

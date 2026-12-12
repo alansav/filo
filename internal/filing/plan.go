@@ -2,6 +2,7 @@ package filing
 
 import (
 	"context"
+	"time"
 
 	"github.com/alansav/filo/internal/filetemplate"
 	"github.com/alansav/filo/internal/next"
@@ -164,4 +165,13 @@ func (p *Plan) questions(ctx context.Context, s *store.Store, byID map[int64]sto
 		p.Waiting = append(p.Waiting, f)
 	}
 	return nil
+}
+
+// OldestDays is how many whole days the oldest file waiting has waited at now: 0 for none.
+func (c InboxCount) OldestDays(now time.Time) int {
+	t, err := time.Parse(time.RFC3339Nano, c.OldestUTC)
+	if err != nil || !now.After(t) {
+		return 0
+	}
+	return int(now.Sub(t).Hours() / 24)
 }
