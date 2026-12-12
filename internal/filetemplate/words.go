@@ -56,11 +56,57 @@ func (s Shape) Words() []Word {
 		}
 		text := []rune(it.text)
 		for _, w := range words(text) {
-			if i == len(s.items)-1 && w[1] == len(text) && w[0] > 0 && text[w[0]-1] == '.' {
+			if s.extension(i, text, w) {
 				continue
 			}
 			out = append(out, Word{Text: string(text[w[0]:w[1]]), item: i, start: w[0], end: w[1]})
 		}
+	}
+	return out
+}
+
+// extension reports whether the word w of item i's text is the extension: it ends the shape, a . just before it.
+func (s Shape) extension(i int, text []rune, w [2]int) bool {
+	return i == len(s.items)-1 && w[1] == len(text) && w[0] > 0 && text[w[0]-1] == '.'
+}
+
+// Piece is a piece of the shape as shown (Show): its text, and the index in Words of the word it is, or -1.
+type Piece struct {
+	Text string
+	Word int
+}
+
+// Pieces returns the shape as shown, in pieces: each word of Words one, the text between them the others.
+func (s Shape) Pieces() []Piece {
+	var out []Piece
+	n := 0
+	gap := func(t string) {
+		if t == "" {
+			return
+		}
+		if k := len(out); k > 0 && out[k-1].Word < 0 {
+			out[k-1].Text += t
+			return
+		}
+		out = append(out, Piece{Text: t, Word: -1})
+	}
+	for i, it := range s.items {
+		if it.kind != literal {
+			gap(write([]item{it}, false))
+			continue
+		}
+		text := []rune(it.text)
+		pos := 0
+		for _, w := range words(text) {
+			if s.extension(i, text, w) {
+				continue
+			}
+			gap(Quote(string(text[pos:w[0]])))
+			out = append(out, Piece{Text: Quote(string(text[w[0]:w[1]])), Word: n})
+			n++
+			pos = w[1]
+		}
+		gap(Quote(string(text[pos:])))
 	}
 	return out
 }

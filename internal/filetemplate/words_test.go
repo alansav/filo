@@ -35,6 +35,34 @@ func TestWords(t *testing.T) {
 	}
 }
 
+func TestPieces(t *testing.T) {
+	for _, tt := range []struct{ shape, want string }{
+		{"ABC British Gas {n} {date:YYYYMMDD}.pdf", "[ABC] [British] [Gas] {n} {date}.pdf"},
+		{"BritishGas_{{x}.tar.gz", "[British][Gas]_{{[x]}.[tar].gz"},
+		{".pdf", ".pdf"},
+	} {
+		s, err := ParseShape(tt.shape)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, n := "", 0
+		for _, p := range s.Pieces() {
+			if p.Word < 0 {
+				got += p.Text
+				continue
+			}
+			if p.Word != n {
+				t.Errorf("%q: word %d numbered %d", tt.shape, n, p.Word)
+			}
+			got += "[" + p.Text + "]"
+			n++
+		}
+		if got != tt.want || n != len(s.Words()) {
+			t.Errorf("%q.Pieces() = %q (%d words), want %q", tt.shape, got, n, tt.want)
+		}
+	}
+}
+
 func TestWithParts(t *testing.T) {
 	tests := []struct {
 		shape string
