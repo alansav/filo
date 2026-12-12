@@ -1,4 +1,4 @@
-$ filo rules add --inbox <root>/inbox --matches Acme Bill {date:DD.MM.YYYY}.pdf --file-date name --rename-to {YYYY}-{MM}-{DD} Acme Bill.pdf --move-to received/{YYYY}/{MM}/ --retention statements --tag sender:Acme --tag type:bill
+$ filo rules add --directory <root>/inbox --matches Acme Bill {date:DD.MM.YYYY}.pdf --file-date name --rename-to {YYYY}-{MM}-{DD} Acme Bill.pdf --move-to received/{YYYY}/{MM}/ --retention statements --tag sender:Acme --tag type:bill
 Done   <id> . inbox . added
     matches    Acme Bill {date}.pdf
     rename to  {YYYY}-{MM}-{DD} Acme Bill.pdf
@@ -7,7 +7,7 @@ Done   <id> . inbox . added
     retention  statements (7y)
     tags       sender:Acme, type:bill
 
-$ filo rules add --inbox <root>/inbox --matches ACME BILL {date:DD.MM.YYYY}.pdf
+$ filo rules add --directory <root>/inbox --matches ACME BILL {date:DD.MM.YYYY}.pdf
 filo: inbox: already has a filing rule of that matches (filo rules set ID changes it)
 
 $ filo rules set c27 --move-to - --tag due:? --untag type:
@@ -26,7 +26,7 @@ Unchanged   c27 . inbox . it has those fields already
     retention  statements (7y)
     tags       due:?, sender:Acme
 
-$ filo rules copy c27 --inbox <root>/scans/inbox --matches Scan {date:DD.MM.YYYY}.pdf --rename-to - --retention receipts
+$ filo rules copy c27 --directory <root>/scans/inbox --matches Scan {date:DD.MM.YYYY}.pdf --rename-to - --retention receipts
 Done   <id> . scans/inbox . copied from c27
     matches    Scan {date}.pdf
     file_date  from the date in the name

@@ -55,7 +55,7 @@ var overview = struct {
 			{Name: "rules [DIR]", Text: "list the directory rules and the filing rules, at DIR and below"},
 			{Name: "rules add --directory DIR [--name PATTERN] --retention POLICY",
 				Text: "give POLICY to the files under DIR with no retention, now and as they arrive"},
-			{Name: "rules add --inbox DIR --matches TEMPLATE …", Text: "file the files arriving in DIR by a rule"},
+			{Name: "rules add --directory DIR --matches TEMPLATE …", Text: "file the files arriving in DIR by a rule"},
 			{Name: "rules set|remove ID …", Text: "change a rule (for new files), or remove it"},
 			{Name: "rules disable|enable ID|--all …", Text: "stop a rule, or rules, from acting, or start again"},
 			{Name: "rules move|copy OLD NEW", Text: "move or copy the rules at OLD and below it to NEW"},
@@ -754,7 +754,7 @@ var commandHelps = map[string]commandHelp{
 		usage: []string{
 			"filo rules [DIR]",
 			"filo rules add --directory DIR [--name PATTERN] --retention POLICY [--dry-run]",
-			"filo rules add --inbox DIR --matches TEMPLATE [--rename-to TEMPLATE]",
+			"filo rules add --directory DIR --matches TEMPLATE [--rename-to TEMPLATE]",
 			"          [--move-to TEMPLATE] [--file-date VALUE] [--covers VALUE]",
 			"          [--retention POLICY] [--tag TAG]...",
 			"filo rules set ID [--matches TEMPLATE] [--rename-to TEMPLATE]",
@@ -769,7 +769,7 @@ var commandHelps = map[string]commandHelp{
 			"filo rules enable --all [DIR]",
 			"filo rules move OLD NEW [--dry-run]",
 			"filo rules copy OLD NEW [--dry-run]",
-			"filo rules copy ID --inbox DIR [--matches TEMPLATE] [--rename-to TEMPLATE]",
+			"filo rules copy ID --directory DIR [--matches TEMPLATE] [--rename-to TEMPLATE]",
 			"          [--move-to TEMPLATE] [--file-date VALUE] [--covers VALUE]",
 			"          [--retention POLICY] [--tag TAG]... [--untag TAG]...",
 			"filo rules apply [DIR] [-y] [--dry-run]",
@@ -806,7 +806,7 @@ var commandHelps = map[string]commandHelp{
 				"file it (Enter leaves it in the inbox, asked again next time). A date, retention or cover the file " +
 				"has already is kept. Last it asks the questions left about files filed before, wherever they " +
 				"are now. A file is filed once; a file no rule matches stays where it is.",
-			"add --inbox adds a filing rule by hand. matches is the shape of the names it files: literal text " +
+			"add with --matches adds a filing rule by hand, for the directory its files arrive in. matches is the shape of the names it files: literal text " +
 				"(in any case), {date} written as its format ({date:DD.MM.YYYY}), and {1}, {2}… for parts that " +
 				"change each time. rename to and move to (a directory relative to the root) use {YYYY}, {MM}, {DD} " +
 				"and the like, and {1}, {2}…. --file-date is name (from the date in the name) or ?, --covers only " +
@@ -819,11 +819,11 @@ var commandHelps = map[string]commandHelp{
 				"offers and files nothing. --all acts on every rule at DIR and below, or every rule.",
 		},
 		flags: []view.Term{
-			{Name: "--directory DIR", Text: "add, set and remove: the rule's directory, a root or inside one"},
+			{Name: "--directory DIR", Text: "add, set and remove: the rule's directory, a root or inside one; " +
+				"add and copy ID of a filing rule: the directory its files arrive in"},
 			{Name: "--name PATTERN", Text: "add, set and remove: the rule's pattern on file names (default *)"},
 			{Name: "--retention POLICY", Text: "add, set and copy ID: the policy the rule gives (a filing rule: or ?, " +
 				"or - to drop it)"},
-			{Name: "--inbox DIR", Text: "add and copy ID: the filing rule's inbox"},
 			{Name: "--matches TEMPLATE", Text: "add, set ID and copy ID: the shape of the names a filing rule files"},
 			{Name: "--rename-to TEMPLATE", Text: "the new name of a file it files (? asks, - drops)"},
 			{Name: "--move-to TEMPLATE", Text: "the directory it moves a file to, relative to the root (? asks, - drops)"},

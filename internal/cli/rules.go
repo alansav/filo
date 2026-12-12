@@ -26,9 +26,9 @@ import (
 
 // rulesUsage is the one line the wrong arguments get.
 const rulesUsage = "filo rules [DIR] | add --directory DIR [--name PATTERN] --retention POLICY [--dry-run] | " +
-	"add --inbox DIR --matches TEMPLATE [FIELDS] | set ID [FIELDS] | set --directory DIR [--name PATTERN] " +
+	"add --directory DIR --matches TEMPLATE [FIELDS] | set ID [FIELDS] | set --directory DIR [--name PATTERN] " +
 	"--retention POLICY | remove ID | remove --directory DIR [--name PATTERN] | disable|enable ID | " +
-	"disable|enable --all [DIR] | move OLD NEW [--dry-run] | copy OLD NEW [--dry-run] | copy ID --inbox DIR " +
+	"disable|enable --all [DIR] | move OLD NEW [--dry-run] | copy OLD NEW [--dry-run] | copy ID --directory DIR " +
 	"[FIELDS] | apply [DIR] [-y] [--dry-run]; quote a pattern with * or spaces ('*Statement*')"
 
 // filingFlags are the flags of a filing rule's fields (docs/design/file-rules.md, "Managing rules").
@@ -43,7 +43,6 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 	dir := fl.String("directory", "", "")
 	pattern := fl.String("name", "", "")
 	policy := fl.String("retention", "", "")
-	inbox := fl.String("inbox", "", "")
 	all := fl.Bool("all", false, "")
 	var ch filing.Change
 	var fields [5]string
@@ -77,13 +76,14 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 		}
 		sub, pos = "", []string{sub} // filo rules DIR
 	}
-	// The form each subcommand is given in: by --directory and --name (a directory rule), by --inbox (a filing rule
-	// added), by ID, or by directories as arguments.
+	// The form each subcommand is given in: by --directory and --name (a directory rule), by --directory and the
+	// fields only a filing rule has (one added), by ID, or by directories as arguments.
+	anyFiling := slices.ContainsFunc(filingFlags, func(n string) bool { return given[n] })
 	byID := len(pos) == 1 && (sub == "set" || sub == "remove" || sub == "copy" ||
 		((sub == "disable" || sub == "enable") && !*all))
-	byFlags := (sub == "add" && !given["inbox"]) || ((sub == "set" || sub == "remove") && !byID)
-	filingAdd := sub == "add" && given["inbox"]
-	anyFiling := slices.ContainsFunc(filingFlags, func(n string) bool { return given[n] })
+	filingAdd := sub == "add" && anyFiling
+	copyID := sub == "copy" && byID
+	byFlags := (sub == "add" && !filingAdd) || ((sub == "set" || sub == "remove") && !byID)
 	n := want[sub]
 	switch {
 	case len(pos) < n[0] || len(pos) > n[1]:
@@ -91,8 +91,8 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 			return usageError{"rules add takes no arguments, only flags: " + rulesUsage}
 		}
 		return usageError{"wrong number of arguments: " + rulesUsage}
-	case sub == "copy" && len(pos) == 1 && !given["inbox"]:
-		return usageError{"rules copy ID needs --inbox DIR, the inbox the copy is for"}
+	case copyID && !given["directory"]:
+		return usageError{"rules copy ID needs --directory DIR, the directory the copy files from"}
 	case (sub == "disable" || sub == "enable") && !*all && len(pos) == 0:
 		return usageError{"rules " + sub + " needs a rule's ID, or --all [DIR]"}
 	case *all && sub != "disable" && sub != "enable":
@@ -104,11 +104,11 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 			"files nothing until filo rules apply"}
 	case *yes && sub != "apply":
 		return usageError{"-y is for rules apply"}
-	case !byFlags && (given["directory"] || given["name"]):
-		return usageError{"--directory and --name are for a directory rule's add, and for set and remove without " +
-			"an ID"}
-	case given["inbox"] && !filingAdd && !(sub == "copy" && byID):
-		return usageError{"--inbox is for rules add and copy ID"}
+	case given["name"] && !byFlags:
+		return usageError{"--name is a directory rule's pattern, for its add, and for set and remove without an " +
+			"ID (a filing rule's names are --matches)"}
+	case given["directory"] && !byFlags && !filingAdd && !copyID:
+		return usageError{"--directory is for rules add, copy ID, and set and remove without an ID"}
 	case anyFiling && !filingAdd && !(byID && (sub == "set" || sub == "copy")):
 		return usageError{"--matches, --rename-to, --move-to, --file-date, --covers, --tag and --untag are for a " +
 			"filing rule's add, set ID and copy ID"}
@@ -119,7 +119,9 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 	case given["retention"] && !(sub == "add" || sub == "set" || (sub == "copy" && byID)):
 		return usageError{"--retention is for rules add, set and copy ID"}
 	case filingAdd && !given["matches"]:
-		return usageError{"rules add --inbox DIR needs --matches TEMPLATE, the shape of the names it files"}
+		return usageError{"a filing rule's add needs --matches TEMPLATE, the shape of the names it files"}
+	case filingAdd && *dir == "":
+		return usageError{"rules add needs --directory DIR"}
 	case filingAdd && given["untag"]:
 		return usageError{"rules add takes no --untag: a new rule has no tags to remove"}
 	case byFlags && *dir == "":
@@ -134,12 +136,8 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 				return err
 			}
 		}
-	case byFlags:
+	case byFlags || filingAdd || copyID:
 		if err := checkTilde("--directory", *dir); err != nil {
-			return err
-		}
-	case given["inbox"]:
-		if err := checkTilde("--inbox", *inbox); err != nil {
 			return err
 		}
 	case len(pos) > 0 && !byID:
@@ -154,7 +152,7 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 	defer e.closeStore(s)
 	switch {
 	case filingAdd:
-		return e.filingRuleAdd(ctx, s, *inbox, ch)
+		return e.filingRuleAdd(ctx, s, *dir, ch)
 	case sub == "add":
 		return e.ruleAdd(ctx, s, *dir, *pattern, *policy, *dry)
 	case sub == "set" && byID:
@@ -166,7 +164,7 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 	case sub == "remove":
 		return e.ruleRemove(ctx, s, *dir, *pattern)
 	case sub == "copy" && byID:
-		return e.filingRuleCopy(ctx, s, pos[0], *inbox, ch)
+		return e.filingRuleCopy(ctx, s, pos[0], *dir, ch)
 	case sub == "move" || sub == "copy":
 		return e.ruleMove(ctx, s, pos[0], pos[1], sub == "copy", *dry)
 	case sub == "disable" || sub == "enable":

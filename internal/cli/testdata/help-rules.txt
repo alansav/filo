@@ -1,6 +1,6 @@
 filo rules [DIR]
 filo rules add --directory DIR [--name PATTERN] --retention POLICY [--dry-run]
-filo rules add --inbox DIR --matches TEMPLATE [--rename-to TEMPLATE]
+filo rules add --directory DIR --matches TEMPLATE [--rename-to TEMPLATE]
           [--move-to TEMPLATE] [--file-date VALUE] [--covers VALUE]
           [--retention POLICY] [--tag TAG]...
 filo rules set ID [--matches TEMPLATE] [--rename-to TEMPLATE]
@@ -15,7 +15,7 @@ filo rules enable ID
 filo rules enable --all [DIR]
 filo rules move OLD NEW [--dry-run]
 filo rules copy OLD NEW [--dry-run]
-filo rules copy ID --inbox DIR [--matches TEMPLATE] [--rename-to TEMPLATE]
+filo rules copy ID --directory DIR [--matches TEMPLATE] [--rename-to TEMPLATE]
           [--move-to TEMPLATE] [--file-date VALUE] [--covers VALUE]
           [--retention POLICY] [--tag TAG]... [--untag TAG]...
 filo rules apply [DIR] [-y] [--dry-run]
@@ -66,16 +66,17 @@ filo rules apply [DIR] [-y] [--dry-run]
   is kept. Last it asks the questions left about files filed before, wherever
   they are now. A file is filed once; a file no rule matches stays where it is.
 
-  add --inbox adds a filing rule by hand. matches is the shape of the names it
-  files: literal text (in any case), {date} written as its format
-  ({date:DD.MM.YYYY}), and {1}, {2}… for parts that change each time. rename to
-  and move to (a directory relative to the root) use {YYYY}, {MM}, {DD} and the
-  like, and {1}, {2}…. --file-date is name (from the date in the name) or ?,
-  --covers only ?, --retention a policy or ?; ? asks for each file, and - drops
-  a field. --tag KEY:? asks for the key's value. set ID changes the fields
-  given, for the files filed from then on; an inbox's matches are its own. copy
-  ID adds a copy of a filing rule to an inbox, with the fields given changed.
-  remove ID removes it, and the questions waiting about the files it filed.
+  add with --matches adds a filing rule by hand, for the directory its files
+  arrive in. matches is the shape of the names it files: literal text (in any
+  case), {date} written as its format ({date:DD.MM.YYYY}), and {1}, {2}… for
+  parts that change each time. rename to and move to (a directory relative to
+  the root) use {YYYY}, {MM}, {DD} and the like, and {1}, {2}…. --file-date is
+  name (from the date in the name) or ?, --covers only ?, --retention a policy
+  or ?; ? asks for each file, and - drops a field. --tag KEY:? asks for the
+  key's value. set ID changes the fields given, for the files filed from then
+  on; an inbox's matches are its own. copy ID adds a copy of a filing rule to an
+  inbox, with the fields given changed. remove ID removes it, and the questions
+  waiting about the files it filed.
 
   disable stops a rule acting, enable starts it again; either keeps its fields,
   and what it did. A disabled directory rule counts as absent (a directory above
@@ -84,12 +85,12 @@ filo rules apply [DIR] [-y] [--dry-run]
 
 Flags
   --directory DIR          add, set and remove: the rule's directory, a root or
-                           inside one
+                           inside one; add and copy ID of a filing rule: the
+                           directory its files arrive in
   --name PATTERN           add, set and remove: the rule's pattern on file names
                            (default *)
   --retention POLICY       add, set and copy ID: the policy the rule gives (a
                            filing rule: or ?, or - to drop it)
-  --inbox DIR              add and copy ID: the filing rule's inbox
   --matches TEMPLATE       add, set ID and copy ID: the shape of the names a
                            filing rule files
   --rename-to TEMPLATE     the new name of a file it files (? asks, - drops)

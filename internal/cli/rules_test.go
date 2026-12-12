@@ -231,15 +231,15 @@ func TestRulesManageGolden(t *testing.T) {
 		}
 		out.WriteString("$ filo rules " + strings.Join(args, " ") + "\n" + got + r.stderr + "\n")
 	}
-	run(ExitOK, "add", "--inbox", rt.in("inbox"), "--matches", "Acme Bill {date:DD.MM.YYYY}.pdf", "--file-date",
+	run(ExitOK, "add", "--directory", rt.in("inbox"), "--matches", "Acme Bill {date:DD.MM.YYYY}.pdf", "--file-date",
 		"name", "--rename-to", "{YYYY}-{MM}-{DD} Acme Bill.pdf", "--move-to", "received/{YYYY}/{MM}/",
 		"--retention", "statements", "--tag", "sender:Acme", "--tag", "type:bill")
-	run(ExitError, "add", "--inbox", rt.in("inbox"), "--matches", "ACME BILL {date:DD.MM.YYYY}.pdf")
+	run(ExitError, "add", "--directory", rt.in("inbox"), "--matches", "ACME BILL {date:DD.MM.YYYY}.pdf")
 	rt.fixRuleIDs()
 	acme := rt.shortRuleID("filing_rules", 1)
 	run(ExitOK, "set", acme, "--move-to", "-", "--tag", "due:?", "--untag", "type:")
 	run(ExitOK, "set", acme, "--file-date", "name")
-	run(ExitOK, "copy", acme, "--inbox", rt.in("scans/inbox"), "--matches", "Scan {date:DD.MM.YYYY}.pdf",
+	run(ExitOK, "copy", acme, "--directory", rt.in("scans/inbox"), "--matches", "Scan {date:DD.MM.YYYY}.pdf",
 		"--rename-to", "-", "--retention", "receipts")
 	run(ExitOK, "disable", acme)
 	run(ExitOK, "disable", acme)
@@ -287,26 +287,27 @@ func TestRulesManageRefused(t *testing.T) {
 		args []string
 		want string
 	}{
-		{ExitUsage, []string{"copy", id}, "rules copy ID needs --inbox DIR"},
+		{ExitUsage, []string{"copy", id}, "rules copy ID needs --directory DIR"},
 		{ExitUsage, []string{"disable"}, "rules disable needs a rule's ID, or --all [DIR]"},
 		{ExitUsage, []string{"set", id, "--all"}, "--all is for rules disable and enable"},
-		{ExitUsage, []string{"add", "--inbox", inbox, "--matches", "a.pdf", "--dry-run"}, "a filing rule files nothing"},
-		{ExitUsage, []string{"remove", id, "--inbox", inbox}, "--inbox is for rules add and copy ID"},
-		{ExitUsage, []string{"add", "--directory", inbox, "--retention", "x", "--move-to", "a"}, "are for a filing rule's add, set ID and copy ID"},
-		{ExitUsage, []string{"add", "--inbox", inbox, "--name", "a"}, "--directory and --name are for a directory rule's add"},
-		{ExitUsage, []string{"add", "--inbox", inbox}, "rules add --inbox DIR needs --matches TEMPLATE"},
-		{ExitUsage, []string{"add", "--inbox", inbox, "--matches", "a.pdf", "--untag", "a:"}, "rules add takes no --untag"},
+		{ExitUsage, []string{"add", "--directory", inbox, "--matches", "a.pdf", "--dry-run"}, "a filing rule files nothing"},
+		{ExitUsage, []string{"remove", id, "--directory", inbox}, "--directory is for rules add, copy ID, and set and remove without an ID"},
+		{ExitUsage, []string{"remove", "--directory", inbox, "--move-to", "a"}, "are for a filing rule's add, set ID and copy ID"},
+		{ExitUsage, []string{"add", "--directory", inbox, "--name", "a", "--matches", "a.pdf"}, "--name is a directory rule's pattern"},
+		{ExitUsage, []string{"add", "--directory", inbox, "--move-to", "a"}, "a filing rule's add needs --matches TEMPLATE"},
+		{ExitUsage, []string{"add", "--matches", "a.pdf"}, "rules add needs --directory DIR"},
+		{ExitUsage, []string{"add", "--directory", inbox, "--matches", "a.pdf", "--untag", "a:"}, "rules add takes no --untag"},
 		{ExitUsage, []string{"remove", id, "--retention", "x"}, "rules remove takes no --retention: the ID names the rule"},
 		{ExitUsage, []string{"disable", id, "-y"}, "-y is for rules apply"},
-		{ExitUsage, []string{"copy", id, "--inbox", inbox}, "rules copy ID is for a filing rule"},
+		{ExitUsage, []string{"copy", id, "--directory", inbox}, "rules copy ID is for a filing rule"},
 		{ExitError, []string{"set", "fff"}, "no rule has that ID"},
-		{ExitError, []string{"add", "--inbox", inbox, "--matches", "a.pdf", "--file-date", "2026-01-01"}, "not a value this field takes"},
-		{ExitError, []string{"add", "--inbox", inbox, "--matches", "a.pdf", "--rename-to", "{YYYY}.pdf"}, "the rule has no date"},
+		{ExitError, []string{"add", "--directory", inbox, "--matches", "a.pdf", "--file-date", "2026-01-01"}, "not a value this field takes"},
+		{ExitError, []string{"add", "--directory", inbox, "--matches", "a.pdf", "--rename-to", "{YYYY}.pdf"}, "the rule has no date"},
 	} {
 		rt.contains(strings.Join(c.args, " "), rt.filo(c.code, "", false, append([]string{"rules"}, c.args...)...).stderr,
 			c.want)
 	}
-	rt.filo(ExitOK, "", false, "rules", "add", "--inbox", inbox, "--matches", "a.pdf")
+	rt.filo(ExitOK, "", false, "rules", "add", "--directory", inbox, "--matches", "a.pdf")
 	rt.fixRuleIDs()
 	rt.contains("set ID with nothing to set", rt.filo(ExitUsage, "", false, "rules", "set",
 		rt.shortRuleID("filing_rules", 1)).stderr, "rules set ID needs a field to change")
@@ -343,7 +344,7 @@ func TestRulesAdd(t *testing.T) {
 		{[]string{"set", "--name", "*.pdf", "--retention", "x"}, "rules set needs --directory DIR"},
 		{[]string{"remove"}, "rules remove needs --directory DIR"},
 		{[]string{"remove", "--directory", bank, "--retention", "x"}, "rules remove takes no --retention"},
-		{[]string{"move", bank, bank, "--directory", bank}, "--directory and --name are for a directory rule's add, and for set and remove without an ID"},
+		{[]string{"move", bank, bank, "--directory", bank}, "--directory is for rules add, copy ID, and set and remove without an ID"},
 	} {
 		rt.contains("usage "+strings.Join(c.args, " "), rt.filo(ExitUsage, "", false,
 			append([]string{"rules"}, c.args...)...).stderr, c.want)

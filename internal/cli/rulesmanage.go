@@ -62,7 +62,7 @@ func (e *env) policyCreated(name string) {
 	r.Next("Next: filo retention set " + name + " VALUE")
 }
 
-// filingRuleAdd is filo rules add --inbox DIR --matches TEMPLATE: a filing rule added by hand, checked as an
+// filingRuleAdd is filo rules add --directory DIR --matches TEMPLATE: a filing rule added by hand, checked as an
 // accepted offer is.
 func (e *env) filingRuleAdd(ctx context.Context, s *store.Store, inbox string, ch filing.Change) error {
 	root, dir, err := ruleDir(ctx, s, inbox, false)
@@ -76,7 +76,7 @@ func (e *env) filingRuleAdd(ctx context.Context, s *store.Store, inbox string, c
 	return e.addFilingRule(ctx, s, x, e.ruleWhere(root.Path, dir), "added")
 }
 
-// filingRuleCopy is filo rules copy ID --inbox DIR: a copy of a filing rule, with a new ID, in that inbox, with the
+// filingRuleCopy is filo rules copy ID --directory DIR: a copy of a filing rule, with a new ID, in that inbox, with the
 // fields given changed on the copy.
 func (e *env) filingRuleCopy(ctx context.Context, s *store.Store, prefix, inbox string, ch filing.Change) error {
 	ref, err := resolveRule(ctx, s, prefix, "")

@@ -201,7 +201,8 @@ func TestCompleteRegistered(t *testing.T) {
 	id := ct.ruleShortIDs()[0]
 	wantCompletion(t, ct, "filo rules disable ", "files", id) // files: the DIR of disable --all [DIR] is offered too
 	wantCompletion(t, ct, "filo rules set "+id[:1], "words", id+" ")
-	wantCompletion(t, ct, "filo rules add --inbox "+ct.in("docs")+" --matches ", "words")
+	wantCompletion(t, ct, "filo rules add --directory "+ct.in("docs")+" --matches ", "words")
+	wantCompletion(t, ct, "filo rules copy "+id+" --directory "+ct.work+"/", "files", ct.work+"/home/")
 	wantCompletion(t, ct, "filo retention info b", "words", "bills ")
 	wantCompletion(t, ct, "filo retention add ", "words")
 	wantCompletion(t, ct, "filo triggers info c", "words", "car-sold ")

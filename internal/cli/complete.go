@@ -537,14 +537,12 @@ func flagSource(cmd, sub string, f complete.Flag) srcKind {
 		return srcTriggers
 	case cmd == "triggers" && (f.Name == "--description" || f.Name == "--frequency" || f.Name == "--next-review"):
 		return srcNothing
-	case cmd == "rules" && f.Name == "--directory" && sub != "add":
+	case cmd == "rules" && f.Name == "--directory" && sub != "add" && sub != "copy":
 		return srcRuleDirs
 	case cmd == "rules" && f.Name == "--directory":
 		return srcRootDirs
 	case cmd == "rules" && f.Name == "--name" && sub != "add":
 		return srcRulePatterns
-	case cmd == "rules" && f.Name == "--inbox":
-		return srcRootDirs
 	case f.Value == "TEMPLATE", cmd == "rules" && f.Value == "VALUE":
 		return srcNothing
 	case cmd == "indexes" && f.Name == "--page" && sub != "add":
