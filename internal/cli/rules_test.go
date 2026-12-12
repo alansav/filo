@@ -310,7 +310,7 @@ func TestRulesManageRefused(t *testing.T) {
 	rt.filo(ExitOK, "", false, "rules", "add", "--directory", inbox, "--matches", "a.pdf")
 	rt.fixRuleIDs()
 	rt.contains("set ID with nothing to set", rt.filo(ExitUsage, "", false, "rules", "set",
-		rt.shortRuleID("filing_rules", 1)).stderr, "rules set ID needs a field to change")
+		rt.shortRuleID("filing_rules", 1)).stderr, "rules set ID walks the rule's fields in a terminal")
 }
 
 // TestRulesAdd: scenarios A1-A4 through the command.

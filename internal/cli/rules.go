@@ -730,22 +730,8 @@ func filingFieldPairs(x store.FilingRule) [][2]string {
 			out = append(out, [2]string{label, v})
 		}
 	}
-	add("rename to", x.RenameTo)
-	if x.MoveTo != "" && x.MoveTo != store.Asked {
-		add("move to", x.MoveTo+"/")
-	} else {
-		add("move to", x.MoveTo)
-	}
-	if x.FileDate == store.FileDateFromName {
-		add("file_date", "from the date in the name")
-	} else {
-		add("file_date", x.FileDate)
-	}
-	add("covers", x.Covers)
-	if x.Policy != "" && x.Policy != store.Asked {
-		add("retention", x.Policy+" ("+valueWord(x.PolicyValue)+")")
-	} else {
-		add("retention", x.Policy)
+	for _, f := range filing.WalkFields {
+		add(fieldLabel(f), fieldShown(x, f))
 	}
 	var tags []string
 	for _, t := range x.Tags {
@@ -753,6 +739,26 @@ func filingFieldPairs(x store.FilingRule) [][2]string {
 	}
 	add("tags", strings.Join(tags, ", "))
 	return out
+}
+
+// fieldShown is a field of filing.WalkFields as filo rules shows it ("" when not set): ? for one asked for each file,
+// the move to with the / of a directory, file_date from the name in words, a policy with its value.
+func fieldShown(x store.FilingRule, field string) string {
+	v := filing.Field(x, field)
+	if v == "" || v == store.Asked {
+		return v
+	}
+	switch field {
+	case store.QuestionMoveTo:
+		return v + "/"
+	case store.QuestionFileDate:
+		if v == store.FileDateFromName {
+			return "from the date in the name"
+		}
+	case store.QuestionRetention:
+		return v + " (" + valueWord(x.PolicyValue) + ")"
+	}
+	return v
 }
 
 // ruleGroupName names a rule's directory in the list: relative to its root, "." for the root itself.

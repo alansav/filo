@@ -143,16 +143,22 @@ func (e *env) ruleSetByID(ctx context.Context, s *store.Store, prefix string, ch
 		}
 		return e.ruleSetAt(ctx, s, store.Root{ID: d.RootID, Path: d.RootPath}, d.Dir, d.Pattern, *ch.Retention)
 	}
-	if ch.Empty() {
-		return usageError{"rules set ID needs a field to change: --matches, --rename-to, --move-to, --file-date, " +
-			"--covers, --retention, --tag or --untag"}
+	if ch.Empty() && !e.canPrompt() {
+		return usageError{"rules set ID walks the rule's fields in a terminal; or give a field to change: --matches, " +
+			"--rename-to, --move-to, --file-date, --covers, --retention, --tag or --untag"}
 	}
 	old, err := s.FilingRule(ctx, ref.ID)
 	if err != nil {
 		return err
 	}
-	x, err := ch.Apply(old)
-	if err != nil {
+	var x store.FilingRule
+	if ch.Empty() {
+		walked, stopped, err := e.walkSet(ctx, s, old)
+		if err != nil || stopped {
+			return err
+		}
+		x = walked
+	} else if x, err = ch.Apply(old); err != nil {
 		return err
 	}
 	rule, created, changed, err := s.SetFilingRule(ctx, x, now())
@@ -175,6 +181,37 @@ func (e *env) ruleSetByID(ctx context.Context, s *store.Store, prefix string, ch
 		e.policyCreated(rule.Policy)
 	}
 	return nil
+}
+
+// walkSet walks a filing rule's fields for filo rules set ID without flags, o opening the most recent file it filed
+// that is still there; stopped says the input ended first, and nothing changes.
+func (e *env) walkSet(ctx context.Context, s *store.Store, x store.FilingRule) (store.FilingRule, bool, error) {
+	root, rel, err := s.LastFiled(ctx, x.RID)
+	if err != nil {
+		return x, false, err
+	}
+	open := ""
+	if rel != "" {
+		open = e.view.Full(root, rel)
+	}
+	pr := newPrompter(e.stdin)
+	pr.end, pr.check = e.view.Blank, e.outputErr
+	defer pr.close()
+	id, err := shortID(ctx, s, x.RID)
+	if err != nil {
+		return x, false, err
+	}
+	e.view.Outcome("Rule", id, e.inboxWhere(x))
+	walked, err := e.newWalker(s, pr, open).walk(ctx, x)
+	if errors.Is(err, errWalkEnd) {
+		e.view.Blank()
+		e.view.Next("Stopped: nothing changed.")
+		return x, true, nil
+	}
+	if errors.Is(err, context.Canceled) {
+		return x, false, errors.New("interrupted; nothing changed")
+	}
+	return walked, false, err
 }
 
 // ruleRemoveByID is filo rules remove ID, of either kind.

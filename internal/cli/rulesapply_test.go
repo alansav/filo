@@ -69,7 +69,7 @@ func TestRulesApplyGolden(t *testing.T) {
 // is not; -y and --dry-run are only for apply among the rules commands that take them.
 func TestRulesApplyAnswers(t *testing.T) {
 	rt := newApplyTest(t)
-	question := "Accept or decline? [a/D] "
+	question := "Accept, edit or decline? [a/e/D] "
 	r := rt.filo(ExitOK, "", true, "rules", "apply")
 	rt.contains("the end of input", r.stdout, "[1/2]  New rule . files arriving in inbox/ . learned from 1 file",
 		question, "Stopped: the offers left are made again next time.")
@@ -84,7 +84,7 @@ func TestRulesApplyAnswers(t *testing.T) {
 	}
 	rt.env["DISPLAY"], rt.env["PATH"] = ":0", bin
 	r = rt.filo(ExitOK, "o\n", true, "rules", "apply")
-	rt.contains("open", r.stdout, "Accept, open or decline? [a/o/D] ")
+	rt.contains("open", r.stdout, "Accept, edit, open or decline? [a/e/o/D] ")
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		b, err := os.ReadFile(log)
@@ -106,7 +106,7 @@ func TestRulesApplyAnswers(t *testing.T) {
 	if n := strings.Count(r.stdout, question); n != 3 {
 		t.Errorf("asked %d times, want 3 (once again after x):\n%s", n, r.stdout)
 	}
-	rt.contains("answers", r.stdout, "answer a (accept) or d (decline)", "declined: not offered again",
+	rt.contains("answers", r.stdout, "answer a (accept), e (edit) or d (decline)", "declined: not offered again",
 		"Done   1 rule added . 1 offer declined", "Next: filo rules lists them")
 	if !regexp.MustCompile(`\[ok\] added as rule [0-9a-f]{3,}\n`).MatchString(r.stdout) {
 		t.Errorf("no rule added:\n%s", r.stdout)

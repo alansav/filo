@@ -1,0 +1,85 @@
+$ filo rules apply
+Filing rules   1 offer . <root>
+
+[1/1]  Similar rule . a file arriving in inbox/ . British-Gas-Invoice_2026-12-15.pdf
+  You have a similar rule for this file:
+    c27   EDF-Invoice_{date}.pdf
+      - rename to {YYYY}-{MM}-{DD} EDF Invoice.pdf
+      - move to invoices/{YYYY}/
+      - file_date from the date in the name
+      - retention statements (7y)
+      - tags sender:EDF, type:invoice
+  Amended to take this file too:
+    c27   {1...}-Invoice_{date}.pdf
+      - rename to {YYYY}-{MM}-{DD} {1} Invoice.pdf
+      - move to invoices/{YYYY}/
+      - file_date from the date in the name
+      - retention statements (7y)
+      - tags sender:?, type:invoice
+Amend rule c27 to take this file too, make a new rule for its name, edit or decline? [a/n/e/D] 
+[1/1]  New rule . files arriving in inbox/ . learned from 1 file
+    matches    British-Gas-Invoice_{date}.pdf
+    rename to  {YYYY}-{MM}-{DD} British-Gas Invoice.pdf
+    move to    invoices/{YYYY}/
+    file_date  from the date in the name
+    retention  statements (7y)
+    tags       sender:British Gas, type:invoice
+Accept, edit or decline? [a/e/D] 
+
+Stopped: the offers left are made again next time.
+
+$ filo rules apply
+Filing rules   1 offer . <root>
+
+[1/1]  Similar rule . a file arriving in inbox/ . British-Gas-Invoice_2026-12-15.pdf
+  You have a similar rule for this file:
+    c27   EDF-Invoice_{date}.pdf
+      - rename to {YYYY}-{MM}-{DD} EDF Invoice.pdf
+      - move to invoices/{YYYY}/
+      - file_date from the date in the name
+      - retention statements (7y)
+      - tags sender:EDF, type:invoice
+  Amended to take this file too:
+    c27   {1...}-Invoice_{date}.pdf
+      - rename to {YYYY}-{MM}-{DD} {1} Invoice.pdf
+      - move to invoices/{YYYY}/
+      - file_date from the date in the name
+      - retention statements (7y)
+      - tags sender:?, type:invoice
+Amend rule c27 to take this file too, make a new rule for its name, edit or decline? [a/n/e/D]         Name for the part that changes (Enter: 1)  >         [ok] rule c27 amended: for the files filed from now on
+
+Done   0 rules added . 1 rule amended . 0 offers declined
+Next: filo rules lists them
+
+$ filo rules
+Rules   1 . 1 inbox . <root>
+
+Filing rules
+  inbox
+    c27   {issuer...}-Invoice_{date}.pdf
+      - rename to {YYYY}-{MM}-{DD} {issuer} Invoice.pdf
+      - move to invoices/{YYYY}/
+      - file_date from the date in the name
+      - retention statements (7y)
+      - tags sender:?, type:invoice
+
+Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove --directory DIR [--name PATTERN]
+
+$ filo rules apply -y
+Filing rules   0 offers . <root>
+
+Filing                                                           1 file to file
+
+[1/1]  inbox/Octopus-Energy-Invoice_2026-12-20.pdf . rule c27
+    to         invoices/2026/2026-12-20 Octopus-Energy Invoice.pdf
+    file_date  2026-12-20
+    retention  statements (7y)
+    tags       type:invoice
+    asks       tag sender
+        [ok] filed as invoices/2026/2026-12-20 Octopus-Energy Invoice.pdf
+        - waiting: tag sender
+
+Done   1 file filed
+
+  [!] inbox/: 1 waiting for an answer
+

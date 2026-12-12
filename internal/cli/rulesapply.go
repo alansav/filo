@@ -122,35 +122,109 @@ func (e *env) applyOffers(ctx context.Context, s *store.Store, pr *prompter, off
 		}
 		return false, nil
 	}
-	op := opener.New(e.getenv)
-	canOpen := op.Available()
-	added, declined := 0, 0
+	var n offerCounts
 	for i, o := range offers {
+		stopped, err := e.askAboutOffer(ctx, s, pr, i+1, len(offers), o, &n)
+		if err != nil {
+			return false, interruptedApply(err)
+		}
+		if stopped {
+			r.Blank()
+			r.Next("Stopped: the offers left are made again next time.")
+			return true, nil
+		}
+	}
+	r.Blank()
+	facts := []string{view.Plural(int64(n.added), "rule added", "rules added")}
+	if n.amended > 0 {
+		facts = append(facts, view.Plural(int64(n.amended), "rule amended", "rules amended"))
+	}
+	r.Outcome("Done", append(facts, view.Plural(int64(n.declined), "offer declined", "offers declined"))...)
+	if n.added+n.amended > 0 {
+		r.Next("Next: filo rules lists them")
+	}
+	return false, nil
+}
+
+// offerCounts is what the offers' answers did.
+type offerCounts struct{ added, amended, declined int }
+
+// askAboutOffer shows an offer and asks about it until it is answered: a adds the rule, e walks its fields first
+// (then it is asked again), o opens the most recent example, d (or Enter) declines it. An offer similar to a rule
+// asks first whether to amend that rule (a) or make a new rule (n: the offer, asked as any). stopped says the input
+// ended.
+func (e *env) askAboutOffer(ctx context.Context, s *store.Store, pr *prompter, n, total int, o filing.Offer,
+	counts *offerCounts) (stopped bool, err error) {
+	r := e.view
+	op := opener.New(e.getenv)
+	open := ""
+	if op.Available() {
+		open = o.Open()
+	}
+	openIt := func() {
+		if err := op.Open(open); err != nil {
+			r.Result(view.Refused, "could not open it: "+err.Error())
+		}
+	}
+	similar, named := o.Similar, false // named: the amended rule's part has its name (from the walk)
+	for {
 		r.Blank()
-		e.showOffer(i+1, len(offers), o)
-		choices := []view.Choice{{Key: "a", Word: "accept"}}
-		template := "%c"
-		if canOpen && o.Open() != "" {
+		var choices []view.Choice
+		var template string
+		if similar != nil {
+			short, err := e.showSimilar(ctx, s, n, total, o, similar.Amended)
+			if err != nil {
+				return false, err
+			}
+			choices = []view.Choice{{Key: "a", Word: "amend"}, {Key: "n", Word: "new"}, {Key: "e", Word: "edit"}}
+			template = "%c rule " + short + " to take this file too, make a %c rule for its name, %c"
+		} else {
+			e.showOffer(n, total, o)
+			choices = []view.Choice{{Key: "a", Word: "accept"}, {Key: "e", Word: "edit"}}
+			template = "%c, %c"
+		}
+		if open != "" {
 			choices = append(choices, view.Choice{Key: "o", Word: "open"})
 			template += ", %c"
 		}
 		choices = append(choices, view.Choice{Key: "d", Word: "decline"})
 		template += " or %c?"
-		key, err := e.askOffer(ctx, pr, template, choices, func() {
-			if err := op.Open(o.Open()); err != nil {
-				r.Result(view.Refused, "could not open it: "+err.Error())
-			}
-		})
+		key, err := e.askOffer(ctx, pr, template, choices, openIt)
 		if err != nil {
-			return false, interruptedApply(err)
+			return false, err
 		}
 		switch key {
 		case "":
-			r.Blank()
-			r.Next("Stopped: the offers left are made again next time.")
 			return true, nil
+		case "n":
+			similar = nil
+		case "e":
+			w := e.newWalker(s, pr, open)
+			if similar != nil {
+				walked, err := w.walk(ctx, similar.Amended)
+				if errors.Is(err, errWalkEnd) {
+					return true, nil
+				}
+				if err != nil {
+					return false, err
+				}
+				similar = &filing.Similar{Rule: similar.Rule, Amended: walked}
+				named = true
+				continue
+			}
+			walked, err := w.walk(ctx, o.Rule)
+			if errors.Is(err, errWalkEnd) {
+				return true, nil
+			}
+			if err != nil {
+				return false, err
+			}
+			o.Rule = walked
 		case "a":
-			rule, _, err := s.AddFilingRule(ctx, o.Rule, now()) // its policy is the examples': it exists
+			if similar != nil {
+				return e.amendRule(ctx, s, pr, open, o, similar, named, counts)
+			}
+			rule, _, err := s.AddFilingRule(ctx, o.Rule, now())
 			if err != nil {
 				return false, fmt.Errorf("add the rule: %w", err)
 			}
@@ -159,22 +233,92 @@ func (e *env) applyOffers(ctx context.Context, s *store.Store, pr *prompter, off
 				return false, err
 			}
 			r.Result(view.Done, "added as rule "+ruleid.Short(ids)[rule.RID])
-			added++
+			counts.added++
+			return false, nil
 		default:
 			if err := s.DeclineOffer(ctx, o.Rule.RootID, o.Rule.Inbox, o.Rule.Matches, now()); err != nil {
 				return false, fmt.Errorf("record the decline: %w", err)
 			}
 			r.Result(view.Neutral, "declined: not offered again")
-			declined++
+			counts.declined++
+			return false, nil
 		}
 	}
-	r.Blank()
-	r.Outcome("Done", view.Plural(int64(added), "rule added", "rules added"),
-		view.Plural(int64(declined), "offer declined", "offers declined"))
-	if added > 0 {
-		r.Next("Next: filo rules lists them")
+}
+
+// amendRule amends the rule an offer is similar to: its part named first, unless the walk has (named).
+func (e *env) amendRule(ctx context.Context, s *store.Store, pr *prompter, open string, o filing.Offer,
+	similar *filing.Similar, named bool, counts *offerCounts) (bool, error) {
+	amended := similar.Amended
+	if !named {
+		var stop bool
+		var err error
+		if amended, stop, err = e.nameAmendedPart(ctx, s, pr, open, similar.Rule, o); err != nil || stop {
+			return stop, err
+		}
 	}
+	rule, _, _, err := s.SetFilingRule(ctx, amended, now())
+	if err != nil {
+		return false, fmt.Errorf("amend the rule: %w", err)
+	}
+	short, err := shortID(ctx, s, rule.RID)
+	if err != nil {
+		return false, err
+	}
+	e.view.Result(view.Done, "rule "+short+" amended: for the files filed from now on")
+	counts.amended++
 	return false, nil
+}
+
+// nameAmendedPart asks the name of the part amending rule makes, until it is one the rule can take (Enter keeps the
+// number shown), and returns rule amended; stop says the input ended.
+func (e *env) nameAmendedPart(ctx context.Context, s *store.Store, pr *prompter, open string, rule store.FilingRule,
+	o filing.Offer) (store.FilingRule, bool, error) {
+	w := e.newWalker(s, pr, open)
+	def := filing.DefaultPartName(rule.Matches, nil)
+	for {
+		ans, err := w.ask(ctx, "Name for the part that changes", "Enter: "+def)
+		if errors.Is(err, errWalkEnd) {
+			return rule, true, nil
+		}
+		if err != nil {
+			return rule, false, err
+		}
+		if ans == "" {
+			ans = def
+		}
+		if amended, ok := filing.Amend(rule, o, ans); ok {
+			return amended, false, nil
+		}
+		e.view.Result(view.Refused, ans+" cannot name the part: letters, digits and _, not date, a date's field or "+
+			"another part's name")
+	}
+}
+
+// showSimilar writes an offer similar to a rule: the file, the rule as it is and as amended; it returns the rule's
+// short ID.
+func (e *env) showSimilar(ctx context.Context, s *store.Store, n, total int, o filing.Offer,
+	amended store.FilingRule) (string, error) {
+	r := e.view
+	short, err := shortID(ctx, s, o.Similar.Rule.RID)
+	if err != nil {
+		return "", err
+	}
+	x := o.Rule
+	inbox := r.Tilde(x.RootPath)
+	if x.Inbox != "" {
+		inbox = r.Path(x.RootPath, x.Inbox) + "/"
+	}
+	name := o.Examples[len(o.Examples)-1].Name
+	r.Item(n, total, "Similar rule", "a file arriving in "+inbox, name)
+	row := func(x store.FilingRule) view.TableRow {
+		return view.TableRow{Name: short, Cells: []string{shownMatches(x.Matches)}, Notes: filingFields(x)}
+	}
+	r.Groups([]view.TableGroup{
+		{Name: "You have a similar rule for this file:", Rows: []view.TableRow{row(o.Similar.Rule)}},
+		{Name: "Amended to take this file too:", Rows: []view.TableRow{row(amended)}},
+	})
+	return short, nil
 }
 
 // askOffer asks about an offer until the answer is one of choices, opening the example (open) at o; Enter is d. The

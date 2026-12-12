@@ -807,11 +807,12 @@ var commandHelps = map[string]commandHelp{
 				"has already is kept. Last it asks the questions left about files filed before, wherever they " +
 				"are now. A file is filed once; a file no rule matches stays where it is.",
 			"add with --matches adds a filing rule by hand, for the directory its files arrive in. matches is the shape of the names it files: literal text " +
-				"(in any case), {date} written as its format ({date:DD.MM.YYYY}), and {1}, {2}… for parts that " +
-				"change each time. rename to and move to (a directory relative to the root) use {YYYY}, {MM}, {DD} " +
-				"and the like, and {1}, {2}…. --file-date is name (from the date in the name) or ?, --covers only " +
+				"(in any case), {date} written as its format ({date:DD.MM.YYYY}), and named parts that change " +
+				"each time: {issuer} a word, {issuer...} any text. rename to, move to (a directory relative to the " +
+				"root) and a tag's value use {YYYY}, {MM}, {DD} and the like, and {issuer}. --file-date is name (from the date in the name) or ?, --covers only " +
 				"?, --retention a policy or ?; ? asks for each file, and - drops a field. --tag KEY:? asks for the " +
-				"key's value. set ID changes the fields given, for the files filed from then on; an inbox's matches " +
+				"key's value. set ID changes the fields given, for the files filed from then on, or with none walks " +
+				"each field in a terminal (as e does at an offer); an inbox's matches " +
 				"are its own. copy ID adds a copy of a filing rule to an inbox, with the fields given changed. " +
 				"remove ID removes it, and the questions waiting about the files it filed.",
 			"disable stops a rule acting, enable starts it again; either keeps its fields, and what it did. A " +

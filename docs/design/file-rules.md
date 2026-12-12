@@ -47,17 +47,26 @@ the files that arrive in an inbox.
     only, a rule that would have filed them as they were filed once that stretch is a part, is offered as an
     amendment of that rule instead, or as a new rule for its name, the person's choice:
 
-    ```text
-    [1/2]  Similar rule . a file arriving in inbox/ . British-Gas-Invoice_2026-12-15.pdf
-        You have a similar rule for this file:
-          c27   EDF-Invoice_{date}.pdf
-            - rename to {YYYY}-{MM}-{DD} EDF Invoice.pdf
-            - tags sender:EDF
-        Amended to take this file too:
-          c27   {1...}-Invoice_{date}.pdf
-            - rename to {YYYY}-{MM}-{DD} {1} Invoice.pdf
-            - tags sender:?
     ```
+    [1/1]  Similar rule . a file arriving in inbox/ . British-Gas-Invoice_2026-12-15.pdf
+      You have a similar rule for this file:
+        c27   EDF-Invoice_{date}.pdf
+          - rename to {YYYY}-{MM}-{DD} EDF Invoice.pdf
+          - move to invoices/{YYYY}/
+          - file_date from the date in the name
+          - retention statements (7y)
+          - tags sender:EDF, type:invoice
+      Amended to take this file too:
+        c27   {1...}-Invoice_{date}.pdf
+          - rename to {YYYY}-{MM}-{DD} {1} Invoice.pdf
+          - move to invoices/{YYYY}/
+          - file_date from the date in the name
+          - retention statements (7y)
+          - tags sender:?, type:invoice
+    ```
+
+    The question is `Amend rule c27 to take this file too, make a new rule for its name, edit, open or decline?
+    [a/n/e/o/D]` (`internal/cli/testdata/rules-similar.txt`).
 
     It is similar when, its name and the rule's `matches` compared word by word (a word as in Editing) from each end,
     what differs is one stretch of words and the separators between them, with no date or part in it, and at least
@@ -66,7 +75,7 @@ the files that arrive in an inbox.
     values, as when marked in the walk. The amended rule must file every example of the offer as it was filed: the
     same name and directory, and the same retention (or the rule's is `?`). A tag value the examples do not all
     have becomes `KEY: ?`. A rule disabled is never amended; more than one similar rule, and the offer is an
-    ordinary one. `m` asks the part's name (Enter keeps the number shown) and amends the rule, an ordinary change, so
+    ordinary one. `a` asks the part's name (Enter keeps the number shown) and amends the rule, an ordinary change, so
     the files it filed keep what they got; `n` makes the offer of a new rule for the name, asked as any offer; `e`
     walks the amended rule first; `o` opens the file; Enter or `d` declines both, as an offer is declined.
   - **The offer** is made by `filo rules apply`, one at a time: `a` adds the rule (with a new ID), `e` walks its fields
@@ -203,15 +212,14 @@ Filing rules
   words of `matches` are numbered: a word is a run of letters or of digits, split too where a lower-case letter is
   followed by a capital (`BritishGas` is two); the date, the extension and the parts already there are not numbered.
 
-  ```text
+  ```
       matches    ABC British Gas Invoice {date}.pdf
                  1   2       3   4
-  Which parts change each time? (numbers, a range like 2-3, commas between; Enter: none; o opens)
-  > 2-3, 4
-  Name for "British Gas" (Enter: 1): issuer
-  Name for "Invoice" (Enter: 2): type
-      matches    ABC {issuer...} {type} {date}.pdf
   ```
+
+  `Which parts change each time?` takes numbers and ranges (`2-3, 4`), then `Name for "British Gas"` asks each
+  part's name (Enter takes the smallest number no part has), and `matches` is shown as marked,
+  `ABC {issuer...} {type} {date}.pdf` (`internal/cli/testdata/rules-walk.txt`).
 
   A number makes a word part, a range a `...` part (its words and what is between them); a range stays within the
   text between the date and other parts. A part already there stays (a part is taken away by `--matches`). The
