@@ -449,3 +449,27 @@ func TestOldestDays(t *testing.T) {
 		}
 	}
 }
+
+// TestNameAndDirWaitTogether: a file moves only once its new name and directory are both known, so a rule that asks
+// the name and knows the directory leaves both waiting; the name answered later moves it to the directory too.
+func TestNameAndDirWaitTogether(t *testing.T) {
+	e := newFilingEnv(t)
+	e.write("inbox/statement.pdf")
+	e.scan()
+	e.rule(store.FilingRule{Matches: "statement.pdf", RenameTo: store.Asked, MoveTo: "statements"})
+	os := e.file(e.plan().Files)
+	if o := os[0]; o.Moved() || !slices.Equal(o.Waiting, []string{"rename_to", "move_to"}) {
+		t.Fatalf("unattended: %+v", o)
+	}
+	w := e.plan().Waiting[0]
+	if !slices.Equal(w.Asks(), []string{"rename_to"}) {
+		t.Fatalf("asks %q, want the name alone", w.Asks())
+	}
+	if err := w.Answer(e.ctx, e.s, "rename_to", "st-3.pdf"); err != nil {
+		t.Fatal(err)
+	}
+	os = e.file([]*File{w})
+	if o := os[0]; o.To != "statements/st-3.pdf" || !slices.Equal(o.Settled, []string{"rename_to", "move_to"}) {
+		t.Errorf("answered: %+v", o)
+	}
+}

@@ -240,7 +240,8 @@ func (f *File) asked(field string) bool {
 }
 
 // Pending is the fields still to settle, in order: those asked and not answered, and those waiting for the date (a
-// new name or directory filled from it, a period counted from it). They are what waits as questions once filed.
+// new name or directory filled from it, a period counted from it), and the new name and directory both while
+// either waits. They are what waits as questions once filed.
 func (f *File) Pending() []string {
 	var out []string
 	add := func(field string, waits bool) {
@@ -259,10 +260,11 @@ func (f *File) Pending() []string {
 		_, ok := f.answered(field)
 		add(field, rt.Value == store.Asked && !f.hasKey(rt.Key) && !ok)
 	}
-	_, nameKnown := f.part(store.QuestionRenameTo, f.Rule.RenameTo, path.Base(f.In.Path), filetemplate.ParseName)
-	add(store.QuestionRenameTo, !nameKnown)
-	_, dirKnown := f.part(store.QuestionMoveTo, f.Rule.MoveTo, relDir(f.In.Path), filetemplate.ParseDir)
-	add(store.QuestionMoveTo, !dirKnown)
+	// The file moves only once its new name and directory are both known, so either waiting keeps both waiting.
+	if _, _, known := f.Place(); !known {
+		add(store.QuestionRenameTo, f.Rule.RenameTo != "")
+		add(store.QuestionMoveTo, f.Rule.MoveTo != "")
+	}
 	return out
 }
 
