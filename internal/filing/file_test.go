@@ -152,7 +152,7 @@ func TestPlanFiling(t *testing.T) {
 	}
 	e.scan()
 	e.rule(bill)
-	e.rule(store.FilingRule{Matches: "Scan {1}.pdf", MoveTo: "scans"})
+	e.rule(store.FilingRule{Matches: "Scan {1...}.pdf", MoveTo: "scans"})
 	e.rule(store.FilingRule{Matches: "Scan {1} {2}.pdf", MoveTo: "split"})
 	paused := e.rule(store.FilingRule{Inbox: "paused", Matches: "a.pdf", MoveTo: "elsewhere", Disabled: true})
 	p := e.plan()

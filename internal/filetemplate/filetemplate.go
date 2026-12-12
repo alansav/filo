@@ -1,7 +1,8 @@
 // Package filetemplate reads and fills the templates of a filing rule (docs/design/file-rules.md, "Templates"). A
 // Shape is a rule's matches template, the shape of an incoming file's name: a name is matched against it to read the
 // date in it and the parts that change each time. A Template is a rule's rename-to or move-to template, filled from
-// them to make the file's new name or the directory it moves to. Nothing here reads the disk or the register.
+// them to make the file's new name or the directory it moves to, and a tag's value. A part is named: {issuer} is
+// a word, {issuer...} any text. Nothing here reads the disk or the register.
 package filetemplate
 
 import (
@@ -68,15 +69,15 @@ type kind int
 
 const (
 	literal kind = iota // text, matched whatever its case
-	part                // {1}: a part that changes each time
+	part                // {issuer} or {issuer...}: a part that changes each time
 	date                // {date:...}: the date, in a Shape
 	field               // {YYYY}: a field of the date, in a Template
 )
 
 type item struct {
 	kind    kind
-	text    string   // literal: the text; field: the token
-	n       int      // part: its number
+	text    string   // literal: the text; field: the token; part: its name
+	any     bool     // part: any text ({issuer...}), not only a word
 	formats []format // date: the formats it is read by
 }
 
@@ -101,18 +102,19 @@ func (f format) String() string {
 // Shape is a matches template, read by ParseShape.
 type Shape struct{ items []item }
 
-// Template is a rename-to or move-to template, read by ParseName or ParseDir.
+// Template is a rename-to, move-to or tag value template, read by ParseName, ParseDir or ParseValue.
 type Template struct {
 	items []item
-	dir   bool
+	dir   bool // a directory, its names checked when filled
+	value bool // a tag's value, checked as a tag when it is given, not as a name
 }
 
-// Values is what a template is filled with: the date (if HasDate) and the parts, by number. A Match gives them from a
+// Values is what a template is filled with: the date (if HasDate) and the parts, by name. A Match gives them from a
 // name; a date asked for sets Date and HasDate.
 type Values struct {
 	Date    time.Time // at midnight UTC
 	HasDate bool
-	Parts   map[int]string
+	Parts   map[string]string
 }
 
 // Quote returns a literal name as a template that matches it and only it (whatever its case).
@@ -166,22 +168,45 @@ func parse(s string, placeholder func(string) (item, error)) ([]item, error) {
 	return items, nil
 }
 
-// partNumber reads a part's number: digits, from 1, with no leading zero.
-func partNumber(s string) (int, bool) {
-	if s == "" || s[0] < '1' || s[0] > '9' || len(s) > 4 {
-		return 0, false
+// maxPartName is the longest name of a part, in characters.
+const maxPartName = 32
+
+// ValidPartName reports whether name can name a part: letters, digits and _, at most 32, and not date or a date
+// token in any case (so {YYYY} in a rename to is never a part).
+func ValidPartName(name string) bool {
+	if name == "" || utf8.RuneCountInString(name) > maxPartName || strings.EqualFold(name, "date") {
+		return false
 	}
-	n, err := strconv.Atoi(s)
-	return n, err == nil
+	for _, t := range tokens {
+		if strings.EqualFold(name, t) {
+			return false
+		}
+	}
+	for _, r := range name {
+		if !isWordRune(r) && r != '_' {
+			return false
+		}
+	}
+	return true
 }
 
-// ParseShape reads a matches template, as stored: literal text, {1}, {2}… for the parts, and at most one
-// {date:FORMAT|FORMAT…}. No two parts, or a part and the date, are side by side, and no literal text has a /.
+// partOf reads a part's placeholder: its name, and a trailing ... for any text.
+func partOf(p string) (item, bool) {
+	name, any := strings.CutSuffix(p, "...")
+	if !ValidPartName(name) {
+		return item{}, false
+	}
+	return item{kind: part, text: name, any: any}, true
+}
+
+// isWordRune reports whether r is part of a word: a letter or a digit.
+func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
+
+// ParseShape reads a matches template, as stored: literal text, the parts ({issuer} a word, {issuer...} any text),
+// each name once, and at most one {date:FORMAT|FORMAT…}. No two parts, or a part and the date, are side by side, nor
+// two ... parts with only separators between them, and no literal text has a /.
 func ParseShape(s string) (Shape, error) {
 	items, err := parse(s, func(p string) (item, error) {
-		if n, ok := partNumber(p); ok {
-			return item{kind: part, n: n}, nil
-		}
 		if fs, ok := strings.CutPrefix(p, "date:"); ok {
 			formats, err := parseFormats(fs)
 			return item{kind: date, formats: formats}, err
@@ -189,24 +214,41 @@ func ParseShape(s string) (Shape, error) {
 		if p == "date" {
 			return item{}, refuse("the date in matches has its format, {date:DD.MM.YYYY}")
 		}
-		return item{}, refuse("{%s} is not a part of matches: {1}, {2}… or {date:FORMAT}", p)
+		if it, ok := partOf(p); ok {
+			return it, nil
+		}
+		return item{}, refuse("{%s} is not a part of matches: a name of letters, digits and _ ({issuer}, or "+
+			"{issuer...} for any text), not the date's, or {date:FORMAT}", p)
 	})
 	if err != nil {
 		return Shape{}, err
 	}
-	seen, dates := map[int]bool{}, 0
+	seen, dates := map[string]bool{}, 0
+	lastAny := "" // the last ... part, while only separators follow it
 	for i, it := range items {
 		switch it.kind {
 		case literal:
 			if strings.ContainsRune(it.text, '/') {
 				return Shape{}, refuse("matches is the shape of a name, with no /")
 			}
-		case part:
-			if seen[it.n] {
-				return Shape{}, refuse("{%d} is in matches twice", it.n)
+			if strings.IndexFunc(it.text, isWordRune) >= 0 {
+				lastAny = ""
 			}
-			seen[it.n] = true
+		case part:
+			if seen[it.text] {
+				return Shape{}, refuse("{%s} is in matches twice", it.text)
+			}
+			seen[it.text] = true
+			if it.any && lastAny != "" {
+				return Shape{}, refuse("{%s...} and {%s...} have only separators between them, so where one ends "+
+					"would be a guess", lastAny, it.text)
+			}
+			lastAny = ""
+			if it.any {
+				lastAny = it.text
+			}
 		case date:
+			lastAny = ""
 			if dates++; dates > 1 {
 				return Shape{}, refuse("matches has one date at most")
 			}
@@ -293,7 +335,11 @@ func write(items []item, formats bool) string {
 		case literal:
 			b.WriteString(Quote(it.text))
 		case part:
-			fmt.Fprintf(&b, "{%d}", it.n)
+			b.WriteString("{" + it.text)
+			if it.any {
+				b.WriteString("...")
+			}
+			b.WriteString("}")
 		case field:
 			fmt.Fprintf(&b, "{%s}", it.text)
 		case date:
@@ -326,15 +372,14 @@ func (s Shape) HasDate() bool {
 	return slices.ContainsFunc(s.items, func(it item) bool { return it.kind == date })
 }
 
-// Parts returns the numbers of the shape's parts, in order.
-func (s Shape) Parts() []int {
-	var out []int
+// Parts returns the names of the shape's parts, in the order of the name.
+func (s Shape) Parts() []string {
+	var out []string
 	for _, it := range s.items {
 		if it.kind == part {
-			out = append(out, it.n)
+			out = append(out, it.text)
 		}
 	}
-	slices.Sort(out)
 	return out
 }
 
@@ -378,20 +423,33 @@ func ParseDir(t string, s Shape) (Template, error) {
 	return Template{items: items, dir: true}, nil
 }
 
+// ParseValue reads a tag value template for a rule of shape s, as ParseName does, with no limit on its text: the
+// value it makes is checked as a tag when it is given.
+func ParseValue(t string, s Shape) (Template, error) {
+	items, err := parseOutput(t, s)
+	if err != nil {
+		return Template{}, err
+	}
+	return Template{items: items, value: true}, nil
+}
+
 // parseOutput reads the items of an output template for a rule of shape s.
 func parseOutput(t string, s Shape) ([]item, error) {
 	parts := s.Parts()
 	return parse(t, func(p string) (item, error) {
-		if n, ok := partNumber(p); ok {
-			if !slices.Contains(parts, n) {
-				return item{}, refuse("{%d} is not a part of matches", n)
-			}
-			return item{kind: part, n: n}, nil
-		}
 		if slices.Contains(tokens, p) {
 			return item{kind: field, text: p}, nil
 		}
-		return item{}, refuse("{%s} is not a part: {1}, {2}… or one of {YYYY}, {YY}, {MM}, {M}, {DD}, {D}, {Mon}, "+
+		it, ok := partOf(p)
+		switch {
+		case ok && slices.Contains(parts, it.text) && it.any:
+			return item{}, refuse("write {%s} here, without ...: it is the text matches read", it.text)
+		case ok && slices.Contains(parts, it.text):
+			return it, nil
+		case ok:
+			return item{}, refuse("{%s} is not a part of matches", it.text)
+		}
+		return item{}, refuse("{%s} is not a part of matches or one of {YYYY}, {YY}, {MM}, {M}, {DD}, {D}, {Mon}, "+
 			"{Month}", p)
 	})
 }
@@ -407,7 +465,8 @@ func (t Template) UsesDate() bool {
 var monthNames = []string{"January", "February", "March", "April", "May", "June", "July", "August", "September",
 	"October", "November", "December"}
 
-// Fill fills the template from v: a name for a rename-to template, a directory relative to the root for a move-to.
+// Fill fills the template from v: a name for a rename-to template, a directory relative to the root for a move-to,
+// a tag's value (checked as a tag by its caller) for a tag value template.
 // A template using the date filled without one is ErrNoDate; a result that cannot be a name or a directory (a part
 // making it empty, . or ..) is ErrResult.
 func (t Template) Fill(v Values) (string, error) {
@@ -417,9 +476,9 @@ func (t Template) Fill(v Values) (string, error) {
 		case literal:
 			b.WriteString(it.text)
 		case part:
-			p, ok := v.Parts[it.n]
+			p, ok := v.Parts[it.text]
 			if !ok {
-				return "", fmt.Errorf("{%d}: %w", it.n, ErrResult)
+				return "", fmt.Errorf("{%s}: %w", it.text, ErrResult)
 			}
 			b.WriteString(p)
 		case field:
@@ -430,6 +489,9 @@ func (t Template) Fill(v Values) (string, error) {
 		}
 	}
 	out := b.String()
+	if t.value {
+		return out, nil
+	}
 	names := []string{out}
 	if t.dir {
 		names = strings.Split(out, "/")

@@ -23,7 +23,7 @@ func (s Shape) Match(name string) (Values, error) {
 	default:
 		return Values{}, ErrSplit
 	}
-	v := Values{Parts: map[int]string{}}
+	v := Values{Parts: map[string]string{}}
 	var dateText string
 	for i, pos := 0, 0; i < len(s.items); i++ {
 		// The one way on: the end from which the rest of the name matches.
@@ -33,7 +33,7 @@ func (s Shape) Match(name string) (Values, error) {
 			}
 			switch s.items[i].kind {
 			case part:
-				v.Parts[s.items[i].n] = string(m.name[pos:end])
+				v.Parts[s.items[i].text] = string(m.name[pos:end])
 			case date:
 				dateText = string(m.name[pos:end])
 			}
@@ -100,8 +100,9 @@ func (m *matcher) ends(i, pos int) []int {
 		}
 		return []int{pos + len(lit)}
 	case part:
+		// A word part ends before the first rune that is not a letter or a digit; a ... part anywhere.
 		var out []int
-		for end := pos + 1; end <= len(m.name); end++ {
+		for end := pos + 1; end <= len(m.name) && (it.any || isWordRune(m.name[end-1])); end++ {
 			out = append(out, end)
 		}
 		return out

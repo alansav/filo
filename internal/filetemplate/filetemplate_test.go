@@ -3,6 +3,7 @@ package filetemplate
 import (
 	"errors"
 	"maps"
+	"slices"
 	"testing"
 	"time"
 )
@@ -12,18 +13,22 @@ func day(y, m, d int) time.Time { return time.Date(y, time.Month(m), d, 0, 0, 0,
 func TestParseShape(t *testing.T) {
 	tests := []struct {
 		in, stored, shown string
-		parts             []int
+		parts             []string
 		hasDate           bool
 	}{
 		{"a.pdf", "a.pdf", "a.pdf", nil, false},
 		{"Acme Energy Bill {date:DD.MM.YYYY}.pdf", "Acme Energy Bill {date:DD.MM.YYYY}.pdf",
 			"Acme Energy Bill {date}.pdf", nil, true},
-		{"Scan {2} {1}.pdf", "Scan {2} {1}.pdf", "Scan {2} {1}.pdf", []int{1, 2}, false},
-		{"{{draft}} {1}", "{{draft}} {1}", "{{draft}} {1}", []int{1}, false},
+		{"Scan {2} {1}.pdf", "Scan {2} {1}.pdf", "Scan {2} {1}.pdf", []string{"2", "1"}, false},
+		{"{issuer...}-Invoice_{date:YYYY-MM-DD}.pdf", "{issuer...}-Invoice_{date:YYYY-MM-DD}.pdf",
+			"{issuer...}-Invoice_{date}.pdf", []string{"issuer"}, true},
+		{"{a...} b {c...}", "{a...} b {c...}", "{a...} b {c...}", []string{"a", "c"}, false},
+		{"{0}{{x}}{_x}", "{0}{{x}}{_x}", "{0}{{x}}{_x}", []string{"0", "_x"}, false},
+		{"{{draft}} {1}", "{{draft}} {1}", "{{draft}} {1}", []string{"1"}, false},
 		{"x {date:DD.MM.YYYY|MM.DD.YYYY}", "x {date:DD.MM.YYYY|MM.DD.YYYY}", "x {date}", nil, true},
 		{"{date:D Month YYYY}", "{date:D Month YYYY}", "{date}", nil, true},
-		{"{date:YYYYMMDD}_{1}", "{date:YYYYMMDD}_{1}", "{date}_{1}", []int{1}, true},
-		{"{1}", "{1}", "{1}", []int{1}, false},
+		{"{date:YYYYMMDD}_{1}", "{date:YYYYMMDD}_{1}", "{date}_{1}", []string{"1"}, true},
+		{"{1}", "{1}", "{1}", []string{"1"}, false},
 	}
 	for _, tt := range tests {
 		s, err := ParseShape(tt.in)
@@ -32,22 +37,10 @@ func TestParseShape(t *testing.T) {
 			continue
 		}
 		if s.String() != tt.stored || s.Show() != tt.shown || s.HasDate() != tt.hasDate ||
-			!equalInts(s.Parts(), tt.parts) {
+			!slices.Equal(s.Parts(), tt.parts) {
 			t.Errorf("ParseShape(%q) = %q, %q, %v, %v", tt.in, s.String(), s.Show(), s.Parts(), s.HasDate())
 		}
 	}
-}
-
-func equalInts(a, b []int) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 func TestParseShapeRefuses(t *testing.T) {
@@ -58,9 +51,16 @@ func TestParseShapeRefuses(t *testing.T) {
 		"a/b",
 		"a {",
 		"{date}.pdf",
-		"{0}",
-		"{01}",
-		"{x}",
+		"{a b}",
+		"{x.}",
+		"{Date}",
+		"{yyyy}",
+		"{...}",
+		"{a......}",
+		"{a...} {b...}",
+		"{a...}-{b}x{c...}_{d...}",
+		"{a} {a...}",
+		"{abcdefghijklmnopqrstuvwxyzabcdefg}",
 		"{YYYY}",
 		"{1}{2}",
 		"{1}{date:DD.MM.YYYY}",
@@ -88,7 +88,7 @@ func TestMatch(t *testing.T) {
 	tests := []struct {
 		shape, name string
 		date        time.Time // zero: no date
-		parts       map[int]string
+		parts       map[string]string
 		err         error
 	}{
 		{"Acme Energy Bill {date:DD.MM.YYYY}.pdf", "Acme Energy Bill 03.10.2026.pdf", day(2026, 10, 3), nil, nil},
@@ -98,15 +98,23 @@ func TestMatch(t *testing.T) {
 		{"Acme Energy Bill {date:DD.MM.YYYY}.pdf", "Acme Energy Bill 31.02.2026.pdf", time.Time{}, nil, ErrDate},
 		{"Acme Energy Bill {date:DD.MM.YYYY}.pdf", "Acme Energy Bill 03.13.2026.pdf", time.Time{}, nil, ErrDate},
 		{"Acme Energy Bill {date:DD.MM.YYYY}.pdf", "Acme Energy Bill 00.10.2026.pdf", time.Time{}, nil, ErrDate},
-		{"a.pdf", "A.PDF", time.Time{}, map[int]string{}, nil},
+		{"a.pdf", "A.PDF", time.Time{}, map[string]string{}, nil},
 		{"a.pdf", "a.pdf.pdf", time.Time{}, nil, ErrNoMatch},
 		{"a.pdf", "a\xff.pdf", time.Time{}, nil, ErrNoMatch},
-		{"Scan {1}.pdf", "Scan 0042.pdf", time.Time{}, map[int]string{1: "0042"}, nil},
+		{"Scan {1}.pdf", "Scan 0042.pdf", time.Time{}, map[string]string{"1": "0042"}, nil},
 		{"Scan {1}.pdf", "Scan .pdf", time.Time{}, nil, ErrNoMatch},
-		{"Scan {1}.pdf", "scan a.b.pdf", time.Time{}, map[int]string{1: "a.b"}, nil},
-		{"{1} {2}.pdf", "a b.pdf", time.Time{}, map[int]string{1: "a", 2: "b"}, nil},
-		{"{1} {2}.pdf", "a b c.pdf", time.Time{}, nil, ErrSplit},
-		{"{2} - {1}", "Bank - Statement", time.Time{}, map[int]string{2: "Bank", 1: "Statement"}, nil},
+		{"Scan {1}.pdf", "scan a.b.pdf", time.Time{}, nil, ErrNoMatch},
+		{"Scan {1...}.pdf", "scan a.b.pdf", time.Time{}, map[string]string{"1": "a.b"}, nil},
+		{"Scan {1}.pdf", "scan AbC12.pdf", time.Time{}, map[string]string{"1": "AbC12"}, nil},
+		{"{1} {2}.pdf", "a b.pdf", time.Time{}, map[string]string{"1": "a", "2": "b"}, nil},
+		{"{1} {2}.pdf", "a b c.pdf", time.Time{}, nil, ErrNoMatch},
+		{"ABC {issuer...} {type} {date:YYYYMMDD}.pdf", "ABC EDF Energy Bill 20261215.pdf", day(2026, 12, 15),
+			map[string]string{"issuer": "EDF Energy", "type": "Bill"}, nil},
+		{"{issuer...}-Invoice_{date:YYYY-MM-DD}.pdf", "British-Gas-Invoice_2026-12-15.pdf", day(2026, 12, 15),
+			map[string]string{"issuer": "British-Gas"}, nil},
+		{"{a...} b {c...}.pdf", "x b y.pdf", time.Time{}, map[string]string{"a": "x", "c": "y"}, nil},
+		{"{a...} b {c...}.pdf", "x b y b z.pdf", time.Time{}, nil, ErrSplit},
+		{"{2} - {1}", "Bank - Statement", time.Time{}, map[string]string{"2": "Bank", "1": "Statement"}, nil},
 		// Ambiguous formats: read only while the readings that make a date agree.
 		{"x {date:DD.MM.YYYY|MM.DD.YYYY}", "x 05.05.2026", day(2026, 5, 5), nil, nil},
 		{"x {date:DD.MM.YYYY|MM.DD.YYYY}", "x 13.04.2026", day(2026, 4, 13), nil, nil},
@@ -122,11 +130,11 @@ func TestMatch(t *testing.T) {
 		{"{date:D Month YYYY}.pdf", "3 Oct 2026.pdf", time.Time{}, nil, ErrNoMatch},
 		{"{date:DD Mon YYYY}.pdf", "03 OCT 2026.pdf", day(2026, 10, 3), nil, nil},
 		{"{date:DD Mon YYYY}.pdf", "03 Okt 2026.pdf", time.Time{}, nil, ErrNoMatch},
-		{"{date:YYYYMMDD}_{1}.jpg", "20261003_120501.jpg", day(2026, 10, 3), map[int]string{1: "120501"}, nil},
-		{"{date:YYYY-MM-DD} {1}", "2024-02-29 a", day(2024, 2, 29), map[int]string{1: "a"}, nil},
+		{"{date:YYYYMMDD}_{1}.jpg", "20261003_120501.jpg", day(2026, 10, 3), map[string]string{"1": "120501"}, nil},
+		{"{date:YYYY-MM-DD} {1}", "2024-02-29 a", day(2024, 2, 29), map[string]string{"1": "a"}, nil},
 		{"{date:YYYY-MM-DD} {1}", "2026-02-29 a", time.Time{}, nil, ErrDate},
 		// A day of one or two digits before literal digits: one way only.
-		{"{1}x{date:D.M.YYYY}", "ax3.10.2026", day(2026, 10, 3), map[int]string{1: "a"}, nil},
+		{"{1}x{date:D.M.YYYY}", "ax3.10.2026", day(2026, 10, 3), map[string]string{"1": "a"}, nil},
 		{"{date:YYYY.M.D}1", "2026.10.31", day(2026, 10, 3), nil, nil},
 		{"{date:YYYY.M.D}1", "2026.10.311", day(2026, 10, 31), nil, nil},
 		{"{date:YYYY.M.D}", "2026.10.31", day(2026, 10, 31), nil, nil},
@@ -145,7 +153,7 @@ func TestMatch(t *testing.T) {
 		}
 		parts := tt.parts
 		if parts == nil {
-			parts = map[int]string{}
+			parts = map[string]string{}
 		}
 		if err != nil || v.HasDate != !tt.date.IsZero() || !v.Date.Equal(tt.date) || !maps.Equal(v.Parts, parts) {
 			t.Errorf("%q.Match(%q) = %+v, %v; want %v %v", tt.shape, tt.name, v, err, tt.date, parts)
@@ -155,7 +163,7 @@ func TestMatch(t *testing.T) {
 
 func TestMatchManyParts(t *testing.T) {
 	// The ways are counted once per item and position: a name of many letters against many parts ends quickly.
-	s, err := ParseShape("{1}a{2}a{3}a{4}a{5}b")
+	s, err := ParseShape("{1...}a{2...}a{3...}a{4...}a{5...}b")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +194,7 @@ func TestFill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := Values{Date: day(2026, 3, 7), HasDate: true, Parts: map[int]string{1: "final", 2: "Acme"}}
+	v := Values{Date: day(2026, 3, 7), HasDate: true, Parts: map[string]string{"1": "final", "2": "Acme"}}
 	tests := []struct {
 		tpl  string
 		dir  bool
@@ -226,16 +234,16 @@ func TestFillRefuses(t *testing.T) {
 	tests := []struct {
 		tpl   string
 		dir   bool
-		parts map[int]string
+		parts map[string]string
 		date  bool
 		err   error
 	}{
-		{"{YYYY} {1}", false, map[int]string{1: "a", 2: "b"}, false, ErrNoDate},
-		{"{1}{2}", false, map[int]string{1: ".", 2: "."}, false, ErrResult},
-		{"{1}", false, map[int]string{1: "."}, false, ErrResult},
-		{"a/{1}", true, map[int]string{1: ".."}, false, ErrResult},
-		{"{1}", true, map[int]string{1: "."}, false, ErrResult},
-		{"{1}", false, map[int]string{2: "b"}, false, ErrResult},
+		{"{YYYY} {1}", false, map[string]string{"1": "a", "2": "b"}, false, ErrNoDate},
+		{"{1}{2}", false, map[string]string{"1": ".", "2": "."}, false, ErrResult},
+		{"{1}", false, map[string]string{"1": "."}, false, ErrResult},
+		{"a/{1}", true, map[string]string{"1": ".."}, false, ErrResult},
+		{"{1}", true, map[string]string{"1": "."}, false, ErrResult},
+		{"{1}", false, map[string]string{"2": "b"}, false, ErrResult},
 	}
 	for _, tt := range tests {
 		parse := ParseName
@@ -258,7 +266,7 @@ func TestParseOutputRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names := []string{"", "a/b", "{2}.pdf", "{date}.pdf", "{yyyy}", "{x}", "a {", ".", "..", "a\x00"}
+	names := []string{"", "a/b", "{2}.pdf", "{1...}.pdf", "{date}.pdf", "{yyyy}", "{x}", "a {", ".", "..", "a\x00"}
 	dirs := []string{"", "/abs", "a//b", "a/../b", "..", "./a", "{2}", "a/{x}", "//"}
 	for _, in := range names {
 		if _, err := ParseName(in, shape); !errors.Is(err, ErrTemplate) {
@@ -281,6 +289,28 @@ func TestUsesDate(t *testing.T) {
 		tpl, err := ParseName(tt.tpl, shape)
 		if err != nil || tpl.UsesDate() != tt.want || tpl.String() != tt.tpl {
 			t.Errorf("ParseName(%q) = %q, UsesDate %v, %v", tt.tpl, tpl.String(), tpl.UsesDate(), err)
+		}
+	}
+}
+
+func TestParseValue(t *testing.T) {
+	shape, _ := ParseShape("{issuer...}-Invoice_{date:YYYY-MM-DD}.pdf")
+	v := Values{HasDate: true, Date: day(2026, 12, 15), Parts: map[string]string{"issuer": "British-Gas"}}
+	for _, tt := range []struct{ tpl, want string }{
+		{"{issuer}", "British-Gas"}, {"{YYYY}", "2026"}, {"a/b {{x}", "a/b {x}"}, {"..", ".."},
+	} {
+		tpl, err := ParseValue(tt.tpl, shape)
+		if err != nil {
+			t.Errorf("ParseValue(%q): %v", tt.tpl, err)
+			continue
+		}
+		if got, err := tpl.Fill(v); err != nil || got != tt.want {
+			t.Errorf("%q.Fill = %q, %v; want %q", tt.tpl, got, err, tt.want)
+		}
+	}
+	for _, in := range []string{"{issuer...}", "{other}", "{x", ""} {
+		if _, err := ParseValue(in, shape); !errors.Is(err, ErrTemplate) {
+			t.Errorf("ParseValue(%q) = %v, want ErrTemplate", in, err)
 		}
 	}
 }
