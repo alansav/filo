@@ -204,8 +204,11 @@ func (t token) same(o token) bool {
 	if t.kind != o.kind || t.word != o.word {
 		return false
 	}
-	if t.kind == literal {
+	switch t.kind {
+	case literal:
 		return sameRunes([]rune(t.plain), []rune(o.plain))
+	case date:
+		return true // whether the rule's formats read the other's names is for its caller to check, by matching them
 	}
 	return t.text == o.text
 }
@@ -213,7 +216,8 @@ func (t token) same(o token) bool {
 // Widen compares the shape s (a rule's) with other (an offer's) word by word from each end (docs/design/file-rules.md,
 // "A similar rule"). When what differs is one stretch of words, and the separators between them, in each, with no
 // date or part in it, and a word that is not the extension is the same in both, it returns s with its stretch the
-// part name (a word part when both stretches are one word, else a ... part), and the text of s's stretch.
+// part name (a word part when both stretches are one word, else a ... part), and the text of s's stretch. A date is
+// the same as a date whatever their formats: the shape returned keeps s's.
 func (s Shape) Widen(other Shape, name string) (Shape, string, bool) {
 	a, b := s.tokens(), other.tokens()
 	pre := 0

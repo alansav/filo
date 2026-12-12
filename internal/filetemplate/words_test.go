@@ -113,6 +113,8 @@ func TestWiden(t *testing.T) {
 		// Not similar: different dates, a stretch at an end with only the extension the same, two stretches,
 		// the same name, or a part in the stretch.
 		{"EDF {date:DD.MM.YYYY}.pdf", "EDF {date:YYYY-MM-DD}.pdf", "", ""},
+		{"EDF-Invoice_{date:YYYY-MM-DD}.pdf", "Gas-Invoice_{date:YYYY-M-D}.pdf", "{1}-Invoice_{date:YYYY-MM-DD}.pdf",
+			"EDF"},
 		{"EDF.pdf", "Octopus.pdf", "", ""},
 		{"A x B.pdf", "C x D.pdf", "", ""},
 		{"Bill.pdf", "bill.pdf", "", ""},
