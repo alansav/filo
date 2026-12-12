@@ -284,3 +284,47 @@ func TestRetentionByHandLeavesTheRule(t *testing.T) {
 		t.Errorf("bank/a.pdf after a scan: %q, want its own date still", v)
 	}
 }
+
+// TestDisabledRuleCountsAsAbsent: a disabled directory rule dates nothing and ties with nothing; the next directory
+// up decides instead (docs/design/directory-rules.md, "Rule IDs, disable and enable"); a copy of it is disabled too.
+func TestDisabledRuleCountsAsAbsent(t *testing.T) {
+	e := newReviewEnv(t)
+	e.apply(Changes{New: []NewFile{f("bank/sub/a.pdf", "h1"), f("bank/b-2024.pdf", "h2")}})
+	if _, err := e.s.db.Exec(`INSERT INTO policies (name, added_utc, changed_utc) VALUES ('tax', 'x', 'x');
+		INSERT INTO rules (rid, root_id, dir, pattern, pattern_key, letters, policy_id, disabled, added_utc) VALUES
+			('aaa', 1, 'bank/sub', '*', '*', 0, (SELECT id FROM policies WHERE name = 'tax'), 1, 'x'),
+			('bbb', 1, 'bank', '*2024*', '*2024*', 4, (SELECT id FROM policies WHERE name = 'tax'), 1, 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	_, _, run, err := e.s.AddRule(e.ctx, e.root.ID, "bank", "*b*", "bills", ruleToday, policyNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, d := range run.Dated {
+		got = append(got, d.Path)
+	}
+	if want := []string{"bank/b-2024.pdf"}; !slices.Equal(got, want) || len(run.Ties) != 0 {
+		t.Errorf("dated %q (ties %+v), want %q and no tie with the disabled *2024*", got, run.Ties, want)
+	}
+	_, _, run, err = e.s.AddRule(e.ctx, e.root.ID, "bank", "*", "bills", ruleToday, policyNow)
+	if err != nil || len(run.Dated) != 1 || run.Dated[0].Path != "bank/sub/a.pdf" {
+		t.Errorf("dated %+v, %v; want bank/sub/a.pdf by bank's *, past the disabled bank/sub rule", run.Dated, err)
+	}
+	d, err := e.s.ShowDir(e.ctx, e.root.ID, "bank/sub", ruleToday, policyNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range d.Rules {
+		if r.Disabled {
+			t.Errorf("ShowDir tries the disabled rule %s", r.Pattern)
+		}
+	}
+	if _, _, err := e.s.MoveRules(e.ctx, RuleMove{FromRoot: e.root.ID, FromDir: "bank/sub", ToRoot: e.root.ID,
+		ToDir: "other", Copy: true}, ruleToday, policyNow); err != nil {
+		t.Fatal(err)
+	}
+	if v := rawQueryString(t, e.db, `SELECT disabled FROM rules WHERE dir = 'other'`); v != "1" {
+		t.Errorf("the copy of a disabled rule: disabled = %s, want 1", v)
+	}
+}
