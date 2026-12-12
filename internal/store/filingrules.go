@@ -36,21 +36,22 @@ var (
 // RenameTo and MoveTo (relative to the root, '/'-separated); FileDateFromName for FileDate; only Asked for Covers; a
 // policy's name for Policy.
 type FilingRule struct {
-	ID         int64
-	RID        string
-	RootID     int64
-	RootPath   string
-	Inbox      string // relative to the root, '/'-separated; "" for the root itself
-	Matches    string
-	RenameTo   string
-	MoveTo     string
-	FileDate   string
-	Covers     string
-	Policy     string
-	Tags       []FilingTag // in the order key, then folded value
-	Disabled   bool
-	AddedUTC   string
-	ChangedUTC string
+	ID          int64
+	RID         string
+	RootID      int64
+	RootPath    string
+	Inbox       string // relative to the root, '/'-separated; "" for the root itself
+	Matches     string
+	RenameTo    string
+	MoveTo      string
+	FileDate    string
+	Covers      string
+	Policy      string
+	PolicyValue string      // the policy's value; "" = none yet, or no policy
+	Tags        []FilingTag // in the order key, then folded value
+	Disabled    bool
+	AddedUTC    string
+	ChangedUTC  string
 }
 
 // FilingTag is a tag a filing rule gives: Value is the tag's value as spelled, or Asked for a key asked for each
@@ -70,8 +71,8 @@ func (t FilingTag) String() string {
 const filingRulesQuery = `
 	SELECT fr.id, fr.rid, fr.root_id, ro.path, fr.inbox, fr.matches, coalesce(fr.rename_to, ''),
 	       coalesce(fr.move_to, ''), coalesce(fr.file_date, ''), coalesce(fr.covers, ''),
-	       CASE WHEN fr.retention_asked = 1 THEN '?' ELSE coalesce(pol.name, '') END, fr.disabled, fr.added_utc,
-	       fr.changed_utc
+	       CASE WHEN fr.retention_asked = 1 THEN '?' ELSE coalesce(pol.name, '') END, coalesce(pol.value, ''),
+	       fr.disabled, fr.added_utc, fr.changed_utc
 	FROM filing_rules fr
 	JOIN roots ro ON ro.id = fr.root_id
 	LEFT JOIN policies pol ON pol.id = fr.policy_id`
@@ -79,7 +80,7 @@ const filingRulesQuery = `
 func scanFilingRule(rows *sql.Rows) (FilingRule, error) {
 	var r FilingRule
 	err := rows.Scan(&r.ID, &r.RID, &r.RootID, &r.RootPath, &r.Inbox, &r.Matches, &r.RenameTo, &r.MoveTo, &r.FileDate,
-		&r.Covers, &r.Policy, &r.Disabled, &r.AddedUTC, &r.ChangedUTC)
+		&r.Covers, &r.Policy, &r.PolicyValue, &r.Disabled, &r.AddedUTC, &r.ChangedUTC)
 	return r, err
 }
 

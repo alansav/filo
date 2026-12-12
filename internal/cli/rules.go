@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/alansav/filo/internal/locate"
+	"github.com/alansav/filo/internal/ruleid"
 	"github.com/alansav/filo/internal/rules"
 	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
@@ -262,6 +263,11 @@ func (e *env) ruleMove(ctx context.Context, s *store.Store, oldArg, newArg strin
 	case errors.As(err, &there):
 		// Listed, so the person sees what is in the way: never merged.
 		r.Note(view.Attention, newWhere+" has rules already")
+		ids, err := s.RuleIDs(ctx)
+		if err != nil {
+			return err
+		}
+		short := ruleid.Short(ids)
 		var groups []view.TableGroup
 		for _, x := range there.Rules {
 			name := e.ruleGroupName(x.Dir) // as filo rules names it
@@ -272,7 +278,7 @@ func (e *env) ruleMove(ctx context.Context, s *store.Store, oldArg, newArg strin
 				groups = append(groups, view.TableGroup{Name: name})
 			}
 			g := &groups[len(groups)-1]
-			g.Rows = append(g.Rows, view.TableRow{Name: x.Pattern, Cells: []string{x.Policy}})
+			g.Rows = append(g.Rows, view.TableRow{Name: short[x.RID], Cells: []string{x.Pattern, x.Policy}})
 		}
 		r.Groups(groups)
 		n := int64(len(there.Rules))
@@ -447,8 +453,12 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 	if err != nil {
 		return err
 	}
+	frs, err := s.FilingRules(ctx, rootID, dir)
+	if err != nil {
+		return err
+	}
 	r := e.view
-	if len(rs) == 0 {
+	if len(rs) == 0 && len(frs) == 0 {
 		none := "none yet"
 		if len(pos) == 1 {
 			none = "none at or below it (the rules above it are listed by filo rules)"
@@ -458,6 +468,11 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 		r.Next("Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY")
 		return nil
 	}
+	ids, err := s.RuleIDs(ctx)
+	if err != nil {
+		return err
+	}
+	short := ruleid.Short(ids) // unique among every rule, not only those listed
 	roots, err := s.Roots(ctx)
 	if err != nil {
 		return err
@@ -466,19 +481,27 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 	for _, ro := range roots {
 		byID[ro.ID] = ro
 	}
-	// The rules come ordered by root, then directory: a group per directory, a section per root.
+	// The rules come ordered by root, then directory: a group per directory, a section per root, its filing rules
+	// after its directory rules, a group per inbox.
 	type section struct {
 		root   store.Root
 		groups []view.TableGroup
+		inbox  []view.TableGroup
 	}
 	var sections []*section
-	reach := map[int64]error{} // each root checked once
-	dirs, attention := 0, 0
-	for _, x := range rs {
-		if len(sections) == 0 || sections[len(sections)-1].root.ID != x.RootID {
-			sections = append(sections, &section{root: byID[x.RootID]})
+	sectionOf := func(rootID int64) *section {
+		for _, sec := range sections {
+			if sec.root.ID == rootID {
+				return sec
+			}
 		}
-		sec := sections[len(sections)-1]
+		sections = append(sections, &section{root: byID[rootID]})
+		return sections[len(sections)-1]
+	}
+	reach := map[int64]error{} // each root checked once
+	dirs, inboxes, attention := 0, 0, 0
+	for _, x := range rs {
+		sec := sectionOf(x.RootID)
 		if n := len(sec.groups); n == 0 || sec.groups[n-1].Name != e.ruleGroupName(x.Dir) {
 			if _, ok := reach[x.RootID]; !ok {
 				reach[x.RootID] = store.CheckRoot(sec.root)
@@ -491,7 +514,7 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 			sec.groups = append(sec.groups, g)
 			dirs++
 		}
-		row := view.TableRow{Name: x.Pattern, Cells: []string{x.Policy, valueWord(x.PolicyValue),
+		row := view.TableRow{Name: short[x.RID], Cells: []string{x.Pattern, x.Policy, valueWord(x.PolicyValue),
 			view.Plural(x.Dated, "file", "files")}}
 		if x.PolicyValue == "" {
 			row.Attention = "needs a retention"
@@ -508,12 +531,41 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 		g := &sec.groups[len(sec.groups)-1]
 		g.Rows = append(g.Rows, row)
 	}
+	for _, x := range frs {
+		sec := sectionOf(x.RootID)
+		if n := len(sec.inbox); n == 0 || sec.inbox[n-1].Name != e.ruleGroupName(x.Inbox) {
+			if _, ok := reach[x.RootID]; !ok {
+				reach[x.RootID] = store.CheckRoot(sec.root)
+			}
+			g := view.TableGroup{Name: e.ruleGroupName(x.Inbox), Attention: ruleDirAttention(sec.root, x.Inbox,
+				reach[x.RootID])}
+			if g.Attention != "" {
+				attention++
+			}
+			sec.inbox = append(sec.inbox, g)
+			inboxes++
+		}
+		row := view.TableRow{Name: short[x.RID], Cells: []string{x.Matches}, Notes: filingFields(x)}
+		if x.Policy != "" && x.Policy != store.Asked && x.PolicyValue == "" {
+			row.Attention = "needs a retention"
+			attention++
+		}
+		g := &sec.inbox[len(sec.inbox)-1]
+		g.Rows = append(g.Rows, row)
+	}
+	slices.SortStableFunc(sections, func(a, b *section) int { return strings.Compare(a.root.Path, b.root.Path) })
 	if len(pos) == 0 {
 		for _, sec := range sections {
 			where.Roots = append(where.Roots, sec.root.Path)
 		}
 	}
-	facts := []string{view.Count(int64(len(rs))), view.Plural(int64(dirs), "directory", "directories")}
+	facts := []string{view.Count(int64(len(rs) + len(frs)))}
+	if dirs > 0 {
+		facts = append(facts, view.Plural(int64(dirs), "directory", "directories"))
+	}
+	if inboxes > 0 {
+		facts = append(facts, view.Plural(int64(inboxes), "inbox", "inboxes"))
+	}
 	if attention > 0 {
 		facts = append(facts, view.Plural(int64(attention), "needs attention", "need attention"))
 	}
@@ -525,7 +577,16 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 		if len(sections) > 1 {
 			r.Entry(0, sec.root.Path)
 		}
-		r.Groups(sec.groups, false, false, true)
+		if len(sec.groups) > 0 {
+			r.Groups(sec.groups, false, false, false, true)
+		}
+		if len(sec.inbox) > 0 {
+			if len(sec.groups) > 0 {
+				r.Blank()
+			}
+			r.Section("Filing rules")
+			r.Groups(sec.inbox)
+		}
 		ts, err := s.RuleTies(ctx, sec.root.ID, day, now())
 		if err != nil {
 			return err
@@ -541,6 +602,40 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 	r.Next("Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove " +
 		"--directory DIR [--name PATTERN]")
 	return nil
+}
+
+// filingFields words each field of a filing rule that is set, past its matches, as the list shows it under the
+// rule: labelled as in the offer, ? for one asked for each file, the move to with the / of a directory.
+func filingFields(x store.FilingRule) []string {
+	var out []string
+	add := func(label, v string) {
+		if v != "" {
+			out = append(out, label+" "+v)
+		}
+	}
+	add("rename to", x.RenameTo)
+	if x.MoveTo != "" && x.MoveTo != store.Asked {
+		add("move to", x.MoveTo+"/")
+	} else {
+		add("move to", x.MoveTo)
+	}
+	if x.FileDate == store.FileDateFromName {
+		add("file_date", "from the date in the name")
+	} else {
+		add("file_date", x.FileDate)
+	}
+	add("covers", x.Covers)
+	if x.Policy != "" && x.Policy != store.Asked {
+		add("retention", x.Policy+" ("+valueWord(x.PolicyValue)+")")
+	} else {
+		add("retention", x.Policy)
+	}
+	var tags []string
+	for _, t := range x.Tags {
+		tags = append(tags, t.String())
+	}
+	add("tags", strings.Join(tags, ", "))
+	return out
 }
 
 // ruleGroupName names a rule's directory in the list: relative to its root, "." for the root itself.

@@ -1,6 +1,9 @@
 package cli
 
 import (
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
 	"os"
 	"regexp"
 	"strings"
@@ -43,12 +46,49 @@ func newRuleTest(t *testing.T) ruleTest {
 	return ruleTest{ct}
 }
 
+// ruleIDColumn is a rule's short ID at the start of its row in filo rules, with the spaces after it.
+var ruleIDColumn = regexp.MustCompile(`(?m)^(    )[0-9a-f]{3,32}   `)
+
+// fixRuleIDs gives every rule in the register a shared ID made from its kind and row, in place of the random one it
+// was given, so the list shows the same short IDs on every run.
+func (ct *cliTest) fixRuleIDs() {
+	ct.t.Helper()
+	db, err := sql.Open("sqlite", ct.db)
+	if err != nil {
+		ct.t.Fatal(err)
+	}
+	defer db.Close()
+	for _, table := range []string{"rules", "filing_rules"} {
+		rows, err := db.Query(`SELECT id FROM ` + table)
+		if err != nil {
+			ct.t.Fatal(err)
+		}
+		var ids []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				ct.t.Fatal(err)
+			}
+			ids = append(ids, id)
+		}
+		rows.Close()
+		for _, id := range ids {
+			sum := sha256.Sum256([]byte(table + " " + id))
+			if _, err := db.Exec(`UPDATE `+table+` SET rid = ? WHERE id = ?`, hex.EncodeToString(sum[:16]),
+				id); err != nil {
+				ct.t.Fatal(err)
+			}
+		}
+	}
+}
+
 // TestRulesGolden: the agreed output (docs/design/directory-rules.md, Output) of a session: a dry run, adds (one
 // creating its policy), the list with a tie and a directory gone, set and remove.
 func TestRulesGolden(t *testing.T) {
 	rt := newRuleTest(t)
 	var out strings.Builder
 	run := func(code int, args ...string) {
+		rt.fixRuleIDs()
 		r := rt.filo(code, "", false, append([]string{"rules"}, args...)...)
 		out.WriteString("$ filo rules " + strings.Join(args, " ") + "\n" + r.stdout + r.stderr + "\n")
 	}
@@ -73,6 +113,51 @@ func TestRulesGolden(t *testing.T) {
 	run(ExitOK, rule("remove", rt.in("scans/old"), "", "")[1:]...)
 	run(ExitOK, rt.in("bank"))
 	golden(t, "rules.txt", rt.root, out.String())
+}
+
+// TestRulesFilingGolden: filo rules lists the filing rules after the directory rules, a group per inbox, each rule
+// with its short ID, its matches and each field that is set under it (asked ones as ?); the heading counts both
+// kinds and the inboxes; a policy with no value, and an inbox gone from the disk, need attention; filo rules DIR
+// lists the filing rules whose inbox is at or below DIR (docs/design/file-rules.md, "Commands"). No command adds a
+// filing rule yet, so the test adds them through the store.
+func TestRulesFilingGolden(t *testing.T) {
+	rt := newRuleTest(t)
+	for _, d := range []string{"inbox", "scans/inbox"} {
+		if err := os.MkdirAll(rt.in(d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rt.filo(ExitOK, "", false, rule("add", rt.in("bank"), "*Statement*", "statements")...)
+	s, err := store.Open(rt.ctx, store.Options{DBPath: rt.db})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fr := range []store.FilingRule{
+		{Inbox: "inbox", Matches: "Acme Energy Bill {date}.pdf", RenameTo: "{YYYY}-{MM}-{DD} Acme Energy Bill.pdf",
+			MoveTo: "received/{YYYY}/{MM}", FileDate: store.FileDateFromName, Policy: "statements",
+			Tags: []store.FilingTag{{Key: "sender", Value: "Acme Energy"}, {Key: "type", Value: "bill"}}},
+		{Inbox: "inbox", Matches: "Scan {1}.pdf", MoveTo: store.Asked, FileDate: store.Asked, Covers: store.Asked,
+			Policy: store.Asked, Tags: []store.FilingTag{{Key: "sender", Value: store.Asked}}},
+		{Inbox: "scans/inbox", Matches: "IMG_{1}.jpg", MoveTo: "scans", Policy: "receipts"},
+		{Inbox: "gone", Matches: "a.pdf", RenameTo: "b.pdf"},
+	} {
+		fr.RootID = 1
+		if _, _, err := s.AddFilingRule(rt.ctx, fr, now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	run := func(args ...string) {
+		rt.fixRuleIDs()
+		r := rt.filo(ExitOK, "", false, append([]string{"rules"}, args...)...)
+		out.WriteString("$ filo rules " + strings.Join(args, " ") + "\n" + r.stdout + r.stderr + "\n")
+	}
+	run()
+	run(rt.in("scans"))
+	golden(t, "rules-filing.txt", rt.root, out.String())
 }
 
 // TestRulesAdd: scenarios A1-A4 through the command.
@@ -186,7 +271,7 @@ func TestRulesListScope(t *testing.T) {
 	}
 	rt.filo(ExitOK, "", false, "roots", "add", other)
 	rt.filo(ExitOK, "", false, rule("add", other, "*.eml", "statements")...)
-	out = rt.filo(ExitOK, "", false, "rules").stdout
+	out = ruleIDColumn.ReplaceAllString(rt.filo(ExitOK, "", false, "rules").stdout, "$1")
 	rt.contains("two roots", strings.ReplaceAll(out, rt.root, "<root>"), "Rules   4 . 4 directories . 2 roots",
 		"<root>\n", "other\n", "  .\n    *.eml")
 }
@@ -225,7 +310,7 @@ func TestRulesReviewFindings(t *testing.T) {
 		"policy set on 1 file")
 	rt.contains("other link", rt.filo(ExitOK, "", false, rule("add", rt.in("private"), "", "private")...).stdout,
 		"policy set on 1 file")
-	rt.contains("each on its own policy", rt.filo(ExitOK, "", false, "rules").stdout,
+	rt.contains("each on its own policy", ruleIDColumn.ReplaceAllString(rt.filo(ExitOK, "", false, "rules").stdout, "$1"),
 		"  docs\n    *   statements", "  private\n    *   private")
 
 	// A DIR with no rules at or below it says so, not "none yet".

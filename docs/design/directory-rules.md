@@ -107,8 +107,8 @@ retention: the file becomes a candidate at its date and is deleted only through 
   - A root added above an existing one (Roots): the old root's rules get the same prefix as its files, in the same
     transaction.
 - **Output** (under the Terminal output rules; from `internal/cli/testdata/rules.txt`, plain form). The list: one root
-  in the heading, or a sub-heading per root; each rule with its policy's value, so a policy with no value shows; the
-  flags on the right.
+  in the heading, or a sub-heading per root; each rule with its short ID first (see [File rules](file-rules.md),
+  "Rule IDs") and its policy's value, so a policy with no value shows; the flags on the right; then the filing rules.
 
 ```
 $ filo rules add --directory <root>/bank --name *Statement* --retention statements --dry-run
@@ -136,13 +136,13 @@ $ filo rules
 Rules   5 . 3 directories . 4 need attention . <root>
 
   bank
-    *Statement*   statements   7y         3 files
-    *2024*        tax          no value   0 files   [!] needs a retention
-    *bank*        banking      no value    1 file   [!] needs a retention
+    d70   *Statement*   statements   7y         3 files
+    8c8   *2024*        tax          no value   0 files   [!] needs a retention
+    fd3   *bank*        banking      no value    1 file   [!] needs a retention
   bank/2024
-    *             tax          no value   0 files   [!] needs a retention
-  scans/old                                         [!] no such directory
-    *             statements   7y         0 files
+    d74   *             tax          no value   0 files   [!] needs a retention
+  scans/old                                               [!] no such directory
+    820   *             statements   7y         0 files
 
 [!] Not applied   1 file matches 2 rules of bank equally (*2024*, *bank*)
     bank/new-2024-bank.pdf

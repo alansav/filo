@@ -56,6 +56,41 @@ the files that arrive in an inbox.
   verb pair, for one rule or `--all`, for both kinds: a disabled filing rule offers and files nothing; a disabled
   directory rule sets no policy and counts as absent when a file's rule is looked for; either kind keeps its fields,
   and the files it filed or gave a policy keep what it did. `filo rules` shows a disabled rule as disabled.
+  The list, from `internal/cli/testdata/rules-filing.txt` (plain form): the filing rules after the directory
+  rules, a group per inbox, each rule with its short ID and its `matches`, then each field that is set, labelled as
+  in the offer (`?` for one asked; a field not set is left out); the heading counts both kinds and the inboxes; a
+  policy with no value, and an inbox gone from the disk, need attention.
+
+```
+$ filo rules
+Rules   5 . 1 directory . 3 inboxes . 2 need attention . <root>
+
+  bank
+    d70   *Statement*   statements   7y   3 files
+
+Filing rules
+  gone                                  [!] no such directory
+    436   a.pdf
+      - rename to b.pdf
+  inbox
+    c27   Acme Energy Bill {date}.pdf
+      - rename to {YYYY}-{MM}-{DD} Acme Energy Bill.pdf
+      - move to received/{YYYY}/{MM}/
+      - file_date from the date in the name
+      - retention statements (7y)
+      - tags sender:Acme Energy, type:bill
+    00c   Scan {1}.pdf
+      - move to ?
+      - file_date ?
+      - covers ?
+      - retention ?
+      - tags sender:?
+  scans/inbox
+    1b3   IMG_{1}.jpg                   [!] needs a retention
+      - move to scans/
+      - retention receipts (no value)
+```
+
 - **Editing.** One walk through the fields, for the offer's `e` and for `filo rules set ID` without flags: the
   literal parts of the name are numbered, and Filo asks which change each time; then each field is shown in turn.
   Enter keeps it; a typed template is checked as it is typed; `{2}` copies part 2; `?` makes the field asked; `-`
