@@ -221,9 +221,8 @@ func (r *RenameRun) Filed(ctx context.Context, fileID, rootID int64, arrived, re
 		return fmt.Errorf("record filing: %w", err)
 	}
 	for _, f := range fields {
-		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO filing_questions (file_id, field, rule_id, asked_utc)
-			VALUES (?, ?, ?, ?)`, fileID, f, rule.ID, utc(now)); err != nil {
-			return fmt.Errorf("add question: %w", err)
+		if err := addQuestion(ctx, tx, fileID, f, rule.ID, rule.RID, "", now); err != nil {
+			return err
 		}
 	}
 	return r.s.commit(tx)

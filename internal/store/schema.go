@@ -299,11 +299,13 @@ ALTER TABLE export_rows ADD COLUMN name TEXT;
 	28: ``,
 }
 
-// filingRuleColumns is the columns schema version 29 adds to the directory rules: the rule's shared ID (filled in by
-// addFilingRules, never NULL after it) and whether it is disabled. addFilingRules adds each that is not there yet.
+// filingRuleColumns is the columns schema version 29 adds to tables made by earlier versions: a directory rule's
+// shared ID (filled in by addFilingRules, never NULL after it) and whether it is disabled, and each synced
+// directory's publish cursor of the question changes. addFilingRules adds each that is not there yet.
 var filingRuleColumns = []struct{ table, column, decl string }{
 	{"rules", "rid", "TEXT"},
 	{"rules", "disabled", "INTEGER NOT NULL DEFAULT 0"},
+	{"dir_cursors", "filing_questions", "INTEGER NOT NULL DEFAULT 0"},
 }
 
 // filingRulesSQL is the file rules' tables, added in schema version 29 (docs/design/file-rules.md). A filing rule
@@ -315,7 +317,9 @@ var filingRuleColumns = []struct{ table, column, decl string }{
 // refuses to remove a policy a rule names) or asked (retention_asked). filing_rule_tags is a rule's tags, a value as
 // spelled and folded (tags.Fold) as tags are, or '?' for a key asked for each file. filing_questions is what is
 // waiting for an answer about a file a rule filed, one row per field (a field's name as in filing_rules, or 'tag:'
-// and the key). filing_declines is the offers declined in an inbox, by the shape of the name. ix_events_filed finds the files a
+// and the key). filing_question_changes is their history, as tag_changes is the tags': the file, the field, the
+// rule's shared ID (” when the question was answered or dropped) and the command ('journal': another device's
+// applied here; ”: a command here). filing_declines is the offers declined in an inbox, by the shape of the name. ix_events_filed finds the files a
 // rule filed, by its ID in their filed event's detail. IF NOT EXISTS lets the
 // upgrade tests replay it on a register created with them.
 const filingRulesSQL = `
@@ -357,6 +361,16 @@ CREATE TABLE IF NOT EXISTS filing_questions (
     PRIMARY KEY (file_id, field)
 );
 CREATE INDEX IF NOT EXISTS ix_filing_questions_rule ON filing_questions(rule_id);
+
+CREATE TABLE IF NOT EXISTS filing_question_changes (
+    id INTEGER PRIMARY KEY,
+    file_id INTEGER NOT NULL REFERENCES files(id),
+    field TEXT NOT NULL,
+    rid TEXT NOT NULL,
+    command TEXT NOT NULL,
+    changed_utc TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_filing_question_changes_file ON filing_question_changes(file_id);
 
 CREATE INDEX IF NOT EXISTS ix_events_filed ON events(detail) WHERE kind = 'filed';
 

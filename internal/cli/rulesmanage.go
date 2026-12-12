@@ -244,7 +244,7 @@ func (e *env) ruleRemoveByID(ctx context.Context, s *store.Store, prefix string)
 	if err != nil {
 		return err
 	}
-	x, dropped, err := s.RemoveFilingRule(ctx, ref.ID)
+	x, dropped, err := s.RemoveFilingRule(ctx, ref.ID, now())
 	if err != nil {
 		return err
 	}

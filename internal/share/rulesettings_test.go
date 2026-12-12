@@ -108,7 +108,7 @@ func TestFilingRulesAreShared(t *testing.T) {
 	}
 
 	// Its removal.
-	if _, _, err := a.s.RemoveFilingRule(ctx, r.ID); err != nil {
+	if _, _, err := a.s.RemoveFilingRule(ctx, r.ID, t0); err != nil {
 		t.Fatal(err)
 	}
 	a.publish(t0.Add(5 * time.Minute))
@@ -191,7 +191,7 @@ func TestFilingRuleConflict(t *testing.T) {
 	}
 
 	// a removes it while b edits it.
-	if _, _, err := a.s.RemoveFilingRule(ctx, r.ID); err != nil {
+	if _, _, err := a.s.RemoveFilingRule(ctx, r.ID, t0); err != nil {
 		t.Fatal(err)
 	}
 	onB, _ = b.filingRule(r.RID)

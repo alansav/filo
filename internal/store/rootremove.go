@@ -243,11 +243,12 @@ func forgetFilingRules(table string) []string {
 }
 
 // forgetFileRows is the statements that forget the files whose ids are in table files with everything recorded about
-// them (questions waiting, tags, tag changes, reviews, export rows, duplicates records, events), and the path rows in table paths, which
+// them (questions waiting and their history, tags, tag changes, reviews, export rows, duplicates records, events), and the path rows in table paths, which
 // must hold every path of those files.
 func forgetFileRows(files, paths string) []string {
 	return []string{
 		`DELETE FROM filing_questions WHERE file_id IN ` + files,
+		`DELETE FROM filing_question_changes WHERE file_id IN ` + files,
 		`DELETE FROM tags WHERE file_id IN ` + files,
 		`DELETE FROM tag_changes WHERE file_id IN ` + files,
 		`DELETE FROM reviews WHERE file_id IN ` + files,
@@ -269,6 +270,7 @@ func lowerCursors() []string {
 	for _, c := range []struct{ meta, column, table string }{
 		{metaPublishReviews, "reviews", "reviews"}, {metaPublishTags, "tag_changes", "tag_changes"},
 		{metaPublishEvents, "events", "events"},
+		{metaPublishQuestions, "filing_questions", "filing_question_changes"},
 	} {
 		top := `(SELECT coalesce(max(id), 0) FROM ` + c.table + `)`
 		out = append(out,

@@ -346,7 +346,7 @@ func applyFilingRule(ctx context.Context, s *store.Store, sd store.SyncedDir, ri
 	case inbox == "" && conflict:
 		// A removal against an edit: kept as it is here, files nothing, reported.
 	case inbox == "" && found:
-		if _, _, err := s.RemoveFilingRule(ctx, here.ID); err != nil {
+		if _, _, err := s.RemoveFilingRule(ctx, here.ID, now); err != nil {
 			return next.Reason{}, err
 		}
 	case inbox == "":

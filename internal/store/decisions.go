@@ -319,7 +319,10 @@ func (s *Store) Latest(ctx context.Context) (PublishCursors, error) {
 	if err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(id), 0) FROM events`).Scan(&c.Events); err != nil {
 		return c, err
 	}
-	err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(id), 0) FROM trigger_changes`).Scan(&c.TriggerChanges)
+	if err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(id), 0) FROM trigger_changes`).Scan(&c.TriggerChanges); err != nil {
+		return c, err
+	}
+	err := s.db.QueryRowContext(ctx, `SELECT coalesce(max(id), 0) FROM filing_question_changes`).Scan(&c.Questions)
 	return c, err
 }
 

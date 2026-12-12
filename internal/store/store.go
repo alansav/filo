@@ -559,7 +559,9 @@ func addFilingRules(ctx context.Context, tx *sql.Tx) error {
 			return err
 		}
 	}
-	return nil
+	_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO meta (key, value) SELECT ?, coalesce(max(id), 0)
+		FROM filing_question_changes`, metaPublishQuestions)
+	return err
 }
 
 // addColumns adds each of the columns that its table does not have yet (a test may replay an upgrade on a register

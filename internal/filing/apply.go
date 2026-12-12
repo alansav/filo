@@ -117,7 +117,7 @@ func (fl *Filer) File(ctx context.Context, f *File) (Outcome, error) {
 		return (field == store.QuestionRenameTo && f.Rule.RenameTo != store.Asked) ||
 			(field == store.QuestionMoveTo && f.Rule.MoveTo != store.Asked)
 	})
-	if _, err := fl.s.RemoveFilingQuestions(ctx, f.In.FileID, o.Settled); err != nil {
+	if _, err := fl.s.RemoveFilingQuestions(ctx, f.In.FileID, o.Settled, fl.now()); err != nil {
 		return o, err
 	}
 	return o, nil
@@ -214,6 +214,6 @@ func (fl *Filer) DropGone(ctx context.Context, q store.FilingQuestion) error {
 			fields = append(fields, x.Field)
 		}
 	}
-	_, err = fl.s.RemoveFilingQuestions(ctx, q.FileID, fields)
+	_, err = fl.s.RemoveFilingQuestions(ctx, q.FileID, fields, fl.now())
 	return err
 }

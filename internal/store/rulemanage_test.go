@@ -68,7 +68,7 @@ func TestManageFilingRules(t *testing.T) {
 	if err := e.s.DeclineOffer(e.ctx, e.root.ID, "inbox", "x.pdf", policyNow); err != nil {
 		t.Fatal(err)
 	}
-	gone, dropped, err := e.s.RemoveFilingRule(e.ctx, r.ID)
+	gone, dropped, err := e.s.RemoveFilingRule(e.ctx, r.ID, policyNow)
 	if err != nil || gone.RID != r.RID || dropped != 1 {
 		t.Errorf("RemoveFilingRule = %s, %d, %v; want the rule, 1 file's questions dropped", gone.RID, dropped, err)
 	}

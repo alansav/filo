@@ -94,8 +94,9 @@ func sameFields(old, r FilingRule) bool {
 
 // RemoveFilingRule removes the filing rule with row id and returns it, with how many questions waiting about the
 // files it filed went with it (they fill in its fields). The files it filed keep what they got, and their filed
-// events stay; the offers declined in its inbox stay too, as they are the inbox's.
-func (s *Store) RemoveFilingRule(ctx context.Context, id int64) (FilingRule, int64, error) {
+// events stay; the offers declined in its inbox stay too, as they are the inbox's. Each question dropped is
+// recorded in the questions' history as answered, so the other devices drop it too.
+func (s *Store) RemoveFilingRule(ctx context.Context, id int64, now time.Time) (FilingRule, int64, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return FilingRule{}, 0, err
@@ -108,6 +109,11 @@ func (s *Store) RemoveFilingRule(ctx context.Context, id int64) (FilingRule, int
 	var dropped int64
 	if err := tx.QueryRowContext(ctx, `SELECT count(DISTINCT file_id) FROM filing_questions WHERE rule_id = ?`,
 		id).Scan(&dropped); err != nil {
+		return FilingRule{}, 0, fmt.Errorf("remove filing rule: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO filing_question_changes (file_id, field, rid, command, changed_utc)
+		SELECT file_id, field, '', '', ? FROM filing_questions WHERE rule_id = ? ORDER BY file_id, field`, utc(now),
+		id); err != nil {
 		return FilingRule{}, 0, fmt.Errorf("remove filing rule: %w", err)
 	}
 	for _, q := range []string{`DELETE FROM filing_questions WHERE rule_id = ?`,
