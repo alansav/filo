@@ -881,3 +881,32 @@ func TestFilingRulesAreSharedThroughTheCommands(t *testing.T) {
 		t.Fatal("b did not file once settled")
 	}
 }
+
+// TestQuestionsAreSharedThroughTheCommands: a question a rule left waiting on one device (its file filed unattended)
+// waits on the other once the move and the journal reach it; answered there, it is gone on both.
+func TestQuestionsAreSharedThroughTheCommands(t *testing.T) {
+	a, b := syncedPair(t, map[string]string{"inbox/x.pdf": "x"})
+	a.filo(0, "", false, "rules", "add", "--directory", a.in("Sync/inbox"), "--matches", "x.pdf", "--move-to",
+		"Sync/Bills", "--covers", "?")
+	copyFilo(t, a, b, "Sync")
+	b.filo(0, "", false, "scan")
+	out := a.filo(0, "", false, "rules", "apply", "-y").stdout
+	a.contains("a files it", out, "filed as Sync/Bills/x.pdf", "1 waiting for an answer")
+	// The sync carries the move, and the journal the question.
+	b.moveFile("Sync/inbox/x.pdf", "Sync/Bills/x.pdf")
+	copyFilo(t, a, b, "Sync")
+	b.filo(0, "", false, "scan")
+	out = b.filo(0, "", false, "report").stdout
+	b.contains("b's report", out, "1 waiting for an answer")
+
+	out = b.filo(0, "2026-10\n", true, "rules", "apply").stdout
+	b.contains("b answers", out, "Sync/Bills/x.pdf", "1 file settled")
+	copyFilo(t, b, a, "Sync")
+	a.filo(0, "", false, "scan")
+	for _, n := range []*cliTest{a, b} {
+		out = n.filo(0, "", false, "report").stdout
+		n.lacks("report once answered", out, "waiting for an answer")
+	}
+	out = a.filo(0, "", false, "info", a.in("Sync/Bills/x.pdf")).stdout
+	a.contains("a's file once answered", out, "2026-10")
+}
