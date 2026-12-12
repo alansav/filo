@@ -1,0 +1,125 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+)
+
+// moveFile moves a file under the root by hand, as the person filing it would, making the directories it needs.
+func (c *cliTest) moveFile(from, to string) {
+	c.t.Helper()
+	if err := os.MkdirAll(filepath.Dir(c.in(to)), 0o755); err != nil {
+		c.t.Fatal(err)
+	}
+	if err := os.Rename(c.in(from), c.in(to)); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
+// newApplyTest is a root where files arrived in inbox/ after its first scan and were filed by hand: a dated bill
+// (given its date, a policy and tags), statement.pdf twice (to two names), and a.pdf once, which offers nothing.
+func newApplyTest(t *testing.T) ruleTest {
+	t.Helper()
+	rt := newRuleTest(t)
+	arrive := func(name, content, filed string) {
+		t.Helper()
+		rt.write("inbox/"+name, content)
+		rt.filo(ExitOK, "", false, "scan")
+		rt.moveFile("inbox/"+name, filed)
+		rt.filo(ExitOK, "", false, "scan")
+	}
+	bill := "received/2026/10/2026-10-03 Acme Energy Bill.pdf"
+	arrive("Acme Energy Bill 03.10.2026.pdf", "bill", bill)
+	rt.filo(ExitOK, "", false, "file", "set", rt.in(bill), "--file-date", "2026-10-03", "--retention", "statements",
+		"-y")
+	rt.filo(ExitOK, "", false, "tag", rt.in(bill), "sender:Acme Energy", "type:bill")
+	arrive("statement.pdf", "s1", "statements/st-1.pdf")
+	arrive("statement.pdf", "s2", "statements/st-2.pdf")
+	arrive("a.pdf", "a", "b.pdf")
+	return rt
+}
+
+// TestRulesApplyGolden: filo rules apply shows the offers learned from the files filed by hand: with --dry-run, -y
+// or no terminal it asks nothing and changes nothing; with DIR, only the inboxes at or under DIR
+// (docs/design/file-rules.md, "Learning").
+func TestRulesApplyGolden(t *testing.T) {
+	rt := newApplyTest(t)
+	var out strings.Builder
+	run := func(args ...string) {
+		r := rt.filo(ExitOK, "", false, append([]string{"rules", "apply"}, args...)...)
+		out.WriteString("$ filo rules apply " + strings.Join(args, " ") + "\n" + r.stdout + r.stderr + "\n")
+	}
+	run("--dry-run")
+	run("-y")
+	run()
+	run(rt.in("received"))
+	golden(t, "rules-apply.txt", rt.root, out.String())
+	if r := rt.filo(ExitOK, "", false, "rules"); strings.Contains(r.stdout, "Filing rules") {
+		t.Errorf("an offer was accepted without being asked:\n%s", r.stdout)
+	}
+}
+
+// TestRulesApplyAnswers: at a terminal each offer is asked about: an unknown answer asks again, a accepts it (the
+// rule listed by filo rules), Enter declines it (not offered again); the end of input stops the run, the offers
+// left made again next time; o opens the latest example where there is a display, and is not offered where there
+// is not; -y and --dry-run are only for apply among the rules commands that take them.
+func TestRulesApplyAnswers(t *testing.T) {
+	rt := newApplyTest(t)
+	question := "Accept or decline? [a/D] "
+	r := rt.filo(ExitOK, "", true, "rules", "apply")
+	rt.contains("the end of input", r.stdout, "[1/2]  New rule . files arriving in inbox/ . learned from 1 file",
+		question, "Stopped: the offers left are made again next time.")
+	rt.lacks("the end of input", r.stdout, "declined", "[2/2]")
+
+	// o: xdg-open is started on the latest example, then the question is asked again.
+	bin := t.TempDir()
+	log := filepath.Join(bin, "opened")
+	script := "#!/bin/sh\nprintf '%s' \"$1\" > " + log + ".tmp && mv " + log + ".tmp " + log + "\n"
+	if err := os.WriteFile(filepath.Join(bin, "xdg-open"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rt.env["DISPLAY"], rt.env["PATH"] = ":0", bin
+	r = rt.filo(ExitOK, "o\n", true, "rules", "apply")
+	rt.contains("open", r.stdout, "Accept, open or decline? [a/o/D] ")
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		b, err := os.ReadFile(log)
+		if err == nil {
+			if want := rt.in("received/2026/10/2026-10-03 Acme Energy Bill.pdf"); string(b) != want {
+				t.Errorf("opened %q, want %q", b, want)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("o did not open the example")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	delete(rt.env, "DISPLAY")
+	delete(rt.env, "PATH")
+
+	r = rt.filo(ExitOK, "x\na\n\n", true, "rules", "apply")
+	if n := strings.Count(r.stdout, question); n != 3 {
+		t.Errorf("asked %d times, want 3 (once again after x):\n%s", n, r.stdout)
+	}
+	rt.contains("answers", r.stdout, "answer a (accept) or d (decline)", "declined: not offered again",
+		"Done   1 rule added . 1 offer declined", "Next: filo rules lists them")
+	if !regexp.MustCompile(`\[ok\] added as rule [0-9a-f]{3,}\n`).MatchString(r.stdout) {
+		t.Errorf("no rule added:\n%s", r.stdout)
+	}
+	r = rt.filo(ExitOK, "", false, "rules")
+	rt.contains("filo rules", r.stdout, "Acme Energy Bill {date}.pdf", "rename to {YYYY}-{MM}-{DD} Acme Energy Bill.pdf",
+		"move to received/{YYYY}/{MM}/", "file_date from the date in the name", "retention statements (7y)",
+		"tags sender:Acme Energy, type:bill")
+	r = rt.filo(ExitOK, "", true, "rules", "apply")
+	rt.contains("after the answers", r.stdout, "Nothing to offer")
+
+	for _, args := range [][]string{{"rules", "-y"}, {"rules", "set", "-y"}} {
+		r := rt.filo(ExitUsage, "", false, args...)
+		rt.contains("-y elsewhere", r.stderr, "-y is for rules apply")
+	}
+}

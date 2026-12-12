@@ -43,22 +43,22 @@ the files that arrive in an inbox.
     (or one has a retention of its own), not set if none has one. Each tag every example has is the rule's; a key
     every example has with no value common to all is `key: ?`; a key only some have is left out.
   - **The offer** is made by `filo rules apply`, one at a time: `a` adds the rule (with a new ID), `e` walks its fields
-    first, `o` opens the most recent example (see Editing), and Enter or `d` declines it, recorded so it is not offered again. Unattended
+    first, `o` opens the most recent example (see Editing), and Enter or `d` declines it, recorded so it is not offered again; the end of input stops the run, and the offers
+    left are made again next time. `o` is offered only where the file can be opened. Unattended
     (`-y`), no offer is accepted: they wait for an interactive run. `--dry-run` shows them and asks nothing.
-- **A rule's fields.** Each field is worked out (a value or a template), `?` (asked for each file) or not set (a
-  sketch of the offer, until it is built and this becomes its golden output):
+- **A rule's fields.** Each field is worked out (a value or a template), `?` (asked for each file) or not set. The
+  offer, from `internal/cli/testdata/rules-apply.txt` (plain form): `matches` is the shape of an incoming file's
+  name, `rename to` the template for its new name, `move to` for the directory it moves to, the retention a policy;
+  a field not set is left out.
 
-  ```text
-  New rule, files arriving in inbox/
-    matches     Acme Energy Bill {date}.pdf                 the shape of an incoming file's name
-    rename to   {YYYY}-{MM}-{DD} Acme Energy Bill.pdf        template for the new name
-    move to     received/{YYYY}/{MM}/                        template for the directory it moves to
-    file_date   from the {date} in the name
-    covers      not set
-    retention   bills                                        a policy
-    tags        sender: Acme Energy
-                type: bill
-  Accept, edit, open or decline? [a/e/o/D]
+  ```
+  [1/2]  New rule . files arriving in inbox/ . learned from 1 file
+      matches    Acme Energy Bill {date}.pdf
+      rename to  {YYYY}-{MM}-{DD} Acme Energy Bill.pdf
+      move to    received/{YYYY}/{MM}/
+      file_date  from the date in the name
+      retention  statements (7y)
+      tags       sender:Acme Energy, type:bill
   ```
 
   `matches` is always set. `covers` is only `?` or not set, never worked out (see [The dates a file

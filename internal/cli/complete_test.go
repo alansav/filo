@@ -130,7 +130,7 @@ func TestCompletePaths(t *testing.T) {
 	wantCompletion(t, ct, "filo roots add "+ct.work+"/", "files", ct.work+"/elsewhere/", ct.work+"/home/",
 		ct.work+"/filo.db.snapshots/")
 	// A subcommand and a directory, together: bash quotes both as file names.
-	wantCompletion(t, ct, "filo rules ", "files", "add", "set", "remove", "move", "copy")
+	wantCompletion(t, ct, "filo rules ", "files", "add", "set", "remove", "move", "copy", "apply")
 	wantCompletion(t, ct, "filo duplicates e", "words", "exclude ", "export ")
 	// -o FILE: any entry, a file not yet there being typed.
 	wantCompletion(t, ct, "filo export -o "+docs+"r", "files", docs+"report.csv")

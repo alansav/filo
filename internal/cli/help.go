@@ -755,6 +755,7 @@ var commandHelps = map[string]commandHelp{
 			"filo rules remove --directory DIR [--name PATTERN]",
 			"filo rules move OLD NEW [--dry-run]",
 			"filo rules copy OLD NEW [--dry-run]",
+			"filo rules apply [DIR] [-y] [--dry-run]",
 		},
 		before: []string{
 			"A rule names a policy (--retention) for the files under a directory (--directory), at any depth, or " +
@@ -777,17 +778,26 @@ var commandHelps = map[string]commandHelp{
 				"(copy bank/2024 bank/2025 for a new year). Both set the policy of the files under NEW they now " +
 				"decide, as add does. Rules are never merged: both are refused if NEW or a directory below it has " +
 				"rules already. NEW may be in another root.",
+			"A filing rule files the files that arrive in a directory, its inbox. apply learns them from how you " +
+				"filed the files that arrived in a directory earlier (moved or renamed them), and offers each, " +
+				"one at a time: accept it, open the latest file it was learned from, or decline it (Enter), so it " +
+				"is not offered again. A name with a date (the file's file_date) is offered from one file, one " +
+				"without from two of the same name. Each field shows what the files had in common: ? where they " +
+				"differ, asked for each file. With DIR, only the inboxes at DIR or below it.",
 		},
 		flags: []view.Term{
 			{Name: "--directory DIR", Text: "add, set and remove: the rule's directory, a root or inside one"},
 			{Name: "--name PATTERN", Text: "add, set and remove: the rule's pattern on file names (default *)"},
 			{Name: "--retention POLICY", Text: "add and set: the policy the rule gives"},
-			{Name: "--dry-run", Text: "add, move and copy: show the files they would set a policy on, and change nothing"},
+			{Name: "--dry-run", Text: "add, move and copy: show the files they would set a policy on, and change nothing; " +
+				"apply: show the offers, and ask nothing"},
+			{Name: "-y, --yes", Text: "apply: ask nothing; an offer is accepted only when asked, so none is"},
 		},
 		after: []string{
 			"Every scan applies the rules to the files it sees with no retention, and says what they did; filo " +
 				"report counts the files with a policy set by rules.",
-			"Nothing is asked: a rule only sets a retention. Nothing is deleted except by filo dispose, which asks.",
+			"Only apply asks: a directory rule only sets a retention. Nothing is deleted except by filo dispose, " +
+				"which asks.",
 		},
 	},
 }

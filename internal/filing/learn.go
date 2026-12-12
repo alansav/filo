@@ -61,7 +61,17 @@ func Learn(ctx context.Context, s *store.Store, rootID int64, dir string) ([]Off
 			return nil, err
 		}
 	}
-	return Offers(xs, rules, declined), nil
+	offers := Offers(xs, rules, declined)
+	for i := range offers {
+		if p := offers[i].Rule.Policy; p != "" && p != store.Asked {
+			pol, err := s.Policy(ctx, p)
+			if err != nil {
+				return nil, err
+			}
+			offers[i].Rule.PolicyValue = pol.Value
+		}
+	}
+	return offers, nil
 }
 
 // Offers works out the offers from the examples (in the order they appeared): for each inbox, its examples are

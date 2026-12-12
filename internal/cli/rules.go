@@ -26,13 +26,14 @@ import (
 // rulesUsage is the one line the wrong arguments get.
 const rulesUsage = "filo rules [DIR] | add --directory DIR [--name PATTERN] --retention POLICY [--dry-run] | " +
 	"set --directory DIR [--name PATTERN] --retention POLICY | remove --directory DIR [--name PATTERN] | " +
-	"move OLD NEW [--dry-run] | copy OLD NEW [--dry-run]; quote a pattern with * or spaces ('*Statement*')"
+	"move OLD NEW [--dry-run] | copy OLD NEW [--dry-run] | apply [DIR] [-y] [--dry-run]; quote a pattern with * or spaces ('*Statement*')"
 
 func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 	sub, rest := rootsSub(args)
 	fl := e.flags("rules")
 	db := dbFlag(fl, dbBefore)
 	dry := dryRunFlag(fl)
+	yes := yesFlag(fl)
 	dir := fl.String("directory", "", "")
 	pattern := fl.String("name", "", "")
 	policy := fl.String("retention", "", "")
@@ -46,7 +47,7 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 	// add, set and remove name a rule by flags (docs/design/directory-rules.md, "filo rules"); the others take
 	// their directories as arguments.
 	want := map[string][2]int{"": {0, 1}, "add": {0, 0}, "set": {0, 0}, "remove": {0, 0}, "move": {2, 2},
-		"copy": {2, 2}}
+		"copy": {2, 2}, "apply": {0, 1}}
 	if _, known := want[sub]; !known {
 		if len(pos) > 0 {
 			return usageError{fmt.Sprintf("unknown rules command %q; see filo help rules", sub)}
@@ -61,8 +62,10 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 			return usageError{"rules " + sub + " takes no arguments, only flags: " + rulesUsage}
 		}
 		return usageError{"wrong number of arguments: " + rulesUsage}
-	case *dry && sub != "add" && sub != "move" && sub != "copy":
-		return usageError{"--dry-run is for rules add, move and copy"}
+	case *dry && sub != "add" && sub != "move" && sub != "copy" && sub != "apply":
+		return usageError{"--dry-run is for rules add, move, copy and apply"}
+	case *yes && sub != "apply":
+		return usageError{"-y is for rules apply"}
 	case !byFlags && (given["directory"] || given["name"] || given["retention"]):
 		return usageError{"--directory, --name and --retention are for rules add, set and remove"}
 	case byFlags && *dir == "":
@@ -101,6 +104,8 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 		return e.ruleRemove(ctx, s, *dir, *pattern)
 	case "move", "copy":
 		return e.ruleMove(ctx, s, pos[0], pos[1], sub == "copy", *dry)
+	case "apply":
+		return e.ruleApply(ctx, s, pos, *yes)
 	}
 	return e.ruleList(ctx, s, pos)
 }
@@ -605,8 +610,6 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 	return nil
 }
 
-// filingFields words each field of a filing rule that is set, past its matches, as the list shows it under the
-// rule: labelled as in the offer, ? for one asked for each file, the move to with the / of a directory.
 // shownMatches is a rule's matches as shown, its date as {date}; as stored if it is not a template.
 func shownMatches(m string) string {
 	if shape, err := filetemplate.ParseShape(m); err == nil {
@@ -615,11 +618,23 @@ func shownMatches(m string) string {
 	return m
 }
 
+// filingFields words each field of a filing rule that is set, past its matches, as the list shows it under the
+// rule: labelled as in the offer (filingFieldPairs).
 func filingFields(x store.FilingRule) []string {
 	var out []string
+	for _, f := range filingFieldPairs(x) {
+		out = append(out, f[0]+" "+f[1])
+	}
+	return out
+}
+
+// filingFieldPairs is each field of a filing rule that is set, past its matches, and its label: ? for one asked
+// for each file, the move to with the / of a directory, a policy with its value.
+func filingFieldPairs(x store.FilingRule) [][2]string {
+	var out [][2]string
 	add := func(label, v string) {
 		if v != "" {
-			out = append(out, label+" "+v)
+			out = append(out, [2]string{label, v})
 		}
 	}
 	add("rename to", x.RenameTo)

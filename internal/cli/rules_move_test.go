@@ -130,7 +130,7 @@ func TestRulesMoveCopy(t *testing.T) {
 			append([]string{"rules"}, args...)...).stderr, "move OLD NEW [--dry-run]")
 	}
 	rt.contains("dry run elsewhere", rt.filo(ExitUsage, "", false, rule("set", bank, "", "x", "--dry-run")...).stderr,
-		"--dry-run is for rules add, move and copy")
+		"--dry-run is for rules add, move, copy and apply")
 	rt.contains("outside", rt.filo(ExitError, "", false, "rules", "copy", rt.in("banking"), rt.work).stderr,
 		"not inside any root")
 }
