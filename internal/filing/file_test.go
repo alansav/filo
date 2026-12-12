@@ -142,7 +142,8 @@ var bill = store.FilingRule{Matches: "Acme Energy Bill {date:D.M.YYYY}.pdf",
 	Policy: "bills", Tags: []store.FilingTag{{Key: "sender", Value: "Acme Energy"}, {Key: "type", Value: "bill"}}}
 
 // TestPlanFiling: the files waiting in an inbox, filed only when one enabled rule matches and the name reads; the
-// others reported, and each counted in the inbox's line; an inbox with only a disabled rule is none.
+// others reported, and each counted in the inbox's line; an inbox with only a disabled rule files nothing, and has
+// a line only for its questions waiting.
 func TestPlanFiling(t *testing.T) {
 	e := newFilingEnv(t)
 	for _, rel := range []string{"inbox/Acme Energy Bill 3.10.2026.pdf", "inbox/Acme Energy Bill 31.2.2026.pdf",
@@ -153,7 +154,7 @@ func TestPlanFiling(t *testing.T) {
 	e.rule(bill)
 	e.rule(store.FilingRule{Matches: "Scan {1}.pdf", MoveTo: "scans"})
 	e.rule(store.FilingRule{Matches: "Scan {1} {2}.pdf", MoveTo: "split"})
-	e.rule(store.FilingRule{Inbox: "paused", Matches: "a.pdf", MoveTo: "elsewhere", Disabled: true})
+	paused := e.rule(store.FilingRule{Inbox: "paused", Matches: "a.pdf", MoveTo: "elsewhere", Disabled: true})
 	p := e.plan()
 	var files []string
 	for _, f := range p.Files {
@@ -177,6 +178,22 @@ func TestPlanFiling(t *testing.T) {
 	if c := p.Inboxes[0]; c.Inbox != "inbox" || c.ToFile != 1 || c.Stuck != 2 || c.NoRule != 1 || c.Questions != 0 ||
 		c.OldestUTC == "" {
 		t.Errorf("inbox count = %+v", c)
+	}
+
+	// A question waiting under the disabled rule is not asked, but its inbox's line counts it.
+	fs, err := e.s.InboxFiles(e.ctx, e.id, "paused")
+	if err != nil || len(fs) != 1 {
+		t.Fatalf("paused/: %+v, %v", fs, err)
+	}
+	if err := e.s.AddFilingQuestions(e.ctx, fs[0].FileID, paused.ID, []string{store.QuestionCovers}, now()); err != nil {
+		t.Fatal(err)
+	}
+	p = e.plan()
+	if len(p.Inboxes) != 2 || len(p.Waiting) != 0 {
+		t.Fatalf("inboxes = %+v, waiting %d; want paused/ counted, nothing asked", p.Inboxes, len(p.Waiting))
+	}
+	if c := p.Inboxes[1]; c.Inbox != "paused" || c.Questions != 1 || c.ToFile+c.Stuck+c.NoRule != 0 {
+		t.Errorf("paused/ count = %+v, want its question alone", c)
 	}
 }
 

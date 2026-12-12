@@ -2,6 +2,7 @@ package filing
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/alansav/filo/internal/filetemplate"
@@ -100,11 +101,24 @@ func PlanFiling(ctx context.Context, s *store.Store, rootID int64, dir string) (
 			p.Files = append(p.Files, f)
 		}
 	}
+	// An inbox whose rules are all disabled files nothing, but its questions still wait, and are counted.
+	var order []Inbox
+	for _, r := range rules {
+		in := Inbox{r.RootID, r.Inbox}
+		if !slices.Contains(order, in) {
+			order = append(order, in)
+		}
+		if counts[in] == nil {
+			counts[in] = &InboxCount{RootID: in.RootID, RootPath: r.RootPath, Inbox: in.Dir}
+		}
+	}
 	if err := p.questions(ctx, s, byID, counts); err != nil {
 		return p, err
 	}
-	for _, in := range inboxes {
-		p.Inboxes = append(p.Inboxes, *counts[in])
+	for _, in := range order {
+		if c := counts[in]; len(byInbox[in]) > 0 || c.Questions > 0 {
+			p.Inboxes = append(p.Inboxes, *c)
+		}
 	}
 	return p, nil
 }
