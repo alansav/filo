@@ -363,3 +363,43 @@ func TestRuleSettingKeys(t *testing.T) {
 		}
 	}
 }
+
+// TestSettleFilingRule: a rule in conflict is settled as this device holds it; one not in conflict changes nothing.
+func TestSettleFilingRule(t *testing.T) {
+	ctx := context.Background()
+	a, b := pair(t, map[string]string{"x.pdf": "x"})
+	r := a.addFilingRule(billRule())
+	a.publish(t0)
+	syncFilo(t, a, b)
+	b.imp(t0.Add(time.Minute))
+	if fields, err := SettleFilingRule(ctx, a.s, r.RID); err != nil || len(fields) != 0 {
+		t.Fatalf("not in conflict: %v, %v", fields, err)
+	}
+	onB, _ := b.filingRule(r.RID)
+	r.FileDate, onB.FileDate = store.Asked, ""
+	if _, _, _, err := a.s.SetFilingRule(ctx, r, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := b.s.SetFilingRule(ctx, onB, t0); err != nil {
+		t.Fatal(err)
+	}
+	a.publish(t0.Add(2 * time.Minute))
+	b.publish(t0.Add(2 * time.Minute))
+	syncFilo(t, a, b)
+	syncFilo(t, b, a)
+	a.imp(t0.Add(3 * time.Minute))
+	b.imp(t0.Add(3 * time.Minute))
+	fields, err := SettleFilingRule(ctx, b.s, r.RID)
+	if err != nil || !slices.Equal(fields, []string{filFileDate}) {
+		t.Fatalf("settled: %v, %v, want file_date", fields, err)
+	}
+	b.publish(t0.Add(4 * time.Minute))
+	syncFilo(t, b, a)
+	a.imp(t0.Add(5 * time.Minute))
+	if got, _ := a.filingRule(r.RID); got.FileDate != "" {
+		t.Errorf("a's file_date once b settled it: %q, want b's", got.FileDate)
+	}
+	if c, _ := a.s.FilingConflicts(ctx); len(c) != 0 {
+		t.Errorf("a's conflicts once settled: %v", c)
+	}
+}

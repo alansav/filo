@@ -396,3 +396,15 @@ func dirShown(dir string) string {
 	}
 	return dir
 }
+
+// SettleFilingRule settles the conflicts of the filing rule with shared ID rid, when it has any, as this device holds
+// it (docs/design/file-rules.md, Conflicts): its next publish writes each field where this device holds another
+// value than the one in effect, replacing every device's. It returns the fields that were in conflict (none: nothing
+// changes).
+func SettleFilingRule(ctx context.Context, s *store.Store, rid string) ([]string, error) {
+	conflicts, err := s.FilingConflicts(ctx)
+	if err != nil || len(conflicts[rid]) == 0 {
+		return nil, err
+	}
+	return conflicts[rid], s.ForgetSeenFilingRule(ctx, rid)
+}
