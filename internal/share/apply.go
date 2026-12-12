@@ -86,9 +86,11 @@ func applyGroups(ctx context.Context, s *store.Store, sd store.SyncedDir, now ti
 		g.refs = append(g.refs, store.LineRef{Dev: d.Dev, Seq: d.Seq})
 		g.last = d
 	}
-	// A trigger's next review, its removal when blank, comes after the file decisions: the files here forget the
-	// trigger through their own decisions first, so it is removed where no file uses it (docs/design/triggers.md).
-	slices.SortStableFunc(groups, func(a, b *group) int { return cmp.Compare(isTriggerNext(a.key), isTriggerNext(b.key)) })
+	// A question comes after the settings, so a rule that arrives with it is here to wait for (a device writes its
+	// questions before its settings). A trigger's next review, its removal when blank, comes after the file
+	// decisions: the files here forget the trigger through their own decisions first, so it is removed where no file
+	// uses it (docs/design/triggers.md).
+	slices.SortStableFunc(groups, func(a, b *group) int { return cmp.Compare(applyRank(a.key), applyRank(b.key)) })
 	waiting := 0
 	var problems []next.Reason
 	today := retention.Today(now)
@@ -259,6 +261,11 @@ func applyOne(ctx context.Context, s *store.Store, fileID int64, key string, cur
 		return retKeep(v.FileDate, value, v.Covers)
 	}
 	value, _ := effective(key, cur, keepUntil)
+	if field, ok := strings.CutPrefix(key, keyQuestionPrefix); ok {
+		// Whatever its content now: a question follows the file, as a tag does. Its rule not here yet: it waits.
+		done, err := s.JournalFilingQuestion(ctx, fileID, field, value, now)
+		return done, next.Reason{}, err
+	}
 	if strings.HasPrefix(key, keyTagPrefix) {
 		var t tags.Tag
 		for _, d := range cur {
@@ -347,9 +354,12 @@ func tagOf(d store.Decision) (tags.Tag, error) {
 	return tags.Tag{Key: k, Value: folded}, nil
 }
 
-// isTriggerNext is 1 for the key of a trigger's next review, else 0.
-func isTriggerNext(key string) int {
+// applyRank orders the keys applyGroups applies: a question's after the others, a trigger's next review last.
+func applyRank(key string) int {
 	if _, field, ok := parseTriggerKey(key); ok && field == trigNext {
+		return 2
+	}
+	if strings.HasPrefix(key, keyQuestionPrefix) {
 		return 1
 	}
 	return 0

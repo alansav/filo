@@ -29,6 +29,9 @@ const (
 // ErrQuestionField means a question on something that is not a field of a filing rule.
 var ErrQuestionField = errors.New("not a field a question can wait on")
 
+// ValidQuestionField reports whether field is one a question can wait on, as the register spells it.
+func ValidQuestionField(field string) bool { return checkQuestionField(field) == nil }
+
 // checkQuestionField checks that field is one a question can wait on.
 func checkQuestionField(field string) error {
 	switch field {
