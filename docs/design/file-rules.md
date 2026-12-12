@@ -229,10 +229,14 @@ Filing rules
   `file_date`, `covers`, the retention, each tag, a field not set too: Enter keeps it; a typed value is checked as it
   is typed, and asked again if refused; `?` makes the field asked; `-` drops it. Then `Add a tag (KEY:VALUE or
   KEY:?)` is asked until Enter. The rule is then checked as a whole (a date in `rename to` needs `{date}` or
-  `file_date ?`): if refused, the walk goes round again from the values given. `o` opens the file, at the offer and
-  at every question (`xdg-open`, not waited on, and only with a display; an executable file opens its directory
-  instead; where nothing can be opened, `o` is not offered), and the question is asked again; for `set ID` the file
-  is the most recent one the rule filed that is still there. `set ID` saves the rule at the end of the walk (the end
+  `file_date ?`): if refused, the walk goes round again from the values given. `o` opens the file, at the offer and at
+  every question, and the question is asked again (`xdg-open`, not waited on, and only with a display; where nothing can
+  be opened, `o` is not offered); for `set ID` the file is the most recent one the rule filed that is still there. A
+  file that could run is never handed to `xdg-open`, since its type may be set to run it (Wine for `.exe`, Java for
+  `.jar`): one that is text, a script or launcher by its extension (`.sh`, `.py`, `.desktop`, `.bat` and the like) or an
+  executable text file, opens in the desktop's text editor (the application set for `text/plain`, started with
+  `gio launch`), or its directory where there is none; one that is binary (`.exe`, `.msi`, `.jar`, `.AppImage` and the
+  like, or an executable that is not text) opens its directory. `set ID` saves the rule at the end of the walk (the end
   of input before it changes nothing), and without a terminal is refused, its flags named. With flags, `set` changes
   the fields given (`--move-to 'received/{YYYY}/{MM}/'`).
 - **Filing.** `filo rules apply` files, after its offers, each file waiting in an inbox: a regular file present
