@@ -1,0 +1,98 @@
+# File rules
+Files that arrive in an inbox are renamed, moved and tagged by rules Filo learns from how the person filed earlier
+ones: offered and confirmed, never made on its own (principle 6, never guess). A bill saved to `inbox/` as
+`Acme Energy Bill 03.10.2026.pdf` ends up as `received/2026/10/2026-10-03 Acme Energy Bill.pdf`, with its date, its
+retention and its tags, the way the person filed the last one by hand. Roadmap item 17b, designed with the person on
+2026-12-11 and 2026-12-12; it absorbed item 34 (received documents), and 17a (suggested directory rules) was
+rejected in its favour: a file rule carries the retention, and date-filed directories say nothing about a file's
+kind.
+
+There are two kinds of rule, both listed and managed by `filo rules`: a **directory rule** (see [Directory
+rules](directory-rules.md)) gives a policy to the files under a directory; a **filing rule**, this subject, files
+the files that arrive in an inbox.
+
+- **The export CSV and `filo update` stay as they are.** Filing runs in a command of its own, `filo rules apply`.
+- **Inboxes are found, not declared.** An inbox is a directory where a file *appeared* (new on a scan after its
+  root's first scan, not moved in from elsewhere) and was later moved or renamed out. Once such a directory is found,
+  every file that left it is an example, the backlog too. It becomes an inbox when its first rule is accepted, and
+  stays one while it has rules. Only the files directly in it count, not those in its subdirectories (a zip is not
+  extracted).
+- **Learning.** From history only: the moves and renames the register keeps, on this device (an offer is never
+  shared, only a rule accepted). `file_date` is the anchor proving which part of a name is a date; the date's format
+  is learned per rule (separators, a 2- or 4-digit year, month names), and a reading that stays ambiguous
+  (`03.04.2026`, day first or month first, in every example) files a file only while its readings agree. The parts of
+  a name are literal by default; the person marks a part "changes each time" when accepting, and a second file of the
+  same shape offers to widen the rule. Templates are shown, never a regular expression.
+- **A rule's fields.** Each field is worked out (a value or a template), `?` (asked for each file) or not set (a
+  sketch of the offer, until it is built and this becomes its golden output):
+
+  ```text
+  Rule 3f9, files arriving in inbox/
+    matches     Acme Energy Bill {date}.pdf                 the shape of an incoming file's name
+    rename to   {YYYY}-{MM}-{DD} Acme Energy Bill.pdf        template for the new name
+    move to     received/{YYYY}/{MM}/                        template for the directory it moves to
+    file_date   from the {date} in the name
+    covers      not set
+    retention   bills                                        a policy
+    tags        sender: Acme Energy
+                type: bill
+  Accept, edit, open or decline? [a/e/o/D]
+  ```
+
+  `matches` is always set. `covers` is only `?` or not set, never worked out (see [The dates a file
+  covers](covers.md): a cover is never read from a name or set by a rule). The retention is a policy, set when the
+  file is filed, so a directory rule at the destination leaves the file alone (the person's choice wins). A tag a
+  file must have is a `?` field: its key is asked for each file.
+- **Rule IDs.** Every rule, of both kinds, has a shared ID, shown as its shortest unique prefix of at least 3
+  characters, as git shortens a commit (`filo rules set 3f9`). A prefix that has become ambiguous is refused with
+  its matches, never guessed. A filing rule's ID is random, made when it is accepted. A directory rule inside a
+  synced directory has an ID made from the synced directory's ID, its directory relative to the synced directory and
+  its pattern in lower case, so two devices that upgrade give the same rule the same ID; any other directory rule
+  gets a random one. Directory rules keep their `--directory` and `--name` flags as well.
+- **Commands.** `filo rules apply [DIR]` makes offers from history, files the files in the inboxes, and asks the
+  questions that are waiting. It asks first, and takes `-y` (unattended) and `--dry-run`. `filo rules [DIR]` lists
+  both kinds of rule: the directory rules by directory, as before, then the filing rules by inbox, each rule with
+  its ID. `set`, `remove`, `disable` and `enable`, `copy` and `add` manage them. `disable` and `enable` are a new
+  verb pair, for one rule or `--all`, for both kinds: a disabled filing rule offers and files nothing; a disabled
+  directory rule sets no policy and counts as absent when a file's rule is looked for; either kind keeps its fields,
+  and the files it filed or gave a policy keep what it did. `filo rules` shows a disabled rule as disabled.
+- **Editing.** One walk through the fields, for the offer's `e` and for `filo rules set ID` without flags: the
+  literal parts of the name are numbered, and Filo asks which change each time; then each field is shown in turn.
+  Enter keeps it; a typed template is checked as it is typed; `{2}` copies part 2; `?` makes the field asked; `-`
+  drops it. `o` opens the file, at the offer and at every field (`xdg-open`, not waited on, and only with a display;
+  an executable file opens its directory instead; where nothing can be opened, `o` is not offered), and the
+  question is asked again. With flags, `set` changes one field (`--move-to 'received/{YYYY}/{MM}/'`).
+- **Filing.** Unattended (`-y`), Filo never prompts. It sets what it can work out (it moves the file if its new name
+  and place are known, even with a tag value missing); what is left waits as a question in the register, asked by
+  the next interactive run wherever the file is then. A file whose shape matches but whose date cannot be read is
+  not filed, and is reported. A file no rule matches stays where it is, an ordinary "new, needs a date" file; moving
+  it by hand later is history for a new offer. A move stays within the inbox's root; a destination on another
+  filesystem mounted inside the root is refused and reported, as `filo update` does (moving further is roadmap item
+  63). Filing renames and moves the user's files, so the hard rule in `CLAUDE.md` names it, through
+  `internal/dispose`, when filing is built.
+- **The waiting line.** The scan and `filo report` show one line per inbox, for example `inbox/: 5 files no rule
+  matches, the oldest 41 days; 2 waiting for an answer (filo rules apply)`, and `rules apply` ends with the same
+  count. There is no separate ageing setting.
+- **A destination moved afterwards.** When the files a rule filed have all moved together from its `move to` to one
+  new place, `rules apply` offers to change the field (y/N). Files gone to different places: nothing is offered.
+  The change is an ordinary edit of the rule.
+- **Sharing** (see [Sharing decisions between devices](sharing.md)). Everything about a rule is shared: the rule,
+  each field as a decision of its own, `disable` and `enable`, declined offers, and the questions waiting, for a rule
+  whose inbox and destination are both inside the synced directory. Any other rule stays on its device, flagged in
+  `filo rules`. The filing itself is not journaled: the device moves the file, the sync carries it, and the others
+  pair the move by hash, as a rename by `filo update` travels now. A rule with a field in conflict files nothing
+  (reported); a file still arriving is never filed; two devices filing one file under the same rule make the same
+  move, and a different result is two copies, reported as duplicates. To check once built: Syncthing, with the same
+  move made on two devices before they sync. The upgrade adds the tables and the IDs; a build before this one skips
+  the new journal kinds.
+- **Register (schema version 29).**
+  - `rules` (the directory rules) gains `rid`, the rule's shared ID, made by the upgrade for every rule, and
+    `disabled`.
+  - `filing_rules`: the shared ID, the inbox (root and directory relative to it), `disabled`, when added and changed,
+    and one column per field: `matches` (a template, always set); `rename_to` and `move_to` (a template, `?` for
+    asked, or NULL for not set); `file_date` (`name`, `?` or NULL); `covers` (`?` or NULL); the retention as a
+    policy (its ID, as a directory rule holds one, so `filo retention rename` takes it along and `remove` is refused
+    while a rule names it) or asked.
+  - `filing_rule_tags`: a rule's tags, each a key and a value, or `?` for a key asked for each file.
+  - `filing_questions`: for a file filed with something left to ask, each field waiting, with its rule.
+  - `filing_declines`: the offers declined in an inbox, by the shape of the name, so they are not offered again.

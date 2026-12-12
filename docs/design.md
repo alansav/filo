@@ -65,6 +65,7 @@ Each subject's design is in its own file under `docs/design/`:
 - [Triggers](design/triggers.md)
 - [The dates a file covers](design/covers.md)
 - [Directory rules](design/directory-rules.md)
+- [File rules](design/file-rules.md)
 - [Disposal](design/disposal.md)
 - [Duplicates](design/duplicates.md)
 - [Showing and setting a file's details](design/showing-and-setting.md)

@@ -109,8 +109,8 @@ of the queue, and each feature built changes what is left), so the roadmap holds
 grouped by kind (see Items), in no order, and the next three are picked again when one is done.
 
 Picked on 2026-12-10: 62 (scheduled checks, one Go version, the dispose question; done 2026-12-11), then 17b
-(file rules), then 28 (setting up scheduled scans, a design discussion first, which may reshape it). After these
-three, the next two: 61 (pruning old exports), then 35 (forgetting deleted files).
+(file rules, being built on the branch `file-rules`), then 28 (setting up scheduled scans, a design discussion first,
+which may reshape it). After these three, the next two: 61 (pruning old exports), then 35 (forgetting deleted files).
 
 Agreed in the review of 2026-12-06, not done yet (a change of its own): group the items by goal, the problem they
 solve, with the kind (feature, improvement, bug, docs, development) as a tag, since grouping by kind did not help pick
@@ -146,74 +146,12 @@ direction above it does not install them itself.
 Several items lean on regular scans: 10, 27a, 9.
 
 #### 17b. File rules (V6, C7)
-Files that arrive in an inbox are renamed, moved and tagged by rules Filo learns from how the person filed earlier
-ones: offered and confirmed, never made on its own (never guess). Absorbs 34 (received documents). Designed on
-2026-12-11 and 2026-12-12; the build branch's first commit moves this design to a new subject,
-`design/file-rules.md`.
-- **The export CSV and `filo update` stay as they are.** Filing runs in its own command.
-- **Inboxes are found, not declared.** A directory where a file *appeared* (new on a scan after its root's first
-  scan, not moved in) and was later moved or renamed out. Once found, every file that left it is an example (the
-  backlog too). It becomes an inbox when its first rule is accepted, and stays one while it has rules. Only the files
-  directly in it, not in its subdirectories (zips are not extracted).
-- **Learning.** From history only: the moves and renames the register keeps, on this device (only an accepted rule
-  travels). `file_date` is the anchor proving which part of a name is a date; date formats are learned per rule
-  (separators, 2- or 4-digit years, month names); a reading that stays ambiguous files only while its readings agree.
-  Parts are literal by default; the person marks a part "changes each time" when accepting, and a second file of the
-  same shape offers widening. Templates are shown, never regex.
-- **A rule's fields**, each worked out, `?` (asked for each file) or not set:
-
-  ```
-  Rule 3f9, files arriving in inbox/
-    matches     Acme Energy Bill {date}.pdf                 the shape of an incoming file's name
-    rename to   {YYYY}-{MM}-{DD} Acme Energy Bill.pdf        template for the new name
-    move to     received/{YYYY}/{MM}/                        template for the directory it moves to
-    file_date   from the {date} in the name
-    covers      not set
-    retention   bills                                        a policy
-    tags        sender: Acme Energy
-                type: bill
-  Accept, edit, open or decline? [a/e/o/D]
-  ```
-
-  `covers` is only `?` or not set (`design/covers.md`: never read from a name or set by a rule). The retention is
-  set at filing, so a directory rule at the destination leaves it (the person's choice wins). A tag a file must have
-  is a `?` field.
-- **Commands.** `filo rules apply [DIR]`: offers from history, filing, waiting questions; asks; `-y` unattended,
-  `--dry-run`. `filo rules` lists both kinds of rule; `set`, `remove`, `disable`/`enable` (a new verb pair, one rule
-  or `--all`), `copy` and `add` manage them. Every rule, a directory rule too, has a shared ID, shown as its shortest
-  unique prefix of at least 3 characters (`filo rules set 3f9`, as git shortens a commit); a prefix that has become
-  ambiguous is refused with its matches. A filing rule's ID is random; a directory rule's comes from its synced
-  directory, directory and pattern, so two devices upgrading agree. Directory rules keep their `--directory` and
-  `--name` flags.
-- **Editing.** One walk through the fields, for the offer's `e` and for `filo rules set ID` without flags: the
-  literal parts numbered, "which change each time?", then each field: Enter keeps it, a typed template is checked as
-  typed, `{2}` copies part 2, `?` makes it asked, `-` drops it. `o` opens the file at the offer and at every field
-  (`xdg-open`, not waited on, only with a display; an executable opens its directory instead). With flags, `set`
-  changes one field (`--move-to 'received/{YYYY}/{MM}/'`).
-- **Filing.** Unattended (`-y`) never prompts: it sets what it can work out (moves the file if its name and place
-  are known, even with a tag value missing); what is left waits as a question in the register, asked by the next
-  interactive run wherever the file now is. A file whose shape matches but whose date cannot be read is not filed,
-  and is reported. A file no rule matches stays where it is, an ordinary "new, needs a date" file; moving it by hand
-  later is history for a new offer. Moves stay within the inbox's root; a destination on another filesystem mounted
-  inside it is refused and reported, as `update` does (moving further is 63). Filing renames and moves the user's
-  files, so the hard rule changes with it.
-- **The waiting line**, in place of a separate ageing setting: the scan and `filo report` show one line per inbox,
-  `inbox/: 5 files no rule matches, the oldest 41 days; 2 waiting for an answer (filo rules apply)`, and `rules
-  apply` ends with the same count.
-- **A destination moved afterwards.** When the files a rule filed have all moved together from its `move to` to one
-  new place, `rules apply` offers to change the field (y/N); files gone to different places: nothing is offered.
-- **Sharing.** Everything about a rule is shared (the rule, each field as its own decision, disable and enable,
-  declines, waiting questions), for a rule whose inbox and destination are both inside the synced directory; any
-  other rule stays on its device, flagged in `filo rules`. The filing itself is not journaled: the device moves the
-  file, the sync carries it, the others pair the move by hash, as an `update` rename travels now. A rule with a field
-  in conflict files nothing (reported); an arriving file is never filed; two devices filing one file under the same
-  rule make the same move, and a different result is two copies, reported as duplicates. To check when built:
-  Syncthing with the same move made on two devices before they sync. The upgrade adds the tables and the IDs; an
-  older build skips the new journal kinds.
-- **Slices.** (1) the store: tables, IDs and prefixes for both kinds, questions, declines, `filo rules` listing both;
-  (2) matching and templates; (3) learning and the offer prompt; (4) filing, interactive and `-y`, the questions, the
-  waiting line; (5) managing rules: the edit walk, `set`, `remove`, `disable` and `enable`, `copy`, `add`; (6) the
-  journal, and the moved destination.
+Being built on the branch `file-rules`; the design is in `design/file-rules.md`, with its parts in
+`design/directory-rules.md` (rule IDs, `disable` and `enable`), `design/commands.md` and `design/sharing.md`.
+Designed on 2026-12-11 and 2026-12-12; absorbs 34 (received documents). Slices: (1) the store: tables, IDs and
+prefixes for both kinds, questions, declines, `filo rules` listing both; (2) matching and templates; (3) learning and
+the offer prompt; (4) filing, interactive and `-y`, the questions, the waiting line; (5) managing rules: the edit
+walk, `set`, `remove`, `disable` and `enable`, `copy`, `add`; (6) the journal, and the moved destination.
 
 #### 60. Expected files (V5, C3)
 Raised by the person on 2026-12-09; builds on 17b. A file rule for something that arrives on a schedule (a monthly

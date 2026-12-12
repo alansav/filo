@@ -93,6 +93,11 @@ retention: the file becomes a candidate at its date and is deleted only through 
     has no rules at or below it. NEW may be in another root, whose rules they then are. Files dated by a moved rule keep
     their policy and still count as dated by it.
   - No `info`: `--dry-run` and the list cover it.
+  - **Rule IDs, `disable` and `enable`** (item 17b, see [File rules](file-rules.md)): every directory rule has a
+    shared ID, listed by `filo rules` as its shortest unique prefix of at least 3 characters, and `set`, `remove`,
+    `disable` and `enable` take it in place of `--directory` and `--name` (`filo rules disable 3f9`). A disabled
+    rule sets no policy and counts as absent when a file's rule is looked for (the next directory up may then
+    decide); the files it gave a policy keep it, and `enable` makes it apply again from the next scan.
 - **Directories that change**: a rule stores its root and its directory relative to the root, as files do.
   - A directory renamed or removed on disk: its files are moves or missing, as before; the rule stays and is flagged,
     never followed (pairing a directory that went with one that came is a guess, principle 6). `filo rules move`
@@ -207,7 +212,8 @@ Retention   8 files and symlinks
   pattern as typed, its length (column `letters`: every character but `*`; a `?` counted from 2026-11-17), policy, when
   added; the root, directory and lowercased pattern unique); `files.rule_id` (the rule that dated the file, NULL once
   that rule is removed) and `files.rule_dated_utc` (when; set once, and while it is set no rule dates the file again).
-  The upgrade only creates the table and the columns.
+  The upgrade only creates the table and the columns. Schema 29 (item 17b) adds `rules.rid`, the shared ID, and
+  `rules.disabled`.
 - **The scenarios** (the test list):
 
   | scenario | outcome |
