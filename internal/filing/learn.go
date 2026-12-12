@@ -21,6 +21,7 @@ import (
 type Offer struct {
 	Rule     store.FilingRule      // RootID, RootPath, Inbox and the fields; no ID until it is accepted
 	Examples []store.FilingExample // in the order they appeared
+	Similar  *Similar              // the rule it is similar to, and that rule amended to take it; nil when none
 }
 
 // Open is where the most recent example is now, to open it; "" when no example is still there.
@@ -78,8 +79,8 @@ func Learn(ctx context.Context, s *store.Store, rootID int64, dir string) ([]Off
 
 // Offers works out the offers from the examples (in the order they appeared): for each inbox, its examples are
 // grouped by shape, leaving out a file a rule of the inbox or a declined offer matches; a group whose shape has a
-// date is offered from one example, one without from two. The offers are in the order of their inboxes' first
-// example, then of their own.
+// date is offered from one example, one without from two; an offer similar to an enabled rule of its inbox says so.
+// The offers are in the order of their inboxes' first example, then of their own.
 func Offers(xs []store.FilingExample, rules []store.FilingRule, declined map[Inbox][]string) []Offer {
 	taken := map[Inbox][]filetemplate.Shape{}
 	for _, r := range rules {
@@ -114,7 +115,9 @@ func Offers(xs []store.FilingExample, rules []store.FilingRule, declined map[Inb
 				continue
 			}
 			if r, ok := learn(g); ok {
-				out = append(out, Offer{Rule: r, Examples: g.xs})
+				o := Offer{Rule: r, Examples: g.xs}
+				o.Similar = similarTo(o, rules)
+				out = append(out, o)
 			}
 		}
 	}
