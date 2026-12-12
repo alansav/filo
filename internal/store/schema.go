@@ -315,7 +315,8 @@ var filingRuleColumns = []struct{ table, column, decl string }{
 // refuses to remove a policy a rule names) or asked (retention_asked). filing_rule_tags is a rule's tags, a value as
 // spelled and folded (tags.Fold) as tags are, or '?' for a key asked for each file. filing_questions is what is
 // waiting for an answer about a file a rule filed, one row per field (a field's name as in filing_rules, or 'tag:'
-// and the key). filing_declines is the offers declined in an inbox, by the shape of the name. IF NOT EXISTS lets the
+// and the key). filing_declines is the offers declined in an inbox, by the shape of the name. ix_events_filed finds the files a
+// rule filed, by its ID in their filed event's detail. IF NOT EXISTS lets the
 // upgrade tests replay it on a register created with them.
 const filingRulesSQL = `
 CREATE UNIQUE INDEX IF NOT EXISTS ux_rules_rid ON rules(rid);
@@ -356,6 +357,8 @@ CREATE TABLE IF NOT EXISTS filing_questions (
     PRIMARY KEY (file_id, field)
 );
 CREATE INDEX IF NOT EXISTS ix_filing_questions_rule ON filing_questions(rule_id);
+
+CREATE INDEX IF NOT EXISTS ix_events_filed ON events(detail) WHERE kind = 'filed';
 
 CREATE TABLE IF NOT EXISTS filing_declines (
     root_id INTEGER NOT NULL REFERENCES roots(id),

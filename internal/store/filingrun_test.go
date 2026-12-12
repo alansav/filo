@@ -77,6 +77,12 @@ func TestInboxFiles(t *testing.T) {
 	if err := run.Filed(e.ctx, a.FileID, e.root.ID, "inbox/a.pdf", "inbox/a.pdf", r, []string{"name"}, policyNow); err == nil {
 		t.Error("filed with a question on no field")
 	}
+	if root, rel, err := e.s.LastFiled(e.ctx, r.RID); err != nil || root != e.root.Path || rel != "inbox/b.pdf" {
+		t.Errorf("LastFiled = %q, %q, %v; want inbox/b.pdf", root, rel, err)
+	}
+	if root, rel, err := e.s.LastFiled(e.ctx, "none"); err != nil || root != "" || rel != "" {
+		t.Errorf("LastFiled(no such rule) = %q, %q, %v; want none", root, rel, err)
+	}
 }
 
 // TestFilingMove: a rename or move filing asks for is checked as filo update's is: the new path's rules, another

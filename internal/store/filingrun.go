@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"path"
 	"time"
@@ -23,6 +24,28 @@ const (
 	filedRenamed = "renamed by filo rules apply"
 	filedMoved   = "moved by filo rules apply"
 )
+
+// lastFiledQuery reads where the files a rule filed are now, the most recent first.
+const lastFiledQuery = `SELECT ro.path, p.path
+	FROM events e
+	JOIN files f ON f.id = e.file_id
+	JOIN paths p ON p.file_id = f.id AND p.valid_to_scan IS NULL
+	JOIN roots ro ON ro.id = p.root_id
+	WHERE e.kind = '` + EventFiled + `' AND e.detail = ? AND f.kind = 'file' AND f.deleted_utc IS NULL
+	ORDER BY e.id DESC LIMIT 1`
+
+// LastFiled returns where the most recent file the filing rule rid filed that is still present is now: its root's
+// path and its path relative to it; "" when there is none.
+func (s *Store) LastFiled(ctx context.Context, rid string) (rootPath, rel string, err error) {
+	err = s.db.QueryRowContext(ctx, lastFiledQuery, rid).Scan(&rootPath, &rel)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("read the files rule %s filed: %w", rid, err)
+	}
+	return rootPath, rel, nil
+}
 
 // InboxFile is a present regular file directly in an inbox, with what filing reads of it.
 type InboxFile struct {
