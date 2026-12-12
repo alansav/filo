@@ -313,6 +313,36 @@ func TestFilingRulesFollowPolicies(t *testing.T) {
 	}
 }
 
+// TestAbsorbQuotesMoveTo: a root taken in by a new root puts its place before its filing rules' move to quoted, so a
+// directory whose name has a { or a } still names that directory, and the template still parses.
+func TestAbsorbQuotesMoveTo(t *testing.T) {
+	ctx := t.Context()
+	base := tree(t, "home/Bills {old} x}/inbox")
+	s := mustOpen(t, Options{DBPath: tempDB(t)})
+	defer mustClose(t, s)
+	bills, err := s.AddRoot(ctx, base+"/home/Bills {old} x}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.AddFilingRule(ctx, FilingRule{RootID: bills.ID, Inbox: "inbox", Matches: "{date:YYYY-MM-DD}.pdf",
+		MoveTo: "{YYYY}"}, policyNow); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.AddRootAbsorb(ctx, base+"/home", Settings{}); err != nil {
+		t.Fatal(err)
+	}
+	rs, err := s.FilingRules(ctx, 0, "")
+	if err != nil || len(rs) != 1 {
+		t.Fatalf("FilingRules = %+v, %v: want the one rule", rs, err)
+	}
+	if want := "Bills {{old} x}/{YYYY}"; rs[0].MoveTo != want {
+		t.Errorf("move to after the absorb = %q, want %q", rs[0].MoveTo, want)
+	}
+	if _, err := filetemplate.ParseDir(rs[0].MoveTo, mustShape(t, "{date:YYYY-MM-DD}.pdf")); err != nil {
+		t.Errorf("move to after the absorb does not parse: %v", err)
+	}
+}
+
 // TestFilingRulesFollowRoots: removing a root removes its filing rules, their tags, the questions they left and its
 // declined offers; ignoring a directory removes the filing rules and declines whose inbox is in it, and counts the
 // rules; a root added above takes them in, the inbox and a move to given the old root's place (an asked move to
@@ -393,4 +423,14 @@ func TestFilingRulesFollowRoots(t *testing.T) {
 			t.Errorf("%s: %s rows left after removing the root", table, n)
 		}
 	}
+}
+
+// mustShape is filetemplate.ParseShape's shape of matches, failing the test if it is not one.
+func mustShape(t *testing.T, matches string) filetemplate.Shape {
+	t.Helper()
+	sh, err := filetemplate.ParseShape(matches)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sh
 }

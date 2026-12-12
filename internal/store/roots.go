@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alansav/filo/internal/filetemplate"
 	"github.com/alansav/filo/internal/fsid"
 	"github.com/alansav/filo/internal/next"
 	"github.com/alansav/filo/internal/walk"
@@ -206,10 +207,10 @@ func absorb(ctx context.Context, tx *sql.Tx, old, into int64, prefix string) err
 		// A directory rule too ('' was the whole old root: it is now its directory).
 		{`UPDATE rules SET root_id = ?, dir = ` + under("dir") + ` WHERE root_id = ?`, []any{into, prefix, prefix, old}},
 		// A filing rule's inbox and its move to, a directory relative to the root (not one asked), and a declined
-		// offer's inbox.
+		// offer's inbox. The move to is a template: the old root's place goes in quoted, so a { in it stays a {.
 		{`UPDATE filing_rules SET root_id = ?, inbox = ` + under("inbox") + `,
 			move_to = CASE WHEN move_to IS NULL OR move_to = '?' THEN move_to ELSE ? || '/' || move_to END
-			WHERE root_id = ?`, []any{into, prefix, prefix, prefix, old}},
+			WHERE root_id = ?`, []any{into, prefix, prefix, filetemplate.Quote(prefix), old}},
 		{`UPDATE filing_declines SET root_id = ?, inbox = ` + under("inbox") + ` WHERE root_id = ?`,
 			[]any{into, prefix, prefix, old}},
 		// A tag index too: its files' paths are relative to its directory, so they stay as they are.
