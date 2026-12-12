@@ -257,7 +257,9 @@ Filing rules
   - **The questions waiting** are asked after the filing, one file at a time, wherever the file is now: each field
     as above, Enter keeping it waiting. An answered `file_date` fills the rule's `rename to` and `move to` waiting
     on it (from the name the file arrived with; a file renamed by hand since is left where it is, and the question
-    dropped). A file no longer present has its questions dropped.
+    dropped). A file no longer present has its questions dropped. A file whose rule files nothing now (it would file
+    outside its synced directory, or its devices disagree on it: see Sharing) is not settled either: it is reported as
+    not filed, its questions waiting.
   - **What is not filed**, and reported: a file whose shape matches but whose date cannot be read, or that matches
     in more than one way, or whose new path is refused (taken, hidden, skipped by the scan, a destination on another
     filesystem mounted inside the root, as `filo update` refuses one; moving further is roadmap item 63), or that
