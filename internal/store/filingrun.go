@@ -51,6 +51,31 @@ func (s *Store) InboxFiles(ctx context.Context, rootID int64, inbox string) ([]I
 		// The paths under inbox/, by their range: '0' is the byte after '/'.
 		cond, args = ` AND p.path > ? AND p.path < ?`, append(args, inbox+"/", inbox+"0")
 	}
+	fs, err := readInboxFiles(ctx, s, `p.root_id = ?`+cond, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read the files in %s: %w", dirLabel(inbox), err)
+	}
+	var out []InboxFile
+	for _, f := range fs {
+		if relDir(f.Path) == inbox {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
+// FilingFile returns a file as InboxFiles reads one, wherever it is; false if it is not present (or not a regular
+// file).
+func (s *Store) FilingFile(ctx context.Context, fileID int64) (InboxFile, bool, error) {
+	fs, err := readInboxFiles(ctx, s, `f.id = ?`, fileID)
+	if err != nil || len(fs) == 0 {
+		return InboxFile{}, false, err
+	}
+	return fs[0], true, nil
+}
+
+// readInboxFiles reads the present regular files whose path matches cond, ordered by path, with their tags.
+func readInboxFiles(ctx context.Context, s *Store, cond string, args ...any) ([]InboxFile, error) {
 	fs, err := queryAll(ctx, s.db, func(rows *sql.Rows) (InboxFile, error) {
 		var f InboxFile
 		return f, rows.Scan(&f.FileID, &f.RootID, &f.RootPath, &f.Path, &f.FileDate, &f.Policy, &f.OwnRetention,
@@ -64,27 +89,23 @@ func (s *Store) InboxFiles(ctx context.Context, rootID int64, inbox string) ([]I
 		JOIN files f ON f.id = p.file_id
 		JOIN roots ro ON ro.id = p.root_id
 		LEFT JOIN policies pol ON pol.id = f.policy_id
-		WHERE p.root_id = ? AND p.valid_to_scan IS NULL AND f.kind = 'file' AND f.deleted_utc IS NULL`+cond+`
+		WHERE p.valid_to_scan IS NULL AND f.kind = 'file' AND f.deleted_utc IS NULL AND `+cond+`
 		ORDER BY p.path`, args...)
 	if err != nil {
-		return nil, fmt.Errorf("read the files in %s: %w", dirLabel(inbox), err)
+		return nil, err
 	}
-	var out []InboxFile
-	ids := []int64{}
-	for _, f := range fs {
-		if relDir(f.Path) == inbox {
-			out = append(out, f)
-			ids = append(ids, f.FileID)
-		}
+	ids := make([]int64, len(fs))
+	for i, f := range fs {
+		ids[i] = f.FileID
 	}
 	ts, err := s.FileTags(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	for i := range out {
-		out[i].Tags = ts[out[i].FileID]
+	for i := range fs {
+		fs[i].Tags = ts[fs[i].FileID]
 	}
-	return out, nil
+	return fs, nil
 }
 
 // FilingMove returns the rename or move of a present file to name in dir (relative to its root, "" for the root
@@ -129,10 +150,11 @@ func (f FilingRecorder) Renamed(ctx context.Context, c Candidate, newPath string
 	return f.r.record(ctx, c, newPath, filedRenamed, filedMoved)
 }
 
-// Filed records that a rule filed a file, now at rel in a root: a filed event in the run's scan of the root, so it is
-// not filed again, and the questions left about it (fields, as AddFilingQuestions takes them), in one transaction.
-func (r *RenameRun) Filed(ctx context.Context, fileID, rootID int64, rel string, rule FilingRule, fields []string,
-	now time.Time) error {
+// Filed records that a rule filed a file that arrived at arrived and is now at rel in a root: a filed event in the
+// run's scan of the root, so it is not filed again, and the questions left about it (fields, as AddFilingQuestions
+// takes them), in one transaction.
+func (r *RenameRun) Filed(ctx context.Context, fileID, rootID int64, arrived, rel string, rule FilingRule,
+	fields []string, now time.Time) error {
 	for _, f := range fields {
 		if err := checkQuestionField(f); err != nil {
 			return err
@@ -147,8 +169,8 @@ func (r *RenameRun) Filed(ctx context.Context, fileID, rootID int64, rel string,
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO events (scan_id, kind, file_id, path, detail) VALUES (?, ?, ?, ?, ?)`,
-		scanID, EventFiled, fileID, rel, rule.RID); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO events (scan_id, kind, file_id, path, other_path, detail)
+		VALUES (?, ?, ?, ?, ?, ?)`, scanID, EventFiled, fileID, rel, arrived, rule.RID); err != nil {
 		return fmt.Errorf("record filing: %w", err)
 	}
 	for _, f := range fields {

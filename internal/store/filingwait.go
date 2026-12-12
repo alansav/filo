@@ -51,6 +51,7 @@ type FilingQuestion struct {
 	RootPath string
 	Path     string
 	FiledAs  string // its path, relative to its root, when it was filed (the filed event's); "" if not recorded
+	Arrived  string // its path in the inbox, before it was filed
 	AskedUTC string
 }
 
@@ -83,13 +84,13 @@ func (s *Store) FilingQuestions(ctx context.Context) ([]FilingQuestion, error) {
 		var rootID sql.NullInt64
 		var rootPath, path sql.NullString
 		err := rows.Scan(&q.FileID, &q.Field, &q.RuleID, &q.RuleRID, &q.AskedUTC, &rootID, &rootPath, &path,
-			&q.FiledAs)
+			&q.FiledAs, &q.Arrived)
 		q.RootID, q.RootPath, q.Path = rootID.Int64, rootPath.String, path.String
 		return q, err
 	}, `SELECT q.file_id, q.field, q.rule_id, fr.rid, q.asked_utc, p.root_id, ro.path, p.path,
-		       coalesce((SELECT e.path FROM events e WHERE e.file_id = q.file_id AND e.kind = ?
-		                 ORDER BY e.id DESC LIMIT 1), '')
+		       coalesce(fe.path, ''), coalesce(fe.other_path, '')
 		FROM filing_questions q
+		LEFT JOIN events fe ON fe.id = (SELECT max(e.id) FROM events e WHERE e.file_id = q.file_id AND e.kind = ?)
 		JOIN filing_rules fr ON fr.id = q.rule_id
 		LEFT JOIN paths p ON p.file_id = q.file_id AND p.valid_to_scan IS NULL
 		LEFT JOIN roots ro ON ro.id = p.root_id

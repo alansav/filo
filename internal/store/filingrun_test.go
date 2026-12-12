@@ -9,7 +9,8 @@ import (
 )
 
 // TestInboxFiles: the present regular files directly in an inbox, not those in its subdirectories or in a directory
-// whose name only starts the same, each with its tags, and marked once filed or with a question waiting.
+// whose name only starts the same, each with its tags, and marked once filed or with a question waiting; one file
+// read by its ID, and the path it arrived and was filed as kept with its questions.
 func TestInboxFiles(t *testing.T) {
 	e := newReviewEnv(t)
 	e.apply(Changes{New: []NewFile{f("inbox/a.pdf", "h1"), f("inbox/b.pdf", "h2"), f("inbox/sub/c.pdf", "h3"),
@@ -22,7 +23,8 @@ func TestInboxFiles(t *testing.T) {
 	}
 	r := e.addFilingRule(e.filingRule("inbox", "{1}.pdf"))
 	run := e.s.BeginRenameRun(time.Now())
-	if err := run.Filed(e.ctx, b.FileID, e.root.ID, "inbox/b.pdf", r, []string{QuestionFileDate}, policyNow); err != nil {
+	if err := run.Filed(e.ctx, b.FileID, e.root.ID, "inbox/B.PDF", "inbox/b.pdf", r, []string{QuestionFileDate},
+		policyNow); err != nil {
 		t.Fatal(err)
 	}
 	list := func(inbox string) string {
@@ -60,10 +62,19 @@ func TestInboxFiles(t *testing.T) {
 		}
 	}
 	qs, err := e.s.FilingQuestions(e.ctx)
-	if err != nil || len(qs) != 1 || qs[0].FiledAs != "inbox/b.pdf" || qs[0].Field != QuestionFileDate {
-		t.Errorf("FilingQuestions = %+v, %v: want b.pdf's file_date, filed as inbox/b.pdf", qs, err)
+	if err != nil || len(qs) != 1 || qs[0].FiledAs != "inbox/b.pdf" || qs[0].Arrived != "inbox/B.PDF" ||
+		qs[0].Field != QuestionFileDate {
+		t.Errorf("FilingQuestions = %+v, %v: want b.pdf's file_date, arrived as inbox/B.PDF, filed as inbox/b.pdf", qs,
+			err)
 	}
-	if err := run.Filed(e.ctx, a.FileID, e.root.ID, "inbox/a.pdf", r, []string{"name"}, policyNow); err == nil {
+	if x, ok, err := e.s.FilingFile(e.ctx, a.FileID); err != nil || !ok || x.Path != "inbox/a.pdf" ||
+		len(x.Tags) != 1 || x.Filed {
+		t.Errorf("FilingFile(a) = %+v, %v, %v", x, ok, err)
+	}
+	if _, ok, err := e.s.FilingFile(e.ctx, k["inbox/link"].FileID); ok || err != nil {
+		t.Errorf("FilingFile(a symlink) = %v, %v: want not found", ok, err)
+	}
+	if err := run.Filed(e.ctx, a.FileID, e.root.ID, "inbox/a.pdf", "inbox/a.pdf", r, []string{"name"}, policyNow); err == nil {
 		t.Error("filed with a question on no field")
 	}
 }
