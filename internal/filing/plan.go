@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/alansav/filo/internal/filetemplate"
@@ -63,6 +64,10 @@ func PlanFiling(ctx context.Context, s *store.Store, rootID int64, dir string) (
 	if err != nil {
 		return p, err
 	}
+	conflicts, err := s.FilingConflicts(ctx)
+	if err != nil {
+		return p, err
+	}
 	counts := map[Inbox]*InboxCount{}
 	for _, in := range inboxes {
 		rs := byInbox[in]
@@ -90,7 +95,7 @@ func PlanFiling(ctx context.Context, s *store.Store, rootID int64, dir string) (
 				c.NoRule++
 				continue
 			case 1:
-				if why := blocked(matching[0], dirs); why != (next.Reason{}) {
+				if why := blocked(matching[0], dirs, conflicts); why != (next.Reason{}) {
 					c.Stuck++
 					p.NotFiled = append(p.NotFiled, NotFiled{In: x, Rules: matching, Reason: why})
 					continue
@@ -134,13 +139,42 @@ func PlanFiling(ctx context.Context, s *store.Store, rootID int64, dir string) (
 }
 
 // blocked is why rule r files nothing, or none: its inbox is in a synced directory and it would file outside it (a
-// rule made before the directory was marked).
-func blocked(r store.FilingRule, dirs []store.SyncedDir) next.Reason {
+// rule made before the directory was marked), or devices sharing it decided a field of it differently (conflicts,
+// by shared ID: store.FilingConflicts).
+func blocked(r store.FilingRule, dirs []store.SyncedDir, conflicts map[string][]string) next.Reason {
 	if reach, sd := r.Reach(dirs); reach == store.ReachLeaves {
 		return next.Text(fmt.Sprintf("its rule's move to %s is outside the synced directory %s, so the rule files "+
 			"nothing until its move to is changed", r.MoveTo, sd.Abs()))
 	}
+	if fields := conflicts[r.RID]; len(fields) > 0 {
+		return next.Text(fmt.Sprintf("devices sharing its rule disagree on its %s, so the rule files nothing until it "+
+			"is set again on one of them", ConflictFields(fields)))
+	}
 	return next.Reason{}
+}
+
+// ConflictFields names the fields of a filing rule in conflict (as store.FilingConflicts gives them) as the person
+// knows them: "move to", "tag type" ("tags" for a bare tag), "removal" (removed on one device, kept on another), and
+// so on, joined with commas.
+func ConflictFields(fields []string) string {
+	var names []string
+	for _, f := range fields {
+		name := strings.ReplaceAll(f, "_", " ")
+		switch {
+		case f == "inbox":
+			name = "removal" // a blank inbox against another value
+		case strings.HasPrefix(f, "tag:"):
+			k, _, ok := strings.Cut(strings.TrimPrefix(f, "tag:"), ":")
+			name = "tag " + k
+			if !ok {
+				name = "tags"
+			}
+		}
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return strings.Join(names, ", ")
 }
 
 // questions reads the questions waiting about files whose rule is one of byID's (those PlanFiling read), as one File

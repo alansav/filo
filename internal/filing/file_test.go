@@ -550,3 +550,48 @@ func TestFilingStaysInside(t *testing.T) {
 		}
 	}
 }
+
+// TestFilingConflict: a rule whose devices decided a field differently files nothing, and is reported with the
+// field; once its decisions agree it files again.
+func TestFilingConflict(t *testing.T) {
+	e := newFilingEnv(t)
+	e.write("inbox/Acme Energy Bill 3.10.2026.pdf")
+	e.scan()
+	inside := bill
+	inside.MoveTo = "inbox/{YYYY}"
+	r := e.rule(inside)
+	e.synced("inbox")
+	dirs, err := e.s.SyncedDirs(e.ctx)
+	if err != nil || len(dirs) != 1 {
+		t.Fatal(err)
+	}
+	key := store.FilingSettingKey(r.RID, "move_to")
+	decide := func(dev string, seq int64, value string, replaces ...store.LineRef) {
+		if _, err := e.s.ApplySynced(e.ctx, store.SyncedChange{SyncedID: dirs[0].ID,
+			Decisions: []store.Decision{{Dev: dev, Seq: seq, FID: store.SettingsFID, Key: key, Value: value,
+				Current: true, Applied: true}},
+			Replaces: [][]store.LineRef{replaces}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	decide("aaaa", 1, "{YYYY}")
+	decide("bbbb", 1, "Bills/{YYYY}")
+	p := e.plan()
+	if len(p.Files) != 0 || len(p.NotFiled) != 1 ||
+		!strings.Contains(p.NotFiled[0].Reason.Text, "disagree on its move to") {
+		t.Fatalf("plan = %d files, not filed %+v; want the bill not filed, its rule in conflict", len(p.Files),
+			p.NotFiled)
+	}
+	decide("aaaa", 2, "{YYYY}", store.LineRef{Dev: "aaaa", Seq: 1}, store.LineRef{Dev: "bbbb", Seq: 1})
+	if p := e.plan(); len(p.Files) != 1 {
+		t.Errorf("plan once settled = %d files, not filed %+v; want the bill filed", len(p.Files), p.NotFiled)
+	}
+}
+
+// TestConflictFields: the fields in conflict as the person knows them.
+func TestConflictFields(t *testing.T) {
+	got := ConflictFields([]string{"move_to", "rename_to", "inbox", "tag:type:BILL", "tag:type:PAPER", "tag:PAPER"})
+	if want := "move to, rename to, removal, tag type, tags"; got != want {
+		t.Errorf("fields = %q, want %q", got, want)
+	}
+}
