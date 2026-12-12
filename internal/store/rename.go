@@ -37,21 +37,36 @@ func (s *Store) BeginRenameRun(started time.Time) *RenameRun {
 // and the new one opened on the same file row, so its retention, tags and history stay with it; a moved event says it
 // was renamed or moved by filo update.
 func (r *RenameRun) Renamed(ctx context.Context, c Candidate, newPath string, now time.Time) error {
-	scanID, ok := r.scans[c.RootID]
-	if !ok {
-		res, err := r.s.exec(ctx, `INSERT INTO scans (started_utc, root_id, kind) VALUES (?, ?, ?)`, utc(r.started),
-			c.RootID, ScanRename)
-		if err != nil {
-			return fmt.Errorf("record rename run: %w", err)
-		}
-		if scanID, err = res.LastInsertId(); err != nil {
-			return err
-		}
-		r.scans[c.RootID] = scanID
+	return r.record(ctx, c, newPath, renamedDetail, movedDetail)
+}
+
+// scan returns the run's scan in a root, recording it on the first call for the root.
+func (r *RenameRun) scan(ctx context.Context, rootID int64) (int64, error) {
+	if id, ok := r.scans[rootID]; ok {
+		return id, nil
 	}
-	detail := renamedDetail
+	res, err := r.s.exec(ctx, `INSERT INTO scans (started_utc, root_id, kind) VALUES (?, ?, ?)`, utc(r.started),
+		rootID, ScanRename)
+	if err != nil {
+		return 0, fmt.Errorf("record rename run: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	r.scans[rootID] = id
+	return id, nil
+}
+
+// record records a rename or move as Renamed does, its moved event saying renamedAs or movedAs.
+func (r *RenameRun) record(ctx context.Context, c Candidate, newPath, renamedAs, movedAs string) error {
+	scanID, err := r.scan(ctx, c.RootID)
+	if err != nil {
+		return err
+	}
+	detail := renamedAs
 	if relDir(newPath) != relDir(c.Path) {
-		detail = movedDetail
+		detail = movedAs
 	}
 	tx, err := r.s.db.BeginTx(ctx, nil)
 	if err != nil {
