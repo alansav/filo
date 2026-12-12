@@ -426,7 +426,7 @@ func (t Template) Fill(v Values) (string, error) {
 			if !v.HasDate {
 				return "", ErrNoDate
 			}
-			b.WriteString(dateField(v.Date, it.text))
+			b.WriteString(DateField(v.Date, it.text))
 		}
 	}
 	out := b.String()
@@ -442,7 +442,8 @@ func (t Template) Fill(v Values) (string, error) {
 	return out, nil
 }
 
-func dateField(d time.Time, tok string) string {
+// DateField is the date d's field tok (YYYY, YY, MM, M, DD, D, Mon or Month) as an output template writes it.
+func DateField(d time.Time, tok string) string {
 	switch tok {
 	case tokYYYY:
 		return fmt.Sprintf("%04d", d.Year())

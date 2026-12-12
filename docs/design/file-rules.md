@@ -30,7 +30,8 @@ the files that arrive in an inbox.
   - **Its shape.** The date in the name is the one place that reads as the file's `file_date` (three numbers or
     month names between separators, or six or eight digits); a name with no such place, or more than one, has no
     date, and its shape is the name itself. Examples are grouped by their shape, the literal text in any case; the
-    date's formats are those every example of the group reads its date by.
+    date's formats are those every example of the group reads its date by. A month or a day in digits is learned as
+    `M` or `D`, one or two digits, so `03.10.2026` and `3.11.2026` are one shape (`{date:D.M.YYYY}`).
   - **When an offer is made.** A shape with a date offers a rule from one example; a shape without one only from two
     (the same name arriving again, `statement.pdf`), since one file filed by hand says nothing about the next.
   - **Its fields**, from the examples: `rename to` and `move to` are what they were filed as, with the date written
