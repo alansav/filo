@@ -189,6 +189,24 @@ func TestRulesApplyFilingGolden(t *testing.T) {
 		"by filo rules apply")
 }
 
+// TestRulesApplyDryRunWinsOverYes: filo rules apply --dry-run -y files nothing: the inbox is as it was, and the
+// run says nothing changed.
+func TestRulesApplyDryRunWinsOverYes(t *testing.T) {
+	rt := newFilingTest(t)
+	r := rt.filo(ExitOK, "", false, "rules", "apply", "--dry-run", "-y")
+	rt.contains("dry run", r.stdout, "Dry run: nothing changed")
+	for _, rel := range []string{"inbox/Acme Energy Bill 05.11.2026.pdf", "inbox/statement.pdf"} {
+		if _, err := os.Stat(rt.in(rel)); err != nil {
+			t.Errorf("%s left in the inbox: %v", rel, err)
+		}
+	}
+	if _, err := os.Stat(rt.in("received/2026/11/2026-11-05 Acme Energy Bill.pdf")); err == nil {
+		t.Error("the bill filed by a dry run")
+	}
+	r = rt.filo(ExitOK, "", false, "rules", "apply", "--dry-run")
+	rt.contains("still to file", r.stdout, "2 files to file")
+}
+
 // TestRulesApplyFileIt: at a terminal each file is asked about: an answer that is not a value of its field says why
 // and asks again; n leaves the file in the inbox, asked again next time; y files it; the end of input stops the run.
 func TestRulesApplyFileIt(t *testing.T) {

@@ -39,7 +39,8 @@ func (e *env) fileWaiting(ctx context.Context, s *store.Store, pr *prompter, fl 
 	for i, f := range p.Files {
 		r.Blank()
 		e.showFiling(i+1, len(p.Files), f, short)
-		if pr == nil && !yes {
+		if e.dryRun || pr == nil && !yes { // --dry-run wins over -y
+
 			continue
 		}
 		if pr != nil {
