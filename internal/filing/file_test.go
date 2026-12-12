@@ -551,6 +551,27 @@ func TestFilingStaysInside(t *testing.T) {
 	}
 }
 
+// TestWaitingStaysInside: a file filed with its date waiting, whose rule's move to leaves its inbox's synced directory
+// once that is marked, is not settled: it is reported as not filed, its questions still waiting, and nothing moves.
+func TestWaitingStaysInside(t *testing.T) {
+	e := newFilingEnv(t)
+	e.write("inbox/scan.pdf")
+	e.scan()
+	e.rule(store.FilingRule{Matches: "scan.pdf", FileDate: store.Asked, MoveTo: "Archive/{YYYY}"})
+	if o := e.file(e.plan().Files)[0]; o.Moved() || !slices.Contains(o.Waiting, store.QuestionFileDate) {
+		t.Fatalf("unattended: %+v, want it left in the inbox, its date waiting", o)
+	}
+	e.synced("inbox")
+	p := e.plan()
+	if len(p.Waiting) != 0 || len(p.NotFiled) != 1 || !strings.Contains(p.NotFiled[0].Reason.Text, "files nothing") {
+		t.Fatalf("plan = %d waiting, not filed %+v; want the scan not filed, its rule leaving", len(p.Waiting),
+			p.NotFiled)
+	}
+	if c := p.Inboxes[0]; c.Questions != 1 {
+		t.Errorf("inbox count = %+v, want its questions still counted", c)
+	}
+}
+
 // TestFilingConflict: a rule whose devices decided a field differently files nothing, and is reported with the
 // field; once its decisions agree it files again.
 func TestFilingConflict(t *testing.T) {

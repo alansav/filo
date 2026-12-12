@@ -127,7 +127,7 @@ func PlanFiling(ctx context.Context, s *store.Store, rootID int64, dir string) (
 			counts[in] = &InboxCount{RootID: in.RootID, RootPath: r.RootPath, Inbox: in.Dir}
 		}
 	}
-	if err := p.questions(ctx, s, byID, counts); err != nil {
+	if err := p.questions(ctx, s, byID, counts, dirs, conflicts); err != nil {
 		return p, err
 	}
 	for _, in := range order {
@@ -178,9 +178,10 @@ func ConflictFields(fields []string) string {
 }
 
 // questions reads the questions waiting about files whose rule is one of byID's (those PlanFiling read), as one File
-// per present file, and counts them in their rule's inbox.
+// per present file, and counts them in their rule's inbox. A file whose rule files nothing now (blocked: it would
+// file outside its synced directory, or its devices disagree on it) is not filed, and its questions wait.
 func (p *Plan) questions(ctx context.Context, s *store.Store, byID map[int64]store.FilingRule,
-	counts map[Inbox]*InboxCount) error {
+	counts map[Inbox]*InboxCount, dirs []store.SyncedDir, conflicts map[string][]string) error {
 	qs, err := s.FilingQuestions(ctx)
 	if err != nil {
 		return err
@@ -213,6 +214,10 @@ func (p *Plan) questions(ctx context.Context, s *store.Store, byID map[int64]sto
 		}
 		if !present {
 			p.Gone = append(p.Gone, q)
+			continue
+		}
+		if why := blocked(rule, dirs, conflicts); why != (next.Reason{}) {
+			p.NotFiled = append(p.NotFiled, NotFiled{In: in, Rules: []store.FilingRule{rule}, Reason: why})
 			continue
 		}
 		arrived := q.Arrived
