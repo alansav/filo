@@ -171,6 +171,14 @@ func checkFilingRule(r FilingRule) (FilingRule, error) {
 		if err != nil || p.Key != t.Key {
 			return field("tags", t.String(), nil)
 		}
+		// Its value is a template: a part of the name, or a field of the date, as rename to has them.
+		v, err := filetemplate.ParseValue(t.Value, shape)
+		if err != nil {
+			return field("tags", t.String(), err)
+		}
+		if v.UsesDate() && !shape.HasDate() && r.FileDate != Asked {
+			return field("tags", t.String(), errors.New("the rule has no date: no {date} in matches, and file_date not asked"))
+		}
 	}
 	return r, nil
 }

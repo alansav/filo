@@ -234,6 +234,11 @@ func TestAddFilingRule(t *testing.T) {
 		{"rename to a part matches lacks", func(r *FilingRule) { r.RenameTo = "{1}.pdf" }, filetemplate.ErrTemplate},
 		{"move to starting with /", func(r *FilingRule) { r.MoveTo = "/received" }, filetemplate.ErrTemplate},
 		{"a tag that is not one", func(r *FilingRule) { r.Tags = []FilingTag{{"type", "a;b"}} }, ErrFilingField},
+		{"a tag value with a part matches lacks", func(r *FilingRule) { r.Tags = []FilingTag{{"sender", "{x}"}} },
+			filetemplate.ErrTemplate},
+		{"a tag value with the date, but none", func(r *FilingRule) {
+			r.FileDate, r.RenameTo, r.Tags = "", "", []FilingTag{{"year", "{YYYY}"}}
+		}, ErrFilingField},
 		{"a key asked that is not one", func(r *FilingRule) { r.Tags = []FilingTag{{"", Asked}} }, ErrFilingField},
 		{"an inbox not in the register's form", func(r *FilingRule) { r.Inbox = "inbox/" }, ErrRuleDir},
 		{"no such root", func(r *FilingRule) { r.RootID = 99 }, ErrRuleRoot},
