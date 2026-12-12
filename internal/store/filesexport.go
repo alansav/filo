@@ -517,24 +517,37 @@ func checkRename(ctx context.Context, q querier, r FilesRow, settings map[int64]
 		return nil, 0, next.With(fmt.Sprintf("moved or renamed since export #%d", r.ExportID), next.ExportAgain,
 			""), nil
 	}
-	if opt.CheckPath != nil {
-		st := settings[c.RootID]
-		if why := opt.CheckPath(c.Path, rn.NewPath(), st.IncludeHidden, st.Ignore); why != "" {
-			return nil, 0, next.Text(why), nil
+	holder, why, err = checkNewPath(ctx, q, *rn, settings[c.RootID], own, opt.CheckPath)
+	if err != nil || why.Text != "" {
+		return nil, holder, why, err
+	}
+	return rn, 0, next.Reason{}, nil
+}
+
+// checkNewPath applies the checks of a rename or move that do not depend on where it was asked from (filo update's
+// CSV or a filing rule): the new path's rules (checkPath, package dispose's, for the root's settings st), a symlink's
+// relative target, filo's own files (own), and another file holding the new path in the register (holder).
+func checkNewPath(ctx context.Context, q querier, rn Rename, st Settings, own []string,
+	checkPath func(oldRel, newRel string, includeHidden bool, ignore []string) string) (holder int64, why next.Reason,
+	err error) {
+	c := rn.Candidate
+	if checkPath != nil {
+		if why := checkPath(c.Path, rn.NewPath(), st.IncludeHidden, st.Ignore); why != "" {
+			return 0, next.Text(why), nil
 		}
 	}
 	if rn.Moves() && c.Kind == "symlink" && !filepath.IsAbs(c.LinkTarget) {
-		return nil, 0, next.Text(fmt.Sprintf("a symlink to %s, a relative target, would point elsewhere from another "+
+		return 0, next.Text(fmt.Sprintf("a symlink to %s, a relative target, would point elsewhere from another "+
 			"directory; move it by hand", c.LinkTarget)), nil
 	}
 	newAbs := filepath.Join(c.RootPath, filepath.FromSlash(rn.NewPath()))
 	for _, o := range own {
 		switch {
 		case newAbs == o:
-			return nil, 0, next.Text(fmt.Sprintf("%s is the name of one of filo's own files there (its database or "+
+			return 0, next.Text(fmt.Sprintf("%s is the name of one of filo's own files there (its database or "+
 				"a tag index's pages), which no scan records", rn.Name)), nil
 		case strings.HasPrefix(newAbs, o+string(filepath.Separator)):
-			return nil, 0, next.Text(fmt.Sprintf("%s is inside one of filo's own directories (a tag index's pages "+
+			return 0, next.Text(fmt.Sprintf("%s is inside one of filo's own directories (a tag index's pages "+
 				"or the register's snapshots), which no scan records", dirLabel(rn.Dir))), nil
 		}
 	}
@@ -542,12 +555,12 @@ func checkRename(ctx context.Context, q querier, r FilesRow, settings map[int64]
 	switch err := q.QueryRowContext(ctx, `SELECT file_id FROM paths WHERE root_id = ? AND path = ?
 		AND valid_to_scan IS NULL`, c.RootID, rn.NewPath()).Scan(&other); {
 	case err == nil && other != c.FileID:
-		return nil, other, next.Text(fmt.Sprintf("%s is another file's name in %s; rename or move one at a time",
+		return other, next.Text(fmt.Sprintf("%s is another file's name in %s; rename or move one at a time",
 			rn.Name, dirLabel(rn.Dir))), nil
 	case err != nil && !errors.Is(err, sql.ErrNoRows):
-		return nil, 0, next.Reason{}, fmt.Errorf("read paths: %w", err)
+		return 0, next.Reason{}, fmt.Errorf("read paths: %w", err)
 	}
-	return rn, 0, next.Reason{}, nil
+	return 0, next.Reason{}, nil
 }
 
 // dirLabel is a directory relative to a root, for a message: "the top of the root" for the root itself.

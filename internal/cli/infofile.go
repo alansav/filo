@@ -345,7 +345,8 @@ func renderShared(v *view.Renderer, f info.File) {
 
 // recordedAs are the commands the register records by the names they had when the run was recorded, with the names
 // they have now (docs/design/commands.md: renamed 2026-11-29).
-var recordedAs = map[string]string{"set": "file set", "delete": "dispose", "policies": "retention"}
+var recordedAs = map[string]string{"set": "file set", "delete": "dispose", "policies": "retention",
+	"filing": "rules apply"}
 
 // commandName is how a recorded command (review_batches.command) is named now.
 func commandName(recorded string) string {

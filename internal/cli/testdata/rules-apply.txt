@@ -1,0 +1,59 @@
+$ filo rules apply --dry-run
+Filing rules   2 offers . <root>
+
+[1/2]  New rule . files arriving in inbox/ . learned from 1 file
+    matches    Acme Energy Bill {date}.pdf
+    rename to  {YYYY}-{MM}-{DD} Acme Energy Bill.pdf
+    move to    received/{YYYY}/{MM}/
+    file_date  from the date in the name
+    retention  statements (7y)
+    tags       sender:Acme Energy, type:bill
+
+[2/2]  New rule . files arriving in inbox/ . learned from 2 files
+    matches    statement.pdf
+    rename to  ?
+    move to    statements/
+
+Dry run: nothing changed. Each offer would be asked: accept, open or decline?
+
+$ filo rules apply -y
+Filing rules   2 offers . <root>
+
+[1/2]  New rule . files arriving in inbox/ . learned from 1 file
+    matches    Acme Energy Bill {date}.pdf
+    rename to  {YYYY}-{MM}-{DD} Acme Energy Bill.pdf
+    move to    received/{YYYY}/{MM}/
+    file_date  from the date in the name
+    retention  statements (7y)
+    tags       sender:Acme Energy, type:bill
+
+[2/2]  New rule . files arriving in inbox/ . learned from 2 files
+    matches    statement.pdf
+    rename to  ?
+    move to    statements/
+
+Nothing changed: an offer is accepted only when asked. Run filo rules apply in a terminal.
+
+$ filo rules apply 
+Filing rules   2 offers . <root>
+
+[1/2]  New rule . files arriving in inbox/ . learned from 1 file
+    matches    Acme Energy Bill {date}.pdf
+    rename to  {YYYY}-{MM}-{DD} Acme Energy Bill.pdf
+    move to    received/{YYYY}/{MM}/
+    file_date  from the date in the name
+    retention  statements (7y)
+    tags       sender:Acme Energy, type:bill
+
+[2/2]  New rule . files arriving in inbox/ . learned from 2 files
+    matches    statement.pdf
+    rename to  ?
+    move to    statements/
+
+Nothing changed: there is no terminal to ask in. Run filo rules apply in a terminal.
+
+$ filo rules apply <root>/received
+Filing rules   0 offers . <root>, under received/
+
+Nothing to offer: no file that arrived in a directory and was filed since is of a shape to learn a rule from.
+

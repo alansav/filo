@@ -51,9 +51,14 @@ func datable(it FileItem) bool {
 func dateByRules(ctx context.Context, tx *sql.Tx, rootID int64, scope string, only map[int64]bool, afterScan int64,
 	today, command string, now time.Time) (RuleRun, error) {
 	var run RuleRun
-	rs, err := readRules(ctx, tx, rootID, "")
-	if err != nil || len(rs) == 0 {
+	all, err := readRules(ctx, tx, rootID, "")
+	if err != nil {
 		return run, err
+	}
+	// A disabled rule counts as absent: the next directory up may then decide (docs/design/directory-rules.md).
+	rs := slices.DeleteFunc(all, func(r Rule) bool { return r.Disabled })
+	if len(rs) == 0 {
+		return run, nil
 	}
 	byID := map[int64]Rule{}
 	ms := make([]rules.Rule, len(rs))

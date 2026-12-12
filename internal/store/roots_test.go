@@ -456,8 +456,8 @@ func TestAbsorbKeepsHistoryAndReviews(t *testing.T) {
 
 	// Directory rules on the whole of Documents and on its tax directory.
 	if _, err := s.db.Exec(`INSERT INTO policies (id, name, added_utc, changed_utc) VALUES (1, 'bills', 'x', 'x');
-		INSERT INTO rules (root_id, dir, pattern, pattern_key, letters, policy_id, added_utc) VALUES
-			(?, '', '*', '*', 0, 1, 'x'), (?, 'tax', '*.pdf', '*.pdf', 4, 1, 'x')`, docs.ID, docs.ID); err != nil {
+		INSERT INTO rules (rid, root_id, dir, pattern, pattern_key, letters, policy_id, added_utc) VALUES
+			('aaa', ?, '', '*', '*', 0, 1, 'x'), ('bbb', ?, 'tax', '*.pdf', '*.pdf', 4, 1, 'x')`, docs.ID, docs.ID); err != nil {
 		t.Fatal(err)
 	}
 

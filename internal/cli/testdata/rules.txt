@@ -40,13 +40,13 @@ $ filo rules
 Rules   5 . 3 directories . 4 need attention . <root>
 
   bank
-    *Statement*   statements   7y         3 files
-    *2024*        tax          no value   0 files   [!] needs a retention
-    *bank*        banking      no value    1 file   [!] needs a retention
+    d70   *Statement*   statements   7y         3 files
+    8c8   *2024*        tax          no value   0 files   [!] needs a retention
+    fd3   *bank*        banking      no value    1 file   [!] needs a retention
   bank/2024
-    *             tax          no value   0 files   [!] needs a retention
-  scans/old                                         [!] no such directory
-    *             statements   7y         0 files
+    d74   *             tax          no value   0 files   [!] needs a retention
+  scans/old                                               [!] no such directory
+    820   *             statements   7y         0 files
 
 [!] Not applied   1 file matches 2 rules of bank equally (*2024*, *bank*)
     bank/new-2024-bank.pdf
@@ -54,27 +54,27 @@ Rules   5 . 3 directories . 4 need attention . <root>
 Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove --directory DIR [--name PATTERN]
 
 $ filo rules set --directory <root>/bank --name *statement* --retention financial
-Done   bank . *Statement* -> financial (was statements)
+Done   d70 . bank . *Statement* -> financial (was statements)
   - 3 files keep the policy it set: the change is for new files
   - policy financial was created with no value: its files need a retention until it has one
 
 Next: filo retention set financial VALUE
 
 $ filo rules remove --directory <root>/bank --name *bank*
-Removed   bank . *bank* -> banking
+Removed   fd3 . bank . *bank* -> banking
   - 1 file keeps the policy it set
 
 $ filo rules remove --directory <root>/scans/old
-Removed   scans/old . * -> statements
+Removed   820 . scans/old . * -> statements
 
 $ filo rules <root>/bank
 Rules   3 . 2 directories . 3 need attention . <root>, under bank/
 
   bank
-    *Statement*   financial   no value   3 files   [!] needs a retention
-    *2024*        tax         no value   0 files   [!] needs a retention
+    d70   *Statement*   financial   no value   3 files   [!] needs a retention
+    8c8   *2024*        tax         no value   0 files   [!] needs a retention
   bank/2024
-    *             tax         no value   0 files   [!] needs a retention
+    d74   *             tax         no value   0 files   [!] needs a retention
 
 Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove --directory DIR [--name PATTERN]
 

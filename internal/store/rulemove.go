@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/alansav/filo/internal/next"
+	"github.com/alansav/filo/internal/rules"
 )
 
 // Moving and copying directory rules (docs/design/lifespan.md, docs/design/directory-rules.md, filo rules move and
@@ -148,9 +149,14 @@ func moveRules(ctx context.Context, tx *sql.Tx, m RuleMove, today string, now ti
 	for _, r := range from {
 		dir := m.newDir(r.Dir)
 		if m.Copy {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO rules (root_id, dir, pattern, pattern_key, letters, policy_id,
-				added_utc) SELECT ?, ?, pattern, pattern_key, letters, policy_id, ? FROM rules WHERE id = ?`,
-				m.ToRoot, dir, utc(now), r.ID); err != nil {
+			// A copy is a new rule, with an ID of its own; a disabled rule's copy is disabled too.
+			rid, err := newRuleID(ctx, tx, m.ToRoot, dir, rules.Key(r.Pattern))
+			if err != nil {
+				return nil, RuleRun{}, err
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO rules (rid, root_id, dir, pattern, pattern_key, letters,
+				policy_id, disabled, added_utc) SELECT ?, ?, ?, pattern, pattern_key, letters, policy_id, disabled, ? FROM rules
+				WHERE id = ?`, rid, m.ToRoot, dir, utc(now), r.ID); err != nil {
 				return nil, RuleRun{}, fmt.Errorf("copy rules: %w", err)
 			}
 			continue

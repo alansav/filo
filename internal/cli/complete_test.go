@@ -130,7 +130,8 @@ func TestCompletePaths(t *testing.T) {
 	wantCompletion(t, ct, "filo roots add "+ct.work+"/", "files", ct.work+"/elsewhere/", ct.work+"/home/",
 		ct.work+"/filo.db.snapshots/")
 	// A subcommand and a directory, together: bash quotes both as file names.
-	wantCompletion(t, ct, "filo rules ", "files", "add", "set", "remove", "move", "copy")
+	wantCompletion(t, ct, "filo rules ", "files", "add", "set", "remove", "disable", "enable", "move", "copy",
+		"apply")
 	wantCompletion(t, ct, "filo duplicates e", "words", "exclude ", "export ")
 	// -o FILE: any entry, a file not yet there being typed.
 	wantCompletion(t, ct, "filo export -o "+docs+"r", "files", docs+"report.csv")
@@ -196,6 +197,12 @@ func TestCompleteRegistered(t *testing.T) {
 	wantCompletion(t, ct, "filo rules set --name=x --directory="+ct.in("docs")+" --name=", "words", `\*.pdf `)
 	wantCompletion(t, ct, "filo rules add --directory "+ct.in("docs")+" --page ", "words")
 	wantCompletion(t, ct, "filo rules add --directory "+ct.in("docs")+" --retention ", "words", "bills ")
+	ct.fixRuleIDs() // the one rule's short ID: 3 characters of a fixed ID
+	id := ct.ruleShortIDs()[0]
+	wantCompletion(t, ct, "filo rules disable ", "files", id) // files: the DIR of disable --all [DIR] is offered too
+	wantCompletion(t, ct, "filo rules set "+id[:1], "words", id+" ")
+	wantCompletion(t, ct, "filo rules add --directory "+ct.in("docs")+" --matches ", "words")
+	wantCompletion(t, ct, "filo rules copy "+id+" --directory "+ct.work+"/", "files", ct.work+"/home/")
 	wantCompletion(t, ct, "filo retention info b", "words", "bills ")
 	wantCompletion(t, ct, "filo retention add ", "words")
 	wantCompletion(t, ct, "filo triggers info c", "words", "car-sold ")

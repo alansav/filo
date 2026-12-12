@@ -818,3 +818,95 @@ func TestJournalGolden(t *testing.T) {
 	got = regexp.MustCompile(`\(ID [a-z2-7]{8}\)`).ReplaceAllString(got, "(ID <directory id>)")
 	golden(t, "journal.txt", "<no root>", got)
 }
+
+// TestFilingRulesAndASyncedDirectory: a filing rule from an inbox outside into a synced directory is marked "this
+// device"; one made before its inbox's directory was marked, filing outside it, needs attention and files nothing;
+// adding or setting one that would file out of its synced directory is refused.
+func TestFilingRulesAndASyncedDirectory(t *testing.T) {
+	a := newCLITest(t)
+	a.write("Sync/inbox/x.pdf", "x")
+	a.write("Downloads/y.pdf", "y")
+	a.filo(0, "", false, "roots", "add", a.root)
+	a.filo(0, "", false, "rules", "add", "--directory", a.in("Sync/inbox"), "--matches", "x.pdf", "--move-to", "Docs")
+	a.filo(0, "", false, "rules", "add", "--directory", a.in("Downloads"), "--matches", "y.pdf", "--move-to",
+		"Sync/Bills")
+	a.filo(0, "", false, "journal", "add", a.in("Sync"))
+	out := a.filo(0, "", false, "rules").stdout
+	a.contains("rules", out, "this device", "files nothing", "a rule there files only inside it")
+	r := a.filo(ExitError, "", false, "rules", "add", "--directory", a.in("Sync/inbox"), "--matches", "z.pdf",
+		"--move-to", "Docs")
+	a.contains("add leaving", r.stderr, "a rule may only file inside it")
+}
+
+// TestFilingRulesAreSharedThroughTheCommands: a filing rule added on one device reaches the other; two devices
+// setting its move to while out of contact put it in conflict on both, flagged by filo rules, and it files nothing;
+// filo rules set ID with the value it has settles it, on both devices.
+func TestFilingRulesAreSharedThroughTheCommands(t *testing.T) {
+	a, b := syncedPair(t, map[string]string{"inbox/x.pdf": "x"})
+	out := a.filo(0, "", false, "rules", "add", "--directory", a.in("Sync/inbox"), "--matches", "x.pdf", "--move-to",
+		"Sync/Bills").stdout
+	m := regexp.MustCompile(`Done\s+([0-9a-f]+) `).FindStringSubmatch(out)
+	if m == nil {
+		t.Fatalf("no rule ID in:\n%s", out)
+	}
+	id := m[1]
+	copyFilo(t, a, b, "Sync")
+	b.filo(0, "", false, "scan")
+	out = b.filo(0, "", false, "rules").stdout
+	b.contains("b's rules", out, id, "x.pdf", "Sync/Bills")
+
+	a.filo(0, "", false, "rules", "set", id, "--move-to", "Sync/A")
+	b.filo(0, "", false, "rules", "set", id, "--move-to", "Sync/B")
+	copyFilo(t, a, b, "Sync")
+	copyFilo(t, b, a, "Sync")
+	a.filo(0, "", false, "scan")
+	b.filo(0, "", false, "scan")
+	out = a.filo(0, "", false, "rules").stdout
+	a.contains("a's rules in conflict", out, "in conflict", "disagree on its move to", "filo rules set "+id)
+	out = b.filo(0, "", false, "rules", "apply", "-y").stdout
+	b.contains("b's apply in conflict", out, "disagree on its move to")
+	if b.exists("Sync/B/x.pdf") {
+		t.Fatal("b filed by a rule in conflict")
+	}
+
+	out = a.filo(0, "", false, "rules", "set", id, "--move-to", "Sync/A").stdout
+	a.contains("a settles it", out, "written as this device has it", "settles the devices' disagreement on its move to")
+	copyFilo(t, a, b, "Sync")
+	b.filo(0, "", false, "scan")
+	out = b.filo(0, "", false, "rules").stdout
+	b.contains("b's rules once settled", out, "Sync/A")
+	b.lacks("b's rules once settled", out, "in conflict")
+	b.filo(0, "", false, "rules", "apply", "-y")
+	if !b.exists("Sync/A/x.pdf") {
+		t.Fatal("b did not file once settled")
+	}
+}
+
+// TestQuestionsAreSharedThroughTheCommands: a question a rule left waiting on one device (its file filed unattended)
+// waits on the other once the move and the journal reach it; answered there, it is gone on both.
+func TestQuestionsAreSharedThroughTheCommands(t *testing.T) {
+	a, b := syncedPair(t, map[string]string{"inbox/x.pdf": "x"})
+	a.filo(0, "", false, "rules", "add", "--directory", a.in("Sync/inbox"), "--matches", "x.pdf", "--move-to",
+		"Sync/Bills", "--covers", "?")
+	copyFilo(t, a, b, "Sync")
+	b.filo(0, "", false, "scan")
+	out := a.filo(0, "", false, "rules", "apply", "-y").stdout
+	a.contains("a files it", out, "filed as Sync/Bills/x.pdf", "1 waiting for an answer")
+	// The sync carries the move, and the journal the question.
+	b.moveFile("Sync/inbox/x.pdf", "Sync/Bills/x.pdf")
+	copyFilo(t, a, b, "Sync")
+	b.filo(0, "", false, "scan")
+	out = b.filo(0, "", false, "report").stdout
+	b.contains("b's report", out, "1 waiting for an answer")
+
+	out = b.filo(0, "2026-10\n", true, "rules", "apply").stdout
+	b.contains("b answers", out, "Sync/Bills/x.pdf", "1 file settled")
+	copyFilo(t, b, a, "Sync")
+	a.filo(0, "", false, "scan")
+	for _, n := range []*cliTest{a, b} {
+		out = n.filo(0, "", false, "report").stdout
+		n.lacks("report once answered", out, "waiting for an answer")
+	}
+	out = a.filo(0, "", false, "info", a.in("Sync/Bills/x.pdf")).stdout
+	a.contains("a's file once answered", out, "2026-10")
+}

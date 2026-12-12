@@ -79,6 +79,11 @@ the desktop, kept its retention on the laptop's next scan, because the move was 
     copied rule outranks rules on the directories between), and no terminal or `-y` leaves it. `filo rules` flags
     such rules. A rule left above still has its per-file outcomes shared. Needs copying or moving one rule into a
     subdirectory, which `rules copy` refuses today.
+  - Filing rules (see [File rules](file-rules.md), "Sharing"; item 17b), by a shared ID, for a rule whose inbox is
+    inside the synced directory (it may only file inside it): the rule, each field as its own decision, `disable`
+    and `enable` (of a directory rule too), declined offers (lines of kind `rule-setting`), and the questions waiting
+    for a file (file decisions of kind `question`). The filing itself is not journaled: the move travels as a file's
+    move does, paired by hash.
   - Tag key definitions (see [Tags](tags.md), "Tag key definitions"; item 49), by key, with their global effect,
     as a policy: every definition, deduced as well as set, so a synced directory ends up the same on every device.
     Each part is its own thing decided: a key's type, its once or several, each allowed value of a list (two values

@@ -27,7 +27,7 @@ Everything the design describes is built: `docs/design.md` lists the subjects, a
 version is `SchemaVersion` in `internal/store/schema.go`. What is next is in `docs/roadmap.md`, Next three.
 **`internal/dispose` is the only code allowed to change the user's files**: deleting them only from `filo dispose` and
 `filo duplicates apply`, renaming or moving them within their root only from `filo update` (a changed `name` or `directory` cell in the
-combined CSV, making the directories a move needs; `TestOnlyDisposeChangesUserFiles` guards it); everything else stays
+combined CSV, making the directories a move needs) and `filo rules apply` (filing a file an inbox's rule matches; `TestOnlyDisposeChangesUserFiles` guards it); everything else stays
 read-only on them, and nothing overwrites an existing file without asking (only an `-o` output file, and a tag index's
 own pages, see the hard rules). Stay inside the current piece of work.
 
@@ -37,7 +37,9 @@ own pages, see the hard rules). Stay inside the current piece of work.
   given, its companion files and its `<db>.snapshots/` directory) except through `filo dispose` and `filo duplicates apply`; renaming a file, or
   moving it within its root (making the directories it needs), through `filo update`, only after the update has listed
   it and been confirmed (or `-y`), never over an existing file, and never a file that is no longer the one exported
-  (see `docs/design/tags.md`, "Renaming a file by its `name` cell"); and the output file named with `-o`: if that
+  (see `docs/design/tags.md`, "Renaming a file by its `name` cell"), or through `filo rules apply`, filing a file
+  in an inbox by a filing rule the person accepted, after asking file by file (or `-y`), never over an existing
+  file, and never a file that changed since the last scan (see `docs/design/file-rules.md`, "Filing"); and the output file named with `-o`: if that
   file exists, Filo asks before replacing it (no terminal: refused; `-y` does not answer it; see `docs/design/lifespan.md`), and the files of a tag index (`NAME.html` and `.NAME/` in a directory given to `filo indexes add`), which
   Filo creates only where nothing exists, replaces or removes only while still exactly what it wrote, or, in a
   synced directory, what a device trusted in that directory's journal (not untrusted or retired) lists in its signed written file (its hash

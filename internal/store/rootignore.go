@@ -140,7 +140,7 @@ func (s *Store) ignore(ctx context.Context, rootID int64, entry string, apply bo
 	// The ids of what goes, chosen here by matching paths, into temporary tables the statements read.
 	for _, q := range []string{
 		`CREATE TEMP TABLE ig_files (id INTEGER PRIMARY KEY)`, `CREATE TEMP TABLE ig_rules (id INTEGER PRIMARY KEY)`,
-		`CREATE TEMP TABLE ig_synced (id INTEGER PRIMARY KEY)`,
+		`CREATE TEMP TABLE ig_synced (id INTEGER PRIMARY KEY)`, `CREATE TEMP TABLE ig_filing (id INTEGER PRIMARY KEY)`,
 	} {
 		if _, err := tx.ExecContext(ctx, q); err != nil {
 			return res, tx, fmt.Errorf("ignore: %w", err)
@@ -154,10 +154,14 @@ func (s *Store) ignore(ctx context.Context, rootID int64, entry string, apply bo
 	if err != nil {
 		return res, tx, err
 	}
+	filing, err := matching(ctx, tx, `SELECT id, inbox FROM filing_rules WHERE root_id = ?1`, rootID, newly)
+	if err != nil {
+		return res, tx, err
+	}
 	for _, t := range []struct {
 		table string
 		ids   []int64
-	}{{"ig_files", files}, {"ig_rules", rules}, {"ig_synced", syncedIDs(res.Synced)}} {
+	}{{"ig_files", files}, {"ig_rules", rules}, {"ig_synced", syncedIDs(res.Synced)}, {"ig_filing", filing}} {
 		for _, id := range t.ids {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO `+t.table+` (id) VALUES (?)`, id); err != nil {
 				return res, tx, fmt.Errorf("ignore: %w", err)
@@ -172,8 +176,13 @@ func (s *Store) ignore(ctx context.Context, rootID int64, entry string, apply bo
 	if err != nil {
 		return res, tx, err
 	}
+	declined, err := matchingDirs(ctx, tx, `SELECT DISTINCT inbox FROM filing_declines WHERE root_id = ?`, rootID,
+		newly)
+	if err != nil {
+		return res, tx, err
+	}
 
-	res.Files, res.Rules = int64(len(files)), int64(len(rules))
+	res.Files, res.Rules = int64(len(files)), int64(len(rules)+len(filing))
 	counts := []struct {
 		to *int64
 		q  string
@@ -221,6 +230,7 @@ func (s *Store) ignore(ctx context.Context, rootID int64, entry string, apply bo
 	steps = append(steps,
 		`UPDATE files SET rule_id = NULL WHERE rule_id IN ig_rules`,
 		`DELETE FROM rules WHERE id IN ig_rules`)
+	steps = append(steps, forgetFilingRules("ig_filing")...)
 	steps = append(steps, forgetFileRows("ig_files", "ig_paths")...)
 	steps = append(steps, lowerCursors()...)
 	for _, q := range steps {
@@ -233,6 +243,12 @@ func (s *Store) ignore(ctx context.Context, rootID int64, entry string, apply bo
 			return res, tx, fmt.Errorf("ignore: %w", err)
 		}
 	}
+	for _, d := range declined {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM filing_declines WHERE root_id = ? AND inbox = ?`, rootID,
+			d); err != nil {
+			return res, tx, fmt.Errorf("ignore: %w", err)
+		}
+	}
 	for _, d := range marks {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM found_marks WHERE root_id = ? AND dir = ?`, rootID, d); err != nil {
 			return res, tx, fmt.Errorf("ignore: %w", err)
@@ -241,7 +257,7 @@ func (s *Store) ignore(ctx context.Context, rootID int64, entry string, apply bo
 	if _, err := tx.ExecContext(ctx, `UPDATE roots SET ignores = ? WHERE id = ?`, ignores, rootID); err != nil {
 		return res, tx, fmt.Errorf("ignore: %w", err)
 	}
-	for _, t := range []string{"ig_files", "ig_rules", "ig_synced", "ig_paths"} {
+	for _, t := range []string{"ig_files", "ig_rules", "ig_synced", "ig_paths", "ig_filing"} {
 		if _, err := tx.ExecContext(ctx, `DROP TABLE `+t); err != nil {
 			return res, tx, fmt.Errorf("ignore: %w", err)
 		}

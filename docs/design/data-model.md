@@ -1,4 +1,4 @@
-# Data model (schema version 28)
+# Data model (schema version 29)
 
 The register as `internal/store/schema.go` creates it (`schemaSQL`), with the meaning of each column. Keep the
 interval history and the partial unique index.
@@ -185,8 +185,50 @@ CREATE TABLE rules (
                                         -- matching works it out again)
     policy_id INTEGER NOT NULL REFERENCES policies(id),
     added_utc TEXT NOT NULL,
+    rid TEXT,                           -- schema 29: the shared ID (see File rules, "Rule IDs"), never NULL after
+                                        -- the upgrade: derived inside a synced directory, else random
+    disabled INTEGER NOT NULL DEFAULT 0,  -- schema 29: 1 = sets no policy, counts as absent
     UNIQUE (root_id, dir, pattern_key));
 CREATE INDEX ix_files_rule ON files(rule_id);
+CREATE UNIQUE INDEX ux_rules_rid ON rules(rid);
+
+-- file rules (schema 29; see File rules)
+CREATE TABLE filing_rules (             -- each field: a value, '?' (asked for each file) or NULL (not set)
+    id INTEGER PRIMARY KEY,
+    rid TEXT NOT NULL UNIQUE,           -- the shared ID, random
+    root_id INTEGER NOT NULL REFERENCES roots(id),
+    inbox TEXT NOT NULL,                -- relative to the root, '/'-separated; '' = the root itself
+    matches TEXT NOT NULL,              -- the shape of an incoming name, a template; always set
+    rename_to TEXT,                     -- a template for the new name
+    move_to TEXT,                       -- a template for the directory it moves to, relative to the root
+    file_date TEXT CHECK (file_date IN ('name', '?')),  -- 'name': from the date in the name
+    covers TEXT CHECK (covers = '?'),   -- only asked, never worked out
+    policy_id INTEGER,                  -- the retention, a policy; not a declared foreign key: the store keeps it
+                                        -- pointing at a policy (one a rule names is never removed)
+    retention_asked INTEGER NOT NULL DEFAULT 0 CHECK (retention_asked IN (0, 1) AND
+        (retention_asked = 0 OR policy_id IS NULL)),
+    disabled INTEGER NOT NULL DEFAULT 0,  -- 1 = offers and files nothing
+    added_utc TEXT NOT NULL, changed_utc TEXT NOT NULL);
+CREATE INDEX ix_filing_rules_inbox ON filing_rules(root_id, inbox);
+CREATE INDEX ix_filing_rules_policy ON filing_rules(policy_id);
+CREATE TABLE filing_rule_tags (
+    rule_id INTEGER NOT NULL REFERENCES filing_rules(id),
+    key TEXT NOT NULL,                  -- lower case; '' for a bare tag
+    value TEXT NOT NULL, folded TEXT NOT NULL,  -- as spelled and folded, as tags; '?' = asked for each file
+    PRIMARY KEY (rule_id, key, folded));
+CREATE TABLE filing_questions (         -- what is waiting for an answer about a file a rule filed
+    file_id INTEGER NOT NULL REFERENCES files(id),
+    field TEXT NOT NULL,                -- a field as named in filing_rules, or 'tag:' and the key
+    rule_id INTEGER NOT NULL REFERENCES filing_rules(id),
+    asked_utc TEXT NOT NULL,            -- when it began waiting
+    PRIMARY KEY (file_id, field));
+CREATE INDEX ix_filing_questions_rule ON filing_questions(rule_id);
+CREATE TABLE filing_declines (          -- offers declined, so they are not made again
+    root_id INTEGER NOT NULL REFERENCES roots(id),
+    inbox TEXT NOT NULL,
+    matches TEXT NOT NULL,              -- the shape of the name declined
+    declined_utc TEXT NOT NULL,
+    PRIMARY KEY (root_id, inbox, matches));
 
 -- tags (see Tags)
 CREATE TABLE tags (                     -- a file has a tag while it has the row; rows of a file filo disposed stay

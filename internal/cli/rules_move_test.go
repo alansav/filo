@@ -16,6 +16,7 @@ func TestRulesMoveGolden(t *testing.T) {
 	rt := newRuleTest(t)
 	var out strings.Builder
 	run := func(code int, args ...string) {
+		rt.fixRuleIDs()
 		r := rt.filo(code, "", false, append([]string{"rules"}, args...)...)
 		out.WriteString("$ filo rules " + strings.Join(args, " ") + "\n" + r.stdout + r.stderr + "\n")
 	}
@@ -44,7 +45,8 @@ func TestRulesMoveCopy(t *testing.T) {
 	bank := rt.in("bank")
 	rt.filo(ExitOK, "", false, rule("add", bank, "*Statement*", "statements")...)
 	rt.filo(ExitOK, "", false, rule("add", rt.in("bank/2024"), "", "tax")...)
-	list := func() string { return rt.filo(ExitOK, "", false, "rules").stdout }
+	// The list without its ID column, as the checks below look for a directory's rules under it.
+	list := func() string { return ruleIDColumn.ReplaceAllString(rt.filo(ExitOK, "", false, "rules").stdout, "$1") }
 
 	// E1: after a rename on disk, both rules move from the old path, and the flag goes.
 	if err := os.Rename(bank, rt.in("banking")); err != nil {
@@ -82,7 +84,7 @@ func TestRulesMoveCopy(t *testing.T) {
 	// OLD without rules; NEW not on disk.
 	before = list()
 	r := rt.filo(ExitError, "", false, "rules", "move", rt.in("banking/2024"), rt.in("banking"))
-	rt.contains("rules there", r.stdout, "[!] banking has rules already", "  banking\n    *Statement*   statements",
+	rt.contains("rules there", ruleIDColumn.ReplaceAllString(r.stdout, "$1"), "[!] banking has rules already", "  banking\n    *Statement*   statements",
 		"  banking/2025\n    *             tax")
 	rt.lacks("not the rules moved", r.stdout, "banking/2024")
 	rt.contains("rules there", r.stderr,
@@ -128,7 +130,7 @@ func TestRulesMoveCopy(t *testing.T) {
 			append([]string{"rules"}, args...)...).stderr, "move OLD NEW [--dry-run]")
 	}
 	rt.contains("dry run elsewhere", rt.filo(ExitUsage, "", false, rule("set", bank, "", "x", "--dry-run")...).stderr,
-		"--dry-run is for rules add, move and copy")
+		"--dry-run is for rules add, move, copy and apply")
 	rt.contains("outside", rt.filo(ExitError, "", false, "rules", "copy", rt.in("banking"), rt.work).stderr,
 		"not inside any root")
 }
@@ -144,7 +146,7 @@ func TestRulesMoveReviewFindings(t *testing.T) {
 	// The rules in the way at the root itself are named "." as filo rules names them.
 	rt.filo(ExitOK, "", false, rule("add", rt.root, "*.txt", "statements")...)
 	r := rt.filo(ExitError, "", false, "rules", "move", rt.in("bank/2024"), rt.root)
-	rt.contains("root named .", r.stdout, "[!] "+rt.root+" has rules already", "  .\n    *.txt")
+	rt.contains("root named .", ruleIDColumn.ReplaceAllString(r.stdout, "$1"), "[!] "+rt.root+" has rules already", "  .\n    *.txt")
 
 	// In another root, the rules in the way are named in full.
 	other := filepath.Join(rt.work, "other")
@@ -154,7 +156,7 @@ func TestRulesMoveReviewFindings(t *testing.T) {
 	rt.filo(ExitOK, "", false, "roots", "add", other)
 	rt.filo(ExitOK, "", false, rule("add", filepath.Join(other, "inbox", "2024"), "", "statements")...)
 	r = rt.filo(ExitError, "", false, "rules", "copy", rt.in("bank/2024"), filepath.Join(other, "inbox"))
-	rt.contains("in full", r.stdout, "  "+filepath.Join(other, "inbox", "2024")+"\n    *")
+	rt.contains("in full", ruleIDColumn.ReplaceAllString(r.stdout, "$1"), "  "+filepath.Join(other, "inbox", "2024")+"\n    *")
 
 	// A rule whose policy has no value says so, and how to give it one.
 	rt.contains("no value", rt.filo(ExitOK, "", false, "rules", "copy", rt.in("bank/2024"), rt.in("personal")).stdout,

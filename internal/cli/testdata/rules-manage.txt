@@ -1,0 +1,101 @@
+$ filo rules add --directory <root>/inbox --matches Acme Bill {date:DD.MM.YYYY}.pdf --file-date name --rename-to {YYYY}-{MM}-{DD} Acme Bill.pdf --move-to received/{YYYY}/{MM}/ --retention statements --tag sender:Acme --tag type:bill
+Done   <id> . inbox . added
+    matches    Acme Bill {date}.pdf
+    rename to  {YYYY}-{MM}-{DD} Acme Bill.pdf
+    move to    received/{YYYY}/{MM}/
+    file_date  from the date in the name
+    retention  statements (7y)
+    tags       sender:Acme, type:bill
+
+$ filo rules add --directory <root>/inbox --matches ACME BILL {date:DD.MM.YYYY}.pdf
+filo: inbox: already has a filing rule of that matches (filo rules set ID changes it)
+
+$ filo rules set c27 --move-to - --tag due:? --untag type:
+Done   c27 . inbox . changed: for the files filed from now on
+    matches    Acme Bill {date}.pdf
+    rename to  {YYYY}-{MM}-{DD} Acme Bill.pdf
+    file_date  from the date in the name
+    retention  statements (7y)
+    tags       due:?, sender:Acme
+
+$ filo rules set c27 --file-date name
+Unchanged   c27 . inbox . it has those fields already
+    matches    Acme Bill {date}.pdf
+    rename to  {YYYY}-{MM}-{DD} Acme Bill.pdf
+    file_date  from the date in the name
+    retention  statements (7y)
+    tags       due:?, sender:Acme
+
+$ filo rules copy c27 --directory <root>/scans/inbox --matches Scan {date:DD.MM.YYYY}.pdf --rename-to - --retention receipts
+Done   <id> . scans/inbox . copied from c27
+    matches    Scan {date}.pdf
+    file_date  from the date in the name
+    retention  receipts (no value)
+    tags       due:?, sender:Acme
+  - policy receipts was created with no value: its files need a retention until it has one
+
+Next: filo retention set receipts VALUE
+
+$ filo rules disable c27
+Done   c27 . inbox . Acme Bill {date}.pdf . disabled
+
+$ filo rules disable c27
+Unchanged   c27 . inbox . Acme Bill {date}.pdf . disabled already
+
+$ filo rules add --directory <root>/bank --name *Statement* --retention statements
+Done   bank . *Statement* -> statements (7y) . policy set on 3 files . 3 need a file_date . <root>
+
+Next: filo export <root>/bank -o FILE, fill in file_date, then filo update FILE
+
+$ filo rules disable --all <root>/bank
+Done   disabled 1 directory rule . <root>, under bank/
+
+$ filo rules 
+Rules   3 . 1 directory . 2 inboxes . 1 needs attention . <root>
+
+  bank
+    d70   *Statement*   statements   7y   3 files   disabled
+
+Filing rules
+  inbox
+    c27   Acme Bill {date}.pdf   disabled
+      - rename to {YYYY}-{MM}-{DD} Acme Bill.pdf
+      - file_date from the date in the name
+      - retention statements (7y)
+      - tags due:?, sender:Acme
+  scans/inbox
+    00c   Scan {date}.pdf        [!] needs a retention
+      - file_date from the date in the name
+      - retention receipts (no value)
+      - tags due:?, sender:Acme
+
+Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove --directory DIR [--name PATTERN]
+
+$ filo rules enable <root>/bank --all
+Done   enabled 1 directory rule . <root>, under bank/
+
+$ filo rules enable --all
+Done   enabled 1 filing rule . 2 enabled already . <root>
+
+$ filo rules set d70 --retention banking
+Done   d70 . bank . *Statement* -> banking (was statements)
+  - 3 files keep the policy it set: the change is for new files
+  - policy banking was created with no value: its files need a retention until it has one
+
+Next: filo retention set banking VALUE
+
+$ filo rules set d70 --move-to x
+filo: rules set ID of a directory rule takes only --retention POLICY (see filo help rules)
+
+$ filo rules remove d70
+Removed   d70 . bank . *Statement* -> banking
+  - 3 files keep the policy it set
+
+$ filo rules remove c27
+Removed   c27 . inbox . Acme Bill {date}.pdf
+  - the files it filed keep what they got
+  - the questions waiting about 1 file it filed went with it
+
+$ filo rules disable <root>/bank
+filo: "<root>/bank": a rule ID is at least 3 characters of 0-9 and a-f; filo rules disable --all DIR disables the rules under a directory
+
