@@ -47,7 +47,7 @@ the files that arrive in an inbox.
     only, a rule that would have filed them as they were filed once that stretch is a part, is offered as an
     amendment of that rule instead, or as a new rule for its name, the person's choice:
 
-    ```
+    ```text
     [1/2]  Similar rule . a file arriving in inbox/ . British-Gas-Invoice_2026-12-15.pdf
         You have a similar rule for this file:
           c27   EDF-Invoice_{date}.pdf
@@ -203,7 +203,7 @@ Filing rules
   words of `matches` are numbered: a word is a run of letters or of digits, split too where a lower-case letter is
   followed by a capital (`BritishGas` is two); the date, the extension and the parts already there are not numbered.
 
-  ```
+  ```text
       matches    ABC British Gas Invoice {date}.pdf
                  1   2       3   4
   Which parts change each time? (numbers, a range like 2-3, commas between; Enter: none; o opens)
