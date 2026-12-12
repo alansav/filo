@@ -7,7 +7,7 @@ type TableRow struct {
 	Indent    int // further in than the table, by this many columns (a list key's values under it, in filo tags)
 	Name      string
 	Cells     []string
-	State     string   // a plain word at the end of the line, before Attention: a state chosen, not a problem
+	State     string // a plain word at the end of the line, before Attention: a state chosen, not a problem
 	Attention string
 	Notes     []string // facts about the row, each a · line under it, before Below
 	Below     []string // what needs attention, each a [!] line under it
