@@ -139,17 +139,41 @@ Filing rules
   drops it. `o` opens the file, at the offer and at every field (`xdg-open`, not waited on, and only with a display;
   an executable file opens its directory instead; where nothing can be opened, `o` is not offered), and the
   question is asked again. With flags, `set` changes one field (`--move-to 'received/{YYYY}/{MM}/'`).
-- **Filing.** Unattended (`-y`), Filo never prompts. It sets what it can work out (it moves the file if its new name
-  and place are known, even with a tag value missing); what is left waits as a question in the register, asked by
-  the next interactive run wherever the file is then. A file whose shape matches but whose date cannot be read is
-  not filed, and is reported. A file no rule matches stays where it is, an ordinary "new, needs a date" file; moving
-  it by hand later is history for a new offer. A move stays within the inbox's root; a destination on another
-  filesystem mounted inside the root is refused and reported, as `filo update` does (moving further is roadmap item
-  63). Filing renames and moves the user's files, so the hard rule in `CLAUDE.md` names it, through
-  `internal/dispose`, when filing is built.
-- **The waiting line.** The scan and `filo report` show one line per inbox, for example `inbox/: 5 files no rule
-  matches, the oldest 41 days; 2 waiting for an answer (filo rules apply)`, and `rules apply` ends with the same
-  count. There is no separate ageing setting.
+- **Filing.** `filo rules apply` files, after its offers, each file waiting in an inbox: a regular file present
+  directly in a directory that has an enabled filing rule, that an enabled rule of that inbox matches, that no rule
+  has filed before and that has no question waiting. A file is filed once: the register keeps a `filed` event (with
+  the rule's ID) in the run's record, so a rule that leaves a file where it is does not file it again. Filing never
+  replaces what the file has: a `file_date`, retention or cover it has already stays, and tags are only added (the
+  person's choice wins, as it does over a directory rule). A tag a key's definition will not take (a second value of
+  a once key) is not given, and is reported.
+  - **One at a time, asked.** Each file is shown with its rule, where it goes and what it gets, then each `?` field
+    is asked in turn (`file_date` first, as `rename to` and `move to` may need it; then `covers`, the retention, each
+    tag key, `rename to` and `move to`); Enter leaves a field waiting as a question. Then `File it?`: `y` files it,
+    `o` opens it (where it can be opened), and Enter or `n` leaves it in the inbox, to be asked again next run (a
+    file is never declined for good, as an offer is). An answer is a value, not a template: a date `YYYY-MM-DD`, a
+    cover as the CSV writes it, a retention as `filo file set` takes it (a period, `forever`, a date or a policy's
+    name), a tag's value, a name, or a directory relative to the root (`.` for the root itself).
+  - **Unattended** (`-y`), Filo never prompts. It sets what it can work out (it moves the file if its new name
+    and place are known, even with a tag value missing); what is left waits as a question in the register, asked by
+    the next interactive run wherever the file is then. A new name or directory that needs the date waits with
+    `file_date`, and the file stays in the inbox until it is answered. `--dry-run` shows what each file would get
+    and asks nothing; without a terminal and without `-y`, nothing is filed.
+  - **The questions waiting** are asked after the filing, one file at a time, wherever the file is now: each field
+    as above, Enter keeping it waiting. An answered `file_date` fills the rule's `rename to` and `move to` waiting
+    on it (from the name the file arrived with; a file renamed by hand since is left where it is, and the question
+    dropped). A file no longer present has its questions dropped.
+  - **What is not filed**, and reported: a file whose shape matches but whose date cannot be read, or that matches
+    in more than one way, or whose new path is refused (taken, hidden, skipped by the scan, a destination on another
+    filesystem mounted inside the root, as `filo update` refuses one; moving further is roadmap item 63), or that
+    changed since the last scan (a file still arriving is never filed). A file no rule matches stays where it is, an
+    ordinary "new, needs a date" file; moving it by hand later is history for a new offer. Filing renames and moves
+    the user's files, so the hard rule in `CLAUDE.md` names it; the moves go through `internal/dispose`, as
+    `filo update`'s do, and the file's history says it was filed by `filo rules apply`.
+- **The waiting line.** The scan and `filo report` show one line per inbox that has a file waiting or a question,
+  for example `inbox/: 2 to file, 5 no rule matches, the oldest 41 days; 2 waiting for an answer (filo rules
+  apply)`: the files a rule matches and the files none does (the oldest of them by the scan that first saw them),
+  and the files with a question waiting about them. `rules apply` ends with the same lines. There is no separate
+  ageing setting.
 - **A destination moved afterwards.** When the files a rule filed have all moved together from its `move to` to one
   new place, `rules apply` offers to change the field (y/N). Files gone to different places: nothing is offered.
   The change is an ordinary edit of the rule.
