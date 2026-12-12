@@ -90,6 +90,16 @@ func TestInboxFiles(t *testing.T) {
 	if fp, err := e.s.FiledPlaces(e.ctx, e.root.ID+1, r.RID); err != nil || len(fp) != 1 || fp[0].SameRoot {
 		t.Errorf("FiledPlaces(another root) = %+v, %v; want b.pdf, in another root", fp, err)
 	}
+	// Filed again (a question settled later moved it): its last filed event is where it was filed.
+	if err := run.Filed(e.ctx, b.FileID, e.root.ID, "inbox/B.PDF", "received/b.pdf", r, nil, policyNow); err != nil {
+		t.Fatal(err)
+	}
+	if fp, err := e.s.FiledPlaces(e.ctx, e.root.ID, r.RID); err != nil || len(fp) != 1 || fp[0].Filed != "received/b.pdf" {
+		t.Errorf("FiledPlaces once filed again = %+v, %v; want b.pdf once, filed to received/b.pdf", fp, err)
+	}
+	if qs, err := e.s.FilingQuestions(e.ctx); err != nil || len(qs) != 1 || qs[0].FiledAs != "received/b.pdf" {
+		t.Errorf("FilingQuestions once filed again = %+v, %v: want filed as received/b.pdf", qs, err)
+	}
 }
 
 // TestFilingMove: a rename or move filing asks for is checked as filo update's is: the new path's rules, another

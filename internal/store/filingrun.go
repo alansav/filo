@@ -54,7 +54,8 @@ type FiledPlace struct {
 	SameRoot   bool
 }
 
-// FiledPlaces returns where each present file the filing rule rid (in root rootID) filed was filed to and is now.
+// FiledPlaces returns where each present file the filing rule rid (in root rootID) filed was filed to and is now:
+// filed to as its last filed event says (a question settled later may have moved it, and recorded it filed again).
 func (s *Store) FiledPlaces(ctx context.Context, rootID int64, rid string) ([]FiledPlace, error) {
 	out, err := queryAll(ctx, s.db, func(rows *sql.Rows) (FiledPlace, error) {
 		var fp FiledPlace
@@ -64,6 +65,8 @@ func (s *Store) FiledPlaces(ctx context.Context, rootID int64, rid string) ([]Fi
 		JOIN files f ON f.id = e.file_id
 		JOIN paths p ON p.file_id = f.id AND p.valid_to_scan IS NULL
 		WHERE e.kind = '`+EventFiled+`' AND e.detail = ? AND f.kind = 'file' AND f.deleted_utc IS NULL
+		  AND NOT EXISTS (SELECT 1 FROM events l WHERE l.file_id = e.file_id AND l.kind = '`+EventFiled+`'
+		                  AND l.id > e.id)
 		ORDER BY e.id`, rootID, rid)
 	if err != nil {
 		return nil, fmt.Errorf("read the files rule %s filed: %w", rid, err)
