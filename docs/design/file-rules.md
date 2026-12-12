@@ -137,8 +137,10 @@ Filing rules
   still by `--directory` and `--name`. None of these commands asks (nothing on disk changes, and the run's snapshot
   keeps the register as it was), so none takes `-y`; each result line names the rule by its short ID, its directory
   (or inbox) and its `matches` (or its pattern), `Done   c27 . inbox . Acme Energy Bill {date}.pdf . disabled`.
-  - `add --inbox DIR --matches TEMPLATE [FIELDS]` adds a filing rule by hand, checked as an accepted offer is, with
-    a new ID. An inbox's `matches` are unique, compared in any case: a second rule of the same `matches` is refused
+  - `add --directory DIR --matches TEMPLATE [FIELDS]` adds a filing rule by hand, checked as an accepted offer is,
+    with a new ID. `--directory` is the directory a rule acts on, for either kind (its inbox, for a filing rule; the
+    word stays out of the flags, as a directory may not feel like one); `add` tells the kind by the flags only one
+    kind takes: `--matches` and the other fields for a filing rule, `--name` for a directory rule. An inbox's `matches` are unique, compared in any case: a second rule of the same `matches` is refused
     (`set` changes the first).
   - The fields, for `add`, `set` and `copy`: `--rename-to TEMPLATE`, `--move-to TEMPLATE`, `--file-date name|?`,
     `--covers ?`, `--retention POLICY|?` (a new policy is created with no value, as for a directory rule),
@@ -150,7 +152,7 @@ Filing rules
   - `set ID [FIELDS]` changes the fields named. On a directory rule only `--retention` is taken. A change is for
     the files filed from then on: those already filed keep what they got. `set ID` without flags walks the fields
     (see Editing).
-  - `copy ID --inbox DIR [--matches TEMPLATE] [FIELDS]` adds a copy of a filing rule, with a new ID, to another
+  - `copy ID --directory DIR [--matches TEMPLATE] [FIELDS]` adds a copy of a filing rule, with a new ID, to another
     inbox, or to the same inbox with another `matches`, the fields given changed on the copy. `copy OLD NEW` with
     two directories stays the directory rules' copy.
   - `remove ID` removes a rule. For a filing rule, the questions waiting about the files it filed go with it
