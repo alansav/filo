@@ -108,7 +108,10 @@ func applyGroups(ctx context.Context, s *store.Store, sd store.SyncedDir, now ti
 			if err != nil {
 				return waiting, problems, err
 			}
-			if problem != (next.Reason{}) {
+			// A filing rule's fields each rebuild the whole rule, and so say the same once each: said once.
+			if problem != (next.Reason{}) && !slices.ContainsFunc(problems, func(p next.Reason) bool {
+				return p.Text == problem.Text
+			}) {
 				problems = append(problems, problem)
 			}
 			if !done {
