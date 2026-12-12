@@ -135,8 +135,8 @@ Filing rules
 
 - **Managing rules** (agreed with the person on 2026-12-12). A rule is named by its ID prefix; a directory rule also
   still by `--directory` and `--name`. None of these commands asks (nothing on disk changes, and the run's snapshot
-  keeps the register as it was), so none takes `-y`; each result line names the rule by its short ID and its
-  `matches` (or its pattern), `Done   c27 . Acme Energy Bill {date}.pdf . disabled`.
+  keeps the register as it was), so none takes `-y`; each result line names the rule by its short ID, its directory
+  (or inbox) and its `matches` (or its pattern), `Done   c27 . inbox . Acme Energy Bill {date}.pdf . disabled`.
   - `add --inbox DIR --matches TEMPLATE [FIELDS]` adds a filing rule by hand, checked as an accepted offer is, with
     a new ID. An inbox's `matches` are unique, compared in any case: a second rule of the same `matches` is refused
     (`set` changes the first).

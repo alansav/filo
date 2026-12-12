@@ -6,10 +6,12 @@ import (
 	"encoding/hex"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/alansav/filo/internal/ruleid"
 	"github.com/alansav/filo/internal/store"
 )
 
@@ -80,6 +82,27 @@ func (ct *cliTest) fixRuleIDs() {
 			}
 		}
 	}
+}
+
+// ruleShortIDs are the short IDs of every rule in the register, as filo rules lists them, in the order of the IDs.
+func (ct *cliTest) ruleShortIDs() []string {
+	ct.t.Helper()
+	s, err := store.OpenReadOnly(ct.ctx, ct.db)
+	if err != nil {
+		ct.t.Fatal(err)
+	}
+	defer s.Close()
+	ids, err := s.RuleIDs(ct.ctx)
+	if err != nil {
+		ct.t.Fatal(err)
+	}
+	slices.Sort(ids)
+	short := ruleid.Short(ids)
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = short[id]
+	}
+	return out
 }
 
 // TestRulesGolden: the agreed output (docs/design/directory-rules.md, Output) of a session: a dry run, adds (one
@@ -160,6 +183,135 @@ func TestRulesFilingGolden(t *testing.T) {
 	golden(t, "rules-filing.txt", rt.root, out.String())
 }
 
+// shortRuleID is the short ID filo rules lists for the rule in row id of table (rules or filing_rules).
+func (ct *cliTest) shortRuleID(table string, id int64) string {
+	ct.t.Helper()
+	db, err := sql.Open("sqlite", ct.db)
+	if err != nil {
+		ct.t.Fatal(err)
+	}
+	defer db.Close()
+	var rid string
+	if err := db.QueryRow(`SELECT rid FROM `+table+` WHERE id = ?`, id).Scan(&rid); err != nil {
+		ct.t.Fatal(err)
+	}
+	s, err := store.OpenReadOnly(ct.ctx, ct.db)
+	if err != nil {
+		ct.t.Fatal(err)
+	}
+	defer s.Close()
+	ids, err := s.RuleIDs(ct.ctx)
+	if err != nil {
+		ct.t.Fatal(err)
+	}
+	return ruleid.Short(ids)[rid]
+}
+
+// newRuleID is a result line's rule ID, random for a rule just added, masked in a golden file.
+var newRuleID = regexp.MustCompile(`(?m)^(Done   )[0-9a-f]{3,32}( . )`)
+
+// TestRulesManageGolden: the agreed output (docs/design/file-rules.md, "Managing rules") of a session: a filing rule
+// added by hand and refused a second time, set (and set again, unchanged), copied to another inbox, disabled one at
+// a time and with --all, the list showing them disabled, enabled, a directory rule set and removed by its ID, a
+// filing rule removed with its questions, and a directory typed where an ID goes.
+func TestRulesManageGolden(t *testing.T) {
+	rt := newRuleTest(t)
+	for _, d := range []string{"inbox", "scans/inbox"} {
+		if err := os.MkdirAll(rt.in(d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out strings.Builder
+	run := func(code int, args ...string) {
+		rt.fixRuleIDs()
+		r := rt.filo(code, "", false, append([]string{"rules"}, args...)...)
+		got := r.stdout
+		if len(args) > 0 && (args[0] == "add" || args[0] == "copy") {
+			got = newRuleID.ReplaceAllString(got, "${1}<id>${2}")
+		}
+		out.WriteString("$ filo rules " + strings.Join(args, " ") + "\n" + got + r.stderr + "\n")
+	}
+	run(ExitOK, "add", "--inbox", rt.in("inbox"), "--matches", "Acme Bill {date:DD.MM.YYYY}.pdf", "--file-date",
+		"name", "--rename-to", "{YYYY}-{MM}-{DD} Acme Bill.pdf", "--move-to", "received/{YYYY}/{MM}/",
+		"--retention", "statements", "--tag", "sender:Acme", "--tag", "type:bill")
+	run(ExitError, "add", "--inbox", rt.in("inbox"), "--matches", "ACME BILL {date:DD.MM.YYYY}.pdf")
+	rt.fixRuleIDs()
+	acme := rt.shortRuleID("filing_rules", 1)
+	run(ExitOK, "set", acme, "--move-to", "-", "--tag", "due:?", "--untag", "type:")
+	run(ExitOK, "set", acme, "--file-date", "name")
+	run(ExitOK, "copy", acme, "--inbox", rt.in("scans/inbox"), "--matches", "Scan {date:DD.MM.YYYY}.pdf",
+		"--rename-to", "-", "--retention", "receipts")
+	run(ExitOK, "disable", acme)
+	run(ExitOK, "disable", acme)
+	run(ExitOK, rule("add", rt.in("bank"), "*Statement*", "statements")[1:]...)
+	run(ExitOK, "disable", "--all", rt.in("bank"))
+	run(ExitOK)
+	run(ExitOK, "enable", rt.in("bank"), "--all")
+	run(ExitOK, "enable", "--all")
+	bank := rt.shortRuleID("rules", 1)
+	run(ExitOK, "set", bank, "--retention", "banking")
+	run(ExitUsage, "set", bank, "--move-to", "x")
+	run(ExitOK, "remove", bank)
+	s, err := store.Open(rt.ctx, store.Options{DBPath: rt.db})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs, err := s.FilingRules(rt.ctx, 1, "inbox")
+	if err != nil || len(rs) != 1 {
+		t.Fatalf("filing rules: %v, %v", rs, err)
+	}
+	if err := s.AddFilingQuestions(rt.ctx, 1, rs[0].ID, []string{store.QuestionCovers}, now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	run(ExitOK, "remove", acme)
+	run(ExitError, "disable", rt.in("bank"))
+	golden(t, "rules-manage.txt", rt.root, out.String())
+}
+
+// TestRulesManageRefused: the forms of add, set, copy, remove, disable and enable a rule is not managed in are refused,
+// each with its own line; so are a directory rule given a filing rule's field, and copy ID of a directory rule.
+func TestRulesManageRefused(t *testing.T) {
+	rt := newRuleTest(t)
+	if err := os.MkdirAll(rt.in("inbox"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	inbox := rt.in("inbox")
+	rt.filo(ExitOK, "", false, rule("add", rt.in("bank"), "", "statements")...)
+	rt.fixRuleIDs()
+	id := rt.shortRuleID("rules", 1)
+	for _, c := range []struct {
+		code int
+		args []string
+		want string
+	}{
+		{ExitUsage, []string{"copy", id}, "rules copy ID needs --inbox DIR"},
+		{ExitUsage, []string{"disable"}, "rules disable needs a rule's ID, or --all [DIR]"},
+		{ExitUsage, []string{"set", id, "--all"}, "--all is for rules disable and enable"},
+		{ExitUsage, []string{"add", "--inbox", inbox, "--matches", "a.pdf", "--dry-run"}, "a filing rule files nothing"},
+		{ExitUsage, []string{"remove", id, "--inbox", inbox}, "--inbox is for rules add and copy ID"},
+		{ExitUsage, []string{"add", "--directory", inbox, "--retention", "x", "--move-to", "a"}, "are for a filing rule's add, set ID and copy ID"},
+		{ExitUsage, []string{"add", "--inbox", inbox, "--name", "a"}, "--directory and --name are for a directory rule's add"},
+		{ExitUsage, []string{"add", "--inbox", inbox}, "rules add --inbox DIR needs --matches TEMPLATE"},
+		{ExitUsage, []string{"add", "--inbox", inbox, "--matches", "a.pdf", "--untag", "a:"}, "rules add takes no --untag"},
+		{ExitUsage, []string{"remove", id, "--retention", "x"}, "rules remove takes no --retention: the ID names the rule"},
+		{ExitUsage, []string{"disable", id, "-y"}, "-y is for rules apply"},
+		{ExitUsage, []string{"copy", id, "--inbox", inbox}, "rules copy ID is for a filing rule"},
+		{ExitError, []string{"set", "fff"}, "no rule has that ID"},
+		{ExitError, []string{"add", "--inbox", inbox, "--matches", "a.pdf", "--file-date", "2026-01-01"}, "not a value this field takes"},
+		{ExitError, []string{"add", "--inbox", inbox, "--matches", "a.pdf", "--rename-to", "{YYYY}.pdf"}, "the rule has no date"},
+	} {
+		rt.contains(strings.Join(c.args, " "), rt.filo(c.code, "", false, append([]string{"rules"}, c.args...)...).stderr,
+			c.want)
+	}
+	rt.filo(ExitOK, "", false, "rules", "add", "--inbox", inbox, "--matches", "a.pdf")
+	rt.fixRuleIDs()
+	rt.contains("set ID with nothing to set", rt.filo(ExitUsage, "", false, "rules", "set",
+		rt.shortRuleID("filing_rules", 1)).stderr, "rules set ID needs a field to change")
+}
+
 // TestRulesAdd: scenarios A1-A4 through the command.
 func TestRulesAdd(t *testing.T) {
 	rt := newRuleTest(t)
@@ -191,7 +343,7 @@ func TestRulesAdd(t *testing.T) {
 		{[]string{"set", "--name", "*.pdf", "--retention", "x"}, "rules set needs --directory DIR"},
 		{[]string{"remove"}, "rules remove needs --directory DIR"},
 		{[]string{"remove", "--directory", bank, "--retention", "x"}, "rules remove takes no --retention"},
-		{[]string{"move", bank, bank, "--directory", bank}, "--directory, --name and --retention are for rules add, set and remove"},
+		{[]string{"move", bank, bank, "--directory", bank}, "--directory and --name are for a directory rule's add, and for set and remove without an ID"},
 	} {
 		rt.contains("usage "+strings.Join(c.args, " "), rt.filo(ExitUsage, "", false,
 			append([]string{"rules"}, c.args...)...).stderr, c.want)
@@ -216,12 +368,14 @@ func TestRulesSetRemove(t *testing.T) {
 	rt := newRuleTest(t)
 	bank := rt.in("bank")
 	rt.filo(ExitOK, "", false, rule("add", bank, "", "statements")...)
+	rt.fixRuleIDs()
+	id := rt.shortRuleID("rules", 1)
 
 	// D1: set is for new files; the files dated keep their policy.
 	rt.contains("set", rt.filo(ExitOK, "", false, rule("set", bank, "", "statements")...).stdout,
-		"Unchanged   bank . * -> statements already")
+		"Unchanged   "+id+" . bank . * -> statements already")
 	rt.contains("set", rt.filo(ExitOK, "", false, rule("set", bank, "*", "Financial")...).stdout,
-		"Done   bank . * -> financial (was statements)",
+		"Done   "+id+" . bank . * -> financial (was statements)",
 		"- 5 files keep the policy it set: the change is for new files",
 		"- policy financial was created with no value", "Next: filo retention set financial VALUE")
 	// D2: set and remove name the pattern exactly.
@@ -234,13 +388,15 @@ func TestRulesSetRemove(t *testing.T) {
 			"filo: bank: no rule *.pdf there (filo rules lists them)")
 	}
 	rt.contains("remove", rt.filo(ExitOK, "", false, rule("remove", bank, "", "")...).stdout,
-		"Removed   bank . * -> financial", "- 5 files keep the policy it set")
+		"Removed   "+id+" . bank . * -> financial", "- 5 files keep the policy it set")
 
 	// F1: a rule whose directory went is flagged, and can still be listed, changed and removed by its path.
 	if err := os.MkdirAll(rt.in("old/scans"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	rt.filo(ExitOK, "", false, rule("add", rt.in("old/scans"), "", "statements")...)
+	rt.fixRuleIDs()
+	old := rt.shortRuleID("rules", 1) // the first was removed: its row is taken again
 	if err := os.RemoveAll(rt.in("old")); err != nil {
 		t.Fatal(err)
 	}
@@ -248,10 +404,10 @@ func TestRulesSetRemove(t *testing.T) {
 		"Rules   1 . 1 directory . 1 needs attention", "  old/scans", "[!] no such directory")
 	rt.contains("listed by its path", rt.filo(ExitOK, "", false, "rules", rt.in("old")).stdout, "  old/scans")
 	rt.contains("set by its path", rt.filo(ExitOK, "", false, rule("set", rt.in("old/scans"), "", "x")...).stdout,
-		"Done   old/scans . * -> x (was statements)")
+		"Done   "+old+" . old/scans . * -> x (was statements)")
 	rt.contains("add there", rt.filo(ExitError, "", false, rule("add", rt.in("old/scans"), "*.pdf", "x")...).stderr, "old/scans")
 	rt.contains("removed by its path", rt.filo(ExitOK, "", false, rule("remove", rt.in("old/scans"), "", "")...).stdout,
-		"Removed   old/scans . * -> x")
+		"Removed   "+old+" . old/scans . * -> x")
 }
 
 // TestRulesListScope: filo rules DIR lists the rules at DIR and below, not those above; several roots get a section

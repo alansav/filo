@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/alansav/filo/internal/cli/complete"
+	"github.com/alansav/filo/internal/ruleid"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/tags"
 )
@@ -439,6 +440,7 @@ const (
 	srcIndexNames                     // the names of a directory's indexes (indexes --page)
 	srcRuleDirs                       // directories with rules (rules set and remove --directory, move, copy)
 	srcRulePatterns                   // the patterns of a directory's rules (rules set and remove --name)
+	srcRuleIDs                        // every rule's short ID, as filo rules lists it (rules set, remove, …)
 	srcNotCounted                     // what filo duplicates lists (duplicates include)
 	srcPolicies                       // policy names
 	srcTriggers                       // trigger names
@@ -476,6 +478,8 @@ func argSource(cmd, sub, name string) srcKind {
 		return srcRuleDirs
 	case "rules move NEW", "rules copy NEW":
 		return srcRootDirs
+	case "rules set ID", "rules remove ID", "rules disable ID", "rules enable ID", "rules copy ID":
+		return srcRuleIDs
 	case "duplicates include PATH":
 		return srcNotCounted
 	case "journal trust DEVICE", "journal untrust DEVICE", "journal retire DEVICE", "journal restore DEVICE":
@@ -539,6 +543,10 @@ func flagSource(cmd, sub string, f complete.Flag) srcKind {
 		return srcRootDirs
 	case cmd == "rules" && f.Name == "--name" && sub != "add":
 		return srcRulePatterns
+	case cmd == "rules" && f.Name == "--inbox":
+		return srcRootDirs
+	case f.Value == "TEMPLATE", cmd == "rules" && f.Value == "VALUE":
+		return srcNothing
 	case cmd == "indexes" && f.Name == "--page" && sub != "add":
 		return srcIndexNames
 	case cmd == "indexes" && f.Name == "--page", f.Name == "--name" && f.Value == "PATTERN",
@@ -574,6 +582,8 @@ func (c *completer) fetch(k srcKind, typed string, args []string) (string, []can
 		return wordsMode, c.indexNames(args)
 	case srcRulePatterns:
 		return wordsMode, c.rulePatterns()
+	case srcRuleIDs:
+		return wordsMode, c.ruleIDCands()
 	case srcPolicies:
 		return wordsMode, c.policyCands()
 	case srcTriggers:
@@ -1017,6 +1027,24 @@ func (c *completer) policyCands() []cand {
 	var out []cand
 	for _, p := range ps {
 		out = append(out, cand{text: p.Name, done: true})
+	}
+	return out
+}
+
+// ruleIDCands are every rule's short ID, of both kinds, as filo rules lists them.
+func (c *completer) ruleIDCands() []cand {
+	s := c.store()
+	if s == nil {
+		return nil
+	}
+	ids, err := s.RuleIDs(c.ctx)
+	if err != nil {
+		return nil
+	}
+	short := ruleid.Short(ids)
+	var out []cand
+	for _, id := range ids {
+		out = append(out, cand{text: short[id], done: true})
 	}
 	return out
 }

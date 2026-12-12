@@ -217,9 +217,5 @@ func (e *env) showOffer(n, total int, o filing.Offer) {
 	}
 	r.Item(n, total, "New rule", "files arriving in "+inbox,
 		"learned from "+view.Plural(int64(len(o.Examples)), "file", "files"))
-	fields := []view.Field{{Label: "matches", Value: shownMatches(x.Matches)}}
-	for _, f := range filingFieldPairs(x) {
-		fields = append(fields, view.Field{Label: f[0], Value: f[1]})
-	}
-	r.Fields(0, fields)
+	e.showFilingRule(x)
 }

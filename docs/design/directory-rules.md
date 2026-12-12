@@ -152,14 +152,14 @@ Rules   5 . 3 directories . 4 need attention . <root>
 Next: filo rules add --directory DIR [--name PATTERN] --retention POLICY, filo rules remove --directory DIR [--name PATTERN]
 
 $ filo rules set --directory <root>/bank --name *statement* --retention financial
-Done   bank . *Statement* -> financial (was statements)
+Done   d70 . bank . *Statement* -> financial (was statements)
   - 3 files keep the policy it set: the change is for new files
   - policy financial was created with no value: its files need a retention until it has one
 
 Next: filo retention set financial VALUE
 
 $ filo rules remove --directory <root>/bank --name *bank*
-Removed   bank . *bank* -> banking
+Removed   fd3 . bank . *bank* -> banking
   - 1 file keeps the policy it set
 ```
 

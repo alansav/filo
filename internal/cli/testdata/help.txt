@@ -47,14 +47,19 @@ Retention
                            rename a trigger or merge it into another, or remove
                            it from its files, after asking
   triggers info NAME       show a trigger and list its files
-  rules [DIR]              list the directory rules, at DIR and below
+  rules [DIR]              list the directory rules and the filing rules, at DIR
+                           and below
   rules add --directory DIR [--name PATTERN] --retention POLICY
                            give POLICY to the files under DIR with no retention,
                            now and as they arrive
-  rules set|remove --directory DIR …
-                           change the policy a rule gives new files, or remove
-                           it
+  rules add --inbox DIR --matches TEMPLATE …
+                           file the files arriving in DIR by a rule
+  rules set|remove ID …    change a rule (for new files), or remove it
+  rules disable|enable ID|--all …
+                           stop a rule, or rules, from acting, or start again
   rules move|copy OLD NEW  move or copy the rules at OLD and below it to NEW
+  rules apply [DIR]        learn filing rules, and file the files waiting in the
+                           inboxes
   dispose [DIR] [-y]       dispose of the files whose retention has run out,
                            after asking
 

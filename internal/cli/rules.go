@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/alansav/filo/internal/filetemplate"
+	"github.com/alansav/filo/internal/filing"
 	"github.com/alansav/filo/internal/locate"
 	"github.com/alansav/filo/internal/ruleid"
 	"github.com/alansav/filo/internal/rules"
@@ -25,8 +26,13 @@ import (
 
 // rulesUsage is the one line the wrong arguments get.
 const rulesUsage = "filo rules [DIR] | add --directory DIR [--name PATTERN] --retention POLICY [--dry-run] | " +
-	"set --directory DIR [--name PATTERN] --retention POLICY | remove --directory DIR [--name PATTERN] | " +
-	"move OLD NEW [--dry-run] | copy OLD NEW [--dry-run] | apply [DIR] [-y] [--dry-run]; quote a pattern with * or spaces ('*Statement*')"
+	"add --inbox DIR --matches TEMPLATE [FIELDS] | set ID [FIELDS] | set --directory DIR [--name PATTERN] " +
+	"--retention POLICY | remove ID | remove --directory DIR [--name PATTERN] | disable|enable ID | " +
+	"disable|enable --all [DIR] | move OLD NEW [--dry-run] | copy OLD NEW [--dry-run] | copy ID --inbox DIR " +
+	"[FIELDS] | apply [DIR] [-y] [--dry-run]; quote a pattern with * or spaces ('*Statement*')"
+
+// filingFlags are the flags of a filing rule's fields (docs/design/file-rules.md, "Managing rules").
+var filingFlags = []string{"matches", "rename-to", "move-to", "file-date", "covers", "tag", "untag"}
 
 func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 	sub, rest := rootsSub(args)
@@ -37,6 +43,16 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 	dir := fl.String("directory", "", "")
 	pattern := fl.String("name", "", "")
 	policy := fl.String("retention", "", "")
+	inbox := fl.String("inbox", "", "")
+	all := fl.Bool("all", false, "")
+	var ch filing.Change
+	var fields [5]string
+	for i, name := range filingFlags[:5] {
+		fl.StringVar(&fields[i], name, "", "")
+	}
+	tagList, untagList := &stringList{}, &stringList{}
+	fl.Var(tagList, "tag", "")
+	fl.Var(untagList, "untag", "")
 	pos, err := e.parse(fl, "rules", rest)
 	if err != nil {
 		return err
@@ -44,48 +60,89 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 	e.dryRun = *dry
 	given := map[string]bool{}
 	fl.Visit(func(f *flag.Flag) { given[f.Name] = true })
-	// add, set and remove name a rule by flags (docs/design/directory-rules.md, "filo rules"); the others take
-	// their directories as arguments.
-	want := map[string][2]int{"": {0, 1}, "add": {0, 0}, "set": {0, 0}, "remove": {0, 0}, "move": {2, 2},
-		"copy": {2, 2}, "apply": {0, 1}}
+	for i, p := range []**string{&ch.Matches, &ch.RenameTo, &ch.MoveTo, &ch.FileDate, &ch.Covers} {
+		if given[filingFlags[i]] {
+			*p = &fields[i]
+		}
+	}
+	if given["retention"] {
+		ch.Retention = policy
+	}
+	ch.Tags, ch.Untags = *tagList, *untagList
+	want := map[string][2]int{"": {0, 1}, "add": {0, 0}, "set": {0, 1}, "remove": {0, 1}, "move": {2, 2},
+		"copy": {1, 2}, "apply": {0, 1}, "disable": {0, 1}, "enable": {0, 1}}
 	if _, known := want[sub]; !known {
 		if len(pos) > 0 {
 			return usageError{fmt.Sprintf("unknown rules command %q; see filo help rules", sub)}
 		}
 		sub, pos = "", []string{sub} // filo rules DIR
 	}
-	byFlags := sub == "add" || sub == "set" || sub == "remove"
+	// The form each subcommand is given in: by --directory and --name (a directory rule), by --inbox (a filing rule
+	// added), by ID, or by directories as arguments.
+	byID := len(pos) == 1 && (sub == "set" || sub == "remove" || sub == "copy" ||
+		((sub == "disable" || sub == "enable") && !*all))
+	byFlags := (sub == "add" && !given["inbox"]) || ((sub == "set" || sub == "remove") && !byID)
+	filingAdd := sub == "add" && given["inbox"]
+	anyFiling := slices.ContainsFunc(filingFlags, func(n string) bool { return given[n] })
 	n := want[sub]
 	switch {
 	case len(pos) < n[0] || len(pos) > n[1]:
-		if byFlags {
-			return usageError{"rules " + sub + " takes no arguments, only flags: " + rulesUsage}
+		if sub == "add" {
+			return usageError{"rules add takes no arguments, only flags: " + rulesUsage}
 		}
 		return usageError{"wrong number of arguments: " + rulesUsage}
+	case sub == "copy" && len(pos) == 1 && !given["inbox"]:
+		return usageError{"rules copy ID needs --inbox DIR, the inbox the copy is for"}
+	case (sub == "disable" || sub == "enable") && !*all && len(pos) == 0:
+		return usageError{"rules " + sub + " needs a rule's ID, or --all [DIR]"}
+	case *all && sub != "disable" && sub != "enable":
+		return usageError{"--all is for rules disable and enable"}
 	case *dry && sub != "add" && sub != "move" && sub != "copy" && sub != "apply":
 		return usageError{"--dry-run is for rules add, move, copy and apply"}
+	case *dry && (filingAdd || byID):
+		return usageError{"--dry-run is for a directory rule's add, move and copy, and for apply: a filing rule " +
+			"files nothing until filo rules apply"}
 	case *yes && sub != "apply":
 		return usageError{"-y is for rules apply"}
-	case !byFlags && (given["directory"] || given["name"] || given["retention"]):
-		return usageError{"--directory, --name and --retention are for rules add, set and remove"}
-	case byFlags && *dir == "":
-		return usageError{"rules " + sub + " needs --directory DIR"}
-	case sub == "remove" && given["retention"]:
+	case !byFlags && (given["directory"] || given["name"]):
+		return usageError{"--directory and --name are for a directory rule's add, and for set and remove without " +
+			"an ID"}
+	case given["inbox"] && !filingAdd && !(sub == "copy" && byID):
+		return usageError{"--inbox is for rules add and copy ID"}
+	case anyFiling && !filingAdd && !(byID && (sub == "set" || sub == "copy")):
+		return usageError{"--matches, --rename-to, --move-to, --file-date, --covers, --tag and --untag are for a " +
+			"filing rule's add, set ID and copy ID"}
+	case sub == "remove" && given["retention"] && byFlags:
 		return usageError{"rules remove takes no --retention: --directory and --name name the rule"}
-	case (sub == "add" || sub == "set") && *policy == "":
+	case sub == "remove" && given["retention"]:
+		return usageError{"rules remove takes no --retention: the ID names the rule"}
+	case given["retention"] && !(sub == "add" || sub == "set" || (sub == "copy" && byID)):
+		return usageError{"--retention is for rules add, set and copy ID"}
+	case filingAdd && !given["matches"]:
+		return usageError{"rules add --inbox DIR needs --matches TEMPLATE, the shape of the names it files"}
+	case filingAdd && given["untag"]:
+		return usageError{"rules add takes no --untag: a new rule has no tags to remove"}
+	case byFlags && *dir == "":
+		return usageError{"rules " + sub + " needs --directory DIR, or a rule's ID"}
+	case byFlags && (sub == "add" || sub == "set") && *policy == "":
 		return usageError{"rules " + sub + " needs --retention POLICY"}
 	}
-	if sub == "move" || sub == "copy" {
+	switch {
+	case sub == "move" || (sub == "copy" && !byID):
 		for i, what := range []string{"OLD", "NEW"} {
 			if err := checkTilde(what, pos[i]); err != nil {
 				return err
 			}
 		}
-	} else if byFlags {
+	case byFlags:
 		if err := checkTilde("--directory", *dir); err != nil {
 			return err
 		}
-	} else if len(pos) > 0 {
+	case given["inbox"]:
+		if err := checkTilde("--inbox", *inbox); err != nil {
+			return err
+		}
+	case len(pos) > 0 && !byID:
 		if err := checkTilde("DIR", pos[0]); err != nil {
 			return err
 		}
@@ -95,16 +152,29 @@ func (e *env) rules(ctx context.Context, dbBefore string, args []string) error {
 		return err
 	}
 	defer e.closeStore(s)
-	switch sub {
-	case "add":
+	switch {
+	case filingAdd:
+		return e.filingRuleAdd(ctx, s, *inbox, ch)
+	case sub == "add":
 		return e.ruleAdd(ctx, s, *dir, *pattern, *policy, *dry)
-	case "set":
+	case sub == "set" && byID:
+		return e.ruleSetByID(ctx, s, pos[0], ch, given["retention"])
+	case sub == "set":
 		return e.ruleSet(ctx, s, *dir, *pattern, *policy)
-	case "remove":
+	case sub == "remove" && byID:
+		return e.ruleRemoveByID(ctx, s, pos[0])
+	case sub == "remove":
 		return e.ruleRemove(ctx, s, *dir, *pattern)
-	case "move", "copy":
+	case sub == "copy" && byID:
+		return e.filingRuleCopy(ctx, s, pos[0], *inbox, ch)
+	case sub == "move" || sub == "copy":
 		return e.ruleMove(ctx, s, pos[0], pos[1], sub == "copy", *dry)
-	case "apply":
+	case sub == "disable" || sub == "enable":
+		if *all {
+			return e.rulesDisableAll(ctx, s, pos, sub == "disable")
+		}
+		return e.ruleDisable(ctx, s, pos[0], sub == "disable")
+	case sub == "apply":
 		return e.ruleApply(ctx, s, pos, *yes)
 	}
 	return e.ruleList(ctx, s, pos)
@@ -399,27 +469,35 @@ func (e *env) ruleSet(ctx context.Context, s *store.Store, arg, pattern, policy 
 	if err != nil {
 		return err
 	}
+	return e.ruleSetAt(ctx, s, root, dir, pattern, policy)
+}
+
+// ruleSetAt changes the policy of the directory rule with exactly pattern at dir in root, and says so with its short
+// ID.
+func (e *env) ruleSetAt(ctx context.Context, s *store.Store, root store.Root, dir, pattern, policy string) error {
 	where := e.ruleWhere(root.Path, dir)
 	old, created, err := s.SetRule(ctx, root.ID, dir, pattern, policy, now())
 	if err != nil {
 		return ruleErr(err, where, pattern)
 	}
+	id, err := shortID(ctx, s, old.RID)
+	if err != nil {
+		return err
+	}
 	name, _ := store.PolicyName(policy)
 	r := e.view
 	if name == old.Policy {
-		r.Outcome("Unchanged", where, ruleTo(old.Pattern, old.Policy, "")+" already")
+		r.Outcome("Unchanged", id, where, ruleTo(old.Pattern, old.Policy, "")+" already")
 		return nil
 	}
-	r.Outcome("Done", where, ruleTo(old.Pattern, name, "")+" (was "+old.Policy+")")
+	r.Outcome("Done", id, where, ruleTo(old.Pattern, name, "")+" (was "+old.Policy+")")
 	if old.Dated > 0 {
 		// Not the rule's policy by name: a rule set before may have dated them with another.
 		r.Count(view.Neutral, view.Plural(old.Dated, "file", "files")+" "+verb(old.Dated, "keeps", "keep")+
 			" the policy it set: the change is for new files")
 	}
 	if created {
-		r.Count(view.Neutral, "policy "+name+" was created with no value: its files need a retention until it has one")
-		r.Blank()
-		r.Next("Next: filo retention set " + name + " VALUE")
+		e.policyCreated(name)
 	}
 	return nil
 }
@@ -429,13 +507,24 @@ func (e *env) ruleRemove(ctx context.Context, s *store.Store, arg, pattern strin
 	if err != nil {
 		return err
 	}
+	return e.ruleRemoveAt(ctx, s, root, dir, pattern)
+}
+
+// ruleRemoveAt removes the directory rule with exactly pattern at dir in root, and says so with the short ID it was
+// listed by.
+func (e *env) ruleRemoveAt(ctx context.Context, s *store.Store, root store.Root, dir, pattern string) error {
 	where := e.ruleWhere(root.Path, dir)
+	ids, err := s.RuleIDs(ctx)
+	if err != nil {
+		return err
+	}
+	short := ruleid.Short(ids) // before it goes
 	old, err := s.RemoveRule(ctx, root.ID, dir, pattern)
 	if err != nil {
 		return ruleErr(err, where, pattern)
 	}
 	r := e.view
-	r.Outcome("Removed", where, ruleTo(old.Pattern, old.Policy, ""))
+	r.Outcome("Removed", short[old.RID], where, ruleTo(old.Pattern, old.Policy, ""))
 	if old.Dated > 0 {
 		r.Count(view.Neutral, view.Plural(old.Dated, "file", "files")+" "+verb(old.Dated, "keeps", "keep")+
 			" the policy it set")
@@ -526,6 +615,9 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 			row.Attention = "needs a retention"
 			attention++
 		}
+		if x.Disabled {
+			row.State = "disabled"
+		}
 		if under, err := share.SyncedUnder(ctx, s, x.RootID, x.Dir); err != nil {
 			return err
 		} else {
@@ -555,6 +647,9 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 		if x.Policy != "" && x.Policy != store.Asked && x.PolicyValue == "" {
 			row.Attention = "needs a retention"
 			attention++
+		}
+		if x.Disabled {
+			row.State = "disabled"
 		}
 		g := &sec.inbox[len(sec.inbox)-1]
 		g.Rows = append(g.Rows, row)
