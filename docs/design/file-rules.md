@@ -142,8 +142,9 @@ Filing rules
     (`set` changes the first).
   - The fields, for `add`, `set` and `copy`: `--rename-to TEMPLATE`, `--move-to TEMPLATE`, `--file-date name|?`,
     `--covers ?`, `--retention POLICY|?` (a new policy is created with no value, as for a directory rule),
-    `--tag KEY:VALUE` or `--tag KEY:?` (repeatable; a bare tag too), and `--untag KEY` (every tag of the key) or
-    `--untag KEY:VALUE`. `-` as a field's value drops it (`--move-to -`). `set` and `copy` also take
+    `--tag KEY:VALUE` or `--tag KEY:?` (repeatable; a bare tag too), and `--untag TAG` as `filo untag` takes it
+    (`KEY:` for every tag of the key, `KEY:VALUE` for one, a bare tag; a tag the rule does not have is refused);
+    the tags removed first, then those given. `-` as a field's value drops it (`--move-to -`). `set` and `copy` also take
     `--matches TEMPLATE`. The rule as changed is checked as a whole (a `rename to` that uses the date needs
     `{date}` in `matches` or `file_date ?`).
   - `set ID [FIELDS]` changes the fields named. On a directory rule only `--retention` is taken. A change is for
