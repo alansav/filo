@@ -358,6 +358,9 @@ func create(ctx context.Context, db *sql.DB) error {
 	if err := addCovers(ctx, tx); err != nil {
 		return err
 	}
+	if err := addFilingRules(ctx, tx); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -488,6 +491,11 @@ func migrate(ctx context.Context, db *sql.DB, v int) ([]next.Reason, error) {
 			return fail(err)
 		}
 	}
+	if v == 28 {
+		if err := addFilingRules(ctx, tx); err != nil {
+			return fail(err)
+		}
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE meta SET value = ? WHERE key = ?`, strconv.Itoa(v+1),
 		metaSchemaVersion); err != nil {
 		return fail(err)
@@ -518,6 +526,40 @@ func addTriggers(ctx context.Context, tx *sql.Tx) error {
 // selects by cover after reading its rows (internal/find), so no query looks a file up by its cover.
 func addCovers(ctx context.Context, tx *sql.Tx) error {
 	return addColumns(ctx, tx, coversColumns)
+}
+
+// addFilingRules is the upgrade to schema version 29: the columns of filingRuleColumns that are not there yet, the
+// file rules' tables, and a shared ID for every directory rule that has none (newRuleID: derived for one inside a
+// synced directory, so two devices that upgrade agree). Nothing is written to a journal. A new register gets them
+// from it too.
+func addFilingRules(ctx context.Context, tx *sql.Tx) error {
+	if err := addColumns(ctx, tx, filingRuleColumns); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, filingRulesSQL); err != nil {
+		return err
+	}
+	type rule struct {
+		id, rootID int64
+		dir, key   string
+	}
+	rs, err := queryAll(ctx, tx, func(rows *sql.Rows) (rule, error) {
+		var r rule
+		return r, rows.Scan(&r.id, &r.rootID, &r.dir, &r.key)
+	}, `SELECT id, root_id, dir, pattern_key FROM rules WHERE rid IS NULL ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	for _, r := range rs {
+		rid, err := newRuleID(ctx, tx, r.rootID, r.dir, r.key)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE rules SET rid = ? WHERE id = ?`, rid, r.id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // addColumns adds each of the columns that its table does not have yet (a test may replay an upgrade on a register

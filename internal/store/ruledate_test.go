@@ -133,8 +133,8 @@ func TestRuleTies(t *testing.T) {
 	// The files first, then *2024* written straight into the register, so it has set no policy yet (a scan would).
 	e.apply(Changes{New: []NewFile{f("bank/bank-2024.pdf", "h1"), f("bank/bank.pdf", "h2")}})
 	if _, err := e.s.db.Exec(`INSERT INTO policies (name, added_utc, changed_utc) VALUES ('tax', 'x', 'x');
-		INSERT INTO rules (root_id, dir, pattern, pattern_key, letters, policy_id, added_utc)
-			VALUES (1, 'bank', '*2024*', '*2024*', 4, (SELECT id FROM policies WHERE name = 'tax'), 'x')`); err != nil {
+		INSERT INTO rules (rid, root_id, dir, pattern, pattern_key, letters, policy_id, added_utc)
+			VALUES ('aaa', 1, 'bank', '*2024*', '*2024*', 4, (SELECT id FROM policies WHERE name = 'tax'), 'x')`); err != nil {
 		t.Fatal(err)
 	}
 	r, _, run, err := e.s.AddRule(e.ctx, e.root.ID, "bank", "*bank*", "banking", ruleToday, policyNow)

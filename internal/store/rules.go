@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/alansav/filo/internal/next"
+	"github.com/alansav/filo/internal/ruleid"
 	"github.com/alansav/filo/internal/rules"
 )
 
@@ -32,6 +33,7 @@ var (
 // Rule is a directory rule, with the present files it has dated.
 type Rule struct {
 	ID          int64
+	RID         string // the shared ID (ruleid)
 	RootID      int64
 	RootPath    string
 	Dir         string // relative to the root, '/'-separated; "" for the root itself
@@ -39,6 +41,7 @@ type Rule struct {
 	Policy      string // the policy's name
 	PolicyValue string // the policy's value; "" = none yet
 	Dated       int64  // present files this rule dated
+	Disabled    bool
 	AddedUTC    string
 }
 
@@ -48,7 +51,8 @@ func (r Rule) Matcher() rules.Rule {
 }
 
 const rulesQuery = `
-	SELECT ru.id, ru.root_id, ro.path, ru.dir, ru.pattern, pol.name, coalesce(pol.value, ''), ru.added_utc,
+	SELECT ru.id, ru.rid, ru.root_id, ro.path, ru.dir, ru.pattern, pol.name, coalesce(pol.value, ''), ru.disabled,
+	       ru.added_utc,
 	       (SELECT count(*) FROM files f WHERE f.rule_id = ru.id AND f.deleted_utc IS NULL
 	          AND EXISTS (SELECT 1 FROM paths p WHERE p.file_id = f.id AND p.valid_to_scan IS NULL))
 	FROM rules ru
@@ -57,7 +61,8 @@ const rulesQuery = `
 
 func scanRule(rows *sql.Rows) (Rule, error) {
 	var r Rule
-	err := rows.Scan(&r.ID, &r.RootID, &r.RootPath, &r.Dir, &r.Pattern, &r.Policy, &r.PolicyValue, &r.AddedUTC, &r.Dated)
+	err := rows.Scan(&r.ID, &r.RID, &r.RootID, &r.RootPath, &r.Dir, &r.Pattern, &r.Policy, &r.PolicyValue, &r.Disabled,
+		&r.AddedUTC, &r.Dated)
 	return r, err
 }
 
@@ -172,13 +177,51 @@ func insertRule(ctx context.Context, tx *sql.Tx, rootID int64, dir, pattern stri
 	if n > 0 {
 		return 0, fmt.Errorf("%s at %s: %w", pattern, dirName(dir), ErrRuleExists)
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO rules (root_id, dir, pattern, pattern_key, letters, policy_id,
-		added_utc) VALUES (?, ?, ?, ?, ?, ?, ?)`, rootID, dir, pattern, rules.Key(pattern), rules.Length(pattern),
-		policyID, utc(now))
+	rid, err := newRuleID(ctx, tx, rootID, dir, rules.Key(pattern))
+	if err != nil {
+		return 0, err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO rules (rid, root_id, dir, pattern, pattern_key, letters, policy_id,
+		added_utc) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, rid, rootID, dir, pattern, rules.Key(pattern),
+		rules.Length(pattern), policyID, utc(now))
 	if err != nil {
 		return 0, fmt.Errorf("add rule: %w", err)
 	}
 	return res.LastInsertId()
+}
+
+// newRuleID returns the shared ID for a new directory rule at dir in a root with the pattern key patternKey
+// (docs/design/file-rules.md, "Rule IDs"): for a rule inside a synced directory this device has joined, derived from
+// the synced directory's ID, the rule's directory relative to it and the pattern key, so two devices give the same
+// rule the same ID; for any other rule, or if a rule here has that ID already (one moved away from that place keeps
+// its own), a random one.
+func newRuleID(ctx context.Context, tx *sql.Tx, rootID int64, dir, patternKey string) (string, error) {
+	type synced struct{ syncID, dir string }
+	sds, err := queryAll(ctx, tx, func(rows *sql.Rows) (synced, error) {
+		var d synced
+		return d, rows.Scan(&d.syncID, &d.dir)
+	}, `SELECT sync_id, dir FROM synced_dirs WHERE root_id = ? AND state = 'joined'`, rootID)
+	if err != nil {
+		return "", fmt.Errorf("read synced directories: %w", err)
+	}
+	var in *synced
+	for i, d := range sds {
+		if (SyncedDir{RootID: rootID, Dir: d.dir}).Contains(rootID, dir) && (in == nil || len(d.dir) > len(in.dir)) {
+			in = &sds[i]
+		}
+	}
+	if in != nil {
+		rel := strings.TrimPrefix(strings.TrimPrefix(dir, in.dir), "/")
+		rid := ruleid.Derived(in.syncID, rel, patternKey)
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM rules WHERE rid = ?`, rid).Scan(&n); err != nil {
+			return "", fmt.Errorf("read rule IDs: %w", err)
+		}
+		if n == 0 {
+			return rid, nil
+		}
+	}
+	return ruleid.New()
 }
 
 // AddRule adds a rule naming policy for the files at dir and below in a root whose name matches pattern ("" for

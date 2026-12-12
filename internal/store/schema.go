@@ -3,7 +3,7 @@ package store
 // SchemaVersion is the schema this build reads and writes. It is stored in meta.schema_version when a database is
 // created. An older database with a migration in migrations is upgraded when it is opened; any other version is
 // refused.
-const SchemaVersion = 28
+const SchemaVersion = 29
 
 // Meta keys.
 const (
@@ -293,7 +293,78 @@ ALTER TABLE export_rows ADD COLUMN name TEXT;
 	// 27 -> 28: the dates a file covers (docs/design/covers.md). New columns, made by migrate
 	// (addCovers): no file has a cover yet. No SQL here.
 	27: ``,
+	// 28 -> 29: file rules (docs/design/file-rules.md). New columns on the directory rules and new tables, made by
+	// migrate (addFilingRules), which also gives every directory rule its shared ID: no filing rule exists yet. No
+	// SQL here.
+	28: ``,
 }
+
+// filingRuleColumns is the columns schema version 29 adds to the directory rules: the rule's shared ID (filled in by
+// addFilingRules, never NULL after it) and whether it is disabled. addFilingRules adds each that is not there yet.
+var filingRuleColumns = []struct{ table, column, decl string }{
+	{"rules", "rid", "TEXT"},
+	{"rules", "disabled", "INTEGER NOT NULL DEFAULT 0"},
+}
+
+// filingRulesSQL is the file rules' tables, added in schema version 29 (docs/design/file-rules.md). A filing rule
+// files the files that arrive in its inbox, a directory of a root ('/'-separated, relative to the root, ” for the
+// root itself). Each field is worked out, '?' (asked for each file) or NULL (not set): matches (the shape of an
+// incoming name, a template, always set), rename_to (a template for the new name), move_to (a template for the
+// directory it moves to, relative to the root, as inbox is), file_date ('name': from the date in the name), covers
+// (only '?'), and the retention, a policy (policy_id, not declared a foreign key, as files.policy_id: the store
+// refuses to remove a policy a rule names) or asked (retention_asked). filing_rule_tags is a rule's tags, a value as
+// spelled and folded (tags.Fold) as tags are, or '?' for a key asked for each file. filing_questions is what is
+// waiting for an answer about a file a rule filed, one row per field (a field's name as in filing_rules, or 'tag:'
+// and the key). filing_declines is the offers declined in an inbox, by the shape of the name. IF NOT EXISTS lets the
+// upgrade tests replay it on a register created with them.
+const filingRulesSQL = `
+CREATE UNIQUE INDEX IF NOT EXISTS ux_rules_rid ON rules(rid);
+
+CREATE TABLE IF NOT EXISTS filing_rules (
+    id INTEGER PRIMARY KEY,
+    rid TEXT NOT NULL UNIQUE,
+    root_id INTEGER NOT NULL REFERENCES roots(id),
+    inbox TEXT NOT NULL,
+    matches TEXT NOT NULL,
+    rename_to TEXT,
+    move_to TEXT,
+    file_date TEXT CHECK (file_date IN ('name', '?')),
+    covers TEXT CHECK (covers = '?'),
+    policy_id INTEGER,
+    retention_asked INTEGER NOT NULL DEFAULT 0 CHECK (retention_asked IN (0, 1) AND
+        (retention_asked = 0 OR policy_id IS NULL)),
+    disabled INTEGER NOT NULL DEFAULT 0,
+    added_utc TEXT NOT NULL,
+    changed_utc TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_filing_rules_inbox ON filing_rules(root_id, inbox);
+CREATE INDEX IF NOT EXISTS ix_filing_rules_policy ON filing_rules(policy_id);
+
+CREATE TABLE IF NOT EXISTS filing_rule_tags (
+    rule_id INTEGER NOT NULL REFERENCES filing_rules(id),
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    folded TEXT NOT NULL,
+    PRIMARY KEY (rule_id, key, folded)
+);
+
+CREATE TABLE IF NOT EXISTS filing_questions (
+    file_id INTEGER NOT NULL REFERENCES files(id),
+    field TEXT NOT NULL,
+    rule_id INTEGER NOT NULL REFERENCES filing_rules(id),
+    asked_utc TEXT NOT NULL,
+    PRIMARY KEY (file_id, field)
+);
+CREATE INDEX IF NOT EXISTS ix_filing_questions_rule ON filing_questions(rule_id);
+
+CREATE TABLE IF NOT EXISTS filing_declines (
+    root_id INTEGER NOT NULL REFERENCES roots(id),
+    inbox TEXT NOT NULL,
+    matches TEXT NOT NULL,
+    declined_utc TEXT NOT NULL,
+    PRIMARY KEY (root_id, inbox, matches)
+);
+`
 
 // coversColumns is the columns schema version 28 adds: a file's cover, its first and last day (an open end as
 // covers.OpenStart or covers.OpenEnd), both set or both NULL and never ending before they start; the covers cell as
