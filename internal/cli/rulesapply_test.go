@@ -144,3 +144,72 @@ func TestInboxWaitingLine(t *testing.T) {
 	r = rt.filo(ExitOK, "", false, "report")
 	rt.contains("report", r.stdout, line)
 }
+
+// newFilingTest is newApplyTest with both offers accepted (the bill's rule, and statement.pdf's, which asks its new
+// name), and three files arrived in inbox/ since: a bill, a statement, and a bill whose date is not one.
+func newFilingTest(t *testing.T) ruleTest {
+	t.Helper()
+	rt := newApplyTest(t)
+	rt.filo(ExitOK, "a\na\n", true, "rules", "apply")
+	rt.write("inbox/Acme Energy Bill 05.11.2026.pdf", "bill 2")
+	rt.write("inbox/statement.pdf", "s3")
+	rt.write("inbox/Acme Energy Bill 31.02.2026.pdf", "bill 3")
+	rt.filo(ExitOK, "", false, "scan")
+	return rt
+}
+
+// TestRulesApplyFilingGolden: filo rules apply files the files waiting in the inboxes: --dry-run shows what each
+// would get; -y files each as far as its rule says (the bill moved, given its date, retention and tags; the
+// statement left in the inbox with its new name waiting); a file whose date is not one is reported, and stays;
+// the next run in a terminal asks the question waiting, and the answer moves the file (docs/design/file-rules.md,
+// "Filing").
+func TestRulesApplyFilingGolden(t *testing.T) {
+	rt := newFilingTest(t)
+	var out strings.Builder
+	run := func(input string, tty bool, args ...string) {
+		r := rt.filo(ExitOK, input, tty, append([]string{"rules", "apply"}, args...)...)
+		out.WriteString("$ filo rules apply " + strings.Join(args, " ") + "\n" + r.stdout + r.stderr + "\n")
+	}
+	run("", false, "--dry-run")
+	run("", false, "-y")
+	run("st-3.pdf\n", true)
+	// A rule's ID is random: shown as <id>.
+	golden(t, "rules-apply-filing.txt", rt.root, regexp.MustCompile(`rule [0-9a-f]{3,}\b`).ReplaceAllString(out.String(),
+		"rule <id>"))
+	for rel, want := range map[string]bool{
+		"received/2026/11/2026-11-05 Acme Energy Bill.pdf": true, "inbox/Acme Energy Bill 05.11.2026.pdf": false,
+		"statements/st-3.pdf": true, "inbox/statement.pdf": false, "inbox/Acme Energy Bill 31.02.2026.pdf": true,
+	} {
+		if _, err := os.Stat(rt.in(rel)); (err == nil) != want {
+			t.Errorf("%s: there %v, want %v", rel, err == nil, want)
+		}
+	}
+	r := rt.filo(ExitOK, "", false, "info", rt.in("received/2026/11/2026-11-05 Acme Energy Bill.pdf"))
+	rt.contains("the filed bill", r.stdout, "2026-11-05", "statements (7y)", "sender:Acme Energy", "type:bill",
+		"by filo rules apply")
+}
+
+// TestRulesApplyFileIt: at a terminal each file is asked about: an answer that is not a value of its field says why
+// and asks again; n leaves the file in the inbox, asked again next time; y files it; the end of input stops the run.
+func TestRulesApplyFileIt(t *testing.T) {
+	rt := newFilingTest(t)
+	r := rt.filo(ExitOK, "\n", true, "rules", "apply")
+	rt.contains("Enter", r.stdout, "[1/2]  inbox/Acme Energy Bill 05.11.2026.pdf . rule ",
+		"to         received/2026/11/2026-11-05 Acme Energy Bill.pdf", "File it? yes or no [y/N] ",
+		"left in the inbox: asked again next time", "Stopped: the files left are filed next time")
+	r = rt.filo(ExitOK, "y\nst/3.pdf\nst-3.pdf\nn\n", true, "rules", "apply")
+	rt.contains("answers", r.stdout, "filed as received/2026/11/2026-11-05 Acme Energy Bill.pdf",
+		"rename to: the new name (Enter leaves it waiting)", `"st/3.pdf" is not a file name`,
+		"Done   1 file filed . 1 left in the inbox",
+		"[!] inbox/: 1 to file, 1 that cannot be filed, the oldest under a day")
+	if n := strings.Count(r.stdout, "rename to: the new name"); n != 2 {
+		t.Errorf("rename to asked %d times, want 2:\n%s", n, r.stdout)
+	}
+	if _, err := os.Stat(rt.in("inbox/statement.pdf")); err != nil {
+		t.Errorf("the statement left in the inbox: %v", err)
+	}
+	r = rt.filo(ExitOK, "\ny\n", true, "rules", "apply")
+	rt.contains("left waiting", r.stdout, "waiting: rename to, move to", "Done   0 files filed . 1 waiting for an answer")
+	r = rt.filo(ExitOK, "", false, "rules", "apply")
+	rt.contains("no terminal", r.stdout, "1 file waiting for an answer", "Nothing asked")
+}

@@ -784,20 +784,26 @@ var commandHelps = map[string]commandHelp{
 				"is not offered again. A name with a date (the file's file_date) is offered from one file, one " +
 				"without from two of the same name. Each field shows what the files had in common: ? where they " +
 				"differ, asked for each file. With DIR, only the inboxes at DIR or below it.",
+			"Then apply files each file waiting in an inbox that one rule matches, one at a time: it shows where " +
+				"the file goes and what it gets, asks each ? field (Enter leaves it waiting), then asks whether to " +
+				"file it (Enter leaves it in the inbox, asked again next time). A date, retention or cover the file " +
+				"has already is kept. Last it asks the questions left about files filed before, wherever they " +
+				"are now. A file is filed once; a file no rule matches stays where it is.",
 		},
 		flags: []view.Term{
 			{Name: "--directory DIR", Text: "add, set and remove: the rule's directory, a root or inside one"},
 			{Name: "--name PATTERN", Text: "add, set and remove: the rule's pattern on file names (default *)"},
 			{Name: "--retention POLICY", Text: "add and set: the policy the rule gives"},
 			{Name: "--dry-run", Text: "add, move and copy: show the files they would set a policy on, and change nothing; " +
-				"apply: show the offers, and ask nothing"},
-			{Name: "-y, --yes", Text: "apply: ask nothing; an offer is accepted only when asked, so none is"},
+				"apply: show the offers and the files to file, and ask nothing"},
+			{Name: "-y, --yes", Text: "apply: ask nothing; an offer is accepted only when asked, so none is; each file " +
+				"is filed as far as its rule says, the ? fields left waiting"},
 		},
 		after: []string{
 			"Every scan applies the rules to the files it sees with no retention, and says what they did; filo " +
 				"report counts the files with a policy set by rules.",
-			"Only apply asks: a directory rule only sets a retention. Nothing is deleted except by filo dispose, " +
-				"which asks.",
+			"Only apply asks: a directory rule only sets a retention. apply moves or renames a file only to file " +
+				"it, within its root, never over another. Nothing is deleted except by filo dispose, which asks.",
 		},
 	},
 }

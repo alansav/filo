@@ -13,8 +13,10 @@ import (
 )
 
 // ruleApply is filo rules apply [DIR] (docs/design/file-rules.md): it offers the filing rules learned from how the
-// files that arrived in an inbox were filed, one at a time. Unattended (yes), no offer is accepted.
-func (e *env) ruleApply(ctx context.Context, s *store.Store, pos []string, yes bool) error {
+// files that arrived in an inbox were filed, one at a time; then it files the files waiting in the inboxes, and asks
+// the questions left about files filed before. Unattended (yes), no offer is accepted and nothing is asked: each file
+// is filed as far as its rule says, the rest left waiting.
+func (e *env) ruleApply(ctx context.Context, s *store.Store, pos []string, yes bool) (err error) {
 	r := e.view
 	var rootID int64
 	dir := ""
@@ -38,13 +40,73 @@ func (e *env) ruleApply(ctx context.Context, s *store.Store, pos []string, yes b
 		return err
 	}
 	r.Heading("Filing rules", where, view.Plural(int64(len(offers)), "offer", "offers"))
+	asking := !e.dryRun && !yes && e.canPrompt()
+	var pr *prompter
+	if asking {
+		pr = newPrompter(e.stdin)
+		pr.end, pr.check = r.Blank, e.outputErr
+		defer pr.close()
+	}
+	before, err := filing.PlanFiling(ctx, s, rootID, dir)
+	if err != nil {
+		return err
+	}
+	quiet := len(before.Files)+len(before.NotFiled)+len(before.Waiting)+len(before.Gone) > 0
+	stopped, err := e.applyOffers(ctx, s, pr, offers, yes, quiet)
+	if err != nil || stopped {
+		return err
+	}
+	// The files are filed after the offers, so a rule just accepted files them too.
+	plan, err := filing.PlanFiling(ctx, s, rootID, dir)
+	if err != nil {
+		return err
+	}
+	fl := filing.NewFiler(s, now, today())
+	failed := false
+	defer func() {
+		if ferr := fl.Finish(ctx); ferr != nil && err == nil {
+			err = ferr
+		}
+	}()
+	if stopped, failed, err = e.fileWaiting(ctx, s, pr, fl, plan, yes); err != nil || stopped {
+		return interruptedFiling(err)
+	}
+	stopped, err = e.askWaiting(ctx, s, pr, fl, plan, yes)
+	if err != nil {
+		return interruptedFiling(err)
+	}
+	if !stopped && !e.dryRun {
+		after, err := filing.PlanFiling(ctx, s, rootID, dir)
+		if err != nil {
+			return err
+		}
+		if lines := waitingLines(after, ""); len(lines) > 0 {
+			r.Blank()
+			r.Inboxes(lines)
+		}
+	}
+	if failed {
+		return errReported
+	}
+	return nil
+}
+
+// applyOffers makes each offer (docs/design/file-rules.md, "The offer"), asking on pr (nil: shown only, as with
+// --dry-run, -y or no terminal); stopped says the end of input stopped the run. With none, it says so unless quiet
+// (filing follows).
+func (e *env) applyOffers(ctx context.Context, s *store.Store, pr *prompter, offers []filing.Offer,
+	yes, quiet bool) (stopped bool, err error) {
+	r := e.view
+	if len(offers) == 0 && quiet {
+		return false, nil
+	}
 	if len(offers) == 0 {
 		r.Blank()
 		r.Next("Nothing to offer: no file that arrived in a directory and was filed since is of a shape to learn a " +
 			"rule from.")
-		return nil
+		return false, nil
 	}
-	if e.dryRun || yes || !e.canPrompt() {
+	if pr == nil {
 		for i, o := range offers {
 			r.Blank()
 			e.showOffer(i+1, len(offers), o)
@@ -58,11 +120,8 @@ func (e *env) ruleApply(ctx context.Context, s *store.Store, pos []string, yes b
 		default:
 			r.Next("Nothing changed: there is no terminal to ask in. Run filo rules apply in a terminal.")
 		}
-		return nil
+		return false, nil
 	}
-	pr := newPrompter(e.stdin)
-	pr.end, pr.check = r.Blank, e.outputErr
-	defer pr.close()
 	op := opener.New(e.getenv)
 	canOpen := op.Available()
 	added, declined := 0, 0
@@ -83,27 +142,27 @@ func (e *env) ruleApply(ctx context.Context, s *store.Store, pos []string, yes b
 			}
 		})
 		if err != nil {
-			return interruptedApply(err)
+			return false, interruptedApply(err)
 		}
 		switch key {
 		case "":
 			r.Blank()
 			r.Next("Stopped: the offers left are made again next time.")
-			return nil
+			return true, nil
 		case "a":
 			rule, _, err := s.AddFilingRule(ctx, o.Rule, now()) // its policy is the examples': it exists
 			if err != nil {
-				return fmt.Errorf("add the rule: %w", err)
+				return false, fmt.Errorf("add the rule: %w", err)
 			}
 			ids, err := s.RuleIDs(ctx)
 			if err != nil {
-				return err
+				return false, err
 			}
 			r.Result(view.Done, "added as rule "+ruleid.Short(ids)[rule.RID])
 			added++
 		default:
 			if err := s.DeclineOffer(ctx, o.Rule.RootID, o.Rule.Inbox, o.Rule.Matches, now()); err != nil {
-				return fmt.Errorf("record the decline: %w", err)
+				return false, fmt.Errorf("record the decline: %w", err)
 			}
 			r.Result(view.Neutral, "declined: not offered again")
 			declined++
@@ -115,7 +174,7 @@ func (e *env) ruleApply(ctx context.Context, s *store.Store, pos []string, yes b
 	if added > 0 {
 		r.Next("Next: filo rules lists them")
 	}
-	return nil
+	return false, nil
 }
 
 // askOffer asks about an offer until the answer is one of choices, opening the example (open) at o; Enter is d. The
