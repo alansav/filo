@@ -35,6 +35,16 @@ func (r FilingRule) Reach(dirs []SyncedDir) (Reach, SyncedDir) {
 	if r.MoveTo != "" && r.MoveTo != Asked {
 		dest, known = r.fixedStart()
 	}
+	return r.reach(dirs, dest, known)
+}
+
+// ReachTo is where r files against dirs when it moves a file to the directory dest (relative to its root): an answer
+// to move to asked.
+func (r FilingRule) ReachTo(dirs []SyncedDir, dest string) (Reach, SyncedDir) {
+	return r.reach(dirs, dest, true)
+}
+
+func (r FilingRule) reach(dirs []SyncedDir, dest string, known bool) (Reach, SyncedDir) {
 	for _, sd := range dirs {
 		if sd.State != SyncedJoined || !sd.Contains(r.RootID, r.Inbox) {
 			continue

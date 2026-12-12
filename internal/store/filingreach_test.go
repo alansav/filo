@@ -40,6 +40,13 @@ func TestFilingRuleReach(t *testing.T) {
 			t.Errorf("%s -> %q: reach %d, want %d", tc.inbox, tc.moveTo, got, tc.want)
 		}
 	}
+	asked := FilingRule{RootID: 1, Inbox: "Sync/in", Matches: "x", MoveTo: Asked}
+	for dest, want := range map[string]Reach{"Sync/a": ReachShared, "Sync": ReachShared, "": ReachLeaves,
+		"Docs": ReachLeaves} {
+		if got, _ := asked.ReachTo(dirs, dest); got != want {
+			t.Errorf("answer %q: reach %d, want %d", dest, got, want)
+		}
+	}
 }
 
 // TestFilingRuleStaysInside: adding or setting a rule whose inbox is in a synced directory joined here is refused
