@@ -367,6 +367,14 @@ func (f *File) Answer(ctx context.Context, s *store.Store, field, text string) e
 				}
 			}
 		}
+		dirs, err := s.SyncedDirs(ctx)
+		if err != nil {
+			return err
+		}
+		if reach, sd := f.Rule.ReachTo(dirs, dir); reach == store.ReachLeaves {
+			return refuse("%q is outside the synced directory %s, and its inbox is in it: on the other devices a "+
+				"move out is a delete", text, sd.Abs())
+		}
 		value = dir
 	default:
 		return refuse("%s is not a field", field)

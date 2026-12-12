@@ -2,6 +2,7 @@ package filing
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
@@ -58,6 +59,10 @@ func PlanFiling(ctx context.Context, s *store.Store, rootID int64, dir string) (
 		}
 		byInbox[in] = append(byInbox[in], r)
 	}
+	dirs, err := s.SyncedDirs(ctx)
+	if err != nil {
+		return p, err
+	}
 	counts := map[Inbox]*InboxCount{}
 	for _, in := range inboxes {
 		rs := byInbox[in]
@@ -85,6 +90,11 @@ func PlanFiling(ctx context.Context, s *store.Store, rootID int64, dir string) (
 				c.NoRule++
 				continue
 			case 1:
+				if why := blocked(matching[0], dirs); why != (next.Reason{}) {
+					c.Stuck++
+					p.NotFiled = append(p.NotFiled, NotFiled{In: x, Rules: matching, Reason: why})
+					continue
+				}
 			default:
 				c.Stuck++
 				p.NotFiled = append(p.NotFiled, NotFiled{In: x, Rules: matching,
@@ -121,6 +131,16 @@ func PlanFiling(ctx context.Context, s *store.Store, rootID int64, dir string) (
 		}
 	}
 	return p, nil
+}
+
+// blocked is why rule r files nothing, or none: its inbox is in a synced directory and it would file outside it (a
+// rule made before the directory was marked).
+func blocked(r store.FilingRule, dirs []store.SyncedDir) next.Reason {
+	if reach, sd := r.Reach(dirs); reach == store.ReachLeaves {
+		return next.Text(fmt.Sprintf("its rule's move to %s is outside the synced directory %s, so the rule files "+
+			"nothing until its move to is changed", r.MoveTo, sd.Abs()))
+	}
+	return next.Reason{}
 }
 
 // questions reads the questions waiting about files whose rule is one of byID's (those PlanFiling read), as one File

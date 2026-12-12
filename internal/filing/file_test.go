@@ -517,3 +517,36 @@ func TestNameAndDirWaitTogether(t *testing.T) {
 		t.Errorf("answered: %+v", o)
 	}
 }
+
+// synced marks dir of the env's root as a synced directory this device has joined.
+func (e *filingEnv) synced(dir string) {
+	e.t.Helper()
+	if _, err := e.s.ApplySynced(e.ctx, store.SyncedChange{Add: &store.SyncedDir{SyncID: "sync", RootID: e.id, Dir: dir,
+		State: store.SyncedJoined, Mark: []byte("{}"), AddedUTC: "2026-12-12T00:00:00Z"}}); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// TestFilingStaysInside: a rule made before its inbox's directory was marked, filing outside it, files nothing and
+// is reported; an answer to move to asked outside the inbox's synced directory is refused, one inside taken.
+func TestFilingStaysInside(t *testing.T) {
+	e := newFilingEnv(t)
+	e.write("inbox/Acme Energy Bill 3.10.2026.pdf")
+	e.scan()
+	e.rule(bill)
+	asked := e.rule(store.FilingRule{Matches: "scan.pdf", MoveTo: store.Asked})
+	e.synced("inbox")
+	p := e.plan()
+	if len(p.Files) != 0 || len(p.NotFiled) != 1 || !strings.Contains(p.NotFiled[0].Reason.Text, "files nothing") {
+		t.Fatalf("plan = %d files, not filed %+v; want the bill not filed, its rule leaving", len(p.Files), p.NotFiled)
+	}
+	if c := p.Inboxes[0]; c.Stuck != 1 || c.ToFile != 0 {
+		t.Errorf("inbox count = %+v, want the bill stuck", c)
+	}
+	f := &File{In: store.InboxFile{Path: "inbox/scan.pdf"}, Rule: asked}
+	for text, ok := range map[string]bool{"received": false, ".": false, "inbox/2026": true, "inbox": true} {
+		if err := f.Answer(e.ctx, e.s, store.QuestionMoveTo, text); (err == nil) != ok {
+			t.Errorf("move to %q: err %v, want ok %v", text, err, ok)
+		}
+	}
+}
