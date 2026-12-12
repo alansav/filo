@@ -213,3 +213,46 @@ func TestRulesApplyFileIt(t *testing.T) {
 	r = rt.filo(ExitOK, "", false, "rules", "apply")
 	rt.contains("no terminal", r.stdout, "1 file waiting for an answer", "Nothing asked")
 }
+
+// TestRulesApplyMovedDestination: when the files a rule filed were all moved to one new place, rules apply offers
+// its move to with the new start, the parts kept: shown only by --dry-run and -y; n leaves the rule and asks again
+// next time; y changes it, and the next file goes there.
+func TestRulesApplyMovedDestination(t *testing.T) {
+	ct := newCLITest(t)
+	ct.write("inbox/keep.txt", "k")
+	ct.filo(ExitOK, "", false, "roots", "add", ct.root)
+	ct.write("inbox/Acme 03.10.2026.pdf", "a")
+	ct.write("inbox/Acme 05.11.2025.pdf", "b")
+	ct.filo(ExitOK, "", false, "scan")
+	ct.filo(ExitOK, "", false, "rules", "add", "--directory", ct.in("inbox"), "--matches", "Acme {date:DD.MM.YYYY}.pdf",
+		"--file-date", "name", "--move-to", "Bills/{YYYY}")
+	ct.filo(ExitOK, "", false, "rules", "apply", "-y")
+	if err := os.MkdirAll(ct.in("Archive"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(ct.in("Bills"), ct.in("Archive/Bills")); err != nil {
+		t.Fatal(err)
+	}
+	ct.filo(ExitOK, "", false, "scan")
+	for _, flag := range []string{"--dry-run", "-y"} {
+		r := ct.filo(ExitOK, "", false, "rules", "apply", flag)
+		ct.contains(flag, r.stdout, "Moved", "the files it filed were all moved", "move to  Bills/{YYYY}/",
+			"now at   Archive/Bills/{YYYY}/", "othing changed")
+		if strings.Contains(r.stdout, "Nothing to offer") {
+			t.Errorf("%s: says nothing to offer before the moved offer:\n%s", flag, r.stdout)
+		}
+	}
+	r := ct.filo(ExitOK, "n\n", true, "rules", "apply")
+	ct.contains("n", r.stdout, "Change move to? yes or no [y/N] ", "left as it is")
+	ct.write("inbox/Acme 01.02.2027.pdf", "c")
+	ct.filo(ExitOK, "", false, "scan")
+	r = ct.filo(ExitOK, "y\ny\n", true, "rules", "apply")
+	ct.contains("y", r.stdout, "changed: move to Archive/Bills/{YYYY}/")
+	if !ct.exists("Archive/Bills/2027/Acme 01.02.2027.pdf") {
+		t.Errorf("the next file was not filed in the new place:\n%s", r.stdout)
+	}
+	r = ct.filo(ExitOK, "", false, "rules", "apply", "--dry-run")
+	if strings.Contains(r.stdout, "]  Moved") {
+		t.Errorf("offered again after the change:\n%s", r.stdout)
+	}
+}

@@ -51,9 +51,16 @@ func (e *env) ruleApply(ctx context.Context, s *store.Store, pos []string, yes b
 	if err != nil {
 		return err
 	}
-	quiet := len(before.Files)+len(before.NotFiled)+len(before.Waiting)+len(before.Gone) > 0
+	moved, err := movedRules(ctx, s, rootID, dir)
+	if err != nil {
+		return err
+	}
+	quiet := len(before.Files)+len(before.NotFiled)+len(before.Waiting)+len(before.Gone)+len(moved) > 0
 	stopped, err := e.applyOffers(ctx, s, pr, offers, yes, quiet)
 	if err != nil || stopped {
+		return err
+	}
+	if stopped, err = e.offerMoved(ctx, s, pr, moved, yes); err != nil || stopped {
 		return err
 	}
 	// The files are filed after the offers, so a rule just accepted files them too.
