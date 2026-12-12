@@ -818,3 +818,22 @@ func TestJournalGolden(t *testing.T) {
 	got = regexp.MustCompile(`\(ID [a-z2-7]{8}\)`).ReplaceAllString(got, "(ID <directory id>)")
 	golden(t, "journal.txt", "<no root>", got)
 }
+
+// TestFilingRulesAndASyncedDirectory: a filing rule from an inbox outside into a synced directory is marked "this
+// device"; one made before its inbox's directory was marked, filing outside it, needs attention and files nothing;
+// adding or setting one that would file out of its synced directory is refused.
+func TestFilingRulesAndASyncedDirectory(t *testing.T) {
+	a := newCLITest(t)
+	a.write("Sync/inbox/x.pdf", "x")
+	a.write("Downloads/y.pdf", "y")
+	a.filo(0, "", false, "roots", "add", a.root)
+	a.filo(0, "", false, "rules", "add", "--directory", a.in("Sync/inbox"), "--matches", "x.pdf", "--move-to", "Docs")
+	a.filo(0, "", false, "rules", "add", "--directory", a.in("Downloads"), "--matches", "y.pdf", "--move-to",
+		"Sync/Bills")
+	a.filo(0, "", false, "journal", "add", a.in("Sync"))
+	out := a.filo(0, "", false, "rules").stdout
+	a.contains("rules", out, "this device", "files nothing", "a rule there files only inside it")
+	r := a.filo(ExitError, "", false, "rules", "add", "--directory", a.in("Sync/inbox"), "--matches", "z.pdf",
+		"--move-to", "Docs")
+	a.contains("add leaving", r.stderr, "a rule may only file inside it")
+}

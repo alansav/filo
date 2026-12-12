@@ -627,6 +627,10 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 		g := &sec.groups[len(sec.groups)-1]
 		g.Rows = append(g.Rows, row)
 	}
+	synced, err := s.SyncedDirs(ctx)
+	if err != nil {
+		return err
+	}
 	for _, x := range frs {
 		sec := sectionOf(x.RootID)
 		if n := len(sec.inbox); n == 0 || sec.inbox[n-1].Name != e.ruleGroupName(x.Inbox) {
@@ -646,9 +650,20 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 			row.Attention = "needs a retention"
 			attention++
 		}
+		var states []string
 		if x.Disabled {
-			row.State = "disabled"
+			states = append(states, "disabled")
 		}
+		switch reach, sd := x.Reach(synced); reach {
+		case store.ReachThisDevice:
+			states = append(states, "this device")
+		case store.ReachLeaves:
+			row.Attention = "files nothing"
+			attention++
+			row.Below = append(row.Below, "its inbox is in synced directory "+r.Tilde(sd.Abs())+" and move to is "+
+				"not: a rule there files only inside it")
+		}
+		row.State = strings.Join(states, ", ")
 		g := &sec.inbox[len(sec.inbox)-1]
 		g.Rows = append(g.Rows, row)
 	}
