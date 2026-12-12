@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/alansav/filo/internal/tags"
 )
 
 // Managing rules by their ID (docs/design/file-rules.md, "Managing rules"): reading one rule of either kind, changing
@@ -66,7 +68,7 @@ func (s *Store) SetFilingRule(ctx context.Context, r FilingRule, now time.Time) 
 }
 
 // sameFields says whether a filing rule as stored (old) already has the fields of r, checked: its templates and
-// values, its policy (by name, as the register keeps it) and its tags.
+// values, its policy (by name, as the register keeps it) and its tags (their values as the register keeps them).
 func sameFields(old, r FilingRule) bool {
 	policy := r.Policy
 	if policy != "" && policy != Asked {
@@ -77,6 +79,9 @@ func sameFields(old, r FilingRule) bool {
 	tagKeys := func(ts []FilingTag) []string {
 		out := make([]string, len(ts))
 		for i, t := range ts {
+			if p, err := tags.Parse(t.String()); err == nil && t.Value != Asked {
+				t.Value = p.Value // as the register keeps it
+			}
 			out[i] = t.Key + "\x00" + t.Value
 		}
 		slices.Sort(out)
