@@ -1,0 +1,167 @@
+package filing
+
+import (
+	"context"
+
+	"github.com/alansav/filo/internal/filetemplate"
+	"github.com/alansav/filo/internal/next"
+	"github.com/alansav/filo/internal/store"
+)
+
+// Plan is what filing finds: the files to file, those a rule matches that cannot be, the files filed before with
+// questions waiting, and each inbox's count.
+type Plan struct {
+	Files    []*File                // in the order of their inboxes, then of their paths
+	NotFiled []NotFiled             // likewise
+	Waiting  []*File                // filed before, each with its questions left; present, its rule enabled
+	Gone     []store.FilingQuestion // a question about a file no longer present (one per file)
+	Inboxes  []InboxCount
+}
+
+// InboxCount is an inbox's waiting line: the files a rule matches (ToFile), those it matches that cannot be filed
+// (Stuck), those no rule matches (NoRule), when the oldest of them was first seen, and the files with a question
+// waiting.
+type InboxCount struct {
+	RootID          int64
+	RootPath, Inbox string
+	ToFile, Stuck   int
+	NoRule          int
+	OldestUTC       string // "" when no file waits
+	Questions       int
+}
+
+// Empty reports whether the inbox has nothing waiting.
+func (c InboxCount) Empty() bool { return c.ToFile+c.Stuck+c.NoRule+c.Questions == 0 }
+
+// PlanFiling works out what filing would do in the inboxes at dir or below it in a root (rootID 0: every root): an
+// inbox is a directory with an enabled filing rule, and a file in it is filed if exactly one enabled rule matches it,
+// it was not filed before and no question waits about it.
+func PlanFiling(ctx context.Context, s *store.Store, rootID int64, dir string) (Plan, error) {
+	var p Plan
+	rules, err := s.FilingRules(ctx, rootID, dir)
+	if err != nil {
+		return p, err
+	}
+	byID := map[int64]store.FilingRule{}
+	var inboxes []Inbox
+	byInbox := map[Inbox][]store.FilingRule{}
+	for _, r := range rules {
+		byID[r.ID] = r
+		if r.Disabled {
+			continue
+		}
+		in := Inbox{r.RootID, r.Inbox}
+		if _, ok := byInbox[in]; !ok {
+			inboxes = append(inboxes, in)
+		}
+		byInbox[in] = append(byInbox[in], r)
+	}
+	counts := map[Inbox]*InboxCount{}
+	for _, in := range inboxes {
+		rs := byInbox[in]
+		c := &InboxCount{RootID: in.RootID, RootPath: rs[0].RootPath, Inbox: in.Dir}
+		counts[in] = c
+		files, err := s.InboxFiles(ctx, in.RootID, in.Dir)
+		if err != nil {
+			return p, err
+		}
+		for _, x := range files {
+			if x.Filed || x.Waiting {
+				continue
+			}
+			var matching []store.FilingRule
+			for _, r := range rs {
+				if sh, err := filetemplate.ParseShape(r.Matches); err == nil && matched(sh, x.Name()) {
+					matching = append(matching, r)
+				}
+			}
+			if c.OldestUTC == "" || x.SinceUTC < c.OldestUTC {
+				c.OldestUTC = x.SinceUTC
+			}
+			switch len(matching) {
+			case 0:
+				c.NoRule++
+				continue
+			case 1:
+			default:
+				c.Stuck++
+				p.NotFiled = append(p.NotFiled, NotFiled{In: x, Rules: matching,
+					Reason: next.Text("more than one rule matches it, so which files it would be a guess")})
+				continue
+			}
+			f, why := fileFor(x, matching[0], x.Path)
+			if f == nil {
+				c.Stuck++
+				p.NotFiled = append(p.NotFiled, NotFiled{In: x, Rules: matching, Reason: why})
+				continue
+			}
+			c.ToFile++
+			p.Files = append(p.Files, f)
+		}
+	}
+	if err := p.questions(ctx, s, byID, counts); err != nil {
+		return p, err
+	}
+	for _, in := range inboxes {
+		p.Inboxes = append(p.Inboxes, *counts[in])
+	}
+	return p, nil
+}
+
+// questions reads the questions waiting about files whose rule is one of byID's (those PlanFiling read), as one File
+// per present file, and counts them in their rule's inbox.
+func (p *Plan) questions(ctx context.Context, s *store.Store, byID map[int64]store.FilingRule,
+	counts map[Inbox]*InboxCount) error {
+	qs, err := s.FilingQuestions(ctx)
+	if err != nil {
+		return err
+	}
+	for i := 0; i < len(qs); {
+		j := i + 1
+		for j < len(qs) && qs[j].FileID == qs[i].FileID {
+			j++
+		}
+		group := qs[i:j]
+		i = j
+		q := group[0]
+		rule, ok := byID[q.RuleID]
+		if !ok {
+			continue // its rule's inbox is not under dir
+		}
+		if c := counts[Inbox{rule.RootID, rule.Inbox}]; c != nil {
+			c.Questions++
+		}
+		if q.Path == "" {
+			p.Gone = append(p.Gone, q)
+			continue
+		}
+		if rule.Disabled {
+			continue // asked again once it is enabled
+		}
+		in, present, err := s.FilingFile(ctx, q.FileID)
+		if err != nil {
+			return err
+		}
+		if !present {
+			p.Gone = append(p.Gone, q)
+			continue
+		}
+		arrived := q.Arrived
+		if arrived == "" {
+			arrived = in.Path
+		}
+		f, _ := fileFor(in, rule, arrived)
+		if f == nil {
+			// The name it arrived with no longer matches (its rule changed since): nothing is read from it, so only
+			// what is asked can be settled.
+			f = &File{In: in, Rule: rule, Arrived: arrived, moved: true}
+		}
+		for _, x := range group {
+			f.waiting = append(f.waiting, x.Field)
+		}
+		sortFields(f.waiting)
+		f.moved = f.moved || q.FiledAs != "" && q.FiledAs != in.Path || in.RootID != rule.RootID
+		p.Waiting = append(p.Waiting, f)
+	}
+	return nil
+}

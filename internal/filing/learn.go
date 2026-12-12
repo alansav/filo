@@ -1,5 +1,7 @@
 // Package filing learns filing rules from how the person filed the files that arrived in an inbox
-// (docs/design/file-rules.md, "Learning"): it offers rules, never makes one on its own.
+// (docs/design/file-rules.md, "Learning"): it offers rules, never makes one on its own. Then it files the files
+// waiting in an inbox by the rules accepted, and settles the questions left about them ("Filing"): what the rule
+// gives each file, what is asked, and the moves, made through internal/dispose.
 package filing
 
 import (
