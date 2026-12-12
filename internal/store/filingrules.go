@@ -113,10 +113,10 @@ func (s *Store) FilingRules(ctx context.Context, rootID int64, dir string) ([]Fi
 	return readFilingRules(ctx, s.db, rootID, dir)
 }
 
-// checkFilingRule checks the fields of r and returns it with its templates as stored: the inbox's form; matches, rename
-// to and move to as templates (internal/filetemplate), move to without a trailing /; file_date and covers; that the
-// rule uses the date only if it has one; and each tag.
-func checkFilingRule(r FilingRule) (FilingRule, error) {
+// CheckFilingRule checks the fields of r, as adding or setting it does, and returns it with its templates as
+// stored: the inbox's form; matches, rename to and move to as templates (internal/filetemplate), move to without a
+// trailing /; file_date and covers; that the rule uses the date only if it has one; and each tag.
+func CheckFilingRule(r FilingRule) (FilingRule, error) {
 	if err := checkRuleDir(r.Inbox); err != nil {
 		return FilingRule{}, err
 	}
@@ -187,7 +187,7 @@ func checkFilingRule(r FilingRule) (FilingRule, error) {
 // with no value if there is none (as a directory rule's is); created says so. An inbox's matches are unique, in any
 // case (ErrFilingRuleExists).
 func (s *Store) AddFilingRule(ctx context.Context, r FilingRule, now time.Time) (FilingRule, bool, error) {
-	r, err := checkFilingRule(r)
+	r, err := CheckFilingRule(r)
 	if err != nil {
 		return FilingRule{}, false, err
 	}
@@ -265,7 +265,7 @@ func writeFilingFields(ctx context.Context, tx *sql.Tx, id int64, r FilingRule, 
 	for _, t := range r.Tags {
 		value, folded := t.Value, Asked
 		if value != Asked {
-			p, _ := tags.Parse(t.String()) // checked by checkFilingRule
+			p, _ := tags.Parse(t.String()) // checked by CheckFilingRule
 			value, folded = p.Value, tags.Fold(p.Value)
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO filing_rule_tags (rule_id, key, value, folded)

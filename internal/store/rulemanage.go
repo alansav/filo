@@ -44,7 +44,7 @@ func (s *Store) SetFilingRule(ctx context.Context, r FilingRule, now time.Time) 
 		return FilingRule{}, false, false, err
 	}
 	r.RootID, r.Inbox = old.RootID, old.Inbox
-	if r, err = checkFilingRule(r); err != nil {
+	if r, err = CheckFilingRule(r); err != nil {
 		return FilingRule{}, false, false, err
 	}
 	if sameFields(old, r) {
