@@ -631,6 +631,10 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 	if err != nil {
 		return err
 	}
+	conflicts, err := s.FilingConflicts(ctx)
+	if err != nil {
+		return err
+	}
 	for _, x := range frs {
 		sec := sectionOf(x.RootID)
 		if n := len(sec.inbox); n == 0 || sec.inbox[n-1].Name != e.ruleGroupName(x.Inbox) {
@@ -662,6 +666,13 @@ func (e *env) ruleList(ctx context.Context, s *store.Store, pos []string) error 
 			attention++
 			row.Below = append(row.Below, "its inbox is in synced directory "+r.Tilde(sd.Abs())+" and move to is "+
 				"not: a rule there files only inside it")
+		}
+		if fields := conflicts[x.RID]; len(fields) > 0 && row.Attention == "" {
+			row.Attention = "in conflict"
+			attention++
+			row.Below = append(row.Below, "devices sharing it disagree on its "+filing.ConflictFields(fields)+": it "+
+				"files nothing until filo rules set "+short[x.RID]+" writes it as this device has it, or filo rules "+
+				"remove "+short[x.RID]+" removes it")
 		}
 		row.State = strings.Join(states, ", ")
 		g := &sec.inbox[len(sec.inbox)-1]

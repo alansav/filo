@@ -814,7 +814,10 @@ var commandHelps = map[string]commandHelp{
 				"key's value. set ID changes the fields given, for the files filed from then on, or with none walks " +
 				"each field in a terminal (as e does at an offer); an inbox's matches " +
 				"are its own. copy ID adds a copy of a filing rule to an inbox, with the fields given changed. " +
-				"remove ID removes it, and the questions waiting about the files it filed.",
+				"remove ID removes it, and the questions waiting about the files it filed. A filing rule whose " +
+				"inbox is in a synced directory is shared with the devices there; one they changed otherwise while " +
+				"out of contact is in conflict and files nothing until set ID (with or without a change) writes it " +
+				"as this device has it, or remove ID removes it.",
 			"disable stops a rule acting, enable starts it again; either keeps its fields, and what it did. A " +
 				"disabled directory rule counts as absent (a directory above may decide); a disabled filing rule " +
 				"offers and files nothing. --all acts on every rule at DIR and below, or every rule.",

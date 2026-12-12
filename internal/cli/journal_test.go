@@ -837,3 +837,47 @@ func TestFilingRulesAndASyncedDirectory(t *testing.T) {
 		"--move-to", "Docs")
 	a.contains("add leaving", r.stderr, "a rule may only file inside it")
 }
+
+// TestFilingRulesAreSharedThroughTheCommands: a filing rule added on one device reaches the other; two devices
+// setting its move to while out of contact put it in conflict on both, flagged by filo rules, and it files nothing;
+// filo rules set ID with the value it has settles it, on both devices.
+func TestFilingRulesAreSharedThroughTheCommands(t *testing.T) {
+	a, b := syncedPair(t, map[string]string{"inbox/x.pdf": "x"})
+	out := a.filo(0, "", false, "rules", "add", "--directory", a.in("Sync/inbox"), "--matches", "x.pdf", "--move-to",
+		"Sync/Bills").stdout
+	m := regexp.MustCompile(`Done\s+([0-9a-f]+) `).FindStringSubmatch(out)
+	if m == nil {
+		t.Fatalf("no rule ID in:\n%s", out)
+	}
+	id := m[1]
+	copyFilo(t, a, b, "Sync")
+	b.filo(0, "", false, "scan")
+	out = b.filo(0, "", false, "rules").stdout
+	b.contains("b's rules", out, id, "x.pdf", "Sync/Bills")
+
+	a.filo(0, "", false, "rules", "set", id, "--move-to", "Sync/A")
+	b.filo(0, "", false, "rules", "set", id, "--move-to", "Sync/B")
+	copyFilo(t, a, b, "Sync")
+	copyFilo(t, b, a, "Sync")
+	a.filo(0, "", false, "scan")
+	b.filo(0, "", false, "scan")
+	out = a.filo(0, "", false, "rules").stdout
+	a.contains("a's rules in conflict", out, "in conflict", "disagree on its move to", "filo rules set "+id)
+	out = b.filo(0, "", false, "rules", "apply", "-y").stdout
+	b.contains("b's apply in conflict", out, "disagree on its move to")
+	if b.exists("Sync/B/x.pdf") {
+		t.Fatal("b filed by a rule in conflict")
+	}
+
+	out = a.filo(0, "", false, "rules", "set", id, "--move-to", "Sync/A").stdout
+	a.contains("a settles it", out, "written as this device has it", "settles the devices' disagreement on its move to")
+	copyFilo(t, a, b, "Sync")
+	b.filo(0, "", false, "scan")
+	out = b.filo(0, "", false, "rules").stdout
+	b.contains("b's rules once settled", out, "Sync/A")
+	b.lacks("b's rules once settled", out, "in conflict")
+	b.filo(0, "", false, "rules", "apply", "-y")
+	if !b.exists("Sync/A/x.pdf") {
+		t.Fatal("b did not file once settled")
+	}
+}

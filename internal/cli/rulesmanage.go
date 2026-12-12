@@ -7,6 +7,7 @@ import (
 
 	"github.com/alansav/filo/internal/filing"
 	"github.com/alansav/filo/internal/ruleid"
+	"github.com/alansav/filo/internal/share"
 	"github.com/alansav/filo/internal/store"
 	"github.com/alansav/filo/internal/view"
 )
@@ -169,13 +170,25 @@ func (e *env) ruleSetByID(ctx context.Context, s *store.Store, prefix string, ch
 	if err != nil {
 		return err
 	}
+	settled, err := share.SettleFilingRule(ctx, s, rule.RID)
+	if err != nil {
+		return err
+	}
 	r := e.view
-	if !changed {
+	switch {
+	case !changed && len(settled) == 0:
 		r.Outcome("Unchanged", id, e.inboxWhere(rule), "it has those fields already")
 		e.showFilingRule(rule)
 		return nil
+	case !changed:
+		r.Outcome("Done", id, e.inboxWhere(rule), "written as this device has it")
+	default:
+		r.Outcome("Done", id, e.inboxWhere(rule), "changed: for the files filed from now on")
 	}
-	r.Outcome("Done", id, e.inboxWhere(rule), "changed: for the files filed from now on")
+	if len(settled) > 0 {
+		r.Count(view.Neutral, "settles the devices' disagreement on its "+filing.ConflictFields(settled)+
+			", on every device")
+	}
 	e.showFilingRule(rule)
 	if created {
 		e.policyCreated(rule.Policy)
