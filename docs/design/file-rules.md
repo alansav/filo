@@ -43,6 +43,26 @@ the files that arrive in an inbox.
   covers](covers.md): a cover is never read from a name or set by a rule). The retention is a policy, set when the
   file is filed, so a directory rule at the destination leaves the file alone (the person's choice wins). A tag a
   file must have is a `?` field: its key is asked for each file.
+- **Templates** (`internal/filetemplate`). A template is literal text and parts in braces; `{{` is a literal `{`.
+  - In `matches`, `{date}` is the date (at most one) and `{1}`, `{2}`… a part that changes each time (one or more
+    characters, each number once); two of them are never side by side, since where one ends would be a guess. The
+    literal text matches whatever its case, as a directory rule's pattern does. A name the template matches in more
+    than one way (`{1} {2}.pdf` and `a b c.pdf`) is not filed, and is reported.
+  - The date's format is kept in the template, `{date:DD.MM.YYYY}`, and shown as `{date}`. Its tokens are `YYYY`,
+    `YY` (a year from 2000 to 2099), `MM` and `DD` (two digits), `M` and `D` (one or two, so never next to another
+    number), and `Mon` and `Month` (an English month's name, its first three letters or in full, in any case), each
+    of the year, month and day once, between separators that are neither letters nor digits. The formats a reading
+    left ambiguous are kept together, `{date:DD.MM.YYYY|MM.DD.YYYY}`, and a name is read by each: the date is read
+    when the readings that make a date all make the same one (`05.05.2026`; `13.04.2026`, which only one reading
+    makes a date). A name that matches but whose readings make no date (`31.02.2026`), or different dates
+    (`03.04.2026`), is not filed, and is reported.
+  - In `rename to` and `move to`, `{YYYY}`, `{YY}`, `{MM}`, `{M}`, `{DD}`, `{D}`, `{Mon}` and `{Month}` are the
+    date's (from the name, or the date asked when `file_date` is `?`), and `{1}`, `{2}`… copy the part of the name
+    that `matches` numbers so. A rule uses the date only if it has one: `file_date` from the name needs `{date}` in
+    `matches`, and a date token in `rename to` or `move to` needs that or `file_date` `?`. `rename to` makes one
+    name; `move to` a directory relative to the root, kept without a trailing `/`. A template that would make an
+    empty name, `.`, `..` or a name with a NUL (or, in `rename to`, a `/`) is refused when it is written, or, when
+    only the filled parts make it so, the file is not filed.
 - **Rule IDs.** Every rule, of both kinds, has a shared ID, shown as its shortest unique prefix of at least 3
   characters, as git shortens a commit (`filo rules set 3f9`). A prefix that has become ambiguous is refused with
   its matches, never guessed. A filing rule's ID is random, made when it is accepted. A directory rule inside a
